@@ -12,4 +12,3 @@ make_chance = 0.68
 tags = Array[StringName]([&"cut"])
 previous_play_tag = &"cut"
 chain_make_bonus = 0.22
-ends_possession_on_miss = true

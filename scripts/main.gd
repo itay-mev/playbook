@@ -63,11 +63,12 @@ func _refresh(selection: int = 0) -> void:
 
 	var hand := game.hand
 	for play in hand:
-		_hand.add_item("%s   ·   %d %s   ·   %d pts" % [
+		var effect := "Setup" if play.resolution == Play.Resolution.SETUP else "%d pts" % play.points
+		_hand.add_item("%s   ·   %d %s   ·   %s" % [
 			play.display_name,
 			play.call_cost,
 			"Call" if play.call_cost == 1 else "Calls",
-			play.points,
+			effect,
 		])
 	selection = mini(selection, hand.size() - 1)
 	if selection >= 0:
@@ -104,7 +105,9 @@ func _show_selected_play(index: int) -> void:
 		return
 	var play := game.hand[index]
 	_screener_controls.visible = play.supports_partner()
-	if play.is_heat_check:
+	if play.resolution == Play.Resolution.SETUP:
+		_card_detail.text = "Develops the play without taking a shot."
+	elif play.is_heat_check:
 		_card_detail.text = "Heat Check: the shooter needs full heat."
 	elif play.grants_next_possession_call:
 		_card_detail.text = "Adds 1 Play Call to your next possession."
@@ -148,7 +151,11 @@ func _on_call_play() -> void:
 		GameState.PlayResult.MISS:
 			feedback = "%s missed %s." % [shooter.display_name, play.display_name]
 		GameState.PlayResult.REBOUND:
-			feedback = "Offensive rebound on %s. You keep the ball." % play.display_name
+			feedback = "%s grabbed the offensive rebound." % game.ball_handler.display_name
+		GameState.PlayResult.SETUP:
+			feedback = "%s set up the offense." % play.display_name
+		GameState.PlayResult.TURNOVER:
+			feedback = "Turnover on %s." % play.display_name
 
 	_court.reset_formation()
 	var bindings: Dictionary[StringName, CourtPlayer] = {&"handler": _court_player(shooter)}
