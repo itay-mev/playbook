@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/play.gd" id="1_play"]
+
+[resource]
+script = ExtResource("1_play")
+id = &"alley_oop"
+display_name = "Alley-Oop"
+call_cost = 2
+points = 2
+make_chance = 0.68
+tags = Array[StringName]([&"cut"])
+previous_play_tag = &"cut"
+chain_make_bonus = 0.22
