@@ -6,3 +6,10 @@ extends Resource
 @export_range(1, 3) var call_cost: int = 1:
 	set(value):
 		call_cost = clampi(value, 1, 3)
+@export_range(1, 3) var points: int = 2:
+	set(value):
+		points = clampi(value, 1, 3)
+@export_range(0.0, 1.0) var make_chance: float = 1.0
+@export var tags: Array[StringName] = []
+@export var previous_play_tag: StringName
+@export_range(0.0, 1.0) var chain_make_bonus: float = 0.0
