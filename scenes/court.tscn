@@ -1,0 +1,38 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/court_view.gd" id="1_court"]
+[ext_resource type="Script" path="res://scripts/court_player.gd" id="2_player"]
+[ext_resource type="Script" path="res://scripts/court_ball.gd" id="3_ball"]
+[ext_resource type="Script" path="res://scripts/play_animation_sequence.gd" id="4_sequence"]
+[ext_resource type="Resource" path="res://resources/animations/pick_and_roll.tres" id="5_pick_and_roll"]
+
+[node name="Court" type="Node2D"]
+script = ExtResource("1_court")
+catalog_sequences = Array[ExtResource("4_sequence")]([ExtResource("5_pick_and_roll")])
+
+[node name="Players" type="Node2D" parent="."]
+
+[node name="PG" type="Node2D" parent="Players"]
+position = Vector2(390, 490)
+script = ExtResource("2_player")
+
+[node name="SG" type="Node2D" parent="Players"]
+position = Vector2(625, 370)
+script = ExtResource("2_player")
+
+[node name="SF" type="Node2D" parent="Players"]
+position = Vector2(150, 345)
+script = ExtResource("2_player")
+
+[node name="PF" type="Node2D" parent="Players"]
+position = Vector2(220, 245)
+script = ExtResource("2_player")
+
+[node name="C" type="Node2D" parent="Players"]
+position = Vector2(540, 200)
+script = ExtResource("2_player")
+
+[node name="Ball" type="Node2D" parent="."]
+position = Vector2(402, 490)
+z_index = 1
+script = ExtResource("3_ball")
