@@ -8,8 +8,6 @@ const HAND_SIZE: int = 5
 const CALLS_PER_POSSESSION: int = 3
 const DEFAULT_POSSESSIONS_PER_SIDE: int = 8
 const MAX_OPPONENT_PLAYS: int = 2
-const STARTER_PLAYBOOK: Deck = preload("res://resources/decks/starter_playbook.tres")
-const OPPONENT_PLAYBOOK: Deck = preload("res://resources/decks/opponent_playbook.tres")
 
 class PlayerCondition extends RefCounted:
 	var heat: int = 0
@@ -65,22 +63,6 @@ var _opponent_conditions: Dictionary[Player, PlayerCondition] = {}
 var _possession_participants: Array[Player] = []
 var _opponent_roster: Array[Player] = []
 var _next_opponent_shooter: int = 0
-
-
-## The playable alpha matchup. The regular constructor also supports manually driven opponents.
-static func start_alpha_game(starting_roster: Array[Player] = [], seed: int = 0) -> GameState:
-	var opponents: Array[Player] = []
-	for position: Player.Position in Player.Position.values():
-		var player := Player.new()
-		var position_name: String = Player.Position.keys()[position]
-		player.id = StringName("opponent_" + position_name.to_lower())
-		player.display_name = "Opponent " + position_name
-		player.position = position
-		opponents.append(player)
-	return GameState.new(
-		starting_roster, STARTER_PLAYBOOK, DEFAULT_POSSESSIONS_PER_SIDE, seed,
-		OPPONENT_PLAYBOOK, opponents,
-	)
 
 
 func _init(

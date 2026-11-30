@@ -90,8 +90,8 @@ func test_miss_that_ends_either_possession_advances_the_loop_once() -> void:
 
 
 func test_seeded_alpha_match_reaches_the_buzzer_at_eight_possessions_each() -> void:
-	var game := GameState.start_alpha_game([], 23)
-	var replay := GameState.start_alpha_game([], 23)
+	var game := AlphaMatch.start([], 23)
+	var replay := AlphaMatch.start([], 23)
 	for _possession in range(GameState.DEFAULT_POSSESSIONS_PER_SIDE):
 		assert_false(game.is_final)
 		assert_eq(game.active_side, GameState.Side.PLAYER)
