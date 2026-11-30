@@ -12,3 +12,4 @@ make_chance = 0.51
 tags = Array[StringName]([&"perimeter"])
 previous_play_tag = &"drive"
 chain_make_bonus = 0.21
+ends_possession_on_miss = true

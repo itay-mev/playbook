@@ -16,3 +16,5 @@ extends Resource
 @export var is_heat_check: bool = false
 ## A successful offensive rebound overrides this when the shot misses.
 @export var ends_possession_on_miss: bool = false
+## An accepted call queues one extra Play Call on that side's next possession.
+@export var grants_next_possession_call: bool = false

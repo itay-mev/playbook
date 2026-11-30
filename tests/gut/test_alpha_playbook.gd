@@ -5,6 +5,8 @@ const STARTER_PLAYBOOK: Deck = preload("res://resources/decks/starter_playbook.t
 const PICK_AND_ROLL: Play = preload("res://resources/plays/pick_and_roll.tres")
 const KICK_OUT_THREE: Play = preload("res://resources/plays/kick_out_three.tres")
 const POST_UP: Play = preload("res://resources/plays/post_up.tres")
+const CORNER_THREE: Play = preload("res://resources/plays/corner_three.tres")
+const FAST_BREAK: Play = preload("res://resources/plays/fast_break.tres")
 const LOGO_THREE: Play = preload("res://resources/plays/logo_three.tres")
 
 
@@ -65,19 +67,12 @@ func test_pick_and_roll_boosts_kick_out_three_only_in_the_same_possession() -> v
 	var deck := Deck.new()
 	deck.plays = [PICK_AND_ROLL, KICK_OUT_THREE]
 
-	var rng := RandomNumberGenerator.new()
-	var seed_for_chain := -1
 	# Use a roll in the gap between the base and boosted odds for the second call.
-	for candidate in range(128):
-		rng.seed = candidate
-		rng.randf()
-		var roll := rng.randf()
-		if roll >= KICK_OUT_THREE.make_chance and roll < (
-			KICK_OUT_THREE.make_chance + KICK_OUT_THREE.chain_make_bonus
-		):
-			seed_for_chain = candidate
-			break
-	assert_true(seed_for_chain >= 0, "Expected a seed that exercises the chain bonus")
+	var seed_for_chain := _seed_for_roll(
+		KICK_OUT_THREE.make_chance,
+		KICK_OUT_THREE.make_chance + KICK_OUT_THREE.chain_make_bonus,
+		1,
+	)
 
 	var chained := GameState.new([], deck, 2, seed_for_chain)
 	var across_possessions := GameState.new([], deck, 2, seed_for_chain)
@@ -108,14 +103,7 @@ func test_logo_three_uses_the_current_players_heat() -> void:
 	shooter.heat_cap = 1
 	shooter.exhaustion_make_penalty = 0.0
 	var teammate := Player.new()
-	var rng := RandomNumberGenerator.new()
-	var seed_for_make := -1
-	for candidate in range(128):
-		rng.seed = candidate
-		if rng.randf() < POST_UP.make_chance:
-			seed_for_make = candidate
-			break
-	assert_true(seed_for_make >= 0, "Expected a seed that makes the Post Up")
+	var seed_for_make := _seed_for_roll(0.0, POST_UP.make_chance)
 
 	var game := GameState.new([shooter, teammate], deck, 2, seed_for_make)
 	assert_eq(game.call_play(1, shooter), GameState.PlayResult.ILLEGAL)
@@ -129,3 +117,92 @@ func test_logo_three_uses_the_current_players_heat() -> void:
 	assert_eq(game.call_play(logo_index, teammate), GameState.PlayResult.ILLEGAL)
 	assert_ne(game.call_play(logo_index, shooter), GameState.PlayResult.ILLEGAL)
 	assert_eq(game.play_calls, 0)
+
+
+func test_starter_fast_break_adds_one_call_to_the_next_own_possession_even_after_a_miss() -> void:
+	var seed_for_miss := _seed_for_roll(FAST_BREAK.make_chance, 1.0)
+	var game := GameState.new([], STARTER_PLAYBOOK, 4, seed_for_miss)
+	var base_calls := GameState.CALLS_PER_POSSESSION
+	game.end_possession()
+	game.end_possession()
+
+	assert_eq(game.call_play(game.hand.find(FAST_BREAK)), GameState.PlayResult.MISS)
+	assert_eq(game.play_calls, base_calls - FAST_BREAK.call_cost)
+	game.end_possession()
+	assert_eq(game.active_side, GameState.Side.OPPONENT)
+	assert_eq(game.play_calls, base_calls)
+	game.end_possession()
+	assert_eq(game.active_side, GameState.Side.PLAYER)
+	assert_eq(game.play_calls, base_calls + 1)
+	game.end_possession()
+	game.end_possession()
+	assert_eq(game.active_side, GameState.Side.PLAYER)
+	assert_eq(game.play_calls, base_calls)
+
+
+func test_fast_break_duplicates_queue_one_call_per_side() -> void:
+	var deck := Deck.new()
+	deck.plays = [FAST_BREAK, FAST_BREAK]
+	var game := GameState.new([], deck, 3)
+	var base_calls := GameState.CALLS_PER_POSSESSION
+
+	assert_ne(game.call_play(0), GameState.PlayResult.ILLEGAL)
+	assert_ne(game.call_play(0), GameState.PlayResult.ILLEGAL)
+	game.end_possession()
+	assert_eq(game.active_side, GameState.Side.OPPONENT)
+	assert_eq(game.play_calls, base_calls)
+	assert_ne(game.call_play(0), GameState.PlayResult.ILLEGAL)
+	assert_ne(game.call_play(0), GameState.PlayResult.ILLEGAL)
+	game.end_possession()
+	assert_eq(game.play_calls, base_calls + 1)
+	game.end_possession()
+	assert_eq(game.play_calls, base_calls + 1)
+	game.end_possession()
+	assert_eq(game.play_calls, base_calls)
+	game.end_possession()
+	assert_eq(game.play_calls, base_calls)
+
+
+func test_rejected_fast_break_does_not_queue_a_call() -> void:
+	var deck := Deck.new()
+	deck.plays = [POST_UP, KICK_OUT_THREE, FAST_BREAK]
+	var game := GameState.new([], deck, 2)
+
+	assert_ne(game.call_play(0), GameState.PlayResult.ILLEGAL)
+	assert_ne(game.call_play(0), GameState.PlayResult.ILLEGAL)
+	assert_eq(game.play_calls, 0)
+	assert_eq(game.call_play(0), GameState.PlayResult.ILLEGAL)
+	game.end_possession()
+	game.end_possession()
+	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION)
+
+
+func test_starter_corner_three_can_be_rebounded_through_the_power_forward() -> void:
+	var forward := Player.new()
+	forward.position = Player.Position.PF
+	forward.ability = GlassCleaner.new()
+	var seed_for_rebound := _seed_for_roll(CORNER_THREE.make_chance, 1.0, 0, 0.35)
+	var game := GameState.new([forward], STARTER_PLAYBOOK, 2, seed_for_rebound)
+	var unassisted := GameState.new([forward], STARTER_PLAYBOOK, 2, seed_for_rebound)
+	var corner_index := game.hand.find(CORNER_THREE)
+
+	assert_eq(game.call_play(corner_index, forward), GameState.PlayResult.REBOUND)
+	assert_eq(game.active_side, GameState.Side.PLAYER)
+	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION - CORNER_THREE.call_cost)
+	assert_eq(unassisted.call_play(corner_index), GameState.PlayResult.MISS)
+	assert_eq(unassisted.active_side, GameState.Side.OPPONENT)
+
+
+func _seed_for_roll(
+	minimum: float, maximum: float, preceding_rolls: int = 0, following_roll_maximum: float = 1.0,
+) -> int:
+	var rng := RandomNumberGenerator.new()
+	for candidate in range(128):
+		rng.seed = candidate
+		for index in range(preceding_rolls):
+			rng.randf()
+		var roll := rng.randf()
+		if roll >= minimum and roll < maximum and rng.randf() < following_roll_maximum:
+			return candidate
+	fail_test("No seed matched the requested outcomes.")
+	return 0
