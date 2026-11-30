@@ -124,12 +124,18 @@ func test_help_read_connects_the_handler_to_a_distinct_shooter() -> void:
 	assert_false(opening_help.visible)
 
 
-func test_no_help_read_offers_a_handler_finish_through_a_defensive_rebound() -> void:
-	_main._start_game(_miss_seed())
+func test_later_screen_offers_a_handler_finish_through_a_defensive_rebound() -> void:
+	_main._start_game(1)
 	var game: GameState = _main.game
 	var pg := _court.get_player(&"PG")
 	_press("%CallPlay")
-	assert_true(game.possession_context.set_defensive_read())
+	_finish_animation()
+	assert_string_contains(_main.get_node("%CourtRead").text, "Defense helps off SG #12")
+	_press("%EndPossession")
+	_press("%EndPossession")
+	assert_eq(game.possession_number, 3)
+	assert_true(_select_play(&"pick_and_roll"))
+	_press("%CallPlay")
 	_finish_animation()
 
 	assert_string_contains(_main.get_node("%CourtRead").text, "Defense stays home")
@@ -145,22 +151,23 @@ func test_no_help_read_offers_a_handler_finish_through_a_defensive_rebound() -> 
 	assert_string_contains(_detail.text, "PG #4 shoots")
 
 	var position_before := pg.position
+	var score_before := _score.text
 	_press("%CallPlay")
 	assert_eq(_court.ball.handler, pg)
 	assert_eq(pg.position, position_before)
-	assert_eq(game.possession_number, 2)
-	assert_string_contains(_main.get_node("%Possession").text, "Possession 1")
+	assert_eq(game.possession_number, 4)
+	assert_string_contains(_main.get_node("%Possession").text, "Possession 3")
 	var animation := _court._sequence_tween
 	animation.pause()
 	animation.custom_step(1.09)
 	assert_null(_court.ball.handler)
 	assert_ne(pg.position, position_before)
 	assert_string_contains(_feedback.text, "PG #4 missed Finish Drive")
-	assert_eq(_score.text, "You 0  –  0 Opponent")
+	assert_eq(_score.text, score_before)
 	_finish_animation()
 
 	assert_eq(game.active_side, GameState.Side.PLAYER)
-	assert_string_contains(_main.get_node("%Possession").text, "Possession 2")
+	assert_string_contains(_main.get_node("%Possession").text, "Possession 4")
 	assert_eq(game.get_player_heat(game.roster[Player.Position.PG]), 0)
 
 
@@ -314,13 +321,3 @@ func _hand_ids(game: GameState) -> Array[StringName]:
 	for play in game.hand:
 		ids.append(play.id)
 	return ids
-
-
-func _miss_seed() -> int:
-	var rng := RandomNumberGenerator.new()
-	for seed in range(100):
-		rng.seed = seed
-		if rng.randf() > 0.55:
-			return seed
-	fail_test("Expected a seed with a missed Finish Drive.")
-	return 0

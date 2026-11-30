@@ -311,6 +311,8 @@ func _on_call_play() -> void:
 
 
 func _play_setup(event: GameState.PossessionEvent) -> bool:
+	if _pending_play.setup_phase == PossessionContext.Phase.SCREEN:
+		AlphaMatch.apply_demo_screen_coverage(game)
 	var handler := _court_player(event.handler)
 	if _pending_play.setup_phase == PossessionContext.Phase.SET and handler != null:
 		_feedback.text = "%s resets the offense." % _starter_label(event.handler)
