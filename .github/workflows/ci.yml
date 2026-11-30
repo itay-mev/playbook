@@ -19,7 +19,7 @@ jobs:
     container: barichello/godot-ci:4.5.1
     steps:
       - uses: actions/checkout@v4
-      - run: apt-get update && apt-get install -y --no-install-recommends python3
+      - run: apt-get update && apt-get install -y --no-install-recommends libfontconfig1 python3
       - run: bash ci/run-tests.sh test
       - uses: actions/upload-artifact@v4
         if: always()
@@ -33,7 +33,7 @@ jobs:
     container: barichello/godot-ci:4.5.1
     steps:
       - uses: actions/checkout@v4
-      - run: apt-get update && apt-get install -y --no-install-recommends python3
+      - run: apt-get update && apt-get install -y --no-install-recommends libfontconfig1 python3
       - run: bash ci/run-tests.sh smoke
       - run: bash ci/lint.sh
 
@@ -43,6 +43,7 @@ jobs:
     container: barichello/godot-ci:4.5.1
     steps:
       - uses: actions/checkout@v4
+      - run: apt-get update && apt-get install -y --no-install-recommends libfontconfig1
       - run: bash ci/run-tests.sh smoke
 
   export:
@@ -51,6 +52,7 @@ jobs:
     container: barichello/godot-ci:4.5.1
     steps:
       - uses: actions/checkout@v4
+      - run: apt-get update && apt-get install -y --no-install-recommends libfontconfig1
       - run: bash ci/run-tests.sh smoke
       - name: Export the release build
         run: |
