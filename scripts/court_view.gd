@@ -9,6 +9,14 @@ signal sequence_completed(play_id: StringName)
 @onready var _players: Node2D = $Players
 
 var _sequence_tween: Tween
+var _starting_positions: Dictionary[CourtPlayer, Vector2] = {}
+
+
+func _ready() -> void:
+	for child in _players.get_children():
+		var player := child as CourtPlayer
+		_starting_positions[player] = player.position
+	reset_formation()
 
 
 func get_player(slot: StringName) -> CourtPlayer:
@@ -17,6 +25,12 @@ func get_player(slot: StringName) -> CourtPlayer:
 
 func is_playing() -> bool:
 	return _sequence_tween != null
+
+
+func reset_formation() -> void:
+	for player in _starting_positions:
+		player.position = _starting_positions[player]
+	ball.attach_to(get_player(&"PG"))
 
 
 ## Start the configured animation for the play ID with the caller's role bindings.
@@ -97,7 +111,8 @@ func _finish_sequence(play_id: StringName) -> void:
 func _draw() -> void:
 	var floor_rect := Rect2(40.0, 40.0, 700.0, 540.0)
 	var markings := Color(0.9, 0.86, 0.77)
-	draw_rect(floor_rect, Color(0.47, 0.29, 0.18))
+	draw_rect(floor_rect, Color("#9c6546"))
+	draw_rect(Rect2(275.0, 40.0, 230.0, 220.0), Color("#805039"))
 	draw_rect(floor_rect, markings, false, 2.0)
 	draw_rect(Rect2(275.0, 40.0, 230.0, 220.0), markings, false, 2.0)
 	draw_arc(Vector2(390.0, 260.0), 64.0, 0.0, PI, 32, markings, 2.0, true)

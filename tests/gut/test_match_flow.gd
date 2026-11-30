@@ -18,6 +18,7 @@ func test_play_through_the_scene_and_restart_at_a_fresh_tipoff() -> void:
 	var hand: ItemList = _main.get_node("%Hand")
 	var shooter: OptionButton = _main.get_node("%Shooter")
 	var screener: OptionButton = _main.get_node("%Screener")
+	var court: CourtView = _main.get_node("%Court")
 	var opening_help: Label = _main.get_node("%OpeningHelp")
 	var opening_ids := _hand_ids(game)
 	var expected_abilities: Array[Script] = [
@@ -37,6 +38,8 @@ func test_play_through_the_scene_and_restart_at_a_fresh_tipoff() -> void:
 	assert_string_contains(opening_help.text, "Play Calls")
 	assert_eq(shooter.get_selected_id(), Player.Position.PG)
 	assert_eq(screener.get_selected_id(), Player.Position.C)
+	assert_eq(shooter.get_item_text(shooter.selected), "PG  #4")
+	assert_eq(screener.get_item_text(screener.selected), "C  #45")
 
 	for position in Player.Position.values():
 		assert_eq(game.roster[position].position, position)
@@ -51,17 +54,33 @@ func test_play_through_the_scene_and_restart_at_a_fresh_tipoff() -> void:
 	assert_eq(game.play_calls, 2)
 	assert_eq(game.get_player_exhaustion(game.roster[Player.Position.SG]), 1)
 	assert_eq(game.get_player_exhaustion(game.roster[Player.Position.PF]), 1)
+	assert_true(court.is_visible_in_tree())
+	assert_true(court.is_playing())
+	assert_eq(court.ball.handler, court.get_player(&"SG"))
+	assert_true(_main.get_node("%CallPlay").disabled)
+	assert_true(_main.get_node("%EndPossession").disabled)
+	assert_true(shooter.disabled)
+	assert_true(screener.disabled)
+	_press("%CallPlay")
+	_press("%EndPossession")
+	assert_eq(game.hand.size(), 4)
+	assert_eq(game.possession_number, 1)
+	_finish_animation(court)
+	assert_eq(court.ball.handler, court.get_player(&"PF"))
 	assert_false(_main.get_node("%ScreenerControls").visible)
+	assert_false(_main.get_node("%EndPossession").disabled)
 
 	_press("%EndPossession")
 	assert_eq(game.possession_number, 2)
 	assert_false(opening_help.visible)
 	assert_eq(game.active_side, GameState.Side.PLAYER)
 	assert_eq(hand.item_count, 5)
+	assert_eq(court.ball.handler, court.get_player(&"PG"))
 
 	for possession in range(2, GameState.DEFAULT_POSSESSIONS_PER_SIDE + 1):
 		assert_eq(game.possession_number, possession)
 		_press("%CallPlay")
+		_finish_animation(court)
 		if not game.is_final and game.possession_number == possession:
 			_press("%EndPossession")
 
@@ -87,6 +106,7 @@ func test_play_through_the_scene_and_restart_at_a_fresh_tipoff() -> void:
 	assert_eq(hand.item_count, 5)
 	assert_true(opening_help.is_visible_in_tree())
 	assert_false(_main.get_node("%Result").visible)
+	assert_eq(court.ball.handler, court.get_player(&"PG"))
 	for player in fresh.roster:
 		assert_eq(fresh.get_player_heat(player), 0)
 		assert_eq(fresh.get_player_exhaustion(player), 0)
@@ -130,6 +150,13 @@ func _press(path: String) -> void:
 	button.grab_focus()
 	_viewport.push_input(GutInputFactory.action_down("ui_accept"))
 	_viewport.push_input(GutInputFactory.action_up("ui_accept"))
+
+
+func _finish_animation(court: CourtView) -> void:
+	if court.is_playing():
+		var animation := court._sequence_tween
+		animation.pause()
+		animation.custom_step(5.0)
 
 
 func _hand_ids(game: GameState) -> Array[StringName]:

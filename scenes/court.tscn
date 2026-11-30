@@ -15,24 +15,58 @@ catalog_sequences = Array[ExtResource("4_sequence")]([ExtResource("5_pick_and_ro
 [node name="PG" type="Node2D" parent="Players"]
 position = Vector2(390, 490)
 script = ExtResource("2_player")
+jersey_number = 4
 
 [node name="SG" type="Node2D" parent="Players"]
 position = Vector2(625, 370)
 script = ExtResource("2_player")
+jersey_number = 12
 
 [node name="SF" type="Node2D" parent="Players"]
 position = Vector2(150, 345)
 script = ExtResource("2_player")
+jersey_number = 21
 
 [node name="PF" type="Node2D" parent="Players"]
 position = Vector2(220, 245)
 script = ExtResource("2_player")
+jersey_number = 33
 
 [node name="C" type="Node2D" parent="Players"]
 position = Vector2(540, 200)
 script = ExtResource("2_player")
+jersey_number = 45
+
+[node name="AwayPG" type="Node2D" parent="Players"]
+position = Vector2(335, 352)
+script = ExtResource("2_player")
+team = 1
+jersey_number = 3
+
+[node name="AwaySG" type="Node2D" parent="Players"]
+position = Vector2(552, 331)
+script = ExtResource("2_player")
+team = 1
+jersey_number = 11
+
+[node name="AwaySF" type="Node2D" parent="Players"]
+position = Vector2(210, 327)
+script = ExtResource("2_player")
+team = 1
+jersey_number = 24
+
+[node name="AwayPF" type="Node2D" parent="Players"]
+position = Vector2(283, 212)
+script = ExtResource("2_player")
+team = 1
+jersey_number = 32
+
+[node name="AwayC" type="Node2D" parent="Players"]
+position = Vector2(463, 145)
+script = ExtResource("2_player")
+team = 1
+jersey_number = 50
 
 [node name="Ball" type="Node2D" parent="."]
-position = Vector2(402, 490)
 z_index = 1
 script = ExtResource("3_ball")
