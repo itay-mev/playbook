@@ -32,7 +32,25 @@ func test_invalid_roles_leave_the_court_idle() -> void:
 	assert_signal_not_emitted(_court, "sequence_completed")
 
 
+func test_unmapped_play_leaves_the_court_idle() -> void:
+	var play := Play.new()
+	play.id = &"unmapped_play"
+	play.display_name = "Pick and Roll"
+	var bindings: Dictionary[StringName, CourtPlayer] = {
+		&"handler": _court.get_player(&"PG"),
+		&"screener": _court.get_player(&"PF"),
+	}
+	watch_signals(_court)
+	assert_false(_court.play_named(play, bindings))
+	assert_false(_court.play_named(null, bindings))
+	assert_false(_court.is_playing())
+	assert_null(_court.ball.handler)
+	assert_signal_not_emitted(_court, "sequence_completed")
+
+
 func _assert_pick_and_roll(handler_slot: StringName, screener_slot: StringName) -> void:
+	var play := Play.new()
+	play.id = &"pick_and_roll"
 	var handler := _court.get_player(handler_slot)
 	var screener := _court.get_player(screener_slot)
 	var bindings: Dictionary[StringName, CourtPlayer] = {
@@ -50,13 +68,13 @@ func _assert_pick_and_roll(handler_slot: StringName, screener_slot: StringName) 
 		PlayAnimationStep.Primitive.KICK,
 	]
 	watch_signals(_court)
-	assert_true(_court.play_sequence(_sequence, bindings))
+	assert_true(_court.play_named(play, bindings))
 	var animation := _court._sequence_tween
 	if animation == null:
 		return
 	animation.pause()
 	assert_eq(_court.ball.handler, handler)
-	assert_false(_court.play_sequence(_sequence, bindings))
+	assert_false(_court.play_named(play, bindings))
 
 	assert_eq(steps.size(), primitives.size())
 	_assert_movement(animation, steps[0], primitives[0], handler, screener)

@@ -1,11 +1,14 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/court_view.gd" id="1_court"]
 [ext_resource type="Script" path="res://scripts/court_player.gd" id="2_player"]
 [ext_resource type="Script" path="res://scripts/court_ball.gd" id="3_ball"]
+[ext_resource type="Script" path="res://scripts/play_animation_sequence.gd" id="4_sequence"]
+[ext_resource type="Resource" path="res://resources/animations/pick_and_roll.tres" id="5_pick_and_roll"]
 
 [node name="Court" type="Node2D"]
 script = ExtResource("1_court")
+catalog_sequences = Array[ExtResource("4_sequence")]([ExtResource("5_pick_and_roll")])
 
 [node name="Players" type="Node2D" parent="."]
 

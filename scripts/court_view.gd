@@ -3,6 +3,8 @@ extends Node2D
 
 signal sequence_completed(play_id: StringName)
 
+@export var catalog_sequences: Array[PlayAnimationSequence] = []
+
 @onready var ball: CourtBall = $Ball
 @onready var _players: Node2D = $Players
 
@@ -15,6 +17,16 @@ func get_player(slot: StringName) -> CourtPlayer:
 
 func is_playing() -> bool:
 	return _sequence_tween != null
+
+
+## Start the configured animation for the play ID with the caller's role bindings.
+func play_named(play: Play, role_bindings: Dictionary[StringName, CourtPlayer]) -> bool:
+	if play == null:
+		return false
+	for sequence in catalog_sequences:
+		if sequence != null and sequence.play_id == play.id:
+			return play_sequence(sequence, role_bindings)
+	return false
 
 
 func play_sequence(
