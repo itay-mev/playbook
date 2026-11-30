@@ -1,0 +1,8 @@
+/.godot/
+/.tools/
+/build/
+/dist/
+/export/
+/exports/
+/test-results/
+__pycache__/
