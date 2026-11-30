@@ -6,6 +6,7 @@ enum Position { PG, SG, SF, PF, C }
 @export var id: StringName
 @export var display_name: String
 @export var position: Position = Position.PG
+@export var ability: Ability
 @export_range(1, 20, 1, "or_greater") var heat_cap: int = 3:
 	set(value):
 		heat_cap = maxi(value, 1)
