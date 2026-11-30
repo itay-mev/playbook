@@ -11,11 +11,11 @@ func before_each() -> void:
 	_sequence = load("res://resources/animations/pick_and_roll.tres") as PlayAnimationSequence
 
 
-func test_pick_and_roll_runs_with_sg_and_c() -> void:
+func test_catalog_pick_and_roll_runs_with_sg_and_c() -> void:
 	_assert_pick_and_roll(&"SG", &"C")
 
 
-func test_pick_and_roll_runs_with_pg_and_pf() -> void:
+func test_catalog_pick_and_roll_runs_with_pg_and_pf() -> void:
 	_assert_pick_and_roll(&"PG", &"PF")
 
 
@@ -49,8 +49,10 @@ func test_unmapped_play_leaves_the_court_idle() -> void:
 
 
 func _assert_pick_and_roll(handler_slot: StringName, screener_slot: StringName) -> void:
-	var play := Play.new()
-	play.id = &"pick_and_roll"
+	var play := load("res://resources/plays/pick_and_roll.tres") as Play
+	assert_not_null(play, "The catalog should provide Pick and Roll as a Play resource.")
+	if play == null:
+		return
 	var handler := _court.get_player(handler_slot)
 	var screener := _court.get_player(screener_slot)
 	var bindings: Dictionary[StringName, CourtPlayer] = {
