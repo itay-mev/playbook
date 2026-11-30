@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/play.gd" id="1_play"]
+
+[resource]
+script = ExtResource("1_play")
+id = &"corner_three"
+display_name = "Corner Three"
+call_cost = 2
+points = 3
+make_chance = 0.51
+tags = Array[StringName]([&"perimeter"])
+previous_play_tag = &"drive"
+chain_make_bonus = 0.21
+ends_possession_on_miss = true

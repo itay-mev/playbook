@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/play.gd" id="1_play"]
+
+[resource]
+script = ExtResource("1_play")
+id = &"fast_break"
+display_name = "Fast Break"
+call_cost = 1
+points = 2
+make_chance = 0.45
+tags = Array[StringName]([&"fast_break"])
+grants_next_possession_call = true
