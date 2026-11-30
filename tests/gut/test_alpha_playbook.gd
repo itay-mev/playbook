@@ -46,7 +46,7 @@ func test_catalog_loads_unique_plays_with_valid_effects() -> void:
 
 
 func test_fixed_starter_playbook_draws_a_legal_opening_hand() -> void:
-	var game := GameState.new([], STARTER_PLAYBOOK)
+	var game := AlphaMatch.start()
 	var expected_ids: Array[StringName] = [
 		&"pick_and_roll", &"kick_out_three", &"isolation_drive", &"corner_three", &"post_up",
 	]
@@ -59,9 +59,11 @@ func test_fixed_starter_playbook_draws_a_legal_opening_hand() -> void:
 	assert_eq(game.hand.size(), GameState.HAND_SIZE)
 	assert_eq(actual_ids, expected_ids)
 	assert_eq(game.call_play(0), GameState.PlayResult.SETUP)
-	assert_eq(game.play_calls, 2)
-	assert_ne(game.call_play(0), GameState.PlayResult.ILLEGAL)
-	assert_eq(game.active_side, GameState.Side.OPPONENT)
+	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION)
+	assert_eq(game.possession_context.phase, PossessionContext.Phase.SCREEN)
+	assert_ne(game.call_play(0, game.roster[1]), GameState.PlayResult.ILLEGAL)
+	assert_eq(game.active_side, GameState.Side.PLAYER)
+	assert_eq(game.possession_number, 2)
 
 
 func test_pick_and_roll_boosts_kick_out_three_only_in_the_same_possession() -> void:
@@ -74,19 +76,27 @@ func test_pick_and_roll_boosts_kick_out_three_only_in_the_same_possession() -> v
 		KICK_OUT_THREE.make_chance + KICK_OUT_THREE.chain_make_bonus,
 	)
 
-	var chained := GameState.new([], deck, 2, seed_for_chain)
-	var across_possessions := GameState.new([], deck, 2, seed_for_chain)
-	assert_eq(chained.call_play(0), GameState.PlayResult.SETUP)
-	assert_eq(chained.call_play(0), GameState.PlayResult.MAKE)
+	var handler := Player.new()
+	var shooter := Player.new()
+	shooter.position = Player.Position.SG
+	var screener := Player.new()
+	screener.position = Player.Position.C
+	var helper := Player.new()
+	helper.position = Player.Position.SG
+	var opponent_deck := Deck.new()
+	var chained := GameState.new([handler, shooter, screener], deck, 2, seed_for_chain, opponent_deck, [helper])
+	var across := GameState.new([handler, shooter, screener], deck, 2, seed_for_chain, opponent_deck, [helper])
+	assert_eq(chained.call_play(0, handler, screener), GameState.PlayResult.SETUP)
+	assert_eq(chained.call_play(0, shooter), GameState.PlayResult.MAKE)
+	assert_eq(chained.player_score, 3)
 
-	assert_eq(across_possessions.call_play(0), GameState.PlayResult.SETUP)
-	across_possessions.end_possession()
-	assert_false(across_possessions.previous_play_has_tag(&"pick_and_roll"))
-	across_possessions.end_possession()
-	assert_eq(
-		across_possessions.call_play(across_possessions.hand.find(KICK_OUT_THREE)),
-		GameState.PlayResult.MISS,
-	)
+	assert_eq(across.call_play(0, handler, screener), GameState.PlayResult.SETUP)
+	across.end_possession()
+	assert_false(across.previous_play_has_tag(&"pick_and_roll"))
+	assert_eq(across.active_side, GameState.Side.PLAYER)
+	var kick_out_index := across.hand.find(KICK_OUT_THREE)
+	assert_eq(across.preview_call(kick_out_index, shooter).reason, PlayContext.IllegalReason.WRONG_PHASE)
+	assert_eq(across.call_play(kick_out_index, shooter), GameState.PlayResult.ILLEGAL)
 
 
 func test_logo_three_uses_the_current_players_heat() -> void:

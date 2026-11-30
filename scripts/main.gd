@@ -135,14 +135,8 @@ func _on_call_play() -> void:
 	var feedback: String
 	match outcome:
 		GameState.PlayResult.ILLEGAL:
-			if play.is_heat_check and game.get_player_heat(shooter) < shooter.heat_cap:
-				_feedback.text = "%s needs full heat to call %s." % [
-					shooter.display_name, play.display_name,
-				]
-			else:
-				_feedback.text = "You need more Play Calls to run %s with these players." % (
-					play.display_name
-				)
+			var reason := game.preview_call(index, shooter, screener).reason
+			_feedback.text = _illegal_call_feedback(reason, play, shooter)
 			return
 		GameState.PlayResult.MAKE:
 			feedback = "%s made %s for %d points." % [
@@ -177,6 +171,29 @@ func _on_call_play() -> void:
 		_refresh(index)
 	if animated and not game.is_final:
 		_hand.grab_focus()
+
+
+func _illegal_call_feedback(reason: PlayContext.IllegalReason, play: Play, shooter: Player) -> String:
+	match reason:
+		PlayContext.IllegalReason.INSUFFICIENT_HEAT:
+			return "%s needs full heat to call %s." % [shooter.display_name, play.display_name]
+		PlayContext.IllegalReason.INSUFFICIENT_CALLS:
+			return "You need more Play Calls to run %s with these players." % play.display_name
+		PlayContext.IllegalReason.WRONG_PHASE:
+			return "%s is unavailable in the current offense." % play.display_name
+		PlayContext.IllegalReason.WRONG_HANDLER:
+			return "%s must run %s as the current ball handler." % [
+				game.ball_handler.display_name, play.display_name,
+			]
+		PlayContext.IllegalReason.NO_HELP_READ:
+			return "The defense is staying with its assignments."
+		PlayContext.IllegalReason.PASSING_LANE_CLOSED:
+			return "The passing lane to %s is closed." % shooter.display_name
+		PlayContext.IllegalReason.RECEIVER_NOT_SPACED:
+			return "%s needs to be on the perimeter." % shooter.display_name
+		PlayContext.IllegalReason.SELF_PASS:
+			return "Select a teammate to receive the pass."
+	return "%s is unavailable with these players." % play.display_name
 
 
 func _on_end_possession() -> void:

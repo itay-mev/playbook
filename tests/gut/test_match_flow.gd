@@ -48,15 +48,21 @@ func test_play_through_the_scene_and_restart_at_a_fresh_tipoff() -> void:
 	shooter.select(shooter.get_item_index(Player.Position.SG))
 	shooter.item_selected.emit(shooter.selected)
 	assert_eq(screener.get_item_index(Player.Position.SG), -1)
+	_press("%CallPlay")
+	assert_eq(game.hand.size(), 5)
+	assert_string_contains(_main.get_node("%Feedback").text, "current ball handler")
+
+	shooter.select(shooter.get_item_index(Player.Position.PG))
+	shooter.item_selected.emit(shooter.selected)
 	screener.select(screener.get_item_index(Player.Position.PF))
 	_press("%CallPlay")
 	assert_eq(game.hand.size(), 4)
-	assert_eq(game.play_calls, 2)
-	assert_eq(game.get_player_exhaustion(game.roster[Player.Position.SG]), 1)
+	assert_eq(game.play_calls, 3)
+	assert_eq(game.get_player_exhaustion(game.roster[Player.Position.PG]), 1)
 	assert_eq(game.get_player_exhaustion(game.roster[Player.Position.PF]), 1)
 	assert_true(court.is_visible_in_tree())
 	assert_true(court.is_playing())
-	assert_eq(court.ball.handler, court.get_player(&"SG"))
+	assert_eq(court.ball.handler, court.get_player(&"PG"))
 	assert_true(_main.get_node("%CallPlay").disabled)
 	assert_true(_main.get_node("%EndPossession").disabled)
 	assert_true(shooter.disabled)
@@ -113,6 +119,21 @@ func test_play_through_the_scene_and_restart_at_a_fresh_tipoff() -> void:
 	for player in fresh.opponent_roster:
 		assert_eq(fresh.get_player_heat(player, GameState.Side.OPPONENT), 0)
 		assert_eq(fresh.get_player_exhaustion(player, GameState.Side.OPPONENT), 0)
+
+
+func test_kick_out_reports_a_closed_help_read_through_the_existing_feedback() -> void:
+	var game: GameState = _main.game
+	var shooter: OptionButton = _main.get_node("%Shooter")
+	var court: CourtView = _main.get_node("%Court")
+	_press("%CallPlay")
+	_finish_animation(court)
+	shooter.select(shooter.get_item_index(Player.Position.SG))
+	shooter.item_selected.emit(shooter.selected)
+	assert_true(game.possession_context.set_defensive_read())
+	var hand_before := _hand_ids(game)
+	_press("%CallPlay")
+	assert_eq(_hand_ids(game), hand_before)
+	assert_string_contains(_main.get_node("%Feedback").text, "staying with its assignments")
 
 
 func test_heat_locked_card_remains_in_hand_and_explains_the_rejection() -> void:
