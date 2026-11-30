@@ -1,6 +1,197 @@
-[gd_scene format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+content_margin_left = 20.0
+content_margin_top = 16.0
+content_margin_right = 20.0
+content_margin_bottom = 16.0
+bg_color = Color(0.105, 0.145, 0.19, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
 [node name="Playbook" type="Node2D"]
 script = ExtResource("1_main")
+
+[node name="Interface" type="CanvasLayer" parent="."]
+
+[node name="Background" type="ColorRect" parent="Interface"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.055, 0.083, 0.113, 1)
+
+[node name="Margin" type="MarginContainer" parent="Interface"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 28.0
+offset_top = 20.0
+offset_right = -28.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Game" type="VBoxContainer" parent="Interface/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Header" type="HBoxContainer" parent="Interface/Margin/Game"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="Interface/Margin/Game/Header"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.7, 0.44, 1)
+theme_override_font_sizes/font_size = 21
+text = "Game 1"
+
+[node name="Possession" type="Label" parent="Interface/Margin/Game/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Calls" type="Label" parent="Interface/Margin/Game/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_alignment = 2
+
+[node name="Score" type="Label" parent="Interface/Margin/Game"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 35
+
+[node name="OpeningHelp" type="Label" parent="Interface/Margin/Game"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Suggested opening play: Pick and Roll with PG shooting and C screening. Spend Play Calls to run cards. You get 3 each possession, and PG discounts the first play they join."
+autowrap_mode = 2
+
+[node name="Offense" type="HBoxContainer" parent="Interface/Margin/Game"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="HandPanel" type="PanelContainer" parent="Interface/Margin/Game/Offense"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="Content" type="VBoxContainer" parent="Interface/Margin/Game/Offense/HandPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Interface/Margin/Game/Offense/HandPanel/Content"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Hand"
+
+[node name="Hand" type="ItemList" parent="Interface/Margin/Game/Offense/HandPanel/Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(295, 156)
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/v_separation = 6
+tooltip_text = "Cards show their base cost before player abilities apply."
+
+[node name="CardDetail" type="Label" parent="Interface/Margin/Game/Offense/HandPanel/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="Participants" type="HBoxContainer" parent="Interface/Margin/Game/Offense/HandPanel/Content"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="ShooterControls" type="HBoxContainer" parent="Interface/Margin/Game/Offense/HandPanel/Content/Participants"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Interface/Margin/Game/Offense/HandPanel/Content/Participants/ShooterControls"]
+layout_mode = 2
+text = "Shooter"
+
+[node name="Shooter" type="OptionButton" parent="Interface/Margin/Game/Offense/HandPanel/Content/Participants/ShooterControls"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ScreenerControls" type="HBoxContainer" parent="Interface/Margin/Game/Offense/HandPanel/Content/Participants"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Interface/Margin/Game/Offense/HandPanel/Content/Participants/ScreenerControls"]
+layout_mode = 2
+text = "Screener"
+
+[node name="Screener" type="OptionButton" parent="Interface/Margin/Game/Offense/HandPanel/Content/Participants/ScreenerControls"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="CallPlay" type="Button" parent="Interface/Margin/Game/Offense/HandPanel/Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "Call Play"
+
+[node name="StarterPanel" type="PanelContainer" parent="Interface/Margin/Game/Offense"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="Content" type="VBoxContainer" parent="Interface/Margin/Game/Offense/StarterPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Interface/Margin/Game/Offense/StarterPanel/Content"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Starters"
+
+[node name="Starters" type="Label" parent="Interface/Margin/Game/Offense/StarterPanel/Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(218, 0)
+layout_mode = 2
+theme_override_constants/line_spacing = 7
+
+[node name="EndPossession" type="Button" parent="Interface/Margin/Game"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 8
+text = "End Possession"
+
+[node name="Result" type="VBoxContainer" parent="Interface/Margin/Game"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="ResultTitle" type="Label" parent="Interface/Margin/Game/Result"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.7, 0.44, 1)
+theme_override_font_sizes/font_size = 35
+
+[node name="FinalScore" type="Label" parent="Interface/Margin/Game/Result"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 21
+
+[node name="Restart" type="Button" parent="Interface/Margin/Game/Result"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 36)
+layout_mode = 2
+size_flags_horizontal = 0
+text = "Restart"
+
+[node name="Feedback" type="Label" parent="Interface/Margin/Game"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.89, 0.96, 1)
+autowrap_mode = 2
