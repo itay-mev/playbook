@@ -2,6 +2,178 @@ extends Node2D
 
 var game: GameState
 
+@onready var _score: Label = %Score
+@onready var _possession: Label = %Possession
+@onready var _calls: Label = %Calls
+@onready var _opening_help: Label = %OpeningHelp
+@onready var _offense: HBoxContainer = %Offense
+@onready var _hand: ItemList = %Hand
+@onready var _shooter: OptionButton = %Shooter
+@onready var _screener_controls: HBoxContainer = %ScreenerControls
+@onready var _screener: OptionButton = %Screener
+@onready var _card_detail: Label = %CardDetail
+@onready var _starters: Label = %Starters
+@onready var _call_play: Button = %CallPlay
+@onready var _end_possession: Button = %EndPossession
+@onready var _feedback: Label = %Feedback
+@onready var _result: VBoxContainer = %Result
+@onready var _result_title: Label = %ResultTitle
+@onready var _final_score: Label = %FinalScore
+@onready var _restart: Button = %Restart
+
 
 func _ready() -> void:
+	_hand.item_selected.connect(_show_selected_play)
+	_shooter.item_selected.connect(_update_screeners)
+	_call_play.pressed.connect(_on_call_play)
+	_end_possession.pressed.connect(_on_end_possession)
+	_restart.pressed.connect(_start_game)
+	_start_game()
+
+
+func _start_game() -> void:
 	game = AlphaMatch.start()
+	_shooter.clear()
+	for index in range(game.roster.size()):
+		_shooter.add_item(game.roster[index].display_name, index)
+	_shooter.select(0)
+	_screener.clear()
+	_update_screeners()
+	_feedback.text = ""
+	_refresh()
+	_hand.grab_focus()
+
+
+func _refresh(selection: int = 0) -> void:
+	_score.text = "You %d  –  %d Opponent" % [game.player_score, game.opponent_score]
+	_possession.text = "Possession %d of %d" % [game.possession_number, game.possessions_per_side]
+	_calls.text = "Play Calls left: %d" % game.play_calls
+	_score.visible = not game.is_final
+	_calls.visible = not game.is_final
+	_opening_help.visible = not game.is_final and game.possession_number == 1
+	_offense.visible = not game.is_final
+	_end_possession.visible = not game.is_final
+	_result.visible = game.is_final
+	_hand.clear()
+	if game.is_final:
+		_show_final_result()
+		return
+
+	var hand := game.hand
+	for play in hand:
+		_hand.add_item("%s   ·   %d %s   ·   %d pts" % [
+			play.display_name,
+			play.call_cost,
+			"Call" if play.call_cost == 1 else "Calls",
+			play.points,
+		])
+	selection = mini(selection, hand.size() - 1)
+	if selection >= 0:
+		_hand.select(selection)
+	_show_selected_play(selection)
+
+	var starter_rows: PackedStringArray = []
+	for player in game.roster:
+		starter_rows.append("%s     Heat %d/%d     Exhaustion %d" % [
+			player.display_name,
+			game.get_player_heat(player),
+			player.heat_cap,
+			game.get_player_exhaustion(player),
+		])
+	_starters.text = "\n".join(starter_rows)
+
+
+func _update_screeners(_selection: int = -1) -> void:
+	var previous_id := Player.Position.C if _screener.selected < 0 else _screener.get_selected_id()
+	_screener.clear()
+	for index in range(game.roster.size()):
+		if index != _shooter.get_selected_id():
+			_screener.add_item(game.roster[index].display_name, index)
+	var previous_index := _screener.get_item_index(previous_id)
+	_screener.select(maxi(previous_index, 0))
+
+
+func _show_selected_play(index: int) -> void:
+	_call_play.disabled = index < 0
+	_shooter.disabled = index < 0
+	_screener_controls.hide()
+	if index < 0:
+		_card_detail.text = "No cards left. End your possession to continue."
+		return
+	var play := game.hand[index]
+	_screener_controls.visible = play.supports_partner()
+	if play.is_heat_check:
+		_card_detail.text = "Heat Check: the shooter needs full heat."
+	elif play.grants_next_possession_call:
+		_card_detail.text = "Adds 1 Play Call to your next possession."
+	elif game.previous_play_has_tag(play.previous_play_tag):
+		_card_detail.text = "The previous play boosts this shot's make chance."
+	else:
+		_card_detail.text = "Base make chance: %d%%" % roundi(play.make_chance * 100)
+
+
+func _on_call_play() -> void:
+	var selected := _hand.get_selected_items()
+	if game.is_final or selected.is_empty():
+		return
+	var index := selected[0]
+	var play := game.hand[index]
+	var shooter := game.roster[_shooter.get_selected_id()]
+	var screener: Player
+	if play.supports_partner():
+		screener = game.roster[_screener.get_selected_id()]
+
+	var possession_before := game.possession_number
+	var player_score_before := game.player_score
+	var opponent_score_before := game.opponent_score
+	var outcome := game.call_play(index, shooter, screener)
+	match outcome:
+		GameState.PlayResult.ILLEGAL:
+			if play.is_heat_check and game.get_player_heat(shooter) < shooter.heat_cap:
+				_feedback.text = "%s needs full heat to call %s." % [
+					shooter.display_name, play.display_name,
+				]
+			else:
+				_feedback.text = "You need more Play Calls to run %s with these players." % (
+					play.display_name
+				)
+			return
+		GameState.PlayResult.MAKE:
+			_feedback.text = "%s made %s for %d points." % [
+				shooter.display_name, play.display_name, game.player_score - player_score_before,
+			]
+		GameState.PlayResult.MISS:
+			_feedback.text = "%s missed %s." % [shooter.display_name, play.display_name]
+		GameState.PlayResult.REBOUND:
+			_feedback.text = "Offensive rebound on %s. You keep the ball." % play.display_name
+
+	if game.is_final or game.possession_number != possession_before:
+		_feedback.text += " " + _opponent_outcome(opponent_score_before)
+		_refresh()
+	else:
+		_refresh(index)
+
+
+func _on_end_possession() -> void:
+	if game.is_final:
+		return
+	var opponent_score_before := game.opponent_score
+	game.end_possession()
+	_feedback.text = _opponent_outcome(opponent_score_before)
+	_refresh()
+
+
+func _opponent_outcome(previous_score: int) -> String:
+	var points := game.opponent_score - previous_score
+	return "Opponent scored %d points." % points if points > 0 else "Opponent went scoreless."
+
+
+func _show_final_result() -> void:
+	if game.player_score > game.opponent_score:
+		_result_title.text = "You won"
+	elif game.player_score < game.opponent_score:
+		_result_title.text = "You lost"
+	else:
+		_result_title.text = "Tie game"
+	_final_score.text = "Final score   %s" % _score.text
+	_restart.grab_focus()

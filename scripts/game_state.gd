@@ -44,6 +44,13 @@ var active_side: int:
 var play_calls: int:
 	get:
 		return _play_calls
+var possessions_per_side: int:
+	get:
+		return _possessions_per_side
+var possession_number: int:
+	get:
+		var rounds_left := ceili(_remaining_possessions / 2.0)
+		return mini(_possessions_per_side - rounds_left + 1, _possessions_per_side)
 var is_final: bool:
 	get:
 		return _is_final
@@ -56,6 +63,7 @@ var _is_final: bool = false
 var _draw_piles: Array[Array] = []
 var _discard_piles: Array[Array] = [[], []]
 var _previous_play: Play
+var _possessions_per_side: int
 var _remaining_possessions: int
 var _rng := RandomNumberGenerator.new()
 var _player_conditions: Dictionary[Player, PlayerCondition] = {}
@@ -68,7 +76,7 @@ var _next_opponent_shooter: int = 0
 func _init(
 	starting_roster: Array[Player],
 	starting_deck: Deck,
-	possessions_per_side: int = DEFAULT_POSSESSIONS_PER_SIDE,
+	possession_limit: int = DEFAULT_POSSESSIONS_PER_SIDE,
 	seed: int = 0,
 	opponent_deck: Deck = null,
 	starting_opponent_roster: Array[Player] = [],
@@ -86,7 +94,8 @@ func _init(
 	if opponent_deck == null:
 		opponent_deck = starting_deck
 	_draw_piles.append(opponent_deck.plays.duplicate())
-	_remaining_possessions = maxi(possessions_per_side, 1) * 2
+	_possessions_per_side = maxi(possession_limit, 1)
+	_remaining_possessions = _possessions_per_side * 2
 	_rng.seed = seed
 	_start_possession()
 
@@ -178,7 +187,7 @@ func _participants_are_eligible(
 		return false
 	return partner == null or (
 		participant != null and partner != participant
-		and offense.has(partner) and &"pick_and_roll" in play.tags
+		and offense.has(partner) and play.supports_partner()
 	)
 
 
