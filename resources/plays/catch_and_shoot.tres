@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/play.gd" id="1_play"]
+
+[resource]
+script = ExtResource("1_play")
+id = &"catch_and_shoot"
+display_name = "Catch and Shoot"
+call_cost = 2
+points = 3
+make_chance = 0.55
+tags = Array[StringName]([&"perimeter"])
+previous_play_tag = &"motion"
+chain_make_bonus = 0.17

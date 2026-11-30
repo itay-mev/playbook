@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/play.gd" id="1_play"]
+
+[resource]
+script = ExtResource("1_play")
+id = &"kick_out_three"
+display_name = "Kick-Out Three"
+call_cost = 2
+points = 3
+make_chance = 0.40
+tags = Array[StringName]([&"perimeter"])
+previous_play_tag = &"pick_and_roll"
+chain_make_bonus = 0.28

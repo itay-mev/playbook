@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/play.gd" id="1_play"]
+
+[resource]
+script = ExtResource("1_play")
+id = &"pick_and_pop"
+display_name = "Pick and Pop"
+call_cost = 2
+points = 3
+make_chance = 0.53
+tags = Array[StringName]([&"screen", &"perimeter"])
+previous_play_tag = &"screen"
+chain_make_bonus = 0.15

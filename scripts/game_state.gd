@@ -47,6 +47,7 @@ var is_final: bool:
 var _hand: Array[Play] = []
 var _active_side := Side.PLAYER
 var _play_calls: int = 0
+var _extra_call_pending: Array[bool] = [false, false]
 var _is_final: bool = false
 var _draw_piles: Array[Array] = []
 var _discard_piles: Array[Array] = [[], []]
@@ -120,6 +121,8 @@ func call_play(
 	_play_calls -= call_cost
 	_hand.remove_at(hand_index)
 	_discard_piles[_active_side].append(play)
+	if play.grants_next_possession_call:
+		_extra_call_pending[_active_side] = true
 	_previous_play = play
 	_record_participation(participant, context)
 	_record_participation(partner, context)
@@ -221,7 +224,8 @@ func end_possession() -> void:
 
 
 func _start_possession() -> void:
-	_play_calls = CALLS_PER_POSSESSION
+	_play_calls = CALLS_PER_POSSESSION + int(_extra_call_pending[_active_side])
+	_extra_call_pending[_active_side] = false
 	var draw_pile: Array = _draw_piles[_active_side]
 	var discard_pile: Array = _discard_piles[_active_side]
 	while _hand.size() < HAND_SIZE:

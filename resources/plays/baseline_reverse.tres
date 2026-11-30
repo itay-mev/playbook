@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/play.gd" id="1_play"]
+
+[resource]
+script = ExtResource("1_play")
+id = &"baseline_reverse"
+display_name = "Baseline Reverse"
+call_cost = 1
+points = 2
+make_chance = 0.46
+tags = Array[StringName]([&"drive"])
+previous_play_tag = &"post"
+chain_make_bonus = 0.17
