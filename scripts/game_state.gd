@@ -7,6 +7,7 @@ enum PlayResult { ILLEGAL, MISS, MAKE, REBOUND, TURNOVER }
 const HAND_SIZE: int = 5
 const CALLS_PER_POSSESSION: int = 3
 const DEFAULT_POSSESSIONS_PER_SIDE: int = 8
+const MAX_OPPONENT_PLAYS: int = 2
 
 class PlayerCondition extends RefCounted:
 	var heat: int = 0
@@ -23,6 +24,9 @@ class PlayerCondition extends RefCounted:
 
 var roster: Array[Player]
 var deck: Array[Play]
+var opponent_roster: Array[Player]:
+	get:
+		return _opponent_roster.duplicate()
 var player_score: int = 0:
 	set(value):
 		if not is_final:
@@ -55,7 +59,10 @@ var _previous_play: Play
 var _remaining_possessions: int
 var _rng := RandomNumberGenerator.new()
 var _player_conditions: Dictionary[Player, PlayerCondition] = {}
+var _opponent_conditions: Dictionary[Player, PlayerCondition] = {}
 var _possession_participants: Array[Player] = []
+var _opponent_roster: Array[Player] = []
+var _next_opponent_shooter: int = 0
 
 
 func _init(
@@ -64,11 +71,16 @@ func _init(
 	possessions_per_side: int = DEFAULT_POSSESSIONS_PER_SIDE,
 	seed: int = 0,
 	opponent_deck: Deck = null,
+	starting_opponent_roster: Array[Player] = [],
 ) -> void:
 	roster = starting_roster.duplicate()
 	for player in roster:
 		if player != null:
 			_player_conditions[player] = PlayerCondition.new(player)
+	for player in starting_opponent_roster:
+		if player != null and not _opponent_conditions.has(player):
+			_opponent_roster.append(player)
+			_opponent_conditions[player] = PlayerCondition.new(player)
 	deck = starting_deck.plays.duplicate()
 	_draw_piles.append(deck.duplicate())
 	if opponent_deck == null:
@@ -81,7 +93,7 @@ func _init(
 
 ## The hand index identifies one copy even if several cards share a Play resource.
 ## On offense, the participant takes the shot and a pick-and-roll can name a partner.
-## On the opponent's possession, a roster defender can contest the opponent's play.
+## A player-team defender can contest an opponent play when resolving it manually.
 func call_play(
 	hand_index: int,
 	participant: Player = null,
@@ -95,9 +107,10 @@ func call_play(
 	if play == null or not _participants_are_eligible(play, participant, partner, defender):
 		return PlayResult.ILLEGAL
 
+	var offense_conditions := _offense_conditions()
 	var shooter_condition: PlayerCondition
 	if participant != null:
-		shooter_condition = _player_conditions[participant]
+		shooter_condition = offense_conditions[participant]
 	if play.is_heat_check and (
 		shooter_condition == null or shooter_condition.heat < shooter_condition.heat_cap
 	):
@@ -124,9 +137,11 @@ func call_play(
 	if play.grants_next_possession_call:
 		_extra_call_pending[_active_side] = true
 	_previous_play = play
-	_record_participation(participant, context)
-	_record_participation(partner, context)
-	_record_participation(defender, context)
+	_record_participation(participant, context, shooter_condition)
+	if partner != null:
+		_record_participation(partner, context, offense_conditions[partner])
+	if defender != null:
+		_record_participation(defender, context, _player_conditions[defender])
 	if play.is_heat_check:
 		shooter_condition.heat = 0
 
@@ -156,15 +171,14 @@ func call_play(
 func _participants_are_eligible(
 	play: Play, participant: Player, partner: Player, defender: Player,
 ) -> bool:
-	if _active_side == Side.OPPONENT:
-		return participant == null and partner == null and (
-			defender == null or _player_conditions.has(defender)
-		)
-	if defender != null or (participant != null and not _player_conditions.has(participant)):
+	if defender != null and (_active_side != Side.OPPONENT or not _player_conditions.has(defender)):
+		return false
+	var offense := _offense_conditions()
+	if participant != null and not offense.has(participant):
 		return false
 	return partner == null or (
 		participant != null and partner != participant
-		and _player_conditions.has(partner) and &"pick_and_roll" in play.tags
+		and offense.has(partner) and &"pick_and_roll" in play.tags
 	)
 
 
@@ -176,10 +190,15 @@ func _apply_ability(player: Player, role: PlayContext.Role, context: PlayContext
 	player.ability.on_play_through(player, context)
 
 
-func _record_participation(player: Player, context: PlayContext) -> void:
+func _offense_conditions() -> Dictionary[Player, PlayerCondition]:
+	return _player_conditions if _active_side == Side.PLAYER else _opponent_conditions
+
+
+func _record_participation(
+	player: Player, context: PlayContext, condition: PlayerCondition,
+) -> void:
 	if player == null:
 		return
-	var condition: PlayerCondition = _player_conditions[player]
 	condition.exhaustion += condition.exhaustion_per_play + context.extra_exhaustion.get(player, 0)
 	if player not in _possession_participants:
 		_possession_participants.append(player)
@@ -191,13 +210,15 @@ func _roll_succeeds(chance: float) -> bool:
 	return chance >= 1.0 or roll < chance
 
 
-func get_player_heat(player: Player) -> int:
-	var condition: PlayerCondition = _player_conditions.get(player)
+func get_player_heat(player: Player, side: int = Side.PLAYER) -> int:
+	var conditions := _player_conditions if side == Side.PLAYER else _opponent_conditions
+	var condition: PlayerCondition = conditions.get(player)
 	return condition.heat if condition != null else 0
 
 
-func get_player_exhaustion(player: Player) -> int:
-	var condition: PlayerCondition = _player_conditions.get(player)
+func get_player_exhaustion(player: Player, side: int = Side.PLAYER) -> int:
+	var conditions := _player_conditions if side == Side.PLAYER else _opponent_conditions
+	var condition: PlayerCondition = conditions.get(player)
 	return condition.exhaustion if condition != null else 0
 
 
@@ -205,6 +226,7 @@ func previous_play_has_tag(tag: StringName) -> bool:
 	return tag != &"" and _previous_play != null and tag in _previous_play.tags
 
 
+## The configured AI immediately plays its possession when the player hands over the ball.
 func end_possession() -> void:
 	if is_final:
 		return
@@ -221,6 +243,30 @@ func end_possession() -> void:
 
 	_active_side = Side.OPPONENT if _active_side == Side.PLAYER else Side.PLAYER
 	_start_possession()
+	if _active_side == Side.OPPONENT and not _opponent_roster.is_empty():
+		_run_opponent_possession()
+
+
+func _run_opponent_possession() -> void:
+	for _play_number in range(MAX_OPPONENT_PLAYS):
+		if not _call_first_legal_opponent_play():
+			break
+		if is_final or _active_side != Side.OPPONENT:
+			return
+	end_possession()
+
+
+func _call_first_legal_opponent_play() -> bool:
+	# Call through the same validation and resolution path as the player's plays.
+	var roster_size := _opponent_roster.size()
+	for hand_index in range(_hand.size()):
+		for offset in range(roster_size):
+			var shooter_index := (_next_opponent_shooter + offset) % roster_size
+			var shooter := _opponent_roster[shooter_index]
+			if call_play(hand_index, shooter) != PlayResult.ILLEGAL:
+				_next_opponent_shooter = (shooter_index + 1) % roster_size
+				return true
+	return false
 
 
 func _start_possession() -> void:
