@@ -3,10 +3,11 @@ extends Node2D
 var game: GameState
 
 @onready var _score: Label = %Score
+@onready var _court: CourtView = %Court
 @onready var _possession: Label = %Possession
 @onready var _calls: Label = %Calls
 @onready var _opening_help: Label = %OpeningHelp
-@onready var _offense: HBoxContainer = %Offense
+@onready var _offense: VBoxContainer = %Offense
 @onready var _hand: ItemList = %Hand
 @onready var _shooter: OptionButton = %Shooter
 @onready var _screener_controls: HBoxContainer = %ScreenerControls
@@ -33,9 +34,10 @@ func _ready() -> void:
 
 func _start_game() -> void:
 	game = AlphaMatch.start()
+	_court.reset_formation()
 	_shooter.clear()
 	for index in range(game.roster.size()):
-		_shooter.add_item(game.roster[index].display_name, index)
+		_shooter.add_item(_starter_label(game.roster[index]), index)
 	_shooter.select(0)
 	_screener.clear()
 	_update_screeners()
@@ -75,7 +77,7 @@ func _refresh(selection: int = 0) -> void:
 	var starter_rows: PackedStringArray = []
 	for player in game.roster:
 		starter_rows.append("%s     Heat %d/%d     Exhaustion %d" % [
-			player.display_name,
+			_starter_label(player),
 			game.get_player_heat(player),
 			player.heat_cap,
 			game.get_player_exhaustion(player),
@@ -88,7 +90,7 @@ func _update_screeners(_selection: int = -1) -> void:
 	_screener.clear()
 	for index in range(game.roster.size()):
 		if index != _shooter.get_selected_id():
-			_screener.add_item(game.roster[index].display_name, index)
+			_screener.add_item(_starter_label(game.roster[index]), index)
 	var previous_index := _screener.get_item_index(previous_id)
 	_screener.select(maxi(previous_index, 0))
 
@@ -114,7 +116,7 @@ func _show_selected_play(index: int) -> void:
 
 func _on_call_play() -> void:
 	var selected := _hand.get_selected_items()
-	if game.is_final or selected.is_empty():
+	if game.is_final or _court.is_playing() or selected.is_empty():
 		return
 	var index := selected[0]
 	var play := game.hand[index]
@@ -127,6 +129,7 @@ func _on_call_play() -> void:
 	var player_score_before := game.player_score
 	var opponent_score_before := game.opponent_score
 	var outcome := game.call_play(index, shooter, screener)
+	var feedback: String
 	match outcome:
 		GameState.PlayResult.ILLEGAL:
 			if play.is_heat_check and game.get_player_heat(shooter) < shooter.heat_cap:
@@ -139,28 +142,61 @@ func _on_call_play() -> void:
 				)
 			return
 		GameState.PlayResult.MAKE:
-			_feedback.text = "%s made %s for %d points." % [
+			feedback = "%s made %s for %d points." % [
 				shooter.display_name, play.display_name, game.player_score - player_score_before,
 			]
 		GameState.PlayResult.MISS:
-			_feedback.text = "%s missed %s." % [shooter.display_name, play.display_name]
+			feedback = "%s missed %s." % [shooter.display_name, play.display_name]
 		GameState.PlayResult.REBOUND:
-			_feedback.text = "Offensive rebound on %s. You keep the ball." % play.display_name
+			feedback = "Offensive rebound on %s. You keep the ball." % play.display_name
 
+	_court.reset_formation()
+	var bindings: Dictionary[StringName, CourtPlayer] = {&"handler": _court_player(shooter)}
+	if screener != null:
+		bindings[&"screener"] = _court_player(screener)
+	var animated := _court.play_named(play, bindings)
+	if animated:
+		_feedback.text = "Running %s…" % play.display_name
+		_set_playback_input(true)
+		await _court.sequence_completed
+		_set_playback_input(false)
+
+	_feedback.text = feedback
 	if game.is_final or game.possession_number != possession_before:
 		_feedback.text += " " + _opponent_outcome(opponent_score_before)
+		_court.reset_formation()
 		_refresh()
 	else:
 		_refresh(index)
+	if animated and not game.is_final:
+		_hand.grab_focus()
 
 
 func _on_end_possession() -> void:
-	if game.is_final:
+	if game.is_final or _court.is_playing():
 		return
 	var opponent_score_before := game.opponent_score
 	game.end_possession()
+	_court.reset_formation()
 	_feedback.text = _opponent_outcome(opponent_score_before)
 	_refresh()
+
+
+func _court_player(player: Player) -> CourtPlayer:
+	return _court.get_player(StringName(Player.Position.keys()[player.position]))
+
+
+func _starter_label(player: Player) -> String:
+	return "%s  #%d" % [player.display_name, _court_player(player).jersey_number]
+
+
+func _set_playback_input(locked: bool) -> void:
+	_hand.mouse_filter = Control.MOUSE_FILTER_IGNORE if locked else Control.MOUSE_FILTER_STOP
+	_hand.focus_mode = Control.FOCUS_NONE if locked else Control.FOCUS_ALL
+	_shooter.disabled = locked
+	_screener.disabled = locked
+	_call_play.disabled = locked
+	_end_possession.disabled = locked
 
 
 func _opponent_outcome(previous_score: int) -> String:

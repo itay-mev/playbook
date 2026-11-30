@@ -19,6 +19,23 @@ func test_catalog_pick_and_roll_runs_with_pg_and_pf() -> void:
 	_assert_pick_and_roll(&"PG", &"PF")
 
 
+func test_both_teams_have_five_visible_unique_jerseys() -> void:
+	var home_numbers: Array[int] = []
+	var away_numbers: Array[int] = []
+	for child in _court.get_node("Players").get_children():
+		var player := child as CourtPlayer
+		var numbers := home_numbers if player.team == CourtPlayer.Team.HOME else away_numbers
+		assert_true(player.is_visible_in_tree())
+		assert_gt(player.jersey_number, 0)
+		assert_does_not_have(numbers, player.jersey_number)
+		numbers.append(player.jersey_number)
+	assert_eq(home_numbers.size(), 5)
+	assert_eq(away_numbers.size(), 5)
+	assert_eq(_court.ball.handler, _court.get_player(&"PG"))
+	assert_true(_court.ball.handler.has_ball)
+	assert_true(_court.ball.is_visible_in_tree())
+
+
 func test_invalid_roles_leave_the_court_idle() -> void:
 	var handler := _court.get_player(&"PG")
 	var bindings: Dictionary[StringName, CourtPlayer] = {&"handler": handler}
@@ -28,7 +45,7 @@ func test_invalid_roles_leave_the_court_idle() -> void:
 	bindings[&"screener"] = handler
 	assert_false(_court.play_sequence(_sequence, bindings))
 	assert_false(_court.is_playing())
-	assert_null(_court.ball.handler)
+	assert_eq(_court.ball.handler, handler)
 	assert_signal_not_emitted(_court, "sequence_completed")
 
 
@@ -44,7 +61,7 @@ func test_unmapped_play_leaves_the_court_idle() -> void:
 	assert_false(_court.play_named(play, bindings))
 	assert_false(_court.play_named(null, bindings))
 	assert_false(_court.is_playing())
-	assert_null(_court.ball.handler)
+	assert_eq(_court.ball.handler, _court.get_player(&"PG"))
 	assert_signal_not_emitted(_court, "sequence_completed")
 
 
@@ -76,6 +93,8 @@ func _assert_pick_and_roll(handler_slot: StringName, screener_slot: StringName) 
 		return
 	animation.pause()
 	assert_eq(_court.ball.handler, handler)
+	assert_true(handler.has_ball)
+	assert_false(screener.has_ball)
 	assert_false(_court.play_named(play, bindings))
 
 	assert_eq(steps.size(), primitives.size())
@@ -87,12 +106,16 @@ func _assert_pick_and_roll(handler_slot: StringName, screener_slot: StringName) 
 	assert_eq(steps[4].primitive, primitives[4])
 	animation.custom_step(steps[4].duration / 2.0)
 	assert_null(_court.ball.handler)
+	assert_false(handler.has_ball)
+	assert_false(screener.has_ball)
 	assert_ne(_court.ball.global_position, handler.ball_position())
 	assert_ne(_court.ball.global_position, screener.ball_position())
 	assert_signal_not_emitted(_court, "sequence_completed")
 
 	animation.custom_step(steps[4].duration / 2.0 + 0.01)
 	assert_eq(_court.ball.handler, screener)
+	assert_false(handler.has_ball)
+	assert_true(screener.has_ball)
 	assert_eq(_court.ball.global_position, screener.ball_position())
 	assert_eq(bystander.position, bystander_start)
 	assert_false(_court.is_playing())
@@ -115,6 +138,7 @@ func _assert_movement(
 	assert_ne(actor.position, step.destination)
 	assert_eq(waiting_player.position, waiting_start)
 	assert_eq(_court.ball.global_position, _court.ball.handler.ball_position())
+	assert_true(_court.ball.handler.has_ball)
 	assert_signal_not_emitted(_court, "sequence_completed")
 
 	animation.custom_step(step.duration / 2.0)
