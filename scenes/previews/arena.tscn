@@ -1,0 +1,12 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scenes/previews/arena_art.gd" id="1_arena"]
+[ext_resource type="Script" path="res://scenes/previews/arena_hud.gd" id="2_hud"]
+
+[node name="ArenaPreview" type="Node2D"]
+
+[node name="Arena" type="Node2D" parent="."]
+script = ExtResource("1_arena")
+
+[node name="MatchHUD" type="Node2D" parent="."]
+script = ExtResource("2_hud")
