@@ -14,3 +14,5 @@ extends Resource
 @export var previous_play_tag: StringName
 @export_range(0.0, 1.0) var chain_make_bonus: float = 0.0
 @export var is_heat_check: bool = false
+## A successful offensive rebound overrides this when the shot misses.
+@export var ends_possession_on_miss: bool = false
