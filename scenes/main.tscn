@@ -172,11 +172,22 @@ text = "Screener"
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="CallPlay" type="Button" parent="Interface/Margin/Game/Body/Controls/Offense/HandPanel/Content"]
+[node name="Actions" type="HBoxContainer" parent="Interface/Margin/Game/Body/Controls/Offense/HandPanel/Content"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CallPlay" type="Button" parent="Interface/Margin/Game/Body/Controls/Offense/HandPanel/Content/Actions"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Call Play"
+
+[node name="EndPossession" type="Button" parent="Interface/Margin/Game/Body/Controls/Offense/HandPanel/Content/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "End Possession"
 
 [node name="StarterPanel" type="PanelContainer" parent="Interface/Margin/Game/Body/Controls/Offense"]
 layout_mode = 2
@@ -196,13 +207,6 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(218, 0)
 layout_mode = 2
 theme_override_constants/line_spacing = 1
-
-[node name="EndPossession" type="Button" parent="Interface/Margin/Game/Body/Controls"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
-layout_mode = 2
-size_flags_horizontal = 8
-text = "End Possession"
 
 [node name="Result" type="VBoxContainer" parent="Interface/Margin/Game/Body/Controls"]
 unique_name_in_owner = true
