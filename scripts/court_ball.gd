@@ -2,7 +2,7 @@ class_name CourtBall
 extends Node2D
 
 var handler: CourtPlayer
-var _pass_origin: Vector2
+var _flight_origin: Vector2
 
 
 func attach_to(player: CourtPlayer) -> void:
@@ -12,14 +12,19 @@ func attach_to(player: CourtPlayer) -> void:
 	_set_handler(player)
 
 
-func begin_pass(court: Node2D) -> void:
-	_pass_origin = global_position
+func begin_flight(court: Node2D) -> void:
+	_flight_origin = global_position
 	reparent(court)
 	_set_handler(null)
 
 
 func advance_pass(progress: float, receiver: CourtPlayer) -> void:
-	global_position = _pass_origin.lerp(receiver.ball_position(), progress)
+	global_position = _flight_origin.lerp(receiver.ball_position(), progress)
+
+
+func advance_shot(progress: float, destination: Vector2) -> void:
+	var lift := Vector2.UP * sin(progress * PI) * 80.0
+	global_position = _flight_origin.lerp(destination, progress) + lift
 
 
 func _set_handler(player: CourtPlayer) -> void:

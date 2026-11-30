@@ -21,13 +21,14 @@ Unmigrated plays keep the current call convention. The caller can name an eligib
 | Play | Required phase | Roles and outcome |
 | --- | --- | --- |
 | Pick and Roll | Set | The current handler drives, a distinct available teammate screens and rolls, and the phase becomes live screen. |
+| Finish Drive | Live screen | The current ball handler continues the drive and takes a two-point shot. |
 | Isolation Drive | Set | The current ball handler shoots. |
 | Kick-Out Three | Live screen | The handler passes through the open help lane and the selected receiver shoots. |
 | Kick-Out Pass | Live screen | The handler passes through the same open help lane, and the receiver keeps the ball in the outlet phase. |
 | Return Pass | Outlet | The current handler can pass back to the original driver through an open lane, restoring set offense around the new handler. The pass uses a separate card and awards zero points. |
 | Reset Offense | Live screen | The current handler spends a card and its effective call cost to restore set offense. |
 
-The setup pass and reset resources are available for authored flows and GUT fixtures. The starter and opponent decks retain their current card lists.
+The starter draws Pick and Roll, Kick-Out Three, Finish Drive, Corner Three, and Reset Offense on the opening possession. Kick-Out Pass and Return Pass remain available for authored flows and GUT fixtures.
 
 Play resources declare required phases, role rules, passing-lane rules, and setup phase. `GameState.preview_call(hand_index, participant, partner, defender)` takes the same arguments as `resolve_call()`. On a contextual handler or screen play, the participant defaults to the current ball handler. An omitted screener defaults to the first available paint teammate, then the first other available teammate. On a pass, the participant selects the receiver and the current ball handler supplies the passer. The preview exposes the resolved roles, an `IllegalReason`, and the effective cost after ability discounts. The cost remains available when the budget is insufficient. A rejected phase or role assignment or a locked Heat Check has no computed cost and reports `-1`. Preview evaluation uses the same checks as resolution and leaves cards, calls, ability participation, and RNG intact.
 

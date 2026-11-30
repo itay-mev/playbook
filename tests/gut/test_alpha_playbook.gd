@@ -48,7 +48,7 @@ func test_catalog_loads_unique_plays_with_valid_effects() -> void:
 func test_fixed_starter_playbook_draws_a_legal_opening_hand() -> void:
 	var game := AlphaMatch.start()
 	var expected_ids: Array[StringName] = [
-		&"pick_and_roll", &"kick_out_three", &"isolation_drive", &"corner_three", &"post_up",
+		&"pick_and_roll", &"kick_out_three", &"finish_drive", &"corner_three", &"reset_offense",
 	]
 	var actual_ids: Array[StringName] = []
 	for play in game.hand:
