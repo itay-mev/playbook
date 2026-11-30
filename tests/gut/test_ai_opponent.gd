@@ -163,8 +163,13 @@ func test_seeded_alpha_match_reaches_the_buzzer_at_eight_possessions_each() -> v
 		assert_false(game.is_final)
 		assert_eq(game.active_side, GameState.Side.PLAYER)
 		var opponent_plays_before := _opponent_plays_called(game)
-		var result := game.call_play(0)
-		assert_eq(result, replay.call_play(0))
+		var hand_index := 0
+		while hand_index < game.hand.size():
+			if game.preview_call(hand_index).reason == PlayContext.IllegalReason.NONE:
+				break
+			hand_index += 1
+		var result := game.call_play(hand_index)
+		assert_eq(result, replay.call_play(hand_index))
 		assert_ne(result, GameState.PlayResult.ILLEGAL)
 		if not game.is_final and game.possession_number == possession:
 			game.end_possession()

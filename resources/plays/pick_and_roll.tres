@@ -9,3 +9,6 @@ display_name = "Pick and Roll"
 resolution = 1
 call_cost = 1
 tags = Array[StringName]([&"pick_and_roll", &"screen"])
+court_roles = 2
+required_phases = Array[int]([1])
+setup_phase = 2

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/play.gd" id="1_play"]
+
+[resource]
+script = ExtResource("1_play")
+id = &"reset_offense"
+display_name = "Reset Offense"
+resolution = 1
+tags = Array[StringName]([&"reset"])
+court_roles = 1
+required_phases = Array[int]([2])
+setup_phase = 1

@@ -24,6 +24,11 @@ class PossessionEvent extends RefCounted:
 	var actor: Player
 	var partner: Player
 	var defender: Player
+	var handler: Player
+	var screener: Player
+	var passer: Player
+	var receiver: Player
+	var shooter: Player
 	var ball_handler: Player
 	var points: int = 0
 	var reason: EndReason = EndReason.NONE
@@ -67,7 +72,10 @@ var active_side: int:
 		return _active_side
 var ball_handler: Player:
 	get:
-		return _ball_handler
+		return _possession.ball_handler
+var possession_context: PossessionContext:
+	get:
+		return _possession
 var play_calls: int:
 	get:
 		return _play_calls
@@ -84,7 +92,7 @@ var is_final: bool:
 
 var _hand: Array[Play] = []
 var _active_side := Side.PLAYER
-var _ball_handler: Player
+var _possession := PossessionContext.new()
 var _play_calls: int = 0
 var _extra_call_pending: Array[bool] = [false, false]
 var _is_final: bool = false
@@ -153,82 +161,197 @@ func resolve_call(
 	return outcome
 
 
-func _legal_context(
-	hand_index: int, participant: Player, partner: Player, defender: Player,
+## Evaluate a call without using RNG, spending calls, or recording participation.
+## For a pass, participant selects the receiver and the current ball handler is the passer.
+func preview_call(
+	hand_index: int, participant: Player = null, partner: Player = null, defender: Player = null,
 ) -> PlayContext:
-	if is_final or hand_index < 0 or hand_index >= _hand.size():
-		return null
+	var context := PlayContext.new()
+	if is_final:
+		context.reason = PlayContext.IllegalReason.GAME_OVER
+		return context
+	if hand_index < 0 or hand_index >= _hand.size() or _hand[hand_index] == null:
+		context.reason = PlayContext.IllegalReason.NO_CARD
+		return context
 
-	var play: Play = _hand[hand_index]
-	if play == null or not _participants_are_eligible(play, participant, partner, defender):
-		return null
+	var play := _hand[hand_index]
+	context = PlayContext.new(play)
+	context.reason = _resolve_roles(context, participant, partner, defender)
+	if context.reason != PlayContext.IllegalReason.NONE:
+		context.call_cost = -1
+		return context
 
-	var offense_conditions := _offense_conditions()
-	var shooter_condition: PlayerCondition
-	if participant != null:
-		shooter_condition = offense_conditions[participant]
+	var shooter_condition: PlayerCondition = _offense_conditions().get(context.shooter)
 	if play.resolution == Play.Resolution.SHOT and play.is_heat_check and (
 		shooter_condition == null or shooter_condition.heat < shooter_condition.heat_cap
 	):
-		return null
-
-	var context := PlayContext.new(play)
+		context.reason = PlayContext.IllegalReason.INSUFFICIENT_HEAT
+		context.call_cost = -1
+		return context
 	if previous_play_has_tag(play.previous_play_tag):
 		context.make_chance += play.chain_make_bonus
 	if shooter_condition != null:
 		context.make_chance -= (
 			shooter_condition.exhaustion * shooter_condition.exhaustion_make_penalty
 		)
-	_apply_ability(participant, PlayContext.Role.SHOOTER, context)
-	_apply_ability(partner, PlayContext.Role.PARTNER, context)
+
+	if context.shooter != null:
+		_apply_ability(context.shooter, PlayContext.Role.SHOOTER, context)
+	elif context.receiver != null:
+		_apply_ability(context.receiver, PlayContext.Role.RECEIVER, context)
+	elif context.actor != null:
+		var actor_role := PlayContext.Role.HANDLER
+		if play.court_roles == Play.CourtRoles.LEGACY:
+			actor_role = PlayContext.Role.SHOOTER
+		_apply_ability(context.actor, actor_role, context)
+	_apply_ability(context.passer, PlayContext.Role.PASSER, context)
+	var partner_role := PlayContext.Role.PARTNER
+	if context.screener != null:
+		partner_role = PlayContext.Role.SCREENER
+	_apply_ability(context.partner, partner_role, context)
 	_apply_ability(defender, PlayContext.Role.DEFENDER, context)
 
 	context.call_cost = maxi(context.call_cost, 0)
-	return context if context.call_cost <= _play_calls else null
+	if context.call_cost > _play_calls:
+		context.reason = PlayContext.IllegalReason.INSUFFICIENT_CALLS
+	return context
+
+
+func _resolve_roles(
+	context: PlayContext, participant: Player, partner: Player, defender: Player,
+) -> PlayContext.IllegalReason:
+	var play := context.play
+	var offense := _offense_conditions()
+	if defender != null and not _conditions_for(_other_side()).has(defender):
+		return PlayContext.IllegalReason.INELIGIBLE_DEFENDER
+	if participant != null and not offense.has(participant):
+		return PlayContext.IllegalReason.INELIGIBLE_PARTICIPANT
+	if partner != null and (not offense.has(partner) or not play.supports_partner()):
+		return PlayContext.IllegalReason.INELIGIBLE_PARTNER
+	if not play.required_phases.is_empty() and _possession.phase not in play.required_phases:
+		return PlayContext.IllegalReason.WRONG_PHASE
+
+	context.defender = defender
+	if play.court_roles == Play.CourtRoles.LEGACY:
+		if partner != null and (participant == null or partner == participant):
+			return PlayContext.IllegalReason.INELIGIBLE_PARTNER
+		context.actor = participant
+		context.partner = partner
+		context.handler = participant if participant != null else ball_handler
+	else:
+		context.handler = ball_handler
+		if not _available_offensive_player(ball_handler):
+			return PlayContext.IllegalReason.NO_HANDLER
+		if play.court_roles == Play.CourtRoles.PASS:
+			var pass_reason := _pass_illegal_reason(play.pass_lane, participant)
+			if pass_reason != PlayContext.IllegalReason.NONE:
+				return pass_reason
+			context.passer = ball_handler
+			context.receiver = participant
+			context.actor = participant
+		else:
+			if participant != null and participant != ball_handler:
+				return PlayContext.IllegalReason.WRONG_HANDLER
+			context.actor = ball_handler
+			if play.court_roles == Play.CourtRoles.SCREEN:
+				if partner == null:
+					partner = _default_screener(ball_handler)
+				if partner == null:
+					return PlayContext.IllegalReason.NO_SCREENER
+				if partner == ball_handler or not _available_offensive_player(partner):
+					return PlayContext.IllegalReason.INELIGIBLE_PARTNER
+				context.screener = partner
+				context.partner = partner
+
+	if play.resolution == Play.Resolution.SHOT:
+		context.shooter = context.actor
+	return PlayContext.IllegalReason.NONE
+
+
+func _pass_illegal_reason(lane: Play.PassLane, receiver: Player) -> PlayContext.IllegalReason:
+	if receiver == null:
+		return PlayContext.IllegalReason.RECEIVER_REQUIRED
+	if receiver == ball_handler:
+		return PlayContext.IllegalReason.SELF_PASS
+	if not _available_offensive_player(receiver):
+		return PlayContext.IllegalReason.INELIGIBLE_PARTICIPANT
+	if lane == Play.PassLane.HELP_OUTLET:
+		if _possession.location_of(receiver) != PossessionContext.Location.PERIMETER:
+			return PlayContext.IllegalReason.RECEIVER_NOT_SPACED
+		if _possession.helping_defender == null:
+			return PlayContext.IllegalReason.NO_HELP_READ
+		if receiver != _possession.open_teammate:
+			return PlayContext.IllegalReason.PASSING_LANE_CLOSED
+	if lane == Play.PassLane.RETURN_TO_DRIVER and receiver != _possession.driver:
+		return PlayContext.IllegalReason.WRONG_RETURN_TARGET
+	if _possession.passing_lane_is_blocked(receiver):
+		return PlayContext.IllegalReason.PASSING_LANE_CLOSED
+	return PlayContext.IllegalReason.NONE
+
+
+func _available_offensive_player(player: Player) -> bool:
+	return _possession.location_of(player) != PossessionContext.Location.UNAVAILABLE
+
+
+func _default_screener(handler: Player) -> Player:
+	var teammate: Player
+	for player in _offense_conditions():
+		if player == handler or not _available_offensive_player(player):
+			continue
+		if _possession.location_of(player) == PossessionContext.Location.PAINT:
+			return player
+		if teammate == null:
+			teammate = player
+	return teammate
 
 
 func _resolve_play(
 	hand_index: int, participant: Player, partner: Player, defender: Player,
 	events: Array[PossessionEvent],
 ) -> PlayResult:
-	var context := _legal_context(hand_index, participant, partner, defender)
-	if context == null:
+	var context := preview_call(hand_index, participant, partner, defender)
+	if context.reason != PlayContext.IllegalReason.NONE:
 		return PlayResult.ILLEGAL
 
 	var play := context.play
 	var offense_conditions := _offense_conditions()
-	var shooter_condition: PlayerCondition = offense_conditions.get(participant)
+	var shooter_condition: PlayerCondition = offense_conditions.get(context.shooter)
 	_play_calls -= context.call_cost
 	_hand.remove_at(hand_index)
 	_discard_piles[_active_side].append(play)
 	if play.grants_next_possession_call:
 		_extra_call_pending[_active_side] = true
 	_previous_play = play
-	_record_participation(participant, context, shooter_condition)
-	if partner != null:
-		_record_participation(partner, context, offense_conditions[partner])
+	_record_participation(context.actor, context, offense_conditions.get(context.actor))
+	if context.partner != null:
+		_record_participation(context.partner, context, offense_conditions[context.partner])
+	if context.passer != null:
+		_record_participation(context.passer, context, offense_conditions[context.passer])
 	if defender != null:
 		_record_participation(defender, context, _conditions_for(_other_side())[defender])
-	if participant != null:
-		_ball_handler = participant
-	var called := _add_event(events, EventKind.CALL_ACCEPTED, _active_side)
-	called.play_id = play.id
-	called.actor = participant
-	called.partner = partner
-	called.defender = defender
+	if context.passer == null:
+		_possession._ball_handler = context.handler
+	_add_play_event(events, EventKind.CALL_ACCEPTED, context)
 
 	if play.resolution == Play.Resolution.SHOT and play.is_heat_check:
 		shooter_condition.heat = 0
 	if defender != null and context.turnover_chance > 0.0 and _roll_succeeds(context.turnover_chance):
 		_record_turnover(events, EndReason.FORCED_TURNOVER, defender, play.id)
 		return PlayResult.TURNOVER
+	if context.receiver != null:
+		_possession._ball_handler = context.receiver
 	if play.resolution == Play.Resolution.SETUP:
-		var setup := _add_event(events, EventKind.SETUP_RESOLVED, _active_side)
-		setup.play_id = play.id
-		setup.actor = participant
+		match play.setup_phase:
+			PossessionContext.Phase.SET:
+				_possession._set_offense(ball_handler)
+			PossessionContext.Phase.SCREEN:
+				_possession._start_screen(context.handler, context.screener)
+			PossessionContext.Phase.OUTLET:
+				_possession._receive_outlet(context.receiver)
+		_add_play_event(events, EventKind.SETUP_RESOLVED, context)
 		return PlayResult.SETUP
 	if not _roll_succeeds(context.make_chance):
-		return _resolve_miss(events, context, participant, defender)
+		return _resolve_miss(events, context, defender)
 
 	var points := maxi(context.points, 0)
 	if _active_side == Side.PLAYER:
@@ -237,23 +360,19 @@ func _resolve_play(
 		opponent_score += points
 	if shooter_condition != null and points > 0:
 		shooter_condition.heat = mini(shooter_condition.heat + 1, shooter_condition.heat_cap)
-	var made := _add_event(events, EventKind.SHOT_MADE, _active_side)
-	made.play_id = play.id
-	made.actor = participant
+	var made := _add_play_event(events, EventKind.SHOT_MADE, context)
 	made.points = points
 	_finish_possession(events, EndReason.MADE_SHOT)
 	return PlayResult.MAKE
 
 
 func _resolve_miss(
-	events: Array[PossessionEvent], context: PlayContext, shooter: Player, defender: Player,
+	events: Array[PossessionEvent], context: PlayContext, defender: Player,
 ) -> PlayResult:
-	var missed := _add_event(events, EventKind.SHOT_MISSED, _active_side)
-	missed.play_id = context.play.id
-	missed.actor = shooter
+	_add_play_event(events, EventKind.SHOT_MISSED, context)
 	var rebounder := context.offensive_rebounder
 	if rebounder != null and context.rebound_chance > 0.0 and _roll_succeeds(context.rebound_chance):
-		_ball_handler = rebounder
+		_possession._set_offense(rebounder)
 		_record_rebound(events, context.play.id, _active_side, rebounder)
 		return PlayResult.REBOUND
 	var defense := _other_side()
@@ -270,20 +389,6 @@ func _record_rebound(
 	rebound.play_id = play_id
 	rebound.actor = rebounder
 	rebound.ball_handler = rebounder
-
-
-func _participants_are_eligible(
-	play: Play, participant: Player, partner: Player, defender: Player,
-) -> bool:
-	if defender != null and not _conditions_for(_other_side()).has(defender):
-		return false
-	var offense := _offense_conditions()
-	if participant != null and not offense.has(participant):
-		return false
-	return partner == null or (
-		participant != null and partner != participant
-		and offense.has(partner) and play.supports_partner()
-	)
 
 
 func _apply_ability(player: Player, role: PlayContext.Role, context: PlayContext) -> void:
@@ -365,11 +470,11 @@ func _has_legal_call() -> bool:
 		participants.append(null)
 	for hand_index in range(_hand.size()):
 		for participant: Player in participants:
-			if _legal_context(hand_index, participant, null, null) != null:
+			if preview_call(hand_index, participant).reason == PlayContext.IllegalReason.NONE:
 				return true
 			if _hand[hand_index] != null and _hand[hand_index].supports_partner():
 				for partner: Player in participants:
-					if participant != partner and _legal_context(hand_index, participant, partner, null) != null:
+					if preview_call(hand_index, participant, partner).reason == PlayContext.IllegalReason.NONE:
 						return true
 	return false
 
@@ -393,8 +498,24 @@ func _add_event(events: Array[PossessionEvent], kind: EventKind, side: int) -> P
 	event.kind = kind
 	event.side = side
 	event.possession_number = possession_number
-	event.ball_handler = _ball_handler
+	event.ball_handler = ball_handler
 	events.append(event)
+	return event
+
+
+func _add_play_event(
+	events: Array[PossessionEvent], kind: EventKind, context: PlayContext,
+) -> PossessionEvent:
+	var event := _add_event(events, kind, _active_side)
+	event.play_id = context.play.id
+	event.actor = context.actor
+	event.partner = context.partner
+	event.defender = context.defender
+	event.handler = context.handler
+	event.screener = context.screener
+	event.passer = context.passer
+	event.receiver = context.receiver
+	event.shooter = context.shooter
 	return event
 
 
@@ -408,7 +529,7 @@ func _finish_possession(
 	_previous_play = null
 	_possession_participants.clear()
 	_play_calls = 0
-	_ball_handler = null
+	_possession._clear()
 	_remaining_possessions -= 1
 	if _remaining_possessions == 0:
 		_is_final = true
@@ -439,17 +560,32 @@ func _call_first_legal_opponent_play(events: Array[PossessionEvent]) -> bool:
 	# Call through the same validation and resolution path as the player's plays.
 	var roster_size := _opponent_roster.size()
 	for hand_index in range(_hand.size()):
+		var play := _hand[hand_index]
 		for offset in range(roster_size):
-			var shooter_index := (_next_opponent_shooter + offset) % roster_size
-			var shooter := _opponent_roster[shooter_index]
-			if _resolve_play(hand_index, shooter, null, null, events) != PlayResult.ILLEGAL:
-				_next_opponent_shooter = (shooter_index + 1) % roster_size
+			var participant_index := (_next_opponent_shooter + offset) % roster_size
+			var participant := _opponent_roster[participant_index]
+			if _try_opponent_call(hand_index, play, participant, events):
+				_next_opponent_shooter = (participant_index + 1) % roster_size
+				return true
+	return false
+
+
+func _try_opponent_call(
+	hand_index: int, play: Play, participant: Player, events: Array[PossessionEvent],
+) -> bool:
+	if _resolve_play(hand_index, participant, null, null, events) != PlayResult.ILLEGAL:
+		return true
+	if play != null and play.court_roles == Play.CourtRoles.SCREEN and participant == ball_handler:
+		for screener in _opponent_roster:
+			if _resolve_play(hand_index, participant, screener, null, events) != PlayResult.ILLEGAL:
 				return true
 	return false
 
 
 func _start_possession(handler: Player = null) -> void:
-	_ball_handler = handler if handler != null else _first_player(_active_side)
+	if handler == null:
+		handler = _first_player(_active_side)
+	_possession._start(_active_side, handler, _offense_conditions().keys(), _conditions_for(_other_side()).keys())
 	_play_calls = CALLS_PER_POSSESSION + int(_extra_call_pending[_active_side])
 	_extra_call_pending[_active_side] = false
 	var draw_pile: Array = _draw_piles[_active_side]

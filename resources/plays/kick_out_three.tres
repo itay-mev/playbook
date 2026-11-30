@@ -12,3 +12,6 @@ make_chance = 0.40
 tags = Array[StringName]([&"perimeter"])
 previous_play_tag = &"pick_and_roll"
 chain_make_bonus = 0.28
+court_roles = 3
+required_phases = Array[int]([2])
+pass_lane = 1

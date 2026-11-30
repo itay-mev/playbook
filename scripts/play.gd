@@ -2,6 +2,8 @@ class_name Play
 extends Resource
 
 enum Resolution { SHOT, SETUP }
+enum CourtRoles { LEGACY, HANDLER, SCREEN, PASS }
+enum PassLane { NONE, HELP_OUTLET, RETURN_TO_DRIVER }
 
 @export var id: StringName
 @export var display_name: String
@@ -20,6 +22,14 @@ enum Resolution { SHOT, SETUP }
 ## An accepted call queues one extra Play Call on that side's next possession.
 @export var grants_next_possession_call: bool = false
 
+@export var court_roles: CourtRoles = CourtRoles.LEGACY
+@export var required_phases: Array[PossessionContext.Phase] = []
+@export var pass_lane: PassLane = PassLane.NONE
+## INACTIVE leaves the court phase as it is. Only resolved setups change the phase.
+@export var setup_phase: PossessionContext.Phase = PossessionContext.Phase.INACTIVE
+
 
 func supports_partner() -> bool:
-	return &"pick_and_roll" in tags
+	return court_roles == CourtRoles.SCREEN or (
+		court_roles == CourtRoles.LEGACY and &"pick_and_roll" in tags
+	)

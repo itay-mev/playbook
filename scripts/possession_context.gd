@@ -1,0 +1,138 @@
+class_name PossessionContext
+extends RefCounted
+## The alpha tracks coarse offensive spacing and an explicit defensive help read.
+
+enum Phase { INACTIVE, SET, SCREEN, OUTLET }
+enum Location { UNAVAILABLE, PERIMETER, PAINT }
+
+var side: int:
+	get:
+		return _side
+var ball_handler: Player:
+	get:
+		return _ball_handler
+var phase: Phase:
+	get:
+		return _phase
+var driver: Player:
+	get:
+		return _driver
+var screener: Player:
+	get:
+		return _screener
+var helping_defender: Player:
+	get:
+		return _helping_defender
+var open_teammate: Player:
+	get:
+		return _open_teammate
+
+var _side: int
+var _ball_handler: Player
+var _phase: Phase = Phase.INACTIVE
+var _driver: Player
+var _screener: Player
+var _helping_defender: Player
+var _open_teammate: Player
+var _locations: Dictionary[Player, Location] = {}
+var _defenders: Array[Player] = []
+var _blocked_lanes: Dictionary[Player, bool] = {}
+
+
+func location_of(player: Player) -> Location:
+	return _locations.get(player, Location.UNAVAILABLE)
+
+
+## Updates an offensive player's spacing or availability for the current possession.
+func set_location(player: Player, location: Location) -> bool:
+	if not _locations.has(player):
+		return false
+	_locations[player] = location
+	return true
+
+
+## Closing a lane is independent of whether a defender has committed to help.
+func set_passing_lane_blocked(receiver: Player, blocked: bool) -> bool:
+	if not _locations.has(receiver):
+		return false
+	if blocked:
+		_blocked_lanes[receiver] = true
+	else:
+		_blocked_lanes.erase(receiver)
+	return true
+
+
+func passing_lane_is_blocked(receiver: Player) -> bool:
+	return _blocked_lanes.has(receiver)
+
+
+## A help read identifies a defender and the offensive teammate they left open.
+## Passing both arguments as null closes that read.
+func set_defensive_read(helper: Player = null, teammate: Player = null) -> bool:
+	if helper != null or teammate != null:
+		if helper == null or not _defenders.has(helper) or not _locations.has(teammate):
+			return false
+	_helping_defender = helper
+	_open_teammate = teammate
+	return true
+
+
+func _start(side_value: int, handler: Player, offense: Array[Player], defense: Array[Player]) -> void:
+	_side = side_value
+	_defenders = defense
+	for player in offense:
+		_locations[player] = _starting_location(player)
+	_set_offense(handler)
+
+
+func _clear() -> void:
+	_locations.clear()
+	_defenders.clear()
+	_set_offense(null)
+	_phase = Phase.INACTIVE
+
+
+func _set_offense(handler: Player) -> void:
+	_phase = Phase.SET
+	_ball_handler = handler
+	_driver = null
+	_screener = null
+	set_defensive_read()
+	_blocked_lanes.clear()
+	for player in _locations:
+		if _locations[player] != Location.UNAVAILABLE:
+			_locations[player] = _starting_location(player)
+
+
+func _start_screen(handler: Player, roller: Player) -> void:
+	_phase = Phase.SCREEN
+	_ball_handler = handler
+	_driver = handler
+	_screener = roller
+	set_location(handler, Location.PAINT)
+	set_location(roller, Location.PAINT)
+	# Alpha defense helps off the first spaced teammate. Prefer their positional matchup.
+	if _defenders.is_empty():
+		return
+	for teammate in _locations:
+		if location_of(teammate) != Location.PERIMETER:
+			continue
+		var helper := _defenders[0]
+		for defender in _defenders:
+			if defender.position == teammate.position:
+				helper = defender
+				break
+		set_defensive_read(helper, teammate)
+		return
+
+
+func _receive_outlet(receiver: Player) -> void:
+	_phase = Phase.OUTLET
+	_ball_handler = receiver
+	set_defensive_read()
+
+
+func _starting_location(player: Player) -> Location:
+	if player.position == Player.Position.PF or player.position == Player.Position.C:
+		return Location.PAINT
+	return Location.PERIMETER

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/play.gd" id="1_play"]
+
+[resource]
+script = ExtResource("1_play")
+id = &"kick_out_pass"
+display_name = "Kick-Out Pass"
+resolution = 1
+tags = Array[StringName]([&"pass", &"perimeter"])
+court_roles = 3
+required_phases = Array[int]([2])
+pass_lane = 1
+setup_phase = 3
