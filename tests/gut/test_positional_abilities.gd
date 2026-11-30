@@ -38,25 +38,27 @@ func _seed_for_roll(minimum: float, maximum: float, preceding_rolls: int = 0) ->
 func test_floor_general_discounts_only_the_first_legal_call_each_possession() -> void:
 	var guard := _player(Player.Position.PG, FloorGeneral.new())
 	var free_shot := _shot(1.0)
+	free_shot.resolution = Play.Resolution.SETUP
 	var three_calls := _shot(1.0)
+	three_calls.resolution = Play.Resolution.SETUP
 	three_calls.call_cost = 3
 	three_calls.tags = [&"spent"]
 	var game := GameState.new([guard], _deck([three_calls, three_calls, free_shot, free_shot]))
-	assert_eq(game.call_play(0), GameState.PlayResult.MAKE)
+	assert_eq(game.call_play(0), GameState.PlayResult.SETUP)
 	assert_eq(game.play_calls, 0)
 	assert_eq(game.call_play(0, guard), GameState.PlayResult.ILLEGAL)
 	assert_eq(game.hand, [three_calls, free_shot, free_shot])
 	assert_eq(game.get_player_exhaustion(guard), 0)
 	assert_eq(game.get_player_heat(guard), 0)
 	assert_true(game.previous_play_has_tag(&"spent"))
-	assert_eq(game.call_play(1, guard), GameState.PlayResult.MAKE)
+	assert_eq(game.call_play(1, guard), GameState.PlayResult.SETUP)
 	assert_eq(game.play_calls, 0)
 	assert_eq(game.call_play(1, guard), GameState.PlayResult.ILLEGAL)
 	assert_eq(game.get_player_exhaustion(guard), 1)
 
 	game.end_possession()
 	game.end_possession()
-	assert_eq(game.call_play(0, guard), GameState.PlayResult.MAKE)
+	assert_eq(game.call_play(0, guard), GameState.PlayResult.SETUP)
 	assert_eq(game.play_calls, 1)
 
 
@@ -90,7 +92,14 @@ func test_lockdown_turnover_uses_the_next_scheduled_possession_and_cannot_extend
 	var game := GameState.new([defender], _deck([own_shot]), 2, seed, _deck([shot]))
 	game.end_possession()
 
-	assert_eq(game.call_play(0, null, null, defender), GameState.PlayResult.TURNOVER)
+	var stolen := game.resolve_call(0, null, null, defender)
+	assert_eq(stolen.result, GameState.PlayResult.TURNOVER)
+	assert_eq(stolen.events.size(), 4)
+	assert_eq(stolen.events[1].kind, GameState.EventKind.TURNOVER)
+	assert_eq(stolen.events[1].actor, defender)
+	assert_eq(stolen.events[1].side, GameState.Side.PLAYER)
+	assert_eq(stolen.events[3].kind, GameState.EventKind.POSSESSION_STARTED)
+	assert_eq(game.ball_handler, defender)
 	assert_eq(game.active_side, GameState.Side.PLAYER)
 	assert_eq(game.opponent_score, 0)
 	assert_eq(game.play_calls, 3)
@@ -111,20 +120,34 @@ func test_lockdown_turnover_uses_the_next_scheduled_possession_and_cannot_extend
 	assert_eq(failed_steal.call_play(0, null, null, defender), GameState.PlayResult.MAKE)
 	assert_eq(failed_steal.opponent_score, 2)
 	assert_eq(failed_steal.active_side, GameState.Side.OPPONENT)
-	assert_eq(failed_steal.play_calls, 2)
+	assert_true(failed_steal.is_final)
+	assert_eq(failed_steal.play_calls, 0)
 
 
 func test_glass_cleaner_rebounds_a_miss_without_resetting_calls_hand_or_chain() -> void:
 	var rebounder := _player(Player.Position.PF, GlassCleaner.new())
+	var shooter := _player(Player.Position.PG)
 	var miss := _shot(0.0)
 	miss.call_cost = 2
-	miss.ends_possession_on_miss = true
-	miss.tags = [&"inside"]
+	miss.tags = [&"inside", &"pick_and_roll"]
 	var follow_up := _shot(0.0)
 	follow_up.previous_play_tag = &"inside"
 	follow_up.chain_make_bonus = 1.0
-	var game := GameState.new([rebounder], _deck([miss, follow_up]), 1, _seed_for_roll(0.0, 0.35, 1))
-	assert_eq(game.call_play(0, rebounder), GameState.PlayResult.REBOUND)
+	var game := GameState.new(
+		[shooter, rebounder], _deck([miss, follow_up]), 1, _seed_for_roll(0.0, 0.35, 1),
+	)
+	assert_eq(game.ball_handler, shooter)
+	var outcome := game.resolve_call(0, shooter, rebounder)
+	assert_eq(outcome.result, GameState.PlayResult.REBOUND)
+	assert_eq(outcome.events.size(), 3)
+	assert_eq(outcome.events[1].kind, GameState.EventKind.SHOT_MISSED)
+	assert_eq(outcome.events[1].actor, shooter)
+	assert_eq(outcome.events[2].kind, GameState.EventKind.REBOUND)
+	assert_eq(outcome.events[2].actor, rebounder)
+	assert_eq(outcome.events[2].ball_handler, rebounder)
+	assert_eq(outcome.events[2].side, GameState.Side.PLAYER)
+	assert_eq(game.ball_handler, rebounder)
+	assert_eq(game.possession_number, 1)
 	assert_eq(game.active_side, GameState.Side.PLAYER)
 	assert_eq(game.play_calls, 1)
 	assert_eq(game.hand, [follow_up])
@@ -132,8 +155,7 @@ func test_glass_cleaner_rebounds_a_miss_without_resetting_calls_hand_or_chain() 
 	assert_eq(game.get_player_exhaustion(rebounder), 1)
 	assert_eq(game.player_score, 0)
 	assert_eq(game.call_play(0), GameState.PlayResult.MAKE)
-	assert_eq(game.play_calls, 0)
-	game.end_possession()
+	assert_eq(game.play_calls, 3)
 	assert_false(game.is_final)
 	assert_eq(game.active_side, GameState.Side.OPPONENT)
 	game.end_possession()
@@ -148,18 +170,42 @@ func test_glass_cleaner_rebounds_a_miss_without_resetting_calls_hand_or_chain() 
 	assert_false(no_rebound.previous_play_has_tag(&"inside"))
 
 
+func test_defensive_rebound_uses_the_actual_defender_as_the_next_handler() -> void:
+	var guard := _player(Player.Position.PG)
+	var center := _player(Player.Position.C)
+	var miss := _shot(0.0)
+	var game := GameState.new([guard, center], _deck([Play.new()]), 2, 0, _deck([miss]))
+	game.end_possession()
+	var outcome := game.resolve_call(0, null, null, center)
+	assert_eq(outcome.result, GameState.PlayResult.MISS)
+	assert_eq(outcome.events.size(), 5)
+	assert_eq(outcome.events[1].kind, GameState.EventKind.SHOT_MISSED)
+	assert_eq(outcome.events[2].kind, GameState.EventKind.REBOUND)
+	assert_eq(outcome.events[2].actor, center)
+	assert_eq(outcome.events[2].side, GameState.Side.PLAYER)
+	assert_eq(outcome.events[3].kind, GameState.EventKind.POSSESSION_ENDED)
+	assert_eq(outcome.events[4].kind, GameState.EventKind.POSSESSION_STARTED)
+	assert_eq(outcome.events[4].ball_handler, center)
+	assert_eq(game.ball_handler, center)
+	assert_eq(game.possession_number, 2)
+
+
 func test_rim_protector_reduces_contested_points_and_boosts_only_post_shots() -> void:
 	var center := _player(Player.Position.C, RimProtector.new())
 	var shot := _shot(1.0, 3)
 	var one_point := _shot(1.0, 1)
 	var miss := _shot(0.0, 3)
-	var game := GameState.new([center], _deck([shot, one_point, miss]))
+	var game := GameState.new([center], _deck([shot, one_point, miss]), 3)
 	game.end_possession()
-	assert_eq(game.call_play(0, null, null, center), GameState.PlayResult.MAKE)
+	var made := game.resolve_call(0, null, null, center)
+	assert_eq(made.result, GameState.PlayResult.MAKE)
+	assert_eq(made.events[1].points, 2)
 	assert_eq(game.opponent_score, 2)
-	assert_eq(game.call_play(0, null, null, center), GameState.PlayResult.MAKE)
+	game.end_possession()
+	assert_eq(game.call_play(game.hand.find(one_point), null, null, center), GameState.PlayResult.MAKE)
 	assert_eq(game.opponent_score, 2)
-	assert_eq(game.call_play(0, null, null, center), GameState.PlayResult.MISS)
+	game.end_possession()
+	assert_eq(game.call_play(game.hand.find(miss), null, null, center), GameState.PlayResult.MISS)
 	assert_eq(game.opponent_score, 2)
 	assert_eq(game.get_player_exhaustion(center), 3)
 	assert_eq(game.get_player_heat(center), 0)
@@ -187,7 +233,7 @@ func test_replacing_ability_on_a_player_changes_its_effect() -> void:
 	assert_eq(discounted.play_calls, 3)
 	guard.ability = Sharpshooter.new()
 	assert_eq(boosted.call_play(0, guard), GameState.PlayResult.MAKE)
-	assert_eq(boosted.play_calls, 2)
+	assert_eq(boosted.play_calls, 3)
 
 
 func test_two_eligible_pick_and_roll_pairs_resolve_differently() -> void:
@@ -203,8 +249,8 @@ func test_two_eligible_pick_and_roll_pairs_resolve_differently() -> void:
 	var other_game := GameState.new(roster, _deck([play]))
 	assert_eq(game.call_play(0, point_guard, forward), GameState.PlayResult.MAKE)
 	assert_eq(other_game.call_play(0, shooting_guard, center), GameState.PlayResult.MAKE)
-	assert_eq(game.play_calls, 2)
-	assert_eq(other_game.play_calls, 1)
+	assert_eq(game.play_calls, 3)
+	assert_eq(other_game.play_calls, 3)
 	assert_eq(game.get_player_exhaustion(forward), 1)
 	assert_eq(other_game.get_player_exhaustion(center), 1)
 	assert_eq(game.get_player_heat(point_guard), 1)
@@ -237,7 +283,8 @@ func test_ineligible_participants_leave_resolution_state_and_rng_unchanged() -> 
 	assert_eq(game.get_player_exhaustion(teammate), 0)
 	assert_eq(game.call_play(1, guard, teammate), control.call_play(1, guard, teammate))
 	assert_eq(game.play_calls, 3)
-	game.end_possession()
+	if game.active_side == GameState.Side.PLAYER:
+		game.end_possession()
 	assert_eq(game.call_play(0, guard), GameState.PlayResult.ILLEGAL)
 	assert_eq(game.call_play(0, null, null, outsider), GameState.PlayResult.ILLEGAL)
 	assert_eq(game.play_calls, 3)

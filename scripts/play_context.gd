@@ -12,6 +12,7 @@ var points: int
 var extra_exhaustion: Dictionary[Player, int] = {}
 var turnover_chance: float = 0.0
 var rebound_chance: float = 0.0
+var offensive_rebounder: Player
 
 
 func _init(called_play: Play) -> void:

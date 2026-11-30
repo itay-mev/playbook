@@ -58,35 +58,28 @@ func test_fixed_starter_playbook_draws_a_legal_opening_hand() -> void:
 
 	assert_eq(game.hand.size(), GameState.HAND_SIZE)
 	assert_eq(actual_ids, expected_ids)
+	assert_eq(game.call_play(0), GameState.PlayResult.SETUP)
+	assert_eq(game.play_calls, 2)
 	assert_ne(game.call_play(0), GameState.PlayResult.ILLEGAL)
-	assert_ne(game.call_play(0), GameState.PlayResult.ILLEGAL)
-	assert_eq(game.play_calls, 0)
+	assert_eq(game.active_side, GameState.Side.OPPONENT)
 
 
 func test_pick_and_roll_boosts_kick_out_three_only_in_the_same_possession() -> void:
 	var deck := Deck.new()
 	deck.plays = [PICK_AND_ROLL, KICK_OUT_THREE]
 
-	# Use a roll in the gap between the base and boosted odds for the second call.
+	# Use the first shot roll in the gap between the base and boosted odds.
 	var seed_for_chain := _seed_for_roll(
 		KICK_OUT_THREE.make_chance,
 		KICK_OUT_THREE.make_chance + KICK_OUT_THREE.chain_make_bonus,
-		1,
 	)
 
 	var chained := GameState.new([], deck, 2, seed_for_chain)
 	var across_possessions := GameState.new([], deck, 2, seed_for_chain)
-	assert_ne(chained.call_play(0), GameState.PlayResult.ILLEGAL)
+	assert_eq(chained.call_play(0), GameState.PlayResult.SETUP)
 	assert_eq(chained.call_play(0), GameState.PlayResult.MAKE)
 
-	# A different first shot advances the same RNG without supplying the setup tag.
-	var standalone_deck := Deck.new()
-	standalone_deck.plays = [POST_UP, KICK_OUT_THREE]
-	var standalone := GameState.new([], standalone_deck, 2, seed_for_chain)
-	assert_ne(standalone.call_play(0), GameState.PlayResult.ILLEGAL)
-	assert_eq(standalone.call_play(0), GameState.PlayResult.MISS)
-
-	assert_ne(across_possessions.call_play(0), GameState.PlayResult.ILLEGAL)
+	assert_eq(across_possessions.call_play(0), GameState.PlayResult.SETUP)
 	across_possessions.end_possession()
 	assert_false(across_possessions.previous_play_has_tag(&"pick_and_roll"))
 	across_possessions.end_possession()
@@ -111,12 +104,11 @@ func test_logo_three_uses_the_current_players_heat() -> void:
 	assert_eq(game.get_player_heat(shooter), shooter.heat_cap)
 
 	game.end_possession()
-	game.end_possession()
 	var logo_index := game.hand.find(LOGO_THREE)
 	assert_eq(game.call_play(logo_index), GameState.PlayResult.ILLEGAL)
 	assert_eq(game.call_play(logo_index, teammate), GameState.PlayResult.ILLEGAL)
 	assert_ne(game.call_play(logo_index, shooter), GameState.PlayResult.ILLEGAL)
-	assert_eq(game.play_calls, 0)
+	assert_eq(game.active_side, GameState.Side.OPPONENT)
 
 
 func test_starter_fast_break_adds_one_call_to_the_next_own_possession_even_after_a_miss() -> void:
@@ -127,8 +119,6 @@ func test_starter_fast_break_adds_one_call_to_the_next_own_possession_even_after
 	game.end_possession()
 
 	assert_eq(game.call_play(game.hand.find(FAST_BREAK)), GameState.PlayResult.MISS)
-	assert_eq(game.play_calls, base_calls - FAST_BREAK.call_cost)
-	game.end_possession()
 	assert_eq(game.active_side, GameState.Side.OPPONENT)
 	assert_eq(game.play_calls, base_calls)
 	game.end_possession()
@@ -141,8 +131,10 @@ func test_starter_fast_break_adds_one_call_to_the_next_own_possession_even_after
 
 
 func test_fast_break_duplicates_queue_one_call_per_side() -> void:
+	var setup := FAST_BREAK.duplicate() as Play
+	setup.resolution = Play.Resolution.SETUP
 	var deck := Deck.new()
-	deck.plays = [FAST_BREAK, FAST_BREAK]
+	deck.plays = [setup, setup]
 	var game := GameState.new([], deck, 3)
 	var base_calls := GameState.CALLS_PER_POSSESSION
 
@@ -164,12 +156,14 @@ func test_fast_break_duplicates_queue_one_call_per_side() -> void:
 
 
 func test_rejected_fast_break_does_not_queue_a_call() -> void:
+	var setup := Play.new()
+	setup.resolution = Play.Resolution.SETUP
+	setup.call_cost = 3
 	var deck := Deck.new()
-	deck.plays = [POST_UP, KICK_OUT_THREE, FAST_BREAK]
+	deck.plays = [setup, FAST_BREAK]
 	var game := GameState.new([], deck, 2)
 
-	assert_ne(game.call_play(0), GameState.PlayResult.ILLEGAL)
-	assert_ne(game.call_play(0), GameState.PlayResult.ILLEGAL)
+	assert_eq(game.call_play(0), GameState.PlayResult.SETUP)
 	assert_eq(game.play_calls, 0)
 	assert_eq(game.call_play(0), GameState.PlayResult.ILLEGAL)
 	game.end_possession()
