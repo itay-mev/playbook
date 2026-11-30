@@ -231,6 +231,17 @@ func _resolve_roles(
 	if not play.required_phases.is_empty() and _possession.phase not in play.required_phases:
 		return PlayContext.IllegalReason.WRONG_PHASE
 
+	# Once an outlet receiver has the ball, even an unmigrated call must respect that transfer.
+	var requires_handler := (
+		play.court_roles != Play.CourtRoles.LEGACY or _possession.phase == PossessionContext.Phase.OUTLET
+	)
+	if requires_handler and not _available_offensive_player(ball_handler):
+		return PlayContext.IllegalReason.NO_HANDLER
+	if requires_handler and play.court_roles != Play.CourtRoles.PASS:
+		if participant != null and participant != ball_handler:
+			return PlayContext.IllegalReason.WRONG_HANDLER
+		participant = ball_handler
+
 	context.defender = defender
 	if play.court_roles == Play.CourtRoles.LEGACY:
 		if partner != null and (participant == null or partner == participant):
@@ -240,8 +251,6 @@ func _resolve_roles(
 		context.handler = participant if participant != null else ball_handler
 	else:
 		context.handler = ball_handler
-		if not _available_offensive_player(ball_handler):
-			return PlayContext.IllegalReason.NO_HANDLER
 		if play.court_roles == Play.CourtRoles.PASS:
 			var pass_reason := _pass_illegal_reason(play.pass_lane, participant)
 			if pass_reason != PlayContext.IllegalReason.NONE:
@@ -250,9 +259,7 @@ func _resolve_roles(
 			context.receiver = participant
 			context.actor = participant
 		else:
-			if participant != null and participant != ball_handler:
-				return PlayContext.IllegalReason.WRONG_HANDLER
-			context.actor = ball_handler
+			context.actor = participant
 			if play.court_roles == Play.CourtRoles.SCREEN:
 				if partner == null:
 					partner = _default_screener(ball_handler)

@@ -6,6 +6,8 @@ const KICK_OUT_THREE: Play = preload("res://resources/plays/kick_out_three.tres"
 const KICK_OUT_PASS: Play = preload("res://resources/plays/kick_out_pass.tres")
 const RETURN_PASS: Play = preload("res://resources/plays/return_pass.tres")
 const RESET: Play = preload("res://resources/plays/reset_offense.tres")
+const CORNER_THREE: Play = preload("res://resources/plays/corner_three.tres")
+const DRIBBLE_HANDOFF: Play = preload("res://resources/plays/dribble_handoff.tres")
 
 var _point_guard: Player
 var _wing: Player
@@ -137,6 +139,47 @@ func test_return_pass_transfers_the_ball_before_the_original_passer_can_shoot() 
 	assert_eq(game.preview_call(0, _point_guard).shooter, _point_guard)
 	assert_eq(game.call_play(0, _point_guard), GameState.PlayResult.MAKE)
 	assert_eq(game.get_player_heat(_point_guard), 1)
+
+
+func test_unmigrated_shot_cannot_take_the_ball_from_the_outlet_receiver() -> void:
+	_point_guard.ability = FloorGeneral.new()
+	var game := _make_game([SCREEN, KICK_OUT_PASS, RETURN_PASS, CORNER_THREE, DRIBBLE_HANDOFF])
+	assert_eq(game.call_play(0), GameState.PlayResult.SETUP)
+	assert_eq(game.call_play(0, _wing), GameState.PlayResult.SETUP)
+	var rng_before := game._rng.state
+
+	var corner := game.preview_call(1, _wing)
+	assert_eq(corner.reason, PlayContext.IllegalReason.NONE)
+	assert_eq(corner.shooter, _wing)
+	assert_eq(game.preview_call(1).shooter, _wing)
+	assert_eq(game.preview_call(1, _point_guard).reason, PlayContext.IllegalReason.WRONG_HANDLER)
+	var rejected := game.resolve_call(1, _point_guard)
+	assert_eq(rejected.result, GameState.PlayResult.ILLEGAL)
+	assert_eq(rejected.events, [])
+	assert_eq(game.ball_handler, _wing)
+	assert_eq(game.hand, [RETURN_PASS, CORNER_THREE, DRIBBLE_HANDOFF])
+	assert_eq(game.play_calls, 2)
+	assert_eq(game.get_player_exhaustion(_point_guard), 2)
+	assert_eq(game._rng.state, rng_before)
+
+	assert_eq(game.call_play(0, _point_guard), GameState.PlayResult.SETUP)
+	var shot := game.resolve_call(1, _point_guard)
+	assert_ne(shot.result, GameState.PlayResult.ILLEGAL)
+	assert_eq(shot.events[1].play_id, DRIBBLE_HANDOFF.id)
+	assert_eq(shot.events[1].shooter, _point_guard)
+
+
+func test_unmigrated_setup_cannot_replace_the_return_pass() -> void:
+	var setup := Play.new()
+	setup.resolution = Play.Resolution.SETUP
+	var game := _make_game([SCREEN, KICK_OUT_PASS, setup])
+	assert_eq(game.call_play(0), GameState.PlayResult.SETUP)
+	assert_eq(game.call_play(0, _wing), GameState.PlayResult.SETUP)
+	assert_eq(game.preview_call(0, _point_guard).reason, PlayContext.IllegalReason.WRONG_HANDLER)
+	assert_eq(game.call_play(0, _point_guard), GameState.PlayResult.ILLEGAL)
+	assert_eq(game.call_play(0), GameState.PlayResult.SETUP)
+	assert_eq(game.ball_handler, _wing)
+	assert_eq(game.possession_context.phase, PossessionContext.Phase.OUTLET)
 
 
 func test_preview_keeps_first_use_and_rng_and_reports_insufficient_budget() -> void:
