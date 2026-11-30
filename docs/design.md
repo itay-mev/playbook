@@ -55,6 +55,7 @@ A roguelike deckbuilder where you're the coach: your deck is your playbook, your
 - Pick: pixel art with a fixed palette, generated as sprite sheets with a locked style guide — not one-off images. Cuphead-style rubber-hose looks great but AI struggles to keep it consistent (hands, faces, squash-and-stretch).
 - Pipeline: (1) one-page style guide (palette hex, outline/proportion/shading rules); (2) generate with style guide in every prompt + fixed prompt template; (3) clean up in Aseprite; (4) sprite sheets; (5) reject misfits — nothing goes straight from generator into game.
 - Alpha needs ~20 assets: 5 player sprites (palette-swapped jerseys), court tiles, ball, card frames, icons. Fallback: geometric shapes if AI art won't stay consistent.
+- Player art follows the [sprite style and preview](player-style.md).
 
 ### Positional abilities (alpha defaults, tunable)
 - Rule: an ability changes HOW you play, not just numbers. Triggers when a play runs through that player.
