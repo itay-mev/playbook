@@ -15,6 +15,7 @@ const MARKER_RADIUS := 20.0
 var has_ball := false:
 	set(value):
 		has_ball = value
+		z_index = 1 if value else 0
 		queue_redraw()
 
 

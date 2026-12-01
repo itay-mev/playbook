@@ -16,4 +16,8 @@ Construct one `PossessionReplayAdapter` per match from the two `GameState` roste
 
 Pass the ordered events from `resolve_call()` or `resolve_end_possession()` to `build_beats(events, first_holder, shot_landing_for, destinations_for)`. Supply the visual holder before those events and a `shot_landing_for(event)` callback that returns the landing point. The optional `destinations_for(event, action)` callback returns the player anchors for that beat, including concurrent movement by either team. For separate batches, use the visual holder at the end of the preceding batch as the next `first_holder`. A named shot launches from the recorded shooter. An unnamed shooter still updates the score for the recorded side at landing. The terminal buzzer clears the holder.
 
-The live integration checkpoints in #24 and #25 cover release, catch, visible result, rebound and handoff in the match scene. The fixture remains an isolated preview with code-drawn placeholder poses pending the human-gated production sprite process.
+## Live match
+
+`Main` feeds both teams’ queued events through the same adapter. Once the court finishes the queued beats, it can play the next event or request the next opponent call. Input stays locked until those queues finish. `CourtView` stages the adapter’s actors with the configured Pick and Roll routes and its existing court tweens. Its shot landing signal supplies the beat’s team, make or miss, and exact point delta to the scoreboard. A possession start can shift both formations while keeping the ball with the confirmed rebounder or turnover recipient.
+
+The match uses the alpha player markers and the standalone preview uses code-drawn poses while production art awaits human approval. Restart cancels live tweens and creates a new roster binding. The seeded `test_match_flow.gd` scene tests drive the current playbook through eight possessions per side, the buzzer and restart.

@@ -9,7 +9,7 @@ const DURATIONS := {
 	Action.DRIBBLE: 0.45, Action.SCREEN: 0.65, Action.ROLL: 0.70,
 	Action.PASS: 0.50, Action.CATCH: 0.25, Action.SHOT: 0.85,
 	Action.REBOUND: 0.55, Action.HANDOFF: 0.55, Action.TURNOVER: 0.55,
-	Action.BUZZER: 0.15,
+	Action.BUZZER: 0.15, Action.RESET: 0.35,
 }
 
 var teams: Dictionary[StringName, Timeline.Team]:
@@ -63,8 +63,10 @@ func build_beats(
 				beats.append(_beat(event, Action.TURNOVER, owner, destinations_for))
 				holder = owner
 			EventKind.POSSESSION_STARTED:
-				if holder != owner:
-					beats.append(_beat(event, Action.HANDOFF, owner, destinations_for))
+				# The new side may need to form up even when its rebounder already has the ball.
+				var handoff := _beat(event, Action.HANDOFF, owner, destinations_for)
+				handoff.retains_holder = holder == owner
+				beats.append(handoff)
 				holder = owner
 			EventKind.BUZZER:
 				beats.append(_beat(event, Action.BUZZER, &"", Callable()))
@@ -89,8 +91,13 @@ func _append_setup(
 	beats: Array[Timeline.Beat], event: GameState.PossessionEvent,
 	owner: StringName, destinations_for: Callable,
 ) -> void:
-	if event.passer != null or event.receiver != null:
+	var is_pass := event.passer != null or event.receiver != null
+	if is_pass:
 		_append_pass(beats, event, destinations_for)
+	if event.play.setup_phase == PossessionContext.Phase.SET:
+		beats.append(_beat(event, Action.RESET, owner, destinations_for))
+		return
+	if is_pass:
 		return
 	var screener := player_id(event.side, event.screener)
 	if not owner.is_empty():
