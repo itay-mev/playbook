@@ -3,9 +3,9 @@ extends GutTest
 const Preview := preload("res://scenes/previews/detailed_match.tscn")
 const Main := preload("res://scenes/main.tscn")
 const Timeline := PossessionReplayAdapter.Timeline
-const PlayerArt := preload("res://scripts/previews/detailed_match_player.gd")
+const PlayerArt := preload("res://scripts/presentation/broadcast_player.gd")
 const ArenaArt := preload("res://scripts/previews/detailed_match_arena.gd")
-const BallArt := preload("res://scripts/previews/detailed_match_ball.gd")
+const BallArt := preload("res://scripts/presentation/broadcast_ball.gd")
 
 
 func test_preview_compares_the_same_match_with_default_markers() -> void:

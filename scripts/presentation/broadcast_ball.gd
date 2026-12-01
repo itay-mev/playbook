@@ -1,6 +1,6 @@
 extends Node2D
 
-const Pixels := preload("res://scenes/previews/player_sprite.gd")
+const Pixels := preload("res://scripts/presentation/pixel_drawing.gd")
 
 const DIAMETER := 24
 const CELL := [

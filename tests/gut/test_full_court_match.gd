@@ -2,8 +2,80 @@ extends GutTest
 
 const Match := preload("res://scenes/full_court_match.tscn")
 const CameraProjection := preload("res://scripts/full_court_projection.gd")
+const Appearances := preload("res://scripts/starter_appearances.gd")
 const Timeline := PossessionReplayAdapter.Timeline
 const Action := Timeline.Action
+
+
+func test_live_art_uses_the_adopted_team_kits_and_marker_numbers_by_default() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var court: CourtView = match_scene.get_node("%Court")
+	var arena: FullCourtArena = match_scene._arena
+	var home_pg := court.get_player(&"PG")
+	var home_sg := court.get_player(&"SG")
+	var away_pg := court.get_player(&"PG", CourtPlayer.Team.AWAY)
+	var away_sg := court.get_player(&"SG", CourtPlayer.Team.AWAY)
+
+	assert_eq(arena.players[home_pg]._inks["M"], Color("#3c69b6"))
+	assert_eq(arena.players[away_pg]._inks["M"], Color("#b84953"))
+	assert_eq(arena.players[home_pg]._inks["D"], Color("#244575"))
+	assert_eq(arena.players[away_pg]._inks["D"], Color("#792c45"))
+	assert_eq(match_scene.get_node("%HomeLegend").text, "You · Blue")
+	assert_eq(match_scene.get_node("%AwayLegend").text, "Opponent · Red")
+	assert_ne(arena.players[home_pg]._hair, arena.players[home_sg]._hair)
+	for marker: CourtPlayer in [home_pg, home_sg, away_pg, away_sg]:
+		arena.players[marker]._process(0.0)
+		assert_eq(arena.players[marker]._number, marker.jersey_number)
+	assert_eq(home_sg.jersey_number, 12)
+	assert_eq(away_sg.jersey_number, 11)
+
+
+func test_live_kits_are_independent_of_each_other_and_the_starter_profiles() -> void:
+	var match_scene := Match.instantiate()
+	var home_kit := match_scene.home_kit.duplicate() as PlayerKit
+	home_kit.legend_name = "Green"
+	home_kit.trim = Color("#cce786")
+	home_kit.jersey = Color("#58722d")
+	home_kit.footwear = Color("#e0edb8")
+	var away_kit := match_scene.away_kit.duplicate() as PlayerKit
+	away_kit.legend_name = ""
+	away_kit.trim = Color("#e0a7ec")
+	away_kit.jersey = Color("#7c41a6")
+	match_scene.home_kit = home_kit
+	match_scene.away_kit = away_kit
+
+	var appearances := Appearances.new()
+	appearances.set_id(0, "hair", "braids")
+	appearances.set_id(0, "shoes", "team")
+	appearances.set_id(1, "hair", "shaved")
+	appearances.set_id(1, "shoes", "graphite")
+	match_scene.starter_appearances = appearances
+	add_child_autofree(match_scene)
+
+	var court: CourtView = match_scene.get_node("%Court")
+	var arena: FullCourtArena = match_scene._arena
+	var home_pg := court.get_player(&"PG")
+	var home_sg := court.get_player(&"SG")
+	var away_pg := court.get_player(&"PG", CourtPlayer.Team.AWAY)
+	var graphite: PackedStringArray = appearances.catalog.value("shoes", "graphite")
+	assert_eq(arena.players[home_pg]._inks["M"], home_kit.jersey)
+	assert_eq(arena.players[home_sg]._inks["M"], home_kit.jersey)
+	assert_eq(arena.players[away_pg]._inks["M"], away_kit.jersey)
+	var home_legend: Label = match_scene.get_node("%HomeLegend")
+	var away_legend: Label = match_scene.get_node("%AwayLegend")
+	assert_eq(home_legend.text, "You · Green")
+	assert_eq(away_legend.text, "Opponent")
+	assert_eq(home_legend.get_theme_color("font_color"), home_kit.trim)
+	assert_eq(away_legend.get_theme_color("font_color"), away_kit.trim)
+	assert_eq(arena.players[home_pg]._inks["W"], home_kit.footwear)
+	assert_eq(arena.players[home_sg]._inks["W"], Color(graphite[1]))
+	assert_eq(arena.players[home_pg]._hair, appearances.catalog.value("hair", "braids"))
+	assert_eq(arena.players[home_sg]._hair, appearances.catalog.value("hair", "shaved"))
+	assert_eq(home_pg.jersey_number, 4)
+	assert_eq(home_sg.jersey_number, 12)
+	assert_eq(away_pg.jersey_number, 3)
+	assert_same(court.ball.handler, home_pg)
 
 
 func test_camera_pans_with_the_same_ten_players_and_keeps_controls_locked() -> void:

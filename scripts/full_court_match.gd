@@ -2,11 +2,14 @@ extends "res://scripts/main.gd"
 
 const Appearances := preload("res://scripts/starter_appearances.gd")
 const Arena := preload("res://scripts/full_court_arena.gd")
-const PlayerArt := preload("res://scripts/previews/detailed_match_player.gd")
+const PlayerArt := preload("res://scripts/presentation/broadcast_player.gd")
 
 const HELD_BALL_OFFSET := Vector2(-1, 44)
 const SHOT_BALL_OFFSET := Vector2(1, 42)
 const AWAY_APPEARANCE_ORDER := [2, 4, 0, 1, 3]
+
+@export var home_kit: PlayerKit = PlayerArt.HOME_KIT
+@export var away_kit: PlayerKit = PlayerArt.AWAY_KIT
 
 var starter_appearances: Appearances
 var _arena: Arena
@@ -23,6 +26,10 @@ func _ready() -> void:
 	_arena = Arena.new()
 	_arena.name = "BroadcastArena"
 	_arena.court = _court
+	_arena.home_kit = home_kit if home_kit != null else PlayerArt.HOME_KIT
+	_arena.away_kit = away_kit if away_kit != null else PlayerArt.AWAY_KIT
+	_apply_kit_legend(%HomeLegend, "You", _arena.home_kit)
+	_apply_kit_legend(%AwayLegend, "Opponent", _arena.away_kit)
 	area.add_child(_arena)
 	area.move_child(_arena, _court.get_index() + 1)
 
@@ -38,6 +45,12 @@ func _ready() -> void:
 	_court.sequence_completed.connect(_clear_shooter.unbind(1))
 	super._ready()
 	_arena.update_projection()
+
+
+func _apply_kit_legend(label: Label, side: String, kit: PlayerKit) -> void:
+	var kit_name := kit.legend_name.strip_edges()
+	label.text = side if kit_name.is_empty() else "%s · %s" % [side, kit_name]
+	label.add_theme_color_override("font_color", kit.trim)
 
 
 func _add_player_art(marker: CourtPlayer, appearances: Appearances, index: int) -> void:

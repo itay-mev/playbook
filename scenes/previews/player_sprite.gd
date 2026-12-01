@@ -1,9 +1,10 @@
 extends RefCounted
 
-const PIXEL := 2
+const Pixels := preload("res://scripts/presentation/pixel_drawing.gd")
+
+const PIXEL := Pixels.PIXEL
 const ANCHOR := Vector2i(8, 15)
-const OUTLINE := Color("#191d2a")
-const IVORY := Color("#fff4db")
+const OUTLINE := Pixels.OUTLINE
 const CARRIER := Color("#ffd674")
 const SHADOW := Color(0.14, 0.09, 0.13, 0.38)
 const KIT := [
@@ -37,18 +38,6 @@ const BODY := [
 	"...OOO....OO....",
 	"................",
 ]
-const DIGITS := [
-	["111", "101", "101", "101", "111"],
-	["010", "110", "010", "010", "111"],
-	["111", "001", "111", "100", "111"],
-	["111", "001", "111", "001", "111"],
-	["101", "101", "111", "001", "001"],
-	["111", "100", "111", "001", "111"],
-	["111", "100", "111", "101", "111"],
-	["111", "001", "010", "010", "010"],
-	["111", "101", "111", "101", "111"],
-	["111", "101", "111", "001", "111"],
-]
 const BALL := [
 	"..OOO..",
 	".OHLLO.",
@@ -77,7 +66,7 @@ static func draw_player(
 	}
 	draw_shadow(canvas, anchor)
 	var origin := anchor - Vector2(ANCHOR * PIXEL)
-	draw_pixels(canvas, origin, BODY, inks, west)
+	Pixels.draw_pixels(canvas, origin, BODY, inks, west)
 	draw_number(canvas, origin, number)
 
 
@@ -107,21 +96,7 @@ static func draw_ball(
 	}
 	if loose:
 		canvas.draw_rect(Rect2(anchor + Vector2(-6, 5), Vector2(12, 4)), SHADOW)
-	draw_pixels(canvas, anchor - Vector2.ONE * 3.5 * pixel, BALL, BALL_INKS, false, pixel)
-
-
-static func draw_pixels(
-	canvas: CanvasItem, origin: Vector2, rows: Array, inks: Dictionary, mirror := false,
-	pixel_size := PIXEL
-) -> void:
-	for y: int in rows.size():
-		var row: String = rows[y]
-		for x: int in row.length():
-			var pixel := row[x]
-			if inks.has(pixel):
-				var column := row.length() - 1 - x if mirror else x
-				var point := origin + Vector2(column, y) * pixel_size
-				canvas.draw_rect(Rect2(point, Vector2.ONE * pixel_size), inks[pixel])
+	Pixels.draw_pixels(canvas, anchor - Vector2.ONE * 3.5 * pixel, BALL, BALL_INKS, false, pixel)
 
 
 static func draw_number(canvas: CanvasItem, origin: Vector2, number: int, pixel := PIXEL) -> void:
@@ -129,4 +104,4 @@ static func draw_number(canvas: CanvasItem, origin: Vector2, number: int, pixel 
 	var start := 6 if digits.length() == 1 else 4
 	for index: int in digits.length():
 		var glyph_origin := origin + Vector2(start + index * 4, 6) * pixel
-		draw_pixels(canvas, glyph_origin, DIGITS[digits[index].to_int()], {"1": IVORY}, false, pixel)
+		Pixels.draw_pixels(canvas, glyph_origin, Pixels.DIGITS[digits[index].to_int()], {"1": Pixels.IVORY}, false, pixel)

@@ -1,7 +1,9 @@
 extends Node2D
 
-const Pixels := preload("res://scenes/previews/player_sprite.gd")
+const Pixels := preload("res://scripts/presentation/pixel_drawing.gd")
 const Appearances := preload("res://scripts/starter_appearances.gd")
+const HOME_KIT := preload("res://resources/player_kits/home.tres")
+const AWAY_KIT := preload("res://resources/player_kits/away.tres")
 
 enum Pose { READY, MOVING, SHOT }
 
@@ -38,11 +40,6 @@ const FEET := [
 ]
 const SHADOW := Color("#1f1a2c61")
 const CARRIER := Color("#ffe084")
-const KIT_SHADES := [Color("#244575"), Color("#792c45")]
-const KIT_BASES := [Color("#3c69b6"), Color("#b84953")]
-const KIT_HIGHLIGHTS := [Color("#6094d9"), Color("#e8796b")]
-const KIT_TRIMS := [Color("#acd8f8"), Color("#ffb69c")]
-
 var sideline_facing := false
 var shooting := false:
 	set(value):
@@ -61,7 +58,7 @@ var _carrying := false
 var _number := -1
 
 
-func configure(marker: CourtPlayer, appearances: Appearances, starter: int) -> void:
+func configure(marker: CourtPlayer, appearances: Appearances, starter: int, kit: PlayerKit = null) -> void:
 	_marker = marker
 	_previous_position = marker.position
 	var catalog := appearances.catalog
@@ -72,14 +69,15 @@ func configure(marker: CourtPlayer, appearances: Appearances, starter: int) -> v
 	_build = catalog.value("build", appearances.get_id(starter, "build"))
 	var socks: PackedStringArray = catalog.value("socks", appearances.get_id(starter, "socks"))
 	_sock_mask = socks[0] if not socks.is_empty() else ""
-	var team := marker.team
+	if kit == null:
+		kit = HOME_KIT if marker.team == CourtPlayer.Team.HOME else AWAY_KIT
 	_inks = {
 		"O": Pixels.OUTLINE, "s": Color(skin[0]), "S": Color(skin[1]), "J": Color(skin[2]),
 		"h": Color(hair_color[0]), "H": Color(hair_color[1]),
-		"D": KIT_SHADES[team], "M": KIT_BASES[team], "L": KIT_HIGHLIGHTS[team], "t": KIT_TRIMS[team],
-		"c": Pixels.KIT[team][3],
-		"w": KIT_TRIMS[team] if shoes.is_empty() else Color(shoes[0]),
-		"W": Pixels.KIT[team][3] if shoes.is_empty() else Color(shoes[1]),
+		"D": kit.shade, "M": kit.jersey, "L": kit.highlight, "t": kit.trim,
+		"c": kit.footwear,
+		"w": kit.trim if shoes.is_empty() else Color(shoes[0]),
+		"W": kit.footwear if shoes.is_empty() else Color(shoes[1]),
 		"T": Color("#ded2ba"),
 	}
 
