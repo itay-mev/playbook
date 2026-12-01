@@ -181,22 +181,29 @@ func _play_seeded_match(seed: int) -> Array[String]:
 	var score := [0, 0]
 	var call_counts := [0, 0]
 	var shot_counts := [0, 0]
-	var end_counts := [0, 0]
+	var quarter_ends := [[0, 0], [0, 0], [0, 0], [0, 0]]
 	var event_side := GameState.Side.PLAYER
 	var event_round := 1
 	var holder := game.ball_handler
 	var accepted: GameState.PossessionEvent
 	var ended := false
 	var buzzer := false
-	for _step in range(GameState.DEFAULT_POSSESSIONS_PER_SIDE * 2 * 6):
+	assert_eq(game.possessions_per_side, 20)
+	assert_eq(game.quarter_count, 4)
+	assert_eq(game.possessions_per_side_per_quarter, 5)
+	for _step in range(game.possessions_per_side * 2 * 6):
 		if game.is_final:
 			break
 		assert_eq(game.active_side, event_side)
 		assert_eq(game.possession_number, event_round)
+		assert_eq(game.quarter, ceili(event_round / 5.0))
+		assert_eq(game.quarter_possession_number, (event_round - 1) % 5 + 1)
 		assert_eq(game.ball_handler, holder)
 		var events := game.step_opponent() if event_side == GameState.Side.OPPONENT else _coach_call(game)
 		assert_false(events.is_empty())
 		for event in events:
+			assert_eq(event.quarter, ceili(event.possession_number / 5.0))
+			assert_eq(event.quarter_possession_number, (event.possession_number - 1) % 5 + 1)
 			trace.append("%d/%d %d %s %s %d" % [
 				event.possession_number, event.side, event.kind, event.play_id,
 				event.actor.id if event.actor != null else &"", event.points,
@@ -238,7 +245,7 @@ func _play_seeded_match(seed: int) -> Array[String]:
 					assert_false(ended)
 					assert_eq(event.possession_number, event_round)
 					assert_eq(event.side, event_side)
-					end_counts[event_side] += 1
+					quarter_ends[event.quarter - 1][event_side] += 1
 					ended = true
 				GameState.EventKind.POSSESSION_STARTED:
 					assert_true(ended)
@@ -255,15 +262,19 @@ func _play_seeded_match(seed: int) -> Array[String]:
 					ended = false
 				GameState.EventKind.BUZZER:
 					assert_true(ended)
+					assert_false(buzzer)
 					assert_eq(event.side, GameState.Side.OPPONENT)
-					assert_eq(event.possession_number, GameState.DEFAULT_POSSESSIONS_PER_SIDE)
+					assert_eq(event.possession_number, 20)
 					assert_null(event.ball_handler)
 					buzzer = true
 		assert_eq(game.player_score, score[0])
 		assert_eq(game.opponent_score, score[1])
 	assert_true(buzzer)
 	assert_true(game.is_final)
-	assert_eq(end_counts, [8, 8])
+	assert_eq(quarter_ends, [[5, 5], [5, 5], [5, 5], [5, 5]])
+	assert_eq(game.resolve_end_possession(), [])
+	assert_eq(game.step_opponent(), [])
+	assert_eq(game.resolve_call(0).result, GameState.PlayResult.ILLEGAL)
 	assert_gt(call_counts[0], 0)
 	assert_gt(call_counts[1], 0)
 	assert_gt(shot_counts[0], 0)

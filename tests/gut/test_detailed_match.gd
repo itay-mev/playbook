@@ -89,7 +89,7 @@ func test_preview_replays_both_teams_at_tipoff_through_buzzer_and_restart() -> v
 	assert_true(landings.any(func(point: Vector2) -> bool: return point.is_equal_approx(CourtView.HOOP)))
 	assert_false(comparison.disabled)
 
-	for _play: int in range(5 * GameState.DEFAULT_POSSESSIONS_PER_SIDE):
+	for _play: int in range(5 * game.possessions_per_side):
 		if game.is_final:
 			break
 		for index: int in hand.item_count:

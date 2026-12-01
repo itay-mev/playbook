@@ -21,6 +21,8 @@ class PossessionEvent extends RefCounted:
 	var kind: EventKind
 	var side: int
 	var possession_number: int
+	var quarter: int
+	var quarter_possession_number: int
 	var play_id: StringName
 	var play: Play
 	var previous_handler: Player
@@ -85,11 +87,23 @@ var play_calls: int:
 		return _play_calls
 var possessions_per_side: int:
 	get:
-		return _possessions_per_side
+		return quarter_count * possessions_per_side_per_quarter
+var quarter_count: int:
+	get:
+		return _quarter_count
+var possessions_per_side_per_quarter: int:
+	get:
+		return _possessions_per_side_per_quarter
 var possession_number: int:
 	get:
 		var rounds_left := ceili(_remaining_possessions / 2.0)
-		return mini(_possessions_per_side - rounds_left + 1, _possessions_per_side)
+		return mini(possessions_per_side - rounds_left + 1, possessions_per_side)
+var quarter: int:
+	get:
+		return ceili(float(possession_number) / possessions_per_side_per_quarter)
+var quarter_possession_number: int:
+	get:
+		return (possession_number - 1) % possessions_per_side_per_quarter + 1
 var is_final: bool:
 	get:
 		return _is_final
@@ -103,7 +117,8 @@ var _is_final: bool = false
 var _draw_piles: Array[Array] = []
 var _discard_piles: Array[Array] = [[], []]
 var _previous_play: Play
-var _possessions_per_side: int
+var _quarter_count: int
+var _possessions_per_side_per_quarter: int
 var _remaining_possessions: int
 var _rng := RandomNumberGenerator.new()
 var _player_conditions: Dictionary[Player, PlayerCondition] = {}
@@ -124,6 +139,7 @@ func _init(
 	opponent_deck: Deck = null,
 	starting_opponent_roster: Array[Player] = [],
 	auto_run_opponent: bool = true,
+	scheduled_quarters: int = 1,
 ) -> void:
 	_auto_run_opponent = auto_run_opponent
 	_pg_handoff = load("res://resources/situational/handoff_to_pg.tres") as Play
@@ -140,8 +156,9 @@ func _init(
 	if opponent_deck == null:
 		opponent_deck = starting_deck
 	_draw_piles.append(opponent_deck.plays.duplicate())
-	_possessions_per_side = maxi(possession_limit, 1)
-	_remaining_possessions = _possessions_per_side * 2
+	_quarter_count = maxi(scheduled_quarters, 1)
+	_possessions_per_side_per_quarter = maxi(possession_limit, 1)
+	_remaining_possessions = possessions_per_side * 2
 	_rng.seed = seed
 	_start_possession()
 
@@ -624,6 +641,8 @@ func _add_event(events: Array[PossessionEvent], kind: EventKind, side: int) -> P
 	event.kind = kind
 	event.side = side
 	event.possession_number = possession_number
+	event.quarter = quarter
+	event.quarter_possession_number = quarter_possession_number
 	event.ball_handler = ball_handler
 	event.transition_available = _possession.transition_available
 	events.append(event)
