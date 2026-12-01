@@ -36,6 +36,50 @@ func test_both_teams_have_five_visible_unique_jerseys() -> void:
 	assert_true(_court.ball.is_visible_in_tree())
 
 
+func test_transition_spacing_uses_the_same_order_on_both_teams() -> void:
+	var slots: Array[StringName] = [&"PG", &"SG", &"SF", &"PF", &"C"]
+	var spots_by_handler := [
+		[0, 1, 2, 3, 4],
+		[1, 0, 2, 3, 4],
+		[1, 2, 0, 3, 4],
+		[1, 2, 3, 0, 4],
+		[1, 2, 3, 4, 0],
+	]
+	var standard: Array[Vector2] = []
+	var roster: Array[Player] = []
+	for index in range(slots.size()):
+		standard.append(_court.get_player(slots[index]).position)
+		var player := Player.new()
+		player.position = Player.Position[slots[index]]
+		roster.append(player)
+
+	for team: CourtPlayer.Team in [CourtPlayer.Team.HOME, CourtPlayer.Team.AWAY]:
+		for handler_index in range(slots.size()):
+			var handler := _court.get_player(slots[handler_index], team)
+			_court.reset_formation(handler)
+			var destinations := _court.formation_positions(handler, handler_index != 0)
+			var possession := PossessionContext.new()
+			possession._start(team, roster[handler_index], roster, [], handler_index != 0)
+			for index in range(slots.size()):
+				var spot: int = spots_by_handler[handler_index][index]
+				var marker := _court.get_player(slots[index], team)
+				var target := CourtView.TRANSITION_START if spot == 0 and handler_index != 0 else standard[spot]
+				assert_eq(marker.position, standard[spot])
+				assert_eq(destinations[marker], target)
+				var location := PossessionContext.Location.PAINT if spot >= 3 \
+					else PossessionContext.Location.PERIMETER
+				assert_eq(possession.location_of(roster[index]), location)
+			var markers := destinations.keys()
+			for index in range(markers.size()):
+				var first: Vector2 = destinations[markers[index]]
+				assert_true(Rect2(40, 40, 700, 540).grow(-CourtPlayer.MARKER_RADIUS).has_point(first))
+				for other_index in range(index + 1, markers.size()):
+					var second: Vector2 = destinations[markers[other_index]]
+					assert_gt(first.distance_to(second), 2.0 * CourtPlayer.MARKER_RADIUS)
+			assert_eq(possession.ball_handler, roster[handler_index])
+			assert_eq(_court.ball.handler, handler)
+
+
 func test_invalid_roles_leave_the_court_idle() -> void:
 	var handler := _court.get_player(&"PG")
 	var bindings: Dictionary[StringName, CourtPlayer] = {&"handler": handler}
