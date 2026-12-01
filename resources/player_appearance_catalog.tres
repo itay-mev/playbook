@@ -15,11 +15,11 @@ options = {
 },
 "hair": {
 "shaved": ["Shaved", PackedStringArray()],
-"crop": ["Close crop", PackedStringArray(".....", ".hh..", "hhh..", ".....", ".....")],
-"fade": ["High fade", PackedStringArray(".OO..", "OhhO.", "hHhhO", "h..h.", ".....")],
-"curls": ["Curls", PackedStringArray(".OOO.", "OhHhO", "hHhhO", ".h.h.", ".....")],
-"coils": ["Coils", PackedStringArray("O.O.O", "hOhOh", "hHhhh", "h.h.h", ".....")],
-"braids": ["Braids", PackedStringArray(".OO..", "OhHhO", "hhHhh", "h.h.h", "....h")]
+"crop": ["Close crop", PackedStringArray("............", "............", "...OOOOOO...", "..OhHHhhhO..", ".Ohhhhhh....", "..hhh.......")],
+"fade": ["High fade", PackedStringArray("...OOOOO....", "..OhHHhhO...", "..OhhhhhO...", "...hhhhh....", "...h........")],
+"curls": ["Curls", PackedStringArray("...OO.OOO...", "..OhhOhhhO..", ".OhHhhhhhhO.", ".OhhHhHhhhO.", ".OhhhhhhhO..", "..h.h..h....")],
+"coils": ["Coils", PackedStringArray("..OO.OO.OO..", ".OhhOhhOhhO.", ".OHHhHHhHhO.", ".OhhhhhhhhO.", "..hh.h.hh...")],
+"braids": ["Braids", PackedStringArray("..OOOOOOOO..", ".OhHOhHOhhO.", ".OhhOhhOhhO.", ".OhhOhhOhhO.", ".Ohh.hhh.hO.", ".Oh.....hhO.", "..O......O..")]
 },
 "hair_color": {
 "ink": ["Ink", PackedStringArray("302431", "55404d")],
@@ -37,10 +37,10 @@ options = {
 "broad": ["Broad", PackedInt32Array(4, 3, 3, 3, 3, 4, 4)]
 },
 "socks": {
-"no_show": ["No-show", PackedStringArray(".")],
-"ankle": ["Ankle", PackedStringArray("..c")],
-"crew": ["Crew", PackedStringArray(".cc")],
-"striped": ["Striped", PackedStringArray("tcc")]
+"no_show": ["No-show", PackedStringArray()],
+"ankle": ["Ankle", PackedStringArray("ccck")],
+"crew": ["Crew", PackedStringArray("ccck", "ccck", "cckk")],
+"striped": ["Striped", PackedStringArray("ccck", "bbbk", "cckk")]
 },
 "shoes": {
 "team": ["Team issue", PackedStringArray()],
