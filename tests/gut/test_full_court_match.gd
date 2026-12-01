@@ -99,7 +99,7 @@ func test_seeded_match_lands_both_teams_at_their_rims_and_restarts() -> void:
 	call_play.pressed.emit() # Kick-Out Three.
 	_finish_playback(court)
 
-	for _play: int in range(5 * GameState.DEFAULT_POSSESSIONS_PER_SIDE):
+	for _play: int in range(5 * game.possessions_per_side):
 		if game.is_final:
 			break
 		for index: int in hand.item_count:
@@ -113,6 +113,7 @@ func test_seeded_match_lands_both_teams_at_their_rims_and_restarts() -> void:
 			call_play.pressed.emit()
 		_finish_playback(court)
 	assert_true(game.is_final)
+	assert_eq(game.possession_number, game.possessions_per_side)
 	assert_true(Timeline.Team.HOME in landed_teams)
 	assert_true(Timeline.Team.AWAY in landed_teams)
 	assert_true(Action.REBOUND in actions)
@@ -126,6 +127,7 @@ func test_seeded_match_lands_both_teams_at_their_rims_and_restarts() -> void:
 	arena.update_projection()
 	assert_ne(match_scene.game, game)
 	assert_eq(match_scene.game.possession_number, 1)
+	assert_eq(match_scene.game.possessions_per_side, game.possessions_per_side)
 	assert_eq(court.attack_direction, -1.0)
 	assert_eq(arena.ball_art.position, initial_ball_art)
 	assert_same(court.ball.handler, court.get_player(&"PG"))
