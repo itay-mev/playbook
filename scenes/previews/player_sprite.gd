@@ -75,22 +75,30 @@ static func draw_player(
 		"D": kit[0],
 		"W": kit[3],
 	}
-	canvas.draw_rect(Rect2(anchor + Vector2(-14, 0), Vector2(28, 6)), SHADOW)
-	canvas.draw_rect(Rect2(anchor + Vector2(-10, 6), Vector2(20, 2)), SHADOW)
+	draw_shadow(canvas, anchor)
 	var origin := anchor - Vector2(ANCHOR * PIXEL)
-	_draw_pixels(canvas, origin, BODY, inks, west)
-	_draw_number(canvas, origin, str(number))
+	draw_pixels(canvas, origin, BODY, inks, west)
+	draw_number(canvas, origin, number)
 
 
-static func draw_carrier(canvas: CanvasItem, anchor: Vector2) -> void:
+static func draw_shadow(canvas: CanvasItem, anchor: Vector2, pixel := PIXEL) -> void:
+	var unit := float(pixel)
+	canvas.draw_rect(Rect2(anchor + Vector2(-7, 0) * unit, Vector2(14, 3) * unit), SHADOW)
+	canvas.draw_rect(Rect2(anchor + Vector2(-5, 3) * unit, Vector2(10, 1) * unit), SHADOW)
+
+
+static func draw_carrier(canvas: CanvasItem, anchor: Vector2, pixel := PIXEL) -> void:
+	var unit := float(pixel) / PIXEL
 	for side: int in [-1, 1]:
 		var left := -22 if side == -1 else 16
 		var cap := -22 if side == -1 else 20
-		canvas.draw_rect(Rect2(anchor + Vector2(left, 6), Vector2(6, 2)), CARRIER)
-		canvas.draw_rect(Rect2(anchor + Vector2(cap, 2), Vector2(2, 4)), CARRIER)
+		canvas.draw_rect(Rect2(anchor + Vector2(left, 6) * unit, Vector2(6, 2) * unit), CARRIER)
+		canvas.draw_rect(Rect2(anchor + Vector2(cap, 2) * unit, Vector2(2, 4) * unit), CARRIER)
 
 
-static func draw_ball(canvas: CanvasItem, anchor: Vector2, loose: bool) -> void:
+static func draw_ball(
+	canvas: CanvasItem, anchor: Vector2, loose: bool, pixel := PIXEL
+) -> void:
 	const BALL_INKS := {
 		"O": Color("#46272a"),
 		"F": Color("#d16b36"),
@@ -99,11 +107,12 @@ static func draw_ball(canvas: CanvasItem, anchor: Vector2, loose: bool) -> void:
 	}
 	if loose:
 		canvas.draw_rect(Rect2(anchor + Vector2(-6, 5), Vector2(12, 4)), SHADOW)
-	_draw_pixels(canvas, anchor - Vector2(7, 7), BALL, BALL_INKS)
+	draw_pixels(canvas, anchor - Vector2.ONE * 3.5 * pixel, BALL, BALL_INKS, false, pixel)
 
 
-static func _draw_pixels(
-	canvas: CanvasItem, origin: Vector2, rows: Array, inks: Dictionary, mirror := false
+static func draw_pixels(
+	canvas: CanvasItem, origin: Vector2, rows: Array, inks: Dictionary, mirror := false,
+	pixel_size := PIXEL
 ) -> void:
 	for y: int in rows.size():
 		var row: String = rows[y]
@@ -111,15 +120,13 @@ static func _draw_pixels(
 			var pixel := row[x]
 			if inks.has(pixel):
 				var column := row.length() - 1 - x if mirror else x
-				_draw_pixel(canvas, origin + Vector2(column, y) * PIXEL, inks[pixel])
+				var point := origin + Vector2(column, y) * pixel_size
+				canvas.draw_rect(Rect2(point, Vector2.ONE * pixel_size), inks[pixel])
 
 
-static func _draw_number(canvas: CanvasItem, origin: Vector2, number: String) -> void:
-	var start := 6 if number.length() == 1 else 4
-	for index: int in number.length():
-		var glyph_origin := origin + Vector2(start + index * 4, 6) * PIXEL
-		_draw_pixels(canvas, glyph_origin, DIGITS[number[index].to_int()], {"1": IVORY})
-
-
-static func _draw_pixel(canvas: CanvasItem, at: Vector2, ink: Color) -> void:
-	canvas.draw_rect(Rect2(at, Vector2(PIXEL, PIXEL)), ink)
+static func draw_number(canvas: CanvasItem, origin: Vector2, number: int, pixel := PIXEL) -> void:
+	var digits := str(clampi(number, 0, 99))
+	var start := 6 if digits.length() == 1 else 4
+	for index: int in digits.length():
+		var glyph_origin := origin + Vector2(start + index * 4, 6) * pixel
+		draw_pixels(canvas, glyph_origin, DIGITS[digits[index].to_int()], {"1": IVORY}, false, pixel)
