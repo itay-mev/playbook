@@ -1,3 +1,4 @@
+class_name StarterAppearances
 extends RefCounted
 
 const Catalog := preload("res://scripts/player_appearance_catalog.gd")
@@ -31,3 +32,10 @@ func set_id(starter: int, field: String, id: String) -> void:
 
 func reset(starter: int) -> void:
 	_overrides[starter].clear()
+
+
+func copy() -> StarterAppearances:
+	var snapshot := StarterAppearances.new(catalog)
+	for starter: int in STARTER_COUNT:
+		snapshot._overrides[starter] = _overrides[starter].duplicate()
+	return snapshot

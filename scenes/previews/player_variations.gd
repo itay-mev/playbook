@@ -2,6 +2,7 @@ extends Control
 
 signal appearance_changed
 signal back_requested
+signal start_requested
 
 const Appearances := preload("res://scripts/starter_appearances.gd")
 const Catalog := preload("res://scripts/player_appearance_catalog.gd")
@@ -33,7 +34,9 @@ const FIELD_LABELS: Array[String] = [
 ]
 const POSE_NAMES: Array[String] = ["Ready", "Moving", "Shot"]
 
-var show_back := false
+enum Mode { PREVIEW, SETTINGS, CAMPAIGN_ENTRY }
+
+var mode := Mode.PREVIEW
 var appearances := Appearances.new()
 var _selected := 0
 var _pose := Sprite.Pose.READY
@@ -44,8 +47,11 @@ var _editors: Array[OptionButton] = []
 
 func _ready() -> void:
 	theme = _make_theme()
-	if show_back:
-		var back := _add_button("Back", "Back", Rect2(996, 39, 118, 40))
+	if mode != Mode.PREVIEW:
+		var back_x := 812.0 if mode == Mode.CAMPAIGN_ENTRY else 996.0
+		var back := _add_button("Back", "Back", Rect2(back_x, 39, 118, 40))
+		if mode == Mode.CAMPAIGN_ENTRY:
+			back.tooltip_text = "Discard lineup edits and return to Home"
 		back.pressed.connect(back_requested.emit)
 	for starter: int in Appearances.STARTER_COUNT:
 		var button := _add_button(
@@ -94,8 +100,12 @@ func _ready() -> void:
 
 	var reset := _add_button("ResetStarter", "Reset starter", Rect2(966, 553, 128, 33))
 	reset.pressed.connect(_reset_starter)
+	if mode == Mode.CAMPAIGN_ENTRY:
+		var start := _add_button("StartGame", "Start Game 1", Rect2(942, 39, 172, 40))
+		start.theme_type_variation = &"StartButton"
+		start.pressed.connect(start_requested.emit)
 	_refresh()
-	if show_back:
+	if mode != Mode.PREVIEW:
 		_starters[0].grab_focus()
 
 
@@ -151,7 +161,13 @@ func _draw() -> void:
 	draw_rect(Rect2(39, 33, 3, 47), ACCENT)
 	_label(Vector2(54, 47), "PLAYBOOK", 13, ACCENT)
 	_label(Vector2(52, 81), "Starting five", 36, INK)
-	_label(Vector2(364, 77), "Sprite preview", 17)
+	match mode:
+		Mode.CAMPAIGN_ENTRY:
+			_label(Vector2(364, 77), "Review your lineup for Game 1", 17)
+		Mode.SETTINGS:
+			_label(Vector2(364, 77), "Default lineup appearance", 17)
+		Mode.PREVIEW:
+			_label(Vector2(364, 77), "Sprite preview", 17)
 
 	draw_style_box(_box(PANEL, BORDER), Rect2(39, 99, 638, 503))
 	_label(Vector2(54, 134), "Your lineup at match scale", 18, INK)
@@ -245,6 +261,12 @@ func _make_theme() -> Theme:
 	ui_theme.set_color("font_color", "PopupMenu", INK)
 	ui_theme.set_color("font_hover_color", "PopupMenu", ACCENT)
 	ui_theme.set_constant("v_separation", "PopupMenu", 10)
+	ui_theme.set_type_variation("StartButton", "Button")
+	for state: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+		ui_theme.set_color(state, "StartButton", BACKGROUND)
+	ui_theme.set_stylebox("normal", "StartButton", _box(ACCENT, ACCENT))
+	ui_theme.set_stylebox("hover", "StartButton", _box(Color("#ffe2a4"), ACCENT))
+	ui_theme.set_stylebox("pressed", "StartButton", _box(Color("#d6b975"), ACCENT))
 	return ui_theme
 
 

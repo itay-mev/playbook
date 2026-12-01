@@ -2,8 +2,8 @@ class_name FullCourtArena
 extends Node2D
 
 const CameraProjection := preload("res://scripts/full_court_projection.gd")
-const PlayerArt := preload("res://scripts/previews/detailed_match_player.gd")
-const BallArt := preload("res://scripts/previews/detailed_match_ball.gd")
+const PlayerArt := preload("res://scripts/presentation/broadcast_player.gd")
+const BallArt := preload("res://scripts/presentation/broadcast_ball.gd")
 const Appearances := preload("res://scripts/starter_appearances.gd")
 
 const INK := Color("#211c26")
@@ -37,6 +37,8 @@ class Basket extends Node2D:
 
 
 var court: CourtView
+var home_kit: PlayerKit
+var away_kit: PlayerKit
 var camera := CameraProjection.new()
 var players: Dictionary[CourtPlayer, PlayerArt] = {}
 var ball_art: BallArt
@@ -56,12 +58,17 @@ func _ready() -> void:
 
 
 func add_player(marker: CourtPlayer, appearances: Appearances, index: int) -> void:
-	var art := PlayerArt.new()
-	art.name = "Broadcast" + String(marker.name)
-	art.sideline_facing = true
-	art.configure(marker, appearances, index)
-	add_child(art)
-	players[marker] = art
+	var art := players.get(marker) as PlayerArt
+	if art == null:
+		art = PlayerArt.new()
+		art.name = "Broadcast" + String(marker.name)
+		art.sideline_facing = true
+	var kit := home_kit if marker.team == CourtPlayer.Team.HOME else away_kit
+	art.configure(marker, appearances, index, kit)
+	if art.get_parent() == null:
+		add_child(art)
+		players[marker] = art
+	art.queue_redraw()
 
 
 func _process(_delta: float) -> void:

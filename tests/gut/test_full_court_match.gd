@@ -2,8 +2,138 @@ extends GutTest
 
 const Match := preload("res://scenes/full_court_match.tscn")
 const CameraProjection := preload("res://scripts/full_court_projection.gd")
+const Appearances := preload("res://scripts/starter_appearances.gd")
 const Timeline := PossessionReplayAdapter.Timeline
 const Action := Timeline.Action
+const OpponentAppearanceGenerator := preload("res://scripts/opponent_appearance_generator.gd")
+const Catalog := preload("res://resources/player_appearance_catalog.tres")
+
+
+func test_campaign_appearance_seeds_change_away_art_and_leave_playback_and_kit_intact() -> void:
+	var first := Match.instantiate()
+	first.opponent_appearance_seed = 42
+	add_child_autofree(first)
+	var second := Match.instantiate()
+	second.opponent_appearance_seed = 314
+	add_child_autofree(second)
+	var standalone := Match.instantiate()
+	add_child_autofree(standalone)
+	var repeat := Match.instantiate()
+	repeat.opponent_appearance_seed = 42
+	add_child_autofree(repeat)
+
+	var first_away := _away_rendering(first)
+	var second_away := _away_rendering(second)
+	var standalone_away := _away_rendering(standalone)
+	assert_eq(_away_rendering(repeat), first_away)
+	var changed_players := 0
+	var numbers: Array[int] = []
+	for player: Player in first.game.opponent_roster:
+		var marker: CourtPlayer = first._court_player(player, GameState.Side.OPPONENT)
+		var art = first._arena.players[marker]
+		var profile := OpponentAppearanceGenerator.generate(42, AlphaMatch.OPPONENT_TEAM_ID, String(player.id), Catalog)
+		var skin: PackedStringArray = Catalog.value("skin", profile["skin"])
+		assert_eq(art._inks["S"], Color(skin[1]), String(player.id))
+		assert_eq(art._hair, Catalog.value("hair", profile["hair"]), String(player.id))
+		assert_eq(art._build, Catalog.value("build", profile["build"]), String(player.id))
+		var first_appearance: Array = first_away[player.id]
+		var second_appearance: Array = second_away[player.id]
+		var standalone_appearance: Array = standalone_away[player.id]
+		assert_eq(first_appearance.slice(0, 2), standalone_appearance.slice(0, 2))
+		assert_eq(second_appearance.slice(0, 2), standalone_appearance.slice(0, 2))
+		assert_does_not_have(numbers, marker.jersey_number)
+		numbers.append(marker.jersey_number)
+		if first_appearance.slice(2) != second_appearance.slice(2):
+			changed_players += 1
+	assert_gte(changed_players, 3)
+
+	first.game._opponent_roster.reverse()
+	first._bind_replay_rosters()
+	assert_eq(_away_rendering(first), first_away)
+	first.game._opponent_roster.reverse()
+	first._bind_replay_rosters()
+	var initial_roll_state: int = standalone.game._rng.state
+	assert_eq(first.game._rng.state, initial_roll_state)
+	assert_eq(second.game._rng.state, initial_roll_state)
+	var first_possession := _play_away_possession(first)
+	var second_possession := _play_away_possession(second)
+	var standalone_possession := _play_away_possession(standalone)
+	assert_eq(first_possession, standalone_possession)
+	assert_eq(second_possession, standalone_possession)
+	assert_ne(first.game._rng.state, initial_roll_state)
+	assert_eq(first.game._rng.state, standalone.game._rng.state)
+	assert_eq(second.game._rng.state, standalone.game._rng.state)
+
+
+func test_live_art_uses_the_adopted_team_kits_and_marker_numbers_by_default() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var court: CourtView = match_scene.get_node("%Court")
+	var arena: FullCourtArena = match_scene._arena
+	var home_pg := court.get_player(&"PG")
+	var home_sg := court.get_player(&"SG")
+	var away_pg := court.get_player(&"PG", CourtPlayer.Team.AWAY)
+	var away_sg := court.get_player(&"SG", CourtPlayer.Team.AWAY)
+
+	assert_eq(arena.players[home_pg]._inks["M"], Color("#3c69b6"))
+	assert_eq(arena.players[away_pg]._inks["M"], Color("#b84953"))
+	assert_eq(arena.players[home_pg]._inks["D"], Color("#244575"))
+	assert_eq(arena.players[away_pg]._inks["D"], Color("#792c45"))
+	assert_eq(match_scene.get_node("%HomeLegend").text, "You · Blue")
+	assert_eq(match_scene.get_node("%AwayLegend").text, "Opponent · Red")
+	assert_ne(arena.players[home_pg]._hair, arena.players[home_sg]._hair)
+	for marker: CourtPlayer in [home_pg, home_sg, away_pg, away_sg]:
+		arena.players[marker]._process(0.0)
+		assert_eq(arena.players[marker]._number, marker.jersey_number)
+	assert_eq(home_sg.jersey_number, 12)
+	assert_eq(away_sg.jersey_number, 11)
+
+
+func test_live_kits_are_independent_of_each_other_and_the_starter_profiles() -> void:
+	var match_scene := Match.instantiate()
+	var home_kit := match_scene.home_kit.duplicate() as PlayerKit
+	home_kit.legend_name = "Green"
+	home_kit.trim = Color("#cce786")
+	home_kit.jersey = Color("#58722d")
+	home_kit.footwear = Color("#e0edb8")
+	var away_kit := match_scene.away_kit.duplicate() as PlayerKit
+	away_kit.legend_name = ""
+	away_kit.trim = Color("#e0a7ec")
+	away_kit.jersey = Color("#7c41a6")
+	match_scene.home_kit = home_kit
+	match_scene.away_kit = away_kit
+
+	var appearances := Appearances.new()
+	appearances.set_id(0, "hair", "braids")
+	appearances.set_id(0, "shoes", "team")
+	appearances.set_id(1, "hair", "shaved")
+	appearances.set_id(1, "shoes", "graphite")
+	match_scene.starter_appearances = appearances
+	add_child_autofree(match_scene)
+
+	var court: CourtView = match_scene.get_node("%Court")
+	var arena: FullCourtArena = match_scene._arena
+	var home_pg := court.get_player(&"PG")
+	var home_sg := court.get_player(&"SG")
+	var away_pg := court.get_player(&"PG", CourtPlayer.Team.AWAY)
+	var graphite: PackedStringArray = appearances.catalog.value("shoes", "graphite")
+	assert_eq(arena.players[home_pg]._inks["M"], home_kit.jersey)
+	assert_eq(arena.players[home_sg]._inks["M"], home_kit.jersey)
+	assert_eq(arena.players[away_pg]._inks["M"], away_kit.jersey)
+	var home_legend: Label = match_scene.get_node("%HomeLegend")
+	var away_legend: Label = match_scene.get_node("%AwayLegend")
+	assert_eq(home_legend.text, "You · Green")
+	assert_eq(away_legend.text, "Opponent")
+	assert_eq(home_legend.get_theme_color("font_color"), home_kit.trim)
+	assert_eq(away_legend.get_theme_color("font_color"), away_kit.trim)
+	assert_eq(arena.players[home_pg]._inks["W"], home_kit.footwear)
+	assert_eq(arena.players[home_sg]._inks["W"], Color(graphite[1]))
+	assert_eq(arena.players[home_pg]._hair, appearances.catalog.value("hair", "braids"))
+	assert_eq(arena.players[home_sg]._hair, appearances.catalog.value("hair", "shaved"))
+	assert_eq(home_pg.jersey_number, 4)
+	assert_eq(home_sg.jersey_number, 12)
+	assert_eq(away_pg.jersey_number, 3)
+	assert_same(court.ball.handler, home_pg)
 
 
 func test_camera_pans_with_the_same_ten_players_and_keeps_controls_locked() -> void:
@@ -62,6 +192,7 @@ func test_camera_pans_with_the_same_ten_players_and_keeps_controls_locked() -> v
 
 func test_seeded_match_lands_both_teams_at_their_rims_and_restarts() -> void:
 	var match_scene := Match.instantiate()
+	match_scene.opponent_appearance_seed = 42
 	add_child_autofree(match_scene)
 	var court: CourtView = match_scene.get_node("%Court")
 	var arena: FullCourtArena = match_scene._arena
@@ -70,6 +201,9 @@ func test_seeded_match_lands_both_teams_at_their_rims_and_restarts() -> void:
 	var end_possession: Button = match_scene.get_node("%EndPossession")
 	var score: Label = match_scene.get_node("%Score")
 	var game: GameState = match_scene.game
+	var away_before_restart := _away_rendering(match_scene)
+	var art_before_restart := arena.players.duplicate()
+	var child_count_before_restart := arena.get_child_count()
 	var landed_teams: Array[Timeline.Team] = []
 	var actions: Array[Timeline.Action] = []
 	court.beat_started.connect(func(beat: Timeline.Beat) -> void: actions.append(beat.action))
@@ -126,6 +260,10 @@ func test_seeded_match_lands_both_teams_at_their_rims_and_restarts() -> void:
 	match_scene.get_node("%Restart").pressed.emit()
 	arena.update_projection()
 	assert_ne(match_scene.game, game)
+	assert_eq(_away_rendering(match_scene), away_before_restart)
+	assert_eq(arena.players, art_before_restart)
+	assert_eq(arena.players.size(), 10)
+	assert_eq(arena.get_child_count(), child_count_before_restart)
 	assert_eq(match_scene.game.possession_number, 1)
 	assert_eq(match_scene.game.possessions_per_side, game.possessions_per_side)
 	assert_eq(court.attack_direction, -1.0)
@@ -173,6 +311,28 @@ func test_named_buzzer_rebounder_draws_over_people_at_the_same_spot() -> void:
 	assert_true(match_scene.get_node("%Result").visible)
 	match_scene.get_node("%Restart").pressed.emit()
 	assert_null(court.final_rebounder)
+
+
+func _away_rendering(match_scene: Node) -> Dictionary:
+	var rendered: Dictionary = {}
+	for player: Player in match_scene.game.opponent_roster:
+		var marker: CourtPlayer = match_scene._court_player(player, GameState.Side.OPPONENT)
+		var art = match_scene._arena.players[marker]
+		rendered[player.id] = [marker.jersey_number, art._inks["M"], art._inks["S"], art._hair, art._build]
+	return rendered
+
+
+func _play_away_possession(match_scene: Node) -> Array:
+	var court: CourtView = match_scene.get_node("%Court")
+	var end_possession: Button = match_scene.get_node("%EndPossession")
+	var replay_beats: Array = []
+	court.beat_started.connect(func(beat: Timeline.Beat) -> void:
+		replay_beats.append([beat.action, beat.team, beat.actor, beat.receiver, beat.shot_result, beat.points])
+	)
+	end_possession.pressed.emit()
+	_finish_playback(court)
+	assert_false(replay_beats.is_empty())
+	return [match_scene.game.opponent_score, match_scene.game.possession_number, replay_beats]
 
 
 func _step(court: CourtView, seconds: float = 5.0) -> void:

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Sprite := preload("res://scenes/previews/player_sprite.gd")
+const Pixels := preload("res://scripts/presentation/pixel_drawing.gd")
 const Appearances := preload("res://scripts/starter_appearances.gd")
 
 enum Pose { READY, MOVING, SHOT }
@@ -92,4 +93,4 @@ static func _draw_layer(
 	var first_row: String = rows[0]
 	var left := CELL.x - offset.x - first_row.length() if west else offset.x
 	var point := origin + Vector2(left, offset.y) * pixel
-	Sprite.draw_pixels(canvas, point, rows, inks, west, pixel)
+	Pixels.draw_pixels(canvas, point, rows, inks, west, pixel)
