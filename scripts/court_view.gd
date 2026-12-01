@@ -25,6 +25,7 @@ const MISSED_SHOT_BOUNCE := Vector2(458.0, 130.0)
 var _sequence_tween: Tween
 var _starting_positions: Dictionary[CourtPlayer, Vector2] = {}
 var _offense_team := CourtPlayer.Team.HOME
+var _formation_handler: CourtPlayer
 
 
 func _ready() -> void:
@@ -46,9 +47,11 @@ func is_playing() -> bool:
 func reset_formation(handler: CourtPlayer = null) -> void:
 	cancel_playback()
 	_offense_team = handler.team if handler != null else CourtPlayer.Team.HOME
-	for player in _starting_positions:
-		player.position = _formation_position(player)
-	ball.attach_to(handler if handler != null else get_player(&"PG"))
+	_formation_handler = handler if handler != null else get_player(&"PG")
+	var destinations := formation_positions(_formation_handler)
+	for player in destinations:
+		player.position = destinations[player]
+	ball.attach_to(_formation_handler)
 
 
 func cancel_playback() -> void:
@@ -91,7 +94,8 @@ func play_replay(
 			Action.HANDOFF:
 				# Both teams attack the displayed basket and swap spots when possession changes.
 				_offense_team = CourtPlayer.Team.AWAY if beat.team == Timeline.Team.AWAY else CourtPlayer.Team.HOME
-				_append_formation(beat.duration, actor if beat.transition_available else null)
+				_formation_handler = actor
+				_append_formation(beat.duration, beat.transition_available)
 				if not beat.retains_holder:
 					_append_transfer(actor, 0.30)
 			Action.TURNOVER:
@@ -164,21 +168,36 @@ func _append_transfer(actor: CourtPlayer, duration: float) -> void:
 		_append_pass(actor, duration)
 
 
-func _append_formation(duration: float, transition_handler: CourtPlayer = null) -> void:
+func _append_formation(duration: float, in_transition: bool = false) -> void:
 	# The interval makes the new formation readable even if all players are already spaced.
 	_sequence_tween.tween_interval(duration)
-	for player in _starting_positions:
+	var destinations := formation_positions(_formation_handler, in_transition)
+	for player in destinations:
 		# Tween origins are sampled at playback time, after preceding moves in this sequence.
-		var destination := TRANSITION_START if player == transition_handler else _formation_position(player)
-		_sequence_tween.parallel().tween_property(player, "position", destination, duration)
+		_sequence_tween.parallel().tween_property(player, "position", destinations[player], duration)
 
 
-func _formation_position(player: CourtPlayer) -> Vector2:
-	if _offense_team == CourtPlayer.Team.HOME:
-		return _starting_positions[player]
-	var slot := StringName(String(player.name).trim_prefix("Away"))
-	var other_team := CourtPlayer.Team.AWAY if player.team == CourtPlayer.Team.HOME else CourtPlayer.Team.HOME
-	return _starting_positions.get(get_player(slot, other_team), _starting_positions[player])
+func formation_positions(
+	handler: CourtPlayer = null, in_transition: bool = false,
+) -> Dictionary[CourtPlayer, Vector2]:
+	var lead_role := Player.Position.PG if handler == null else _role_of(handler)
+	var destinations: Dictionary[CourtPlayer, Vector2] = {}
+	for player in _starting_positions:
+		var role := _role_of(player)
+		if player.team == _offense_team:
+			var spot := LineupFormation.spot_for(role, lead_role)
+			var anchor := get_player(StringName(Player.Position.keys()[spot]), CourtPlayer.Team.HOME)
+			destinations[player] = TRANSITION_START if in_transition and player == handler \
+				else _starting_positions[anchor]
+		else:
+			var anchor := get_player(StringName(Player.Position.keys()[role]), CourtPlayer.Team.AWAY)
+			destinations[player] = _starting_positions[anchor]
+	return destinations
+
+
+func _role_of(player: CourtPlayer) -> Player.Position:
+	var slot := String(player.name).trim_prefix("Away")
+	return Player.Position[slot]
 
 
 func _append_shot(
