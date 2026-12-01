@@ -1,6 +1,71 @@
 extends GutTest
 
 
+func test_final_rebounder_stays_in_front_without_the_ball_until_restart() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1152, 648)
+	add_child_autofree(viewport)
+	var main := (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	viewport.add_child(main)
+	await wait_process_frames(3)
+
+	var court: CourtView = main.get_node("%Court")
+	var rebounder := court.get_player(&"PG")
+	var away_guard := court.get_player(&"PG", CourtPlayer.Team.AWAY)
+	var home_center := court.get_player(&"C")
+	var opening_positions := court.formation_positions(rebounder)
+	var opening_game: GameState = main.game
+	var drive := (load("res://resources/plays/isolation_drive.tres") as Play).duplicate() as Play
+	drive.make_chance = 0.0
+	var away_deck := Deck.new()
+	away_deck.plays = [drive]
+	var game := GameState.new(opening_game.roster, Deck.new(), 1, 0,
+		away_deck, opening_game.opponent_roster, false)
+	game.player_score = 3
+	game.opponent_score = 9
+	main.game = game
+	main._bind_replay_rosters()
+
+	main.get_node("%EndPossession").pressed.emit()
+	_advance_court(court) # Turnover
+	_advance_court(court) # Away formation
+	var catch_position := CourtView.MISSED_SHOT_BOUNCE - rebounder.ball_offset
+	home_center.position = catch_position
+	away_guard.position = catch_position # The shooter also drives into the rebound area.
+	_advance_court(court) # Miss
+	_advance_court(court, 0.4) # Catch before the buzzer
+	assert_eq(court.ball.handler, rebounder)
+	assert_true(rebounder.has_ball)
+	assert_eq(rebounder.position, catch_position)
+	_advance_court(court) # Buzzer begins
+	_advance_court(court) # Result appears
+
+	assert_true(main.get_node("%Result").visible)
+	assert_string_contains(main.get_node("%Feedback").text, "PG #4 grabbed the rebound.")
+	assert_lt(away_guard.position.distance_to(rebounder.position), CourtPlayer.MARKER_RADIUS)
+	assert_lt(home_center.position.distance_to(rebounder.position), CourtPlayer.MARKER_RADIUS)
+	assert_gt(rebounder.z_index, away_guard.z_index)
+	assert_gt(rebounder.z_index, home_center.z_index)
+	assert_false(rebounder.has_ball)
+	assert_null(court.ball.handler)
+	assert_null(game.ball_handler)
+
+	main.get_node("%Restart").pressed.emit()
+	assert_null(court._final_rebounder)
+	assert_false(main.get_node("%Result").visible)
+	assert_eq(main.game.possession_number, 1)
+	assert_eq(court.ball.handler, rebounder)
+	assert_true(rebounder.has_ball)
+	for player in opening_positions:
+		assert_eq(player.position, opening_positions[player])
+
+
+func _advance_court(court: CourtView, seconds: float = 5.0) -> void:
+	var playback := court._sequence_tween
+	playback.pause()
+	playback.custom_step(seconds)
+
+
 func test_coach_hands_off_from_the_rebounder_and_court_keeps_pg_as_handler() -> void:
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(1152, 648)

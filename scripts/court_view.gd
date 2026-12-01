@@ -26,6 +26,7 @@ var _sequence_tween: Tween
 var _starting_positions: Dictionary[CourtPlayer, Vector2] = {}
 var _offense_team := CourtPlayer.Team.HOME
 var _formation_handler: CourtPlayer
+var _final_rebounder: CourtPlayer
 
 
 func _ready() -> void:
@@ -46,6 +47,9 @@ func is_playing() -> bool:
 
 func reset_formation(handler: CourtPlayer = null) -> void:
 	cancel_playback()
+	if _final_rebounder != null:
+		_final_rebounder.z_index = 0
+		_final_rebounder = null
 	_offense_team = handler.team if handler != null else CourtPlayer.Team.HOME
 	_formation_handler = handler if handler != null else get_player(&"PG")
 	var destinations := formation_positions(_formation_handler)
@@ -118,7 +122,11 @@ func _begin_replay_beat(beat: Timeline.Beat, actor: CourtPlayer) -> void:
 			elif ball.handler != null:
 				ball.begin_flight(self)
 		Action.BUZZER:
+			if beat.keep_rebounder_in_front:
+				_final_rebounder = ball.handler
 			ball.begin_flight(self)
+			if _final_rebounder != null:
+				_final_rebounder.z_index = CourtPlayer.FOREGROUND_Z_INDEX
 	beat_started.emit(beat)
 
 
