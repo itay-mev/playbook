@@ -1,10 +1,13 @@
 extends RefCounted
 ## Samples a visual timeline. Its roster, movements, and outcomes are supplied by the caller.
 
-enum Action { DRIBBLE, SCREEN, ROLL, PASS, CATCH, SHOT, REBOUND, HANDOFF }
-enum Team { HOME, AWAY }
+enum Action { DRIBBLE, SCREEN, ROLL, PASS, CATCH, SHOT, REBOUND, HANDOFF, TURNOVER, BUZZER }
+enum Team { HOME, AWAY, UNSPECIFIED }
+enum ShotResult { MISS, MAKE }
 
-const ACTION_NAMES := ["Dribble", "Screen", "Roll", "Pass", "Catch", "Shot", "Rebound", "Handoff"]
+const ACTION_NAMES := [
+	"Dribble", "Screen", "Roll", "Pass", "Catch", "Shot", "Rebound", "Handoff", "Turnover", "Buzzer",
+]
 const HAND_OFFSET := Vector2(19.0, -15.0)
 
 class Beat:
@@ -15,6 +18,8 @@ class Beat:
 	var receiver: StringName
 	var landing: Vector2
 	var points: int
+	var team := Team.UNSPECIFIED
+	var shot_result: ShotResult
 
 	func _init(
 		kind: Action,
@@ -32,6 +37,7 @@ class Beat:
 		receiver = receiver_id
 		landing = shot_landing
 		points = shot_points
+		shot_result = ShotResult.MAKE if shot_points != 0 else ShotResult.MISS
 
 
 var beats: Array[Beat]
@@ -68,6 +74,7 @@ func restart() -> void:
 	positions = _starts.duplicate()
 	score = Vector2i.ZERO
 	holder = _first_holder
+	ball_floor = Vector2.ZERO
 	ball_height = 0.0
 	index = 0
 	elapsed = 0.0
@@ -121,8 +128,15 @@ func _begin_beat(beat: Beat) -> void:
 	_origins = positions.duplicate()
 	_ball_origin = ball_floor
 	_beat_started = true
-	if beat.action in [Action.PASS, Action.SHOT, Action.HANDOFF]:
-		holder = &""
+	match beat.action:
+		Action.DRIBBLE:
+			holder = beat.actor
+		Action.PASS, Action.SHOT:
+			if not beat.actor.is_empty():
+				_ball_origin = _hand_position(beat.actor)
+			holder = &""
+		Action.REBOUND, Action.HANDOFF, Action.TURNOVER, Action.BUZZER:
+			holder = &""
 
 
 func _sample(beat: Beat, fraction: float) -> void:
@@ -139,9 +153,10 @@ func _sample(beat: Beat, fraction: float) -> void:
 		Action.SHOT:
 			ball_floor = _ball_origin.lerp(beat.landing, fraction)
 			ball_height = arc * 56.0
-		Action.REBOUND, Action.HANDOFF:
-			ball_floor = _ball_origin.lerp(_hand_position(beat.actor), fraction)
-			ball_height = arc * 22.0
+		Action.REBOUND, Action.HANDOFF, Action.TURNOVER:
+			if not beat.actor.is_empty():
+				ball_floor = _ball_origin.lerp(_hand_position(beat.actor), fraction)
+				ball_height = arc * 22.0
 		_:
 			_attach_ball()
 			if beat.action == Action.DRIBBLE:
@@ -152,13 +167,17 @@ func _sample(beat: Beat, fraction: float) -> void:
 func _finish_beat(beat: Beat) -> void:
 	ball_height = 0.0
 	match beat.action:
-		Action.CATCH, Action.REBOUND, Action.HANDOFF:
+		Action.CATCH, Action.REBOUND, Action.HANDOFF, Action.TURNOVER:
 			holder = beat.actor
 		Action.SHOT:
-			if _teams[beat.actor] == Team.HOME:
-				score.x += beat.points
-			else:
-				score.y += beat.points
+			if beat.shot_result == ShotResult.MAKE:
+				var team: Team = _teams.get(beat.actor, Team.UNSPECIFIED) if (
+					beat.team == Team.UNSPECIFIED
+				) else beat.team
+				if team == Team.HOME:
+					score.x += beat.points
+				elif team == Team.AWAY:
+					score.y += beat.points
 	_attach_ball()
 
 
