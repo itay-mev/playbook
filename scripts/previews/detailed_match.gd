@@ -1,9 +1,9 @@
 extends "res://scripts/main.gd"
 
 const Appearances := preload("res://scripts/starter_appearances.gd")
-const PlayerArt := preload("res://scripts/previews/detailed_match_player.gd")
+const PlayerArt := preload("res://scripts/presentation/broadcast_player.gd")
 const ArenaArt := preload("res://scripts/previews/detailed_match_arena.gd")
-const BallArt := preload("res://scripts/previews/detailed_match_ball.gd")
+const BallArt := preload("res://scripts/presentation/broadcast_ball.gd")
 
 const DETAIL_BALL_OFFSET := Vector2(34, -20)
 const SHOT_BALL_OFFSET := Vector2(30, -37)
