@@ -101,6 +101,8 @@ func play_replay(
 			Action.TURNOVER:
 				_append_transfer(actor, beat.duration)
 			Action.RESET:
+				if play_id == GameState.PG_HANDOFF_ID:
+					_formation_handler = actor
 				_append_formation(beat.duration)
 			_:
 				_sequence_tween.tween_interval(beat.duration)

@@ -14,6 +14,7 @@ func test_coach_hands_off_from_the_rebounder_and_court_keeps_pg_as_handler() -> 
 	var game: GameState = main.game
 	assert_true(handoff.disabled)
 	assert_eq(handoff.tooltip_text, "The PG already has the ball.")
+	var starting_positions := court.formation_positions(court.get_player(&"PG"))
 
 	var wing := game.roster[Player.Position.SG]
 	var miss := Play.new()
@@ -28,6 +29,8 @@ func test_coach_hands_off_from_the_rebounder_and_court_keeps_pg_as_handler() -> 
 		playback.custom_step(5.0)
 
 	assert_eq(court.ball.handler, court.get_player(&"SG"))
+	assert_eq(court.ball.handler.position, CourtView.TRANSITION_START)
+	assert_eq(court.get_player(&"PG").position, starting_positions[court.get_player(&"SG")])
 	assert_false(handoff.disabled)
 	assert_string_contains(handoff.tooltip_text, "1 Play Call")
 	handoff.pressed.emit()
@@ -39,6 +42,11 @@ func test_coach_hands_off_from_the_rebounder_and_court_keeps_pg_as_handler() -> 
 	exchange.custom_step(5.0)
 	assert_eq(court.ball.handler, court.get_player(&"PG"))
 	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION - 1)
+	var occupied: Array[Vector2] = []
+	for player in starting_positions:
+		assert_eq(player.position, starting_positions[player])
+		assert_false(player.position in occupied, "%s shares a formation spot" % player.name)
+		occupied.append(player.position)
 	assert_string_contains(main.get_node("%Feedback").text, "SG #12 hands off to PG #4.")
 	assert_eq(handoff.tooltip_text, "The PG already has the ball.")
 

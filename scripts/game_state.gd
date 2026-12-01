@@ -15,7 +15,7 @@ const HAND_SIZE: int = 5
 const CALLS_PER_POSSESSION: int = 3
 const DEFAULT_POSSESSIONS_PER_SIDE: int = 8
 const MAX_OPPONENT_PLAYS: int = 2
-const PG_HANDOFF_PATH := "res://resources/situational/handoff_to_pg.tres"
+const PG_HANDOFF_ID := &"handoff_to_pg"
 
 class PossessionEvent extends RefCounted:
 	var kind: EventKind
@@ -126,7 +126,7 @@ func _init(
 	auto_run_opponent: bool = true,
 ) -> void:
 	_auto_run_opponent = auto_run_opponent
-	_pg_handoff = load(PG_HANDOFF_PATH) as Play
+	_pg_handoff = load("res://resources/situational/handoff_to_pg.tres") as Play
 	roster = starting_roster.duplicate()
 	for player in roster:
 		if player != null:
@@ -200,6 +200,7 @@ func resolve_pg_handoff() -> CallOutcome:
 		return outcome
 
 	_accept_call(context, outcome.events)
+	_possession._formation_lead = context.receiver.position
 	_resolve_setup(context, outcome.events)
 	outcome.result = PlayResult.SETUP
 	return outcome
