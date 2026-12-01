@@ -1,6 +1,48 @@
 extends GutTest
 
 
+func test_coach_hands_off_from_the_rebounder_and_court_keeps_pg_as_handler() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1152, 648)
+	add_child_autofree(viewport)
+	var main := (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	viewport.add_child(main)
+	await wait_process_frames(3)
+
+	var court: CourtView = main.get_node("%Court")
+	var handoff: Button = main.get_node("%PGHandoff")
+	var game: GameState = main.game
+	assert_true(handoff.disabled)
+	assert_eq(handoff.tooltip_text, "The PG already has the ball.")
+
+	var wing := game.roster[Player.Position.SG]
+	var miss := Play.new()
+	miss.make_chance = 0.0
+	game.resolve_end_possession()
+	game._hand.assign([miss])
+	var opponent := game.opponent_roster[Player.Position.PG]
+	main._start_playback(game.resolve_call(0, opponent, null, wing).events, 0)
+	for beat in range(3):
+		var playback := court._sequence_tween
+		playback.pause()
+		playback.custom_step(5.0)
+
+	assert_eq(court.ball.handler, court.get_player(&"SG"))
+	assert_false(handoff.disabled)
+	assert_string_contains(handoff.tooltip_text, "1 Play Call")
+	handoff.pressed.emit()
+	assert_true(handoff.disabled)
+	assert_eq(court.ball.handler, court.get_player(&"SG"))
+	assert_eq(game.ball_handler, game.roster[Player.Position.PG])
+	var exchange := court._sequence_tween
+	exchange.pause()
+	exchange.custom_step(5.0)
+	assert_eq(court.ball.handler, court.get_player(&"PG"))
+	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION - 1)
+	assert_string_contains(main.get_node("%Feedback").text, "SG #12 hands off to PG #4.")
+	assert_eq(handoff.tooltip_text, "The PG already has the ball.")
+
+
 func test_kick_out_feedback_wraps_and_the_opponent_runs_a_post_finish() -> void:
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(1152, 648)

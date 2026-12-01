@@ -260,6 +260,127 @@ func test_opponent_uses_the_same_screen_and_kick_out_roles() -> void:
 	assert_eq(game.active_side, GameState.Side.PLAYER)
 
 
+func test_defensive_rebound_lead_handler_hands_off_to_pg_for_one_call() -> void:
+	_point_guard.ability = FloorGeneral.new()
+	var game := _game_after_wing_defensive_rebound([ISOLATION])
+	var before_hand := game.hand
+	var before_rng := game._rng.state
+	var round_number := game.possession_number
+	var preview := game.preview_pg_handoff()
+	assert_eq(preview.reason, PlayContext.IllegalReason.NONE)
+	assert_eq(preview.passer, _wing)
+	assert_eq(preview.receiver, _point_guard)
+	assert_eq(preview.effective_cost, 1)
+	assert_eq(game.ball_handler, _wing)
+	assert_true(game.possession_context.transition_available)
+
+	var outcome := game.resolve_pg_handoff()
+	assert_eq(outcome.result, GameState.PlayResult.SETUP)
+	assert_eq(outcome.events.size(), 2)
+	assert_eq(outcome.events[0].kind, GameState.EventKind.CALL_ACCEPTED)
+	assert_eq(outcome.events[0].ball_handler, _wing)
+	assert_eq(outcome.events[1].kind, GameState.EventKind.SETUP_RESOLVED)
+	assert_eq(outcome.events[1].ball_handler, _point_guard)
+	assert_null(outcome.events[1].shooter)
+	assert_eq(outcome.events[1].points, 0)
+	assert_eq(game.ball_handler, _point_guard)
+	assert_eq(game.active_side, GameState.Side.PLAYER)
+	assert_eq(game.possession_number, round_number)
+	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION - 1)
+	assert_eq(game.hand, before_hand)
+	assert_eq(game.player_score, 0)
+	assert_eq(game.opponent_score, 0)
+	assert_eq(game.get_player_heat(_point_guard), 0)
+	assert_eq(game._rng.state, before_rng)
+	assert_false(game.possession_context.transition_available)
+
+	var next_call := game.preview_call(0)
+	assert_eq(next_call.reason, PlayContext.IllegalReason.NONE)
+	assert_eq(next_call.handler, _point_guard)
+	assert_eq(next_call.effective_cost, ISOLATION.call_cost - 1)
+	assert_eq(game.preview_call(0, _wing).reason, PlayContext.IllegalReason.WRONG_HANDLER)
+
+	var adapter := PossessionReplayAdapter.new(game.roster, game.opponent_roster)
+	var wing_id := adapter.player_id(GameState.Side.PLAYER, _wing)
+	var pg_id := adapter.player_id(GameState.Side.PLAYER, _point_guard)
+	var beats := adapter.build_beats(outcome.events, wing_id, Callable())
+	assert_eq(beats.size(), 2)
+	assert_eq(beats[0].action, PossessionReplayAdapter.Timeline.Action.EXCHANGE)
+	assert_eq(beats[0].actor, wing_id)
+	assert_eq(beats[0].receiver, pg_id)
+	assert_eq(beats[1].action, PossessionReplayAdapter.Timeline.Action.RESET)
+	assert_eq(beats[1].actor, pg_id)
+
+
+func test_pg_handoff_rejects_pg_holder_or_unavailable_players_without_mutation() -> void:
+	_assert_pg_handoff_rejected(_make_game([ISOLATION]), PlayContext.IllegalReason.PG_ALREADY_HAS_BALL)
+
+	var game := _game_after_wing_defensive_rebound([ISOLATION])
+	var court := game.possession_context
+	assert_true(court.set_location(_point_guard, PossessionContext.Location.UNAVAILABLE))
+	_assert_pg_handoff_rejected(game, PlayContext.IllegalReason.NO_AVAILABLE_PG)
+	assert_true(court.set_location(_wing, PossessionContext.Location.UNAVAILABLE))
+	_assert_pg_handoff_rejected(game, PlayContext.IllegalReason.NO_HANDLER)
+
+
+func test_pg_handoff_rejects_when_the_first_call_has_run_or_budget_is_spent() -> void:
+	var setup := Play.new()
+	setup.resolution = Play.Resolution.SETUP
+	setup.court_roles = Play.CourtRoles.HANDLER
+	var empty_budget_setup := setup.duplicate() as Play
+	empty_budget_setup.call_cost = GameState.CALLS_PER_POSSESSION
+
+	var late_game := _game_after_wing_defensive_rebound([setup])
+	assert_eq(late_game.call_play(0), GameState.PlayResult.SETUP)
+	_assert_pg_handoff_rejected(late_game, PlayContext.IllegalReason.HANDOFF_TOO_LATE)
+
+	var spent_game := _game_after_wing_defensive_rebound([empty_budget_setup])
+	assert_eq(spent_game.call_play(0), GameState.PlayResult.SETUP)
+	assert_eq(spent_game.play_calls, 0)
+	_assert_pg_handoff_rejected(spent_game, PlayContext.IllegalReason.INSUFFICIENT_CALLS)
+
+
+func _assert_pg_handoff_rejected(game: GameState, reason: PlayContext.IllegalReason) -> void:
+	var handler := game.ball_handler
+	var phase := game.possession_context.phase
+	var transition := game.possession_context.transition_available
+	var budget := game.play_calls
+	var round_number := game.possession_number
+	var hand_before := game.hand
+	var rng_before := game._rng.state
+	assert_eq(game.preview_pg_handoff().reason, reason)
+	var outcome := game.resolve_pg_handoff()
+	assert_eq(outcome.result, GameState.PlayResult.ILLEGAL)
+	assert_eq(outcome.events, [])
+	assert_eq(game.ball_handler, handler)
+	assert_eq(game.possession_context.phase, phase)
+	assert_eq(game.possession_context.transition_available, transition)
+	assert_eq(game.active_side, GameState.Side.PLAYER)
+	assert_eq(game.possession_number, round_number)
+	assert_eq(game.play_calls, budget)
+	assert_eq(game.hand, hand_before)
+	assert_eq(game._rng.state, rng_before)
+
+
+func _game_after_wing_defensive_rebound(plays: Array[Play]) -> GameState:
+	var deck := Deck.new()
+	deck.plays = plays
+	var miss := Play.new()
+	miss.make_chance = 0.0
+	var opponent_deck := Deck.new()
+	opponent_deck.plays = [miss]
+	var game := GameState.new(
+		[_point_guard, _wing, _other_wing, _center], deck, 2, 0, opponent_deck, [_helper], false,
+	)
+	game.resolve_end_possession()
+	var outcome := game.resolve_call(0, _helper, null, _wing)
+	assert_eq(outcome.result, GameState.PlayResult.MISS)
+	assert_eq(outcome.events[2].kind, GameState.EventKind.REBOUND)
+	assert_eq(outcome.events[2].ball_handler, _wing)
+	assert_eq(game.active_side, GameState.Side.PLAYER)
+	return game
+
+
 func _make_player(position: Player.Position) -> Player:
 	var player := Player.new()
 	player.position = position

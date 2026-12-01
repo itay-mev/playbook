@@ -195,6 +195,12 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "Call Play"
 
+[node name="PGHandoff" type="Button" parent="Interface/Margin/Game/Body/Controls/Offense/HandPanel/Content/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "Handoff to PG"
+
 [node name="EndPossession" type="Button" parent="Interface/Margin/Game/Body/Controls/Offense/HandPanel/Content/Actions"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 36)
