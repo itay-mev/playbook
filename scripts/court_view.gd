@@ -16,6 +16,7 @@ const MISSED_SHOT_BOUNCE := Vector2(458.0, 130.0)
 
 var _sequence_tween: Tween
 var _starting_positions: Dictionary[CourtPlayer, Vector2] = {}
+var _offense_team := CourtPlayer.Team.HOME
 
 
 func _ready() -> void:
@@ -25,8 +26,9 @@ func _ready() -> void:
 	reset_formation()
 
 
-func get_player(slot: StringName) -> CourtPlayer:
-	return _players.get_node_or_null(NodePath(slot)) as CourtPlayer
+func get_player(slot: StringName, team: CourtPlayer.Team = CourtPlayer.Team.HOME) -> CourtPlayer:
+	var prefix := "Away" if team == CourtPlayer.Team.AWAY else ""
+	return _players.get_node_or_null(NodePath(prefix + String(slot))) as CourtPlayer
 
 
 func is_playing() -> bool:
@@ -35,8 +37,9 @@ func is_playing() -> bool:
 
 func reset_formation(handler: CourtPlayer = null) -> void:
 	cancel_playback()
+	_offense_team = handler.team if handler != null else CourtPlayer.Team.HOME
 	for player in _starting_positions:
-		player.position = _starting_positions[player]
+		player.position = _formation_position(player)
 	ball.attach_to(handler if handler != null else get_player(&"PG"))
 
 
@@ -49,16 +52,58 @@ func cancel_playback() -> void:
 func play_reset(play_id: StringName, handler: CourtPlayer) -> void:
 	_begin_sequence(play_id)
 	ball.attach_to(handler)
-	_sequence_tween.set_parallel()
-	for player in _starting_positions:
-		if player.position != _starting_positions[player]:
-			_sequence_tween.tween_property(player, "position", _starting_positions[player], 0.35)
-	# A reset remains visible even if all players are already in formation.
+	_append_formation()
+
+
+## Both teams attack the displayed basket. Swap positional spots when the offense changes.
+func play_handoff(handler: CourtPlayer) -> void:
+	_begin_sequence(&"possession_started")
+	_offense_team = handler.team
+	_append_formation()
+	if ball.handler != handler:
+		_append_pass(handler, 0.30)
+	_sequence_tween.tween_interval(0.18)
+
+
+func play_ball_transfer(play_id: StringName, receiver: CourtPlayer, rebound: bool) -> void:
+	_begin_sequence(play_id)
+	if rebound:
+		var catch_position := to_local(ball.global_position) - receiver.ball_offset
+		_sequence_tween.tween_property(receiver, "position", catch_position, 0.30)
+		_sequence_tween.tween_callback(ball.attach_to.bind(receiver))
+	elif ball.handler != receiver:
+		_append_pass(receiver, 0.30)
+	_sequence_tween.tween_interval(0.30)
+
+
+func play_pass(play_id: StringName, passer: CourtPlayer, receiver: CourtPlayer, reset: bool) -> void:
+	_begin_sequence(play_id)
+	ball.attach_to(passer)
+	_append_pass(receiver, 0.35)
+	if reset:
+		_append_formation()
+	_sequence_tween.tween_interval(0.30)
+
+
+func _append_formation() -> void:
+	# The interval makes the new formation readable even if all players are already spaced.
 	_sequence_tween.tween_interval(0.35)
+	for player in _starting_positions:
+		var destination := _formation_position(player)
+		if player.position != destination:
+			_sequence_tween.parallel().tween_property(player, "position", destination, 0.35)
+
+
+func _formation_position(player: CourtPlayer) -> Vector2:
+	if _offense_team == CourtPlayer.Team.HOME:
+		return _starting_positions[player]
+	var slot := StringName(String(player.name).trim_prefix("Away"))
+	var other_team := CourtPlayer.Team.AWAY if player.team == CourtPlayer.Team.HOME else CourtPlayer.Team.HOME
+	return _starting_positions.get(get_player(slot, other_team), _starting_positions[player])
 
 
 func play_shot(
-	play: Play, shooter: CourtPlayer, passer: CourtPlayer, made: bool,
+	play: Play, shooter: CourtPlayer, passer: CourtPlayer, made: bool, defender: CourtPlayer = null,
 ) -> void:
 	_begin_sequence(play.id)
 	if passer != null:
@@ -68,8 +113,12 @@ func play_shot(
 		_sequence_tween.tween_interval(0.35)
 	else:
 		ball.attach_to(shooter)
-		if &"drive" in play.tags:
-			_sequence_tween.tween_property(shooter, "position", DRIVE_FINISH, 0.35)
+	if &"drive" in play.tags:
+		_sequence_tween.tween_property(shooter, "position", DRIVE_FINISH, 0.35)
+	if defender != null:
+		# Step toward the resolved shooter without covering either player marker.
+		_sequence_tween.tween_method(_advance_contest.bind(defender, shooter, defender.position),
+			0.0, 1.0, 0.18)
 
 	_sequence_tween.tween_callback(ball.begin_flight.bind(self))
 	var target := HOOP if made else HOOP + Vector2(22.0, -10.0)
@@ -78,6 +127,14 @@ func play_shot(
 		_sequence_tween.tween_property(ball, "global_position", to_global(MISSED_SHOT_BOUNCE), 0.18)
 	_sequence_tween.tween_callback(shot_landed.emit)
 	_sequence_tween.tween_interval(0.55)
+
+
+func _advance_contest(
+	progress: float, defender: CourtPlayer, shooter: CourtPlayer, start: Vector2,
+) -> void:
+	var direction := start.direction_to(shooter.position)
+	var distance := maxf(start.distance_to(shooter.position) - CourtPlayer.MARKER_RADIUS * 2.0, 0.0)
+	defender.position = start + direction * minf(distance, 28.0) * progress
 
 
 ## Start the configured animation for the play ID with the caller's role bindings.

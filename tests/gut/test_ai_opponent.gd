@@ -25,8 +25,16 @@ func test_main_scene_starts_the_alpha_matchup() -> void:
 	assert_eq(positions, Player.Position.values())
 
 	game.end_possession()
+	assert_eq(game.active_side, GameState.Side.OPPONENT)
+	assert_eq(_opponent_plays_called(game), 0)
+	var events := game.step_opponent()
+	assert_eq(events[0].kind, GameState.EventKind.CALL_ACCEPTED)
+	assert_eq(events[0].play_id, &"baseline_reverse")
+	assert_eq(events[0].actor, game.opponent_roster[0])
+	assert_eq(events[0].defender, game.roster[0])
 	assert_eq(game.active_side, GameState.Side.PLAYER)
 	assert_gt(_opponent_plays_called(game), 0)
+	assert_eq(game.step_opponent(), [])
 
 
 func test_opponent_calls_setup_then_scores_with_the_same_call_discount() -> void:
