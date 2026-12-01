@@ -15,6 +15,7 @@ const HAND_SIZE: int = 5
 const CALLS_PER_POSSESSION: int = 3
 const DEFAULT_POSSESSIONS_PER_SIDE: int = 8
 const MAX_OPPONENT_PLAYS: int = 2
+const PG_HANDOFF_ID := &"handoff_to_pg"
 
 class PossessionEvent extends RefCounted:
 	var kind: EventKind
@@ -112,6 +113,7 @@ var _opponent_roster: Array[Player] = []
 var _next_opponent_shooter: int = 0
 var _opponent_calls: int = 0
 var _auto_run_opponent: bool
+var _pg_handoff: Play
 
 
 func _init(
@@ -124,6 +126,7 @@ func _init(
 	auto_run_opponent: bool = true,
 ) -> void:
 	_auto_run_opponent = auto_run_opponent
+	_pg_handoff = load("res://resources/situational/handoff_to_pg.tres") as Play
 	roster = starting_roster.duplicate()
 	for player in roster:
 		if player != null:
@@ -166,6 +169,48 @@ func resolve_call(
 	if outcome.result != PlayResult.ILLEGAL:
 		_run_opponent_if_started(outcome.events)
 	return outcome
+
+
+## Offer the coach a fixed-price exchange before the lead handler runs a play.
+func preview_pg_handoff() -> PlayContext:
+	var context := PlayContext.new(_pg_handoff)
+	if is_final:
+		context.reason = PlayContext.IllegalReason.GAME_OVER
+	elif not _available_offensive_player(ball_handler):
+		context.reason = PlayContext.IllegalReason.NO_HANDLER
+	elif ball_handler.position == Player.Position.PG:
+		context.reason = PlayContext.IllegalReason.PG_ALREADY_HAS_BALL
+	else:
+		var point_guard := _available_point_guard()
+		if point_guard == null:
+			context.reason = PlayContext.IllegalReason.NO_AVAILABLE_PG
+		elif context.call_cost > _play_calls:
+			context.reason = PlayContext.IllegalReason.INSUFFICIENT_CALLS
+		elif _previous_play != null:
+			context.reason = PlayContext.IllegalReason.HANDOFF_TOO_LATE
+		else:
+			context.reason = _resolve_roles(context, point_guard, null, null)
+	return context
+
+
+func resolve_pg_handoff() -> CallOutcome:
+	var outcome := CallOutcome.new()
+	var context := preview_pg_handoff()
+	if context.reason != PlayContext.IllegalReason.NONE:
+		return outcome
+
+	_accept_call(context, outcome.events)
+	_possession._formation_lead = context.receiver.position
+	_resolve_setup(context, outcome.events)
+	outcome.result = PlayResult.SETUP
+	return outcome
+
+
+func _available_point_guard() -> Player:
+	for player in _offense_conditions():
+		if player.position == Player.Position.PG and _available_offensive_player(player):
+			return player
+	return null
 
 
 ## Evaluate a call without using RNG, spending calls, or recording participation.
@@ -358,13 +403,8 @@ func _resolve_play(
 	var play := context.play
 	var offense_conditions := _offense_conditions()
 	var shooter_condition: PlayerCondition = offense_conditions.get(context.shooter)
-	var previous_handler := ball_handler
-	_play_calls -= context.call_cost
 	_hand.remove_at(hand_index)
 	_discard_piles[_active_side].append(play)
-	var was_in_transition := _possession.transition_available
-	_possession._transition_available = false
-	_previous_play = play
 	_record_participation(context.actor, context, offense_conditions.get(context.actor))
 	if context.partner != null and context.partner != context.actor:
 		_record_participation(context.partner, context, offense_conditions[context.partner])
@@ -372,11 +412,7 @@ func _resolve_play(
 		_record_participation(context.passer, context, offense_conditions[context.passer])
 	if defender != null:
 		_record_participation(defender, context, _conditions_for(_other_side())[defender])
-	if context.passer == null:
-		_possession._ball_handler = context.handler
-	var accepted := _add_play_event(events, EventKind.CALL_ACCEPTED, context)
-	accepted.previous_handler = previous_handler
-	accepted.transition_available = was_in_transition
+	_accept_call(context, events)
 
 	if defender != null and context.turnover_chance > 0.0 and _roll_succeeds(context.turnover_chance):
 		_record_turnover(events, EndReason.FORCED_TURNOVER, defender, play.id)
@@ -385,20 +421,11 @@ func _resolve_play(
 		_extra_call_pending[_active_side] = true
 	if play.resolution == Play.Resolution.SHOT and play.is_heat_check:
 		shooter_condition.heat = 0
+	if play.resolution == Play.Resolution.SETUP:
+		_resolve_setup(context, events)
+		return PlayResult.SETUP
 	if context.receiver != null:
 		_possession._ball_handler = context.receiver
-	if play.resolution == Play.Resolution.SETUP:
-		match play.setup_phase:
-			PossessionContext.Phase.SET:
-				_possession._set_offense(ball_handler)
-			PossessionContext.Phase.SCREEN:
-				_possession._start_screen(context.handler, context.screener)
-			PossessionContext.Phase.OUTLET:
-				_possession._receive_outlet(context.receiver)
-			PossessionContext.Phase.POST:
-				_possession._enter_post(context.receiver)
-		_add_play_event(events, EventKind.SETUP_RESOLVED, context)
-		return PlayResult.SETUP
 	if not _roll_succeeds(context.make_chance):
 		return _resolve_miss(events, context, defender)
 
@@ -413,6 +440,34 @@ func _resolve_play(
 	made.points = points
 	_finish_possession(events, EndReason.MADE_SHOT)
 	return PlayResult.MAKE
+
+
+func _accept_call(context: PlayContext, events: Array[PossessionEvent]) -> void:
+	var previous_handler := ball_handler
+	var was_in_transition := _possession.transition_available
+	_play_calls -= context.call_cost
+	_possession._transition_available = false
+	_previous_play = context.play
+	if context.passer == null:
+		_possession._ball_handler = context.handler
+	var accepted := _add_play_event(events, EventKind.CALL_ACCEPTED, context)
+	accepted.previous_handler = previous_handler
+	accepted.transition_available = was_in_transition
+
+
+func _resolve_setup(context: PlayContext, events: Array[PossessionEvent]) -> void:
+	if context.receiver != null:
+		_possession._ball_handler = context.receiver
+	match context.play.setup_phase:
+		PossessionContext.Phase.SET:
+			_possession._set_offense(ball_handler)
+		PossessionContext.Phase.SCREEN:
+			_possession._start_screen(context.handler, context.screener)
+		PossessionContext.Phase.OUTLET:
+			_possession._receive_outlet(context.receiver)
+		PossessionContext.Phase.POST:
+			_possession._enter_post(context.receiver)
+	_add_play_event(events, EventKind.SETUP_RESOLVED, context)
 
 
 func _resolve_miss(

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/play.gd" id="1_play"]
+
+[resource]
+script = ExtResource("1_play")
+id = &"handoff_to_pg"
+display_name = "Handoff to PG"
+resolution = 1
+court_roles = 3
+required_phases = Array[int]([1])
+setup_phase = 1
+motion = 5

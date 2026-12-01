@@ -20,6 +20,7 @@ var game: GameState
 @onready var _card_detail: Label = %CardDetail
 @onready var _starters: Label = %Starters
 @onready var _call_play: Button = %CallPlay
+@onready var _pg_handoff: Button = %PGHandoff
 @onready var _end_possession: Button = %EndPossession
 @onready var _feedback: Label = %Feedback
 @onready var _result: VBoxContainer = %Result
@@ -46,6 +47,7 @@ func _ready() -> void:
 	_participant.item_selected.connect(_on_participant_selected)
 	_screener.item_selected.connect(_on_screener_selected)
 	_call_play.pressed.connect(_on_call_play)
+	_pg_handoff.pressed.connect(_on_pg_handoff)
 	_end_possession.pressed.connect(_on_end_possession)
 	_restart.pressed.connect(_on_restart)
 	_court.beat_started.connect(_on_beat_started)
@@ -89,6 +91,7 @@ func _refresh(selection: int = 0) -> void:
 		_show_final_result()
 		return
 
+	_refresh_pg_handoff()
 	var possession := game.possession_context
 	_court_read.text = _phase_label(possession.phase).trim_prefix("a ").trim_prefix("an ").capitalize()
 	if possession.transition_available:
@@ -303,6 +306,12 @@ func _call_reason(preview: PlayContext) -> String:
 			return "No ball handler is available."
 		PlayContext.IllegalReason.WRONG_HANDLER:
 			return "This play requires the current ball handler."
+		PlayContext.IllegalReason.PG_ALREADY_HAS_BALL:
+			return "The PG already has the ball."
+		PlayContext.IllegalReason.NO_AVAILABLE_PG:
+			return "No point guard is available to receive the handoff."
+		PlayContext.IllegalReason.HANDOFF_TOO_LATE:
+			return "Call the handoff before the first play of the possession."
 		PlayContext.IllegalReason.WRONG_RETURN_TARGET:
 			return "The return pass must go to the original driver."
 	return "This call is unavailable."
@@ -336,6 +345,26 @@ func _on_call_play() -> void:
 		_show_call_preview(index)
 		return
 	_start_playback(outcome.events, index)
+
+
+func _refresh_pg_handoff() -> void:
+	var preview := game.preview_pg_handoff()
+	var reason := _call_reason(preview)
+	_pg_handoff.disabled = not _coach_can_act() or not reason.is_empty()
+	_pg_handoff.tooltip_text = reason if not reason.is_empty() else "%s hands off to %s · 1 Play Call" % [
+		_starter_label(preview.passer), _starter_label(preview.receiver),
+	]
+
+
+func _on_pg_handoff() -> void:
+	if not _coach_can_act() or _pg_handoff.disabled:
+		return
+	_capture_score()
+	var outcome := game.resolve_pg_handoff()
+	if outcome.result == GameState.PlayResult.ILLEGAL:
+		_refresh_pg_handoff()
+		return
+	_start_playback(outcome.events, _selected_card())
 
 
 func _on_end_possession() -> void:
@@ -503,6 +532,7 @@ func _set_playback_input(locked: bool) -> void:
 	_participant.disabled = locked
 	_screener.disabled = locked
 	_call_play.disabled = locked
+	_pg_handoff.disabled = locked
 	_end_possession.disabled = locked
 
 
