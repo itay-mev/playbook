@@ -1,9 +1,9 @@
 extends Control
 
 const Preferences := preload("res://scripts/coach_preferences.gd")
+const LineupEditor := preload("res://scenes/previews/player_variations.gd")
 const LineupScene := preload("res://scenes/previews/player_variations.tscn")
-const DetailedMatchScene := preload("res://scenes/previews/detailed_match.tscn")
-const FULL_COURT_MATCH_PATH := "res://scenes/full_court_match.tscn"
+const FullCourtMatchScene := preload("res://scenes/full_court_match.tscn")
 
 const BACKGROUND := Color("#161719")
 const INK := Color("#f4e8d5")
@@ -12,9 +12,10 @@ const ACCENT := Color("#ef987d")
 const LINE := Color("#554544")
 const PANEL := Color("#252123")
 
-enum Screen { HOME, SETTINGS, LINEUP, MATCH }
+enum Screen { HOME, SETTINGS, SETTINGS_LINEUP, CAMPAIGN_LINEUP, MATCH }
 
 var preferences := Preferences.new()
+var campaign: CampaignRun
 var _screen := Screen.HOME
 var _active_content: Node
 
@@ -40,11 +41,11 @@ func _ready() -> void:
 
 	for dimensions: Vector2i in Preferences.WINDOW_SIZES:
 		_window_size.add_item("%d × %d" % [dimensions.x, dimensions.y])
-	_play.pressed.connect(_start_match)
+	_play.pressed.connect(_show_lineup.bind(true))
 	_settings_button.pressed.connect(_show_settings)
 	%Exit.pressed.connect(get_tree().quit)
 	%Back.pressed.connect(_go_back)
-	_lineup.pressed.connect(_edit_lineup)
+	_lineup.pressed.connect(_show_lineup.bind(false))
 	_fullscreen.toggled.connect(_set_fullscreen)
 	_window_size.item_selected.connect(_set_window_size)
 	_play.grab_focus()
@@ -58,6 +59,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _show_home(focus: Button) -> void:
 	_replace_content()
+	campaign = null
 	_screen = Screen.HOME
 	_settings.hide()
 	_home.show()
@@ -79,29 +81,29 @@ func _show_settings(focus: Button = null) -> void:
 	queue_redraw()
 
 
-func _edit_lineup() -> void:
-	var lineup = LineupScene.instantiate()
-	lineup.appearances = preferences.starter_appearances
-	lineup.show_back = true
+func _show_lineup(entering_campaign: bool) -> void:
+	var lineup := LineupScene.instantiate() as LineupEditor
+	if entering_campaign:
+		lineup.mode = LineupEditor.Mode.CAMPAIGN_ENTRY
+		lineup.appearances = preferences.starter_appearances.copy()
+		lineup.start_requested.connect(_start_match.bind(lineup.appearances))
+		_screen = Screen.CAMPAIGN_LINEUP
+	else:
+		lineup.mode = LineupEditor.Mode.SETTINGS
+		lineup.appearances = preferences.starter_appearances
+		lineup.appearance_changed.connect(_save_preferences)
+		_screen = Screen.SETTINGS_LINEUP
 	lineup.back_requested.connect(_go_back)
-	lineup.appearance_changed.connect(_save_preferences)
 	_home.hide()
 	_settings.hide()
-	_screen = Screen.LINEUP
 	_replace_content(lineup)
 	queue_redraw()
 
 
-func _start_match() -> void:
-	var match_scene := DetailedMatchScene
-	if ResourceLoader.exists(FULL_COURT_MATCH_PATH):
-		match_scene = load(FULL_COURT_MATCH_PATH) as PackedScene
-	var match_view = match_scene.instantiate()
-	match_view.starter_appearances = preferences.starter_appearances
-	if match_scene == DetailedMatchScene:
-		match_view.show_art_comparison = false
-	_home.hide()
-	_settings.hide()
+func _start_match(lineup: StarterAppearances) -> void:
+	campaign = CampaignRun.new(lineup)
+	var match_view = FullCourtMatchScene.instantiate()
+	match_view.starter_appearances = campaign.starter_appearances
 	_screen = Screen.MATCH
 	_replace_content(match_view)
 	queue_redraw()
@@ -111,9 +113,9 @@ func _go_back() -> void:
 	match _screen:
 		Screen.SETTINGS:
 			_show_home(_settings_button)
-		Screen.LINEUP:
+		Screen.SETTINGS_LINEUP:
 			_show_settings(_lineup)
-		Screen.MATCH:
+		Screen.CAMPAIGN_LINEUP, Screen.MATCH:
 			_show_home(_play)
 
 
@@ -157,7 +159,7 @@ func _save_preferences() -> void:
 
 
 func _draw() -> void:
-	if _screen in [Screen.LINEUP, Screen.MATCH]:
+	if _screen in [Screen.SETTINGS_LINEUP, Screen.CAMPAIGN_LINEUP, Screen.MATCH]:
 		return
 	draw_rect(Rect2(Vector2.ZERO, size), BACKGROUND)
 	if _screen == Screen.HOME:

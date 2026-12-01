@@ -57,7 +57,7 @@ func test_removed_or_invalid_saved_values_fall_back_without_losing_supported_edi
 	assert_eq(preferences.starter_appearances.get_id(1, "shoes"), "rose")
 
 
-func test_home_routes_to_settings_editor_match_and_back() -> void:
+func test_home_routes_to_settings_editor_and_back() -> void:
 	var app = Home.instantiate()
 	app.preferences = Preferences.new(_settings_path)
 	add_child_autofree(app)
@@ -91,18 +91,87 @@ func test_home_routes_to_settings_editor_match_and_back() -> void:
 	assert_true(settings.visible)
 	app.get_node("%Back").pressed.emit()
 	assert_true(home.visible)
-	play.pressed.emit()
-	var match_view: Node = app.get("_active_content")
-	assert_not_null(match_view)
-	assert_eq(match_view.get("starter_appearances"), app.preferences.starter_appearances)
-	assert_false(home.visible)
-	var comparison := match_view.find_child("CompareOriginalArt", true, false) as CheckButton
-	if comparison != null:
-		assert_false(comparison.visible)
 
+
+func test_campaign_preview_cancels_to_home_and_reloads_saved_defaults() -> void:
+	var defaults := Preferences.new(_settings_path)
+	defaults.starter_appearances.set_id(0, "shoes", "rose")
+	assert_eq(defaults.save(), OK)
+	var app = Home.instantiate()
+	app.preferences = Preferences.new(_settings_path)
+	add_child_autofree(app)
+	var play: Button = app.get_node("%Play")
+
+	play.pressed.emit()
+	var review = app.get_node("PlayerVariations")
+	assert_null(app.campaign)
+	assert_ne(review.appearances, app.preferences.starter_appearances)
+	assert_eq(review.appearances.get_id(0, "shoes"), "rose")
+	for starter: int in 5:
+		assert_true(review.get_node("Starter%d" % (starter + 1)).visible)
+	review.get_node("ResetStarter").pressed.emit()
+	assert_eq(review.appearances.get_id(0, "shoes"), "mint")
+	review.get_node("Back").pressed.emit()
+	assert_true(play.has_focus())
+	assert_null(app.campaign)
+
+	play.pressed.emit()
+	review = app.get_node("PlayerVariations")
+	assert_eq(review.appearances.get_id(0, "shoes"), "rose")
+	review.get_node("ResetStarter").pressed.emit()
+	app._unhandled_key_input(_escape())
+	assert_true(play.has_focus())
+	assert_null(app.campaign)
+	assert_eq(app.preferences.starter_appearances.get_id(0, "shoes"), "rose")
+	assert_eq(defaults.load_saved(), OK)
+	assert_eq(defaults.starter_appearances.get_id(0, "shoes"), "rose")
+
+
+func test_campaign_confirmation_hands_off_all_five_edits_through_restart() -> void:
+	var app = Home.instantiate()
+	app.preferences = Preferences.new(_settings_path)
+	add_child_autofree(app)
+	var play: Button = app.get_node("%Play")
+	play.pressed.emit()
+	var review = app.get_node("PlayerVariations")
+	var draft: StarterAppearances = review.appearances
+	var shoes: OptionButton = review.get_node("shoes")
+	var expected: Array[String] = ["rose", "mint", "ivory", "rose", "mint"]
+	for starter: int in expected.size():
+		review.get_node("Starter%d" % (starter + 1)).pressed.emit()
+		for item: int in shoes.item_count:
+			if shoes.get_item_metadata(item) == expected[starter]:
+				shoes.select(item)
+				shoes.item_selected.emit(item)
+				break
+	review.get_node("StartGame").pressed.emit()
+
+	var run: CampaignRun = app.campaign
+	var match_view: Node = app.get("_active_content")
+	assert_eq(match_view.scene_file_path, "res://scenes/full_court_match.tscn")
+	assert_eq(match_view.get("starter_appearances"), run.starter_appearances)
+	assert_ne(run.starter_appearances, draft)
+	assert_false(play.is_visible_in_tree())
+	assert_false(FileAccess.file_exists(_settings_path))
+	draft.reset(0)
+	var seed_at_tipoff := run.seed
+	var opening_game: GameState = match_view.get("game")
+	opening_game._is_final = true
+	match_view.get_node("%Restart").pressed.emit()
+	assert_ne(match_view.get("game"), opening_game)
+	assert_eq(app.campaign, run)
+	assert_eq(run.seed, seed_at_tipoff)
+	for starter: int in expected.size():
+		assert_eq(run.starter_appearances.get_id(starter, "shoes"), expected[starter])
+	assert_eq(app.preferences.starter_appearances.get_id(0, "shoes"), "mint")
+
+	app._unhandled_key_input(_escape())
+	assert_true(play.has_focus())
+	assert_null(app.campaign)
+
+
+func _escape() -> InputEventKey:
 	var escape := InputEventKey.new()
 	escape.keycode = KEY_ESCAPE
 	escape.pressed = true
-	app._unhandled_key_input(escape)
-	assert_true(home.visible)
-	assert_null(app.get("_active_content"))
+	return escape
