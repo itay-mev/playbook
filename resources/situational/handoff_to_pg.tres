@@ -6,7 +6,7 @@
 script = ExtResource("1_play")
 id = &"handoff_to_pg"
 display_name = "Pass to PG"
-description = "Give the ball to the point guard before the first call and set the offense."
+description = "A pass to the point guard starts a set offense."
 resolution = 1
 court_roles = 3
 required_phases = Array[int]([1])

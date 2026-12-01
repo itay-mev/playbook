@@ -6,7 +6,7 @@
 script = ExtResource("1_play")
 id = &"pick_and_roll"
 display_name = "Pick and Roll"
-description = "Use a teammate's screen to get into the paint and read the help."
+description = "A teammate screens for the ball handler, opening a drive into the paint."
 resolution = 1
 call_cost = 1
 tags = Array[StringName]([&"pick_and_roll", &"screen"])

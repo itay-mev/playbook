@@ -79,8 +79,8 @@ func test_live_art_uses_the_adopted_team_kits_and_marker_numbers_by_default() ->
 	assert_eq(arena.players[away_pg]._sprite._inks["M"], Color("#b84953"))
 	assert_eq(arena.players[home_pg]._sprite._inks["D"], Color("#244575"))
 	assert_eq(arena.players[away_pg]._sprite._inks["D"], Color("#792c45"))
-	assert_eq(match_scene.get_node("%HomeLegend").text, "You · Blue")
-	assert_eq(match_scene.get_node("%AwayLegend").text, "Opponent · Red")
+	assert_eq(match_scene.get_node("%HomeLegend").text, "HOME")
+	assert_eq(match_scene.get_node("%AwayLegend").text, "AWAY")
 	assert_ne(arena.players[home_pg]._sprite._hair, arena.players[home_sg]._sprite._hair)
 	for marker: CourtPlayer in [home_pg, home_sg, away_pg, away_sg]:
 		arena.players[marker]._process(0.0)
@@ -122,8 +122,8 @@ func test_live_kits_are_independent_of_each_other_and_the_starter_profiles() -> 
 	assert_eq(arena.players[away_pg]._sprite._inks["M"], away_kit.jersey)
 	var home_legend: Label = match_scene.get_node("%HomeLegend")
 	var away_legend: Label = match_scene.get_node("%AwayLegend")
-	assert_eq(home_legend.text, "You · Green")
-	assert_eq(away_legend.text, "Opponent")
+	assert_eq(home_legend.text, "HOME")
+	assert_eq(away_legend.text, "AWAY")
 	assert_eq(home_legend.get_theme_color("font_color"), home_kit.trim)
 	assert_eq(away_legend.get_theme_color("font_color"), away_kit.trim)
 	assert_eq(arena.players[home_pg]._sprite._inks["W"], home_kit.footwear)
@@ -142,7 +142,7 @@ func test_camera_pans_with_the_same_ten_players_and_keeps_controls_locked() -> v
 	var court: CourtView = match_scene.get_node("%Court")
 	var arena: FullCourtArena = match_scene._arena
 	var end_possession: Button = match_scene.get_node("%EndPossession")
-	var hand: ItemList = match_scene.get_node("%Hand")
+	var clipboard: Control = match_scene.get_node("%Clipboard")
 	var markers := match_scene._replay_markers.duplicate() as Dictionary
 	var away_pg := court.get_player(&"PG", CourtPlayer.Team.AWAY)
 	var starting_away_pg := away_pg.position
@@ -161,7 +161,8 @@ func test_camera_pans_with_the_same_ten_players_and_keeps_controls_locked() -> v
 
 	end_possession.pressed.emit()
 	assert_true(end_possession.disabled)
-	assert_eq(hand.mouse_filter, Control.MOUSE_FILTER_IGNORE)
+	assert_false(clipboard.visible)
+	assert_true(match_scene.get_node("%ClipboardTab").disabled)
 	_step(court) # Turnover to away PG.
 	assert_same(court.ball.handler, away_pg)
 	assert_eq(court.attack_direction, -1.0)
@@ -196,7 +197,7 @@ func test_seeded_match_lands_both_teams_at_their_rims_and_restarts() -> void:
 	add_child_autofree(match_scene)
 	var court: CourtView = match_scene.get_node("%Court")
 	var arena: FullCourtArena = match_scene._arena
-	var hand: ItemList = match_scene.get_node("%Hand")
+	var clipboard: Control = match_scene.get_node("%Clipboard")
 	var call_play: Button = match_scene.get_node("%CallPlay")
 	var end_possession: Button = match_scene.get_node("%EndPossession")
 	var score: Label = match_scene.get_node("%Score")
@@ -219,28 +220,32 @@ func test_seeded_match_lands_both_teams_at_their_rims_and_restarts() -> void:
 			arena.update_projection()
 			var basket := arena.camera.project(expected, CourtBall.RIM_HEIGHT).round()
 			assert_eq(arena.ball_art.position, basket)
-			assert_eq(score.text, "You %d  –  %d Opponent" % [
+			assert_eq(score.text, "%d  –  %d" % [
 				match_scene._displayed_player_score, match_scene._displayed_opponent_score])
 			landed_teams.append(beat.team)
 	)
 	var initial_positions := court.formation_positions(court.ball.handler)
 	var initial_ball_art := arena.ball_art.position
 	assert_true(score.visible)
-	assert_eq(hand.item_count, 5)
-	call_play.pressed.emit() # Pick and Roll.
+	assert_true(_select_play(match_scene, "Pick and Roll"))
+	var partner: OptionButton = match_scene.get_node("%ClipboardPartner")
+	for option in range(partner.item_count):
+		if "C #45" in partner.get_item_text(option):
+			partner.select(option)
+			partner.item_selected.emit(option)
+			break
+	call_play.pressed.emit()
 	assert_true(call_play.disabled)
+	assert_false(clipboard.visible)
 	_finish_playback(court)
-	call_play.pressed.emit() # Kick-Out Three.
+	assert_true(_select_play(match_scene, "Kick-Out Three"))
+	call_play.pressed.emit()
 	_finish_playback(court)
 
-	for _play: int in range(5 * game.possessions_per_side):
+	for _play: int in range(7 * game.possessions_per_side):
 		if game.is_final:
 			break
-		for index: int in hand.item_count:
-			hand.select(index)
-			hand.item_selected.emit(index)
-			if not call_play.disabled:
-				break
+		match_scene.get_node("%ClipboardTab").pressed.emit()
 		if call_play.disabled:
 			end_possession.pressed.emit()
 		else:
@@ -256,6 +261,8 @@ func test_seeded_match_lands_both_teams_at_their_rims_and_restarts() -> void:
 	assert_null(court.ball.handler)
 	assert_eq(court.attack_direction, 1.0)
 	assert_true(match_scene.get_node("%Result").visible)
+	assert_true(score.visible)
+	assert_eq(match_scene.get_node("%Possession").text, "FINAL")
 
 	match_scene.get_node("%Restart").pressed.emit()
 	arena.update_projection()
@@ -311,6 +318,104 @@ func test_named_buzzer_rebounder_draws_over_people_at_the_same_spot() -> void:
 	assert_true(match_scene.get_node("%Result").visible)
 	match_scene.get_node("%Restart").pressed.emit()
 	assert_null(court.final_rebounder)
+
+
+func test_clipboard_opens_and_encloses_legal_controls_at_reference_sizes() -> void:
+	for viewport_size: Vector2i in [Vector2i(1152, 648), Vector2i(960, 540)]:
+		var viewport := SubViewport.new()
+		viewport.size = viewport_size
+		add_child_autofree(viewport)
+		var match_scene := Match.instantiate()
+		viewport.add_child(match_scene)
+		await wait_process_frames(3)
+		var tab: Button = match_scene.get_node("%ClipboardTab")
+		var sheet: Control = match_scene.get_node("%Sheet")
+		var arena: FullCourtArena = match_scene._arena
+		var bounds := Rect2(Vector2.ZERO, Vector2(viewport_size))
+		assert_true(viewport.gui_get_focus_owner() == tab)
+		assert_true(bounds.encloses(tab.get_global_rect()))
+		assert_false(sheet.visible)
+		assert_null(match_scene.find_child("OpeningHelp", true, false))
+		assert_eq(tab.tooltip_text, "")
+		for x: float in [-47.0, 47.0]:
+			for y: float in [-25.0, 25.0]:
+				assert_true(bounds.has_point(arena.to_global(arena.camera.project(Vector2(x, y)))))
+
+		tab.mouse_entered.emit()
+		assert_true(sheet.visible)
+		tab.pressed.emit()
+		assert_true(viewport.gui_get_focus_owner() is Button)
+		assert_true(_select_play(match_scene, "Pick and Roll"))
+		var partner: OptionButton = match_scene.get_node("%ClipboardPartner")
+		assert_true(partner.visible)
+		assert_true(partner.item_count > 1)
+		var offers: Array[GameState.CallOffer] = match_scene.game.get_legal_call_offers()
+		var expected_cards: Dictionary[String, bool] = {}
+		for offer in offers:
+			var key := str(offer.hand_index) if offer.hand_index >= 0 else String(offer.play.id)
+			expected_cards[key] = true
+		assert_eq(match_scene.get_node("%PlayTiles").get_child_count(), expected_cards.size())
+		assert_string_contains(match_scene.get_node("%CallCost").text, "Play Call")
+		assert_false("make chance" in match_scene.get_node("%CallCost").text)
+		var slide: Tween = match_scene._clipboard._slide
+		slide.pause()
+		slide.custom_step(0.24)
+		await wait_process_frames(2)
+		for node_name: String in ["PlayDetail", "RoleSummary", "EndPossession", "CallPlay", "Score", "Feedback"]:
+			var control: Control = match_scene.get_node("%" + node_name)
+			assert_true(bounds.encloses(control.get_global_rect()), node_name)
+		tab.pressed.emit()
+		assert_same(viewport.gui_get_focus_owner(), tab)
+
+
+func test_empty_clipboard_keeps_end_possession_available() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var empty_offers: Array[GameState.CallOffer] = []
+	match_scene._clipboard.present(empty_offers, 0, match_scene._starter_label)
+	match_scene.get_node("%ClipboardTab").pressed.emit()
+	assert_string_contains(match_scene.get_node("%PlayDetail").text, "No legal calls")
+	assert_eq(match_scene.get_node("%PlayTiles").get_child_count(), 0)
+	assert_true(match_scene.get_node("%CallPlay").disabled)
+	assert_false(match_scene.get_node("%EndPossession").disabled)
+	assert_true(match_scene.get_node("%EndPossession").is_visible_in_tree())
+
+
+func test_pass_to_pg_uses_the_same_clipboard_submit_as_any_other_play() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var court: CourtView = match_scene.get_node("%Court")
+	var game: GameState = match_scene.game
+	var wing := game.roster[Player.Position.SG]
+	var miss := Play.new()
+	miss.make_chance = 0.0
+	game.resolve_end_possession()
+	game._hand.assign([miss])
+	var opponent := game.opponent_roster[Player.Position.PG]
+	match_scene._start_playback(game.resolve_call(0, opponent, null, wing).events, 0)
+	_finish_playback(court)
+	assert_same(court.ball.handler, court.get_player(&"SG"))
+	assert_null(match_scene.find_child("PGHandoff", true, false))
+	assert_true(_select_play(match_scene, "Pass to PG"))
+	assert_string_contains(match_scene.get_node("%CallCost").text, "1 Play Call")
+	match_scene.get_node("%CallPlay").pressed.emit()
+	assert_same(game.ball_handler, game.roster[Player.Position.PG])
+	assert_same(court.ball.handler, court.get_player(&"SG"))
+	_finish_playback(court)
+	assert_same(court.ball.handler, court.get_player(&"PG"))
+	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION - 1)
+
+
+func _select_play(match_scene: Node, name: String) -> bool:
+	var sheet: Control = match_scene.get_node("%Sheet")
+	if not sheet.visible:
+		match_scene.get_node("%ClipboardTab").pressed.emit()
+	for button: Button in match_scene.get_node("%PlayTiles").get_children():
+		if button.text == name:
+			button.set_pressed_no_signal(true)
+			button.pressed.emit()
+			return true
+	return false
 
 
 func _away_rendering(match_scene: Node) -> Dictionary:

@@ -6,7 +6,7 @@
 script = ExtResource("1_play")
 id = &"fast_break"
 display_name = "Fast Break"
-description = "Attack the rim before the defense gets set."
+description = "The ball handler attacks the rim in transition."
 call_cost = 1
 points = 2
 make_chance = 0.45

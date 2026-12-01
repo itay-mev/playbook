@@ -6,7 +6,7 @@
 script = ExtResource("1_play")
 id = &"alley_oop"
 display_name = "Alley-Oop"
-description = "Send the finisher to the rim for a lob."
+description = "A cutter rises at the rim to finish a lob."
 call_cost = 2
 points = 2
 make_chance = 0.68

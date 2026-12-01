@@ -6,7 +6,7 @@
 script = ExtResource("1_play")
 id = &"kick_out_pass"
 display_name = "Kick-Out Pass"
-description = "Hit the teammate left open by the help defender."
+description = "The ball handler passes to the teammate left open by the help defender."
 resolution = 1
 tags = Array[StringName]([&"pass", &"perimeter"])
 court_roles = 3

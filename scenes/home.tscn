@@ -142,7 +142,6 @@ offset_bottom = 335.0
 mouse_default_cursor_shape = 2
 focus_neighbor_top = NodePath("../Fullscreen")
 focus_neighbor_bottom = NodePath("../StartingFive")
-tooltip_text = "Used in windowed mode."
 
 [node name="LineupLabel" type="Label" parent="SettingsMenu"]
 layout_mode = 0

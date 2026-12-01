@@ -6,7 +6,7 @@
 script = ExtResource("1_play")
 id = &"pick_and_pop"
 display_name = "Pick and Pop"
-description = "Screen for the handler, then pop out to catch and shoot."
+description = "A teammate sets a screen, pops out, catches the pass, and shoots."
 call_cost = 2
 points = 3
 make_chance = 0.53

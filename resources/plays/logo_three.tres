@@ -6,7 +6,7 @@
 script = ExtResource("1_play")
 id = &"logo_three"
 display_name = "Logo Three"
-description = "Let a fully heated ball handler shoot a deep three."
+description = "The ball handler at full heat takes a deep three."
 call_cost = 3
 points = 3
 make_chance = 0.84

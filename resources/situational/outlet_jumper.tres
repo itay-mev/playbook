@@ -6,7 +6,7 @@
 script = ExtResource("1_play")
 id = &"outlet_jumper"
 display_name = "Outlet Jumper"
-description = "Let the kick-out receiver take a three with the ball already in their hands."
+description = "The kick-out receiver shoots a three from the catch."
 points = 3
 make_chance = 0.44
 tags = Array[StringName]([&"perimeter"])

@@ -6,7 +6,7 @@
 script = ExtResource("1_play")
 id = &"finish_drive"
 display_name = "Finish Drive"
-description = "Use the lane created by the screen and finish at the rim."
+description = "The ball handler drives through the screen's lane and finishes at the rim."
 call_cost = 1
 points = 2
 make_chance = 0.55
