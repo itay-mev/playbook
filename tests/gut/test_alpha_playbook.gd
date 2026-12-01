@@ -5,6 +5,7 @@ const STARTER_PLAYBOOK: Deck = preload("res://resources/decks/starter_playbook.t
 const OPPONENT_PLAYBOOK: Deck = preload("res://resources/decks/opponent_playbook.tres")
 const HANDOFF: Play = preload("res://resources/plays/dribble_handoff.tres")
 const FINISH_DRIVE: Play = preload("res://resources/plays/finish_drive.tres")
+const REVERSE: Play = preload("res://resources/plays/baseline_reverse.tres")
 const FADEAWAY: Play = preload("res://resources/plays/post_fadeaway.tres")
 const POP: Play = preload("res://resources/plays/pick_and_pop.tres")
 const TRAIL: Play = preload("res://resources/plays/trail_three.tres")
@@ -199,24 +200,25 @@ func test_post_entry_resolves_a_paint_receiver_and_a_post_shooter() -> void:
 	var wing := _player(Player.Position.SG)
 	var center := _player(Player.Position.C, RimProtector.new())
 	var defender := _player(Player.Position.C, RimProtector.new())
-	var finish := FADEAWAY.duplicate() as Play
-	finish.make_chance = 0.80
-	var game := _game([POST_UP, finish], [guard, wing, center], [defender])
-	assert_eq(game.preview_call(0, wing).reason, PlayContext.IllegalReason.RECEIVER_NOT_IN_POST)
-	var rng_before := game._rng.state
-	assert_eq(game.call_play(0, center), GameState.PlayResult.SETUP)
-	assert_eq(game._rng.state, rng_before)
-	assert_eq(game.ball_handler, center)
-	assert_eq(game.possession_context.phase, PossessionContext.Phase.POST)
-	assert_eq(game.preview_call(0, guard).reason, PlayContext.IllegalReason.WRONG_HANDLER)
-	var shot := game.resolve_call(0, center, null, defender)
-	assert_eq(shot.result, GameState.PlayResult.MAKE)
-	assert_eq(shot.events[1].shooter, center)
-	assert_eq(shot.events[1].defender, defender)
-	assert_eq(shot.events[1].points, 1)
-	assert_eq(game.get_player_exhaustion(guard), 1)
-	assert_eq(game.get_player_exhaustion(center), 3)
-	assert_eq(game.get_player_heat(center), 1)
+	for card: Play in [FADEAWAY, REVERSE]:
+		var finish := card.duplicate() as Play
+		finish.make_chance = 0.80
+		var game := _game([POST_UP, finish], [guard, wing, center], [defender])
+		assert_eq(game.preview_call(0, wing).reason, PlayContext.IllegalReason.RECEIVER_NOT_IN_POST)
+		var rng_before := game._rng.state
+		assert_eq(game.call_play(0, center), GameState.PlayResult.SETUP)
+		assert_eq(game._rng.state, rng_before)
+		assert_eq(game.ball_handler, center)
+		assert_eq(game.possession_context.phase, PossessionContext.Phase.POST)
+		assert_eq(game.preview_call(0, guard).reason, PlayContext.IllegalReason.WRONG_HANDLER)
+		var shot := game.resolve_call(0, center, null, defender)
+		assert_eq(shot.result, GameState.PlayResult.MAKE)
+		assert_eq(shot.events[1].shooter, center)
+		assert_eq(shot.events[1].defender, defender)
+		assert_eq(shot.events[1].points, 1)
+		assert_eq(game.get_player_exhaustion(guard), 1)
+		assert_eq(game.get_player_exhaustion(center), 3)
+		assert_eq(game.get_player_heat(center), 1)
 
 
 func test_pick_and_pop_passes_to_the_screener_and_counts_each_role_once() -> void:

@@ -1,12 +1,15 @@
 extends RefCounted
 ## Samples a visual timeline. Its roster, movements, and outcomes are supplied by the caller.
 
-enum Action { DRIBBLE, SCREEN, ROLL, PASS, CATCH, SHOT, REBOUND, HANDOFF, TURNOVER, BUZZER }
+enum Action {
+	DRIBBLE, SCREEN, ROLL, PASS, CATCH, SHOT, REBOUND, HANDOFF, TURNOVER, BUZZER, RESET, EXCHANGE,
+}
 enum Team { HOME, AWAY, UNSPECIFIED }
 enum ShotResult { MISS, MAKE }
 
 const ACTION_NAMES := [
 	"Dribble", "Screen", "Roll", "Pass", "Catch", "Shot", "Rebound", "Handoff", "Turnover", "Buzzer",
+	"Reset", "Exchange",
 ]
 const HAND_OFFSET := Vector2(19.0, -15.0)
 
@@ -20,6 +23,8 @@ class Beat:
 	var points: int
 	var team := Team.UNSPECIFIED
 	var shot_result: ShotResult
+	var retains_holder := false
+	var transition_available := false
 
 	func _init(
 		kind: Action,
@@ -129,13 +134,16 @@ func _begin_beat(beat: Beat) -> void:
 	_ball_origin = ball_floor
 	_beat_started = true
 	match beat.action:
-		Action.DRIBBLE:
+		Action.DRIBBLE, Action.RESET, Action.EXCHANGE:
 			holder = beat.actor
 		Action.PASS, Action.SHOT:
 			if not beat.actor.is_empty():
 				_ball_origin = _hand_position(beat.actor)
 			holder = &""
-		Action.REBOUND, Action.HANDOFF, Action.TURNOVER, Action.BUZZER:
+		Action.HANDOFF:
+			if not beat.retains_holder:
+				holder = &""
+		Action.REBOUND, Action.TURNOVER, Action.BUZZER:
 			holder = &""
 
 
@@ -154,7 +162,9 @@ func _sample(beat: Beat, fraction: float) -> void:
 			ball_floor = _ball_origin.lerp(beat.landing, fraction)
 			ball_height = arc * 56.0
 		Action.REBOUND, Action.HANDOFF, Action.TURNOVER:
-			if not beat.actor.is_empty():
+			if beat.retains_holder:
+				_attach_ball()
+			elif not beat.actor.is_empty():
 				ball_floor = _ball_origin.lerp(_hand_position(beat.actor), fraction)
 				ball_height = arc * 22.0
 		_:
@@ -169,6 +179,8 @@ func _finish_beat(beat: Beat) -> void:
 	match beat.action:
 		Action.CATCH, Action.REBOUND, Action.HANDOFF, Action.TURNOVER:
 			holder = beat.actor
+		Action.EXCHANGE:
+			holder = beat.receiver
 		Action.SHOT:
 			if beat.shot_result == ShotResult.MAKE:
 				var team: Team = _teams.get(beat.actor, Team.UNSPECIFIED) if (
