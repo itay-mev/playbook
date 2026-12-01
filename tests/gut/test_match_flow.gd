@@ -352,6 +352,7 @@ func test_away_miss_keeps_the_coach_locked_until_the_home_rebound_and_handoff() 
 	var game := _start_opponent_fixture(0.0, 2)
 	var home_sg := _court.get_player(&"SG")
 	var home_sg_start := home_sg.position
+	var home_pg := _court.get_player(&"PG")
 
 	_press("%CallPlay")
 	_finish_current_animation() # Home make.
@@ -379,6 +380,9 @@ func test_away_miss_keeps_the_coach_locked_until_the_home_rebound_and_handoff() 
 	_finish_animation() # Home handoff.
 	assert_eq(_court.ball.handler, home_sg)
 	assert_eq(home_sg.position, CourtView.TRANSITION_START)
+	assert_eq(home_pg.position, home_sg_start)
+	assert_true(home_sg.has_ball)
+	assert_eq(_court.ball.global_position, home_sg.ball_position())
 	assert_true(game.possession_context.transition_available)
 	assert_string_contains(_main.get_node("%CourtRead").text, "Transition available")
 	assert_eq(game.possession_number, 2)

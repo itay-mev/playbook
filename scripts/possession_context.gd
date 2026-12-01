@@ -32,6 +32,7 @@ var open_teammate: Player:
 
 var _side: int
 var _ball_handler: Player
+var _formation_lead := Player.Position.PG
 var _phase: Phase = Phase.INACTIVE
 var _transition_available := false
 var _driver: Player
@@ -87,6 +88,7 @@ func _start(
 ) -> void:
 	_side = side_value
 	_defenders = defense
+	_formation_lead = handler.position if handler != null else Player.Position.PG
 	for player in offense:
 		_locations[player] = _starting_location(player)
 	_set_offense(handler)
@@ -148,6 +150,7 @@ func _enter_post(receiver: Player) -> void:
 
 
 func _starting_location(player: Player) -> Location:
-	if player.position == Player.Position.PF or player.position == Player.Position.C:
+	var spot := LineupFormation.spot_for(player.position, _formation_lead)
+	if spot in [Player.Position.PF, Player.Position.C]:
 		return Location.PAINT
 	return Location.PERIMETER
