@@ -1,0 +1,45 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/previews/possession_replay.tscn" id="1"]
+[ext_resource type="Script" path="res://scripts/previews/broadcast_camera_preview.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/previews/broadcast_camera_court.gd" id="3"]
+
+[sub_resource type="ButtonGroup" id="ButtonGroup_camera"]
+
+[node name="BroadcastCamera" instance=ExtResource("1")]
+script = ExtResource("2")
+
+[node name="Title" parent="Margin/Column/Header" index="0"]
+text = "Broadcast camera"
+
+[node name="CourtFrame" parent="Margin/Column" index="2"]
+clip_contents = true
+
+[node name="Court" parent="Margin/Column/CourtFrame" index="0"]
+visible = false
+
+[node name="AngledCourt" type="Node2D" parent="Margin/Column/CourtFrame" index="1"]
+unique_name_in_owner = true
+script = ExtResource("3")
+
+[node name="CameraSpacer" type="Control" parent="Margin/Column/Controls" index="3"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Sideline" type="Button" parent="Margin/Column/Controls" index="4"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+button_group = SubResource("ButtonGroup_camera")
+text = "Sideline"
+tooltip_text = "Elevated midcourt sideline"
+
+[node name="Overhead" type="Button" parent="Margin/Column/Controls" index="5"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+button_group = SubResource("ButtonGroup_camera")
+text = "Overhead"
+tooltip_text = "Original overhead replay view"
