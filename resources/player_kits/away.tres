@@ -4,6 +4,7 @@
 
 [resource]
 script = ExtResource("1_kit")
+legend_name = "Red"
 shade = Color(0.47450980, 0.17254902, 0.27058824, 1)
 jersey = Color(0.72156863, 0.28627451, 0.32549020, 1)
 highlight = Color(0.90980392, 0.47450980, 0.41960784, 1)
