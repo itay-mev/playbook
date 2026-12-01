@@ -6,6 +6,7 @@
 script = ExtResource("1_play")
 id = &"trail_three"
 display_name = "Trail Three"
+description = "Find a spaced teammate trailing the break for an early three."
 call_cost = 2
 points = 3
 make_chance = 0.48

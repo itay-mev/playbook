@@ -5,9 +5,10 @@
 [resource]
 script = ExtResource("1_play")
 id = &"handoff_to_pg"
-display_name = "Handoff to PG"
+display_name = "Pass to PG"
+description = "Give the ball to the point guard before the first call and set the offense."
 resolution = 1
 court_roles = 3
 required_phases = Array[int]([1])
 setup_phase = 1
-motion = 5
+tags = Array[StringName]([&"pass"])

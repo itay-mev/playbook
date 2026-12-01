@@ -6,6 +6,7 @@
 script = ExtResource("1_play")
 id = &"return_pass"
 display_name = "Return Pass"
+description = "Give the ball back to the original driver and reset the offense."
 resolution = 1
 tags = Array[StringName]([&"pass"])
 court_roles = 3

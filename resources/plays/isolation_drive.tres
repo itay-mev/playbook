@@ -6,6 +6,7 @@
 script = ExtResource("1_play")
 id = &"isolation_drive"
 display_name = "Isolation Drive"
+description = "Clear space for the current ball handler to drive to the rim."
 call_cost = 1
 points = 2
 make_chance = 0.55

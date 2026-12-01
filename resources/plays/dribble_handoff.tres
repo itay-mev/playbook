@@ -6,6 +6,7 @@
 script = ExtResource("1_play")
 id = &"dribble_handoff"
 display_name = "Dribble Handoff"
+description = "Give the ball to a spaced teammate and stay in the set offense."
 call_cost = 1
 tags = Array[StringName]([&"motion", &"screen"])
 resolution = 1

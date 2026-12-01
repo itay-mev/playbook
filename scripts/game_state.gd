@@ -16,6 +16,18 @@ const CALLS_PER_POSSESSION: int = 3
 const DEFAULT_POSSESSIONS_PER_SIDE: int = 8
 const MAX_OPPONENT_PLAYS: int = 2
 const PG_HANDOFF_ID := &"handoff_to_pg"
+const SITUATIONAL_PLAY_PATHS: PackedStringArray = [
+	"res://resources/plays/isolation_drive.tres",
+	"res://resources/plays/post_up.tres",
+	"res://resources/plays/finish_drive.tres",
+	"res://resources/plays/kick_out_pass.tres",
+	"res://resources/plays/return_pass.tres",
+	"res://resources/situational/outlet_jumper.tres",
+	"res://resources/plays/baseline_reverse.tres",
+	"res://resources/plays/reset_offense.tres",
+	"res://resources/plays/fast_break.tres",
+	"res://resources/plays/trail_three.tres",
+]
 
 class PossessionEvent extends RefCounted:
 	var kind: EventKind
@@ -38,6 +50,22 @@ class PossessionEvent extends RefCounted:
 	var transition_available: bool
 	var points: int = 0
 	var reason: EndReason = EndReason.NONE
+
+
+## An executable assignment for a hand copy or a situational play (hand_index == -1).
+## A make_percentage of -1 denotes a setup with no shot.
+class CallOffer extends RefCounted:
+	var play: Play
+	var hand_index: int
+	var participant: Player
+	var partner: Player
+	var preview: PlayContext
+	var description: String
+	var role_labels: PackedStringArray = []
+	var cost: int
+	var make_percentage: int = -1
+	var _owner_id: int
+	var _revision: int
 
 
 class CallOutcome extends RefCounted:
@@ -129,6 +157,9 @@ var _next_opponent_shooter: int = 0
 var _opponent_calls: int = 0
 var _auto_run_opponent: bool
 var _pg_handoff: Play
+var _situational_plays: Array[Play] = []
+var _call_revision: int = 0
+var _called_play_ids: Dictionary[StringName, bool] = {}
 
 
 func _init(
@@ -143,6 +174,8 @@ func _init(
 ) -> void:
 	_auto_run_opponent = auto_run_opponent
 	_pg_handoff = load("res://resources/situational/handoff_to_pg.tres") as Play
+	for path in SITUATIONAL_PLAY_PATHS:
+		_situational_plays.append(load(path) as Play)
 	roster = starting_roster.duplicate()
 	for player in roster:
 		if player != null:
@@ -188,7 +221,141 @@ func resolve_call(
 	return outcome
 
 
-## Offer the coach a fixed-price exchange before the lead handler runs a play.
+## Enumerate the coach's affordable calls and explicit player assignments without changing state.
+func get_legal_call_offers() -> Array[CallOffer]:
+	var offers: Array[CallOffer] = []
+	if is_final or _active_side != Side.PLAYER:
+		return offers
+
+	var available: Array[Player] = []
+	for player in _player_conditions:
+		if _available_offensive_player(player):
+			available.append(player)
+
+	for hand_index in range(_hand.size()):
+		var play := _hand[hand_index]
+		if play != null:
+			_append_play_offers(offers, play, hand_index, available)
+	for play in _situational_plays:
+		if _can_use_situational_play(play):
+			_append_play_offers(offers, play, -1, available)
+	var handoff := preview_pg_handoff()
+	_append_offer(offers, -1, handoff.receiver, null, handoff)
+	return offers
+
+
+## Recheck the selected assignment before spending its hand copy or situational use.
+func resolve_offer(offer: CallOffer) -> CallOutcome:
+	var outcome := CallOutcome.new()
+	if offer == null or offer._owner_id != get_instance_id() or offer._revision != _call_revision:
+		return outcome
+	if is_final or _active_side != Side.PLAYER or offer.hand_index < -1:
+		return outcome
+	if not _available_offensive_player(offer.participant) or (
+		offer.partner != null and not _available_offensive_player(offer.partner)
+	):
+		return outcome
+
+	var context: PlayContext
+	if offer.hand_index >= 0:
+		if offer.hand_index >= _hand.size() or _hand[offer.hand_index] != offer.play:
+			return outcome
+		context = _preview_play_matchup(offer.play, offer.participant, offer.partner)
+	elif offer.play == _pg_handoff:
+		context = preview_pg_handoff()
+		if context.receiver != offer.participant:
+			return outcome
+	elif offer.play in _situational_plays and _can_use_situational_play(offer.play):
+		context = _preview_play_matchup(offer.play, offer.participant, offer.partner)
+	else:
+		return outcome
+	if context.reason != PlayContext.IllegalReason.NONE:
+		return outcome
+	var original := offer.preview
+	if original == null or context.handler != original.handler or context.receiver != original.receiver \
+		or context.screener != original.screener or context.shooter != original.shooter:
+		return outcome
+
+	outcome.result = _resolve_context(context, offer.hand_index, outcome.events)
+	_run_opponent_if_started(outcome.events)
+	return outcome
+
+
+func _can_use_situational_play(play: Play) -> bool:
+	if _called_play_ids.has(play.id):
+		return false
+	for in_hand in _hand:
+		if in_hand != null and in_hand.id == play.id:
+			return false
+	return true
+
+
+func _append_play_offers(
+	offers: Array[CallOffer], play: Play, hand_index: int, available: Array[Player],
+) -> void:
+	var participants := available
+	if play.court_roles in [Play.CourtRoles.HANDLER, Play.CourtRoles.SCREEN,
+		Play.CourtRoles.SCREEN_TO_SHOOTER] or (
+			play.court_roles == Play.CourtRoles.LEGACY
+			and _possession.phase == PossessionContext.Phase.OUTLET
+	):
+		if ball_handler not in available:
+			return
+		participants = [ball_handler]
+	for participant in participants:
+		if play.court_roles not in [Play.CourtRoles.SCREEN, Play.CourtRoles.SCREEN_TO_SHOOTER]:
+			var preview := _preview_play_matchup(play, participant, null)
+			_append_offer(offers, hand_index, participant, null, preview)
+		if play.supports_partner():
+			for partner in available:
+				var preview := _preview_play_matchup(play, participant, partner)
+				_append_offer(offers, hand_index, participant, partner, preview)
+
+
+func _append_offer(
+	offers: Array[CallOffer], hand_index: int, participant: Player, partner: Player,
+	context: PlayContext,
+) -> void:
+	if context.reason != PlayContext.IllegalReason.NONE:
+		return
+	var offer := CallOffer.new()
+	offer.play = context.play
+	offer.hand_index = hand_index
+	offer.participant = participant
+	offer.partner = partner
+	offer.preview = context
+	offer.description = context.play.description
+	if offer.description.is_empty():
+		offer.description = "Run this play with the selected players."
+	if hand_index < 0:
+		offer.description += " Available once this possession."
+	offer.cost = context.effective_cost
+	if context.shooter != null:
+		offer.make_percentage = roundi(clampf(context.make_chance, 0.0, 1.0) * 100.0)
+	if context.passer != null:
+		offer.role_labels.append(_role_label(context.passer, "Passer"))
+		offer.role_labels.append(_role_label(context.receiver, "Receiver"))
+	elif context.handler != null and context.handler != context.shooter:
+		offer.role_labels.append(_role_label(context.handler, "Handler"))
+	if context.screener != null:
+		offer.role_labels.append(_role_label(context.screener, "Screener"))
+	elif context.partner != null:
+		offer.role_labels.append(_role_label(context.partner, "Partner"))
+	if context.shooter != null:
+		offer.role_labels.append(_role_label(context.shooter, "Shooter"))
+	offer._owner_id = get_instance_id()
+	offer._revision = _call_revision
+	offers.append(offer)
+
+
+func _role_label(player: Player, role: String) -> String:
+	var label := player.display_name
+	if label.is_empty():
+		label = Player.Position.keys()[player.position]
+	return "%s: %s" % [role, label]
+
+
+## Offer the coach a fixed-price pass before the lead handler runs a play.
 func preview_pg_handoff() -> PlayContext:
 	var context := PlayContext.new(_pg_handoff)
 	if is_final:
@@ -216,10 +383,7 @@ func resolve_pg_handoff() -> CallOutcome:
 	if context.reason != PlayContext.IllegalReason.NONE:
 		return outcome
 
-	_accept_call(context, outcome.events)
-	_possession._formation_lead = context.receiver.position
-	_resolve_setup(context, outcome.events)
-	outcome.result = PlayResult.SETUP
+	outcome.result = _resolve_context(context, -1, outcome.events)
 	return outcome
 
 
@@ -235,16 +399,15 @@ func _available_point_guard() -> Player:
 func preview_call(
 	hand_index: int, participant: Player = null, partner: Player = null, defender: Player = null,
 ) -> PlayContext:
-	var context := PlayContext.new()
-	if is_final:
-		context.reason = PlayContext.IllegalReason.GAME_OVER
+	if is_final or hand_index < 0 or hand_index >= _hand.size() or _hand[hand_index] == null:
+		var context := PlayContext.new()
+		context.reason = PlayContext.IllegalReason.GAME_OVER if is_final else PlayContext.IllegalReason.NO_CARD
 		return context
-	if hand_index < 0 or hand_index >= _hand.size() or _hand[hand_index] == null:
-		context.reason = PlayContext.IllegalReason.NO_CARD
-		return context
+	return _preview_play(_hand[hand_index], participant, partner, defender)
 
-	var play := _hand[hand_index]
-	context = PlayContext.new(play)
+
+func _preview_play(play: Play, participant: Player, partner: Player, defender: Player) -> PlayContext:
+	var context := PlayContext.new(play)
 	context.reason = _resolve_roles(context, participant, partner, defender)
 	if context.reason != PlayContext.IllegalReason.NONE:
 		context.call_cost = -1
@@ -295,11 +458,17 @@ func preview_call(
 
 ## Preview the default positional matchup of the resolved actor for either side.
 func preview_matchup(hand_index: int, participant: Player = null, partner: Player = null) -> PlayContext:
-	var preview := preview_call(hand_index, participant, partner)
-	if preview.reason != PlayContext.IllegalReason.NONE or preview.play.court_roles == Play.CourtRoles.RESET:
+	if is_final or hand_index < 0 or hand_index >= _hand.size() or _hand[hand_index] == null:
+		return preview_call(hand_index, participant, partner)
+	return _preview_play_matchup(_hand[hand_index], participant, partner)
+
+
+func _preview_play_matchup(play: Play, participant: Player, partner: Player) -> PlayContext:
+	var preview := _preview_play(play, participant, partner, null)
+	if preview.reason != PlayContext.IllegalReason.NONE or play.court_roles == Play.CourtRoles.RESET:
 		return preview
 	var defender := _matchup_defender(preview.actor)
-	return preview_call(hand_index, participant, partner, defender) if defender != null else preview
+	return _preview_play(play, participant, partner, defender) if defender != null else preview
 
 
 func _resolve_roles(
@@ -437,17 +606,30 @@ func _resolve_play(
 	if context.reason != PlayContext.IllegalReason.NONE:
 		return PlayResult.ILLEGAL
 
+	return _resolve_context(context, hand_index, events)
+
+
+func _resolve_context(
+	context: PlayContext, hand_index: int, events: Array[PossessionEvent],
+) -> PlayResult:
 	var play := context.play
+	if hand_index >= 0:
+		_hand.remove_at(hand_index)
+		_discard_piles[_active_side].append(play)
+	elif play == _pg_handoff:
+		_accept_call(context, events)
+		_possession._formation_lead = context.receiver.position
+		_resolve_setup(context, events)
+		return PlayResult.SETUP
+
 	var offense_conditions := _offense_conditions()
 	var shooter_condition: PlayerCondition = offense_conditions.get(context.shooter)
-	_hand.remove_at(hand_index)
-	_discard_piles[_active_side].append(play)
 	_record_participation(context.actor, context, offense_conditions.get(context.actor))
 	if context.partner != null and context.partner != context.actor:
 		_record_participation(context.partner, context, offense_conditions[context.partner])
 	if context.passer != null and context.passer != context.actor:
 		_record_participation(context.passer, context, offense_conditions[context.passer])
-	defender = context.defender
+	var defender := context.defender
 	if defender != null:
 		_record_participation(defender, context, _conditions_for(_other_side())[defender])
 	_accept_call(context, events)
@@ -484,6 +666,8 @@ func _accept_call(context: PlayContext, events: Array[PossessionEvent]) -> void:
 	var previous_handler := ball_handler
 	var was_in_transition := _possession.transition_available
 	_play_calls -= context.call_cost
+	_call_revision += 1
+	_called_play_ids[context.play.id] = true
 	_possession._transition_available = false
 	_previous_play = context.play
 	if context.passer == null:
@@ -608,6 +792,8 @@ func resolve_end_possession() -> Array[PossessionEvent]:
 
 
 func _has_legal_call() -> bool:
+	if _active_side == Side.PLAYER:
+		return not get_legal_call_offers().is_empty()
 	var participants := _offense_conditions().keys()
 	if participants.is_empty():
 		participants.append(null)
@@ -674,6 +860,8 @@ func _finish_possession(
 	_discard_piles[_active_side].append_array(_hand)
 	_hand.clear()
 	_previous_play = null
+	_call_revision += 1
+	_called_play_ids.clear()
 	_possession_participants.clear()
 	_play_calls = 0
 	_possession._clear()

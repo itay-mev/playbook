@@ -66,7 +66,7 @@ func _advance_court(court: CourtView, seconds: float = 5.0) -> void:
 	playback.custom_step(seconds)
 
 
-func test_coach_hands_off_from_the_rebounder_and_court_keeps_pg_as_handler() -> void:
+func test_coach_passes_from_the_rebounder_and_court_keeps_pg_as_handler() -> void:
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(1152, 648)
 	add_child_autofree(viewport)
@@ -99,6 +99,7 @@ func test_coach_hands_off_from_the_rebounder_and_court_keeps_pg_as_handler() -> 
 	assert_false(handoff.disabled)
 	assert_string_contains(handoff.tooltip_text, "1 Play Call")
 	handoff.pressed.emit()
+	assert_string_contains(main.get_node("%Feedback").text, "SG #12 passes to PG #4.")
 	assert_true(handoff.disabled)
 	assert_eq(court.ball.handler, court.get_player(&"SG"))
 	assert_eq(game.ball_handler, game.roster[Player.Position.PG])
@@ -112,7 +113,7 @@ func test_coach_hands_off_from_the_rebounder_and_court_keeps_pg_as_handler() -> 
 		assert_eq(player.position, starting_positions[player])
 		assert_false(player.position in occupied, "%s shares a formation spot" % player.name)
 		occupied.append(player.position)
-	assert_string_contains(main.get_node("%Feedback").text, "SG #12 hands off to PG #4.")
+	assert_string_contains(main.get_node("%Feedback").text, "PG #4 resets the offense.")
 	assert_eq(handoff.tooltip_text, "The PG already has the ball.")
 
 

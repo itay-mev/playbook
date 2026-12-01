@@ -6,6 +6,7 @@
 script = ExtResource("1_play")
 id = &"post_fadeaway"
 display_name = "Post Fadeaway"
+description = "Create separation with a fadeaway from the post."
 call_cost = 2
 points = 2
 make_chance = 0.70

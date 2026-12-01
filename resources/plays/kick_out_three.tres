@@ -6,6 +6,7 @@
 script = ExtResource("1_play")
 id = &"kick_out_three"
 display_name = "Kick-Out Three"
+description = "Hit the teammate left open by help for an immediate three."
 call_cost = 2
 points = 3
 make_chance = 0.40
