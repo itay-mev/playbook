@@ -4,7 +4,7 @@
 A roguelike deckbuilder where you're the coach: your deck is your playbook, your players are persistent units, and every game is a combat won on the scoreboard.
 
 ### Core loop
-- One combat = one game. Each side gets ~8 possessions (starting number — easy to tune up or down; 8 might be low).
+- One combat = one game. Four quarters schedule five possessions per side each, for 20 per side and 40 total.
 - Higher score at the buzzer wins. The scoreboard is the health bar.
 - A possession: draw 5 plays, spend Play Calls (energy), run plays to score; the defense answers on their possession.
 
@@ -75,7 +75,7 @@ A roguelike deckbuilder where you're the coach: your deck is your playbook, your
 - Abilities as separate swappable objects, not baked into the player class (Godot Resources = Unity ScriptableObjects). Base ability class with an `on_play_through(player, ctx)` hook; concrete abilities override it (e.g. FloorGeneral refunds 1 energy on the first play through the PG).
 
 ### Scope — alpha vs later
-- Alpha (1–2 weeks, the fun test): one game, one AI team, 8 possessions, ~15 plays, 5 players with 1 ability each, heat + exhaustion + heat checks, primitive animation, placeholder art. No map/shop/bracket. Play 20 times. The alpha's only job: is calling plays fun?
+- Alpha (1–2 weeks, the fun test): one four-quarter game, one AI team, ~15 plays, 5 players with 1 ability each, heat + exhaustion + heat checks, primitive animation, placeholder art. No map/shop/bracket. Play 20 times. The alpha's only job: is calling plays fun?
 - v0.2: bracket (4 games), draft-a-play between games, 3 enemy teams + 1 boss, shop, ~30 plays.
 - Later: events, free-agent signing, badges, training, team heat, manager layer.
 
@@ -85,7 +85,7 @@ A roguelike deckbuilder where you're the coach: your deck is your playbook, your
 - FM-style basketball manager: no basketball game does the coaching side well (Basketball GM has no plays/schemes at all; Pro Basketball Manager is small-indie). The deckbuilder could become the match engine / tactical layer of a basketball manager later. Front office (trades, draft, cap) bolts on top.
 
 ### Open questions / numbers to tune
-- Possessions per game: start at 8, tune up/down.
+- Tune the five scheduled possessions per side per quarter based on playtest pacing.
 - Bracket size / games per act.
 - Team heat stage numbers (stage 1 ~+5% all stats?).
 - Card pool size: ~30 plays to start.

@@ -1,6 +1,6 @@
 # Alpha possession resolution
 
-The match starts with the player team. The default is eight scheduled possessions per side, alternating sides until the buzzer. Each new possession draws up to five plays and starts with three Play Calls. A defensive rebound or forced steal opens a transition read for the incoming handler. Only the first accepted call can use that read. Fast Break banks one extra call for that side's next scheduled possession once a shot is attempted, including on a miss. An intercepted break earns no extra call.
+Each quarter starts with the player team and alternates sides for five scheduled possessions per team. The buzzer follows the 40th scheduled possession, the opponent's fifth in Q4. Score, player condition, and deck state carry across quarters. Each new possession draws up to five plays and starts with three Play Calls. A defensive rebound or forced steal opens a transition read for the incoming handler. Only the first accepted call can use that read. Fast Break banks one extra call for that side's next scheduled possession once a shot is attempted, including on a miss. An intercepted break earns no extra call.
 
 ## Calls and ball ownership
 
@@ -12,7 +12,7 @@ The match starts with the player team. The default is eight scheduled possession
 - When there is no affordable legal call, the coach can use **End Possession**, which relinquishes the ball without a shot. Ending early with an affordable call works the same way and has a separate reason. The AI invokes the same relinquishment automatically when it runs out of eligible calls or reaches its existing limit of two accepted calls without completing the possession.
 - Rejected calls publish nothing and leave the score, conditions, hand, calls, ball handler, possession and seeded random state intact.
 
-A new possession without a specified incoming handler starts with the first player on its roster. The possession number is the round shared by the two teams, so pair it with the side to identify a possession. There is no active handler at the buzzer. Generic legacy resources still work in authored fixtures through the existing participant convention.
+A new possession without a specified incoming handler starts with the first player on its roster. The match-wide `possession_number` is the round shared by the two teams, so pair it with the side to identify a possession. Events also record `quarter` and `quarter_possession_number`. The HUD switches to the incoming possession at its playback handoff. There is no active handler at the buzzer. Authored `GameState` fixtures can set a shorter possession limit and use a single quarter. Generic legacy resources still work in authored fixtures through the existing participant convention.
 
 ## Situational plays
 

@@ -192,3 +192,42 @@ func test_default_game_gives_eight_possessions_to_each_side() -> void:
 		game.end_possession()
 
 	assert_true(game.is_final)
+
+
+func test_a_rebound_only_advances_the_quarter_if_the_defense_collects_it() -> void:
+	var miss := Play.new()
+	miss.make_chance = 0.0
+	for offensive_board: bool in [true, false]:
+		var home := Player.new()
+		var away := Player.new()
+		var glass_cleaner := GlassCleaner.new()
+		glass_cleaner.rebound_chance = 1.0 if offensive_board else 0.0
+		away.ability = glass_cleaner
+		var game := GameState.new([home], Deck.new(), 5, 0, _deck([miss]), [away], false, 4)
+		for _possession in range(9):
+			game.resolve_end_possession()
+		assert_eq(game.active_side, GameState.Side.OPPONENT)
+		assert_eq(game.quarter, 1)
+		assert_eq(game.quarter_possession_number, 5)
+
+		var outcome := game.resolve_call(0, away)
+		assert_eq(outcome.events[2].kind, GameState.EventKind.REBOUND)
+		assert_eq(outcome.events[2].quarter, 1)
+		assert_eq(outcome.events[2].quarter_possession_number, 5)
+		if offensive_board:
+			assert_eq(outcome.result, GameState.PlayResult.REBOUND)
+			assert_eq(outcome.events.size(), 3)
+			assert_eq(game.active_side, GameState.Side.OPPONENT)
+			assert_eq(game.quarter, 1)
+			assert_eq(game.quarter_possession_number, 5)
+			assert_eq(game.ball_handler, away)
+		else:
+			assert_eq(outcome.result, GameState.PlayResult.MISS)
+			assert_eq(outcome.events[3].kind, GameState.EventKind.POSSESSION_ENDED)
+			assert_eq(outcome.events[3].quarter, 1)
+			assert_eq(outcome.events[4].kind, GameState.EventKind.POSSESSION_STARTED)
+			assert_eq(outcome.events[4].quarter, 2)
+			assert_eq(outcome.events[4].quarter_possession_number, 1)
+			assert_eq(game.active_side, GameState.Side.PLAYER)
+			assert_eq(game.ball_handler, home)
+			assert_true(game.possession_context.transition_available)

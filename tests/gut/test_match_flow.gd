@@ -506,13 +506,29 @@ func test_legacy_away_shot_switches_to_the_actual_shooter_and_lands_a_zero_point
 
 func test_play_through_the_scene_and_restart_at_a_fresh_tipoff() -> void:
 	var game: GameState = _main.game
+	var possession_label: Label = _main.get_node("%Possession")
+	var end_possession: Button = _main.get_node("%EndPossession")
+	var result: Control = _main.get_node("%Result")
+	var displayed_score := [0, 0]
 	var played_shots: Array[Timeline.Team] = []
 	var played_handoffs: Array[Timeline.Team] = []
 	_court.beat_started.connect(func(beat: Timeline.Beat) -> void:
+		assert_true(_call_play.disabled)
+		assert_true(end_possession.disabled)
 		if beat.action == PossessionReplayAdapter.Action.SHOT:
 			played_shots.append(beat.team)
 		elif beat.action == PossessionReplayAdapter.Action.HANDOFF:
 			played_handoffs.append(beat.team)
+		elif beat.action == PossessionReplayAdapter.Action.BUZZER:
+			assert_true(game.is_final)
+			assert_false(result.visible)
+		var touches := played_handoffs.size()
+		assert_eq(possession_label.text, _quarter_label(ceili((touches + 1) / 2.0), touches % 2 == 1))
+	)
+	_court.shot_landed.connect(func(beat: Timeline.Beat) -> void:
+		if beat.shot_result == Timeline.ShotResult.MAKE:
+			displayed_score[0 if beat.team == Timeline.Team.HOME else 1] += beat.points
+		assert_eq(_score.text, "You %d  –  %d Opponent" % displayed_score)
 	)
 	var opening_ids := _hand_ids(game)
 	var starting_positions := _court._starting_positions.duplicate()
@@ -523,8 +539,11 @@ func test_play_through_the_scene_and_restart_at_a_fresh_tipoff() -> void:
 		assert_eq(game.roster[position].position, position)
 		assert_eq(game.roster[position].ability.get_script(), expected_abilities[position])
 
-	for possession in range(1, GameState.DEFAULT_POSSESSIONS_PER_SIDE + 1):
+	for possession in range(1, 21):
 		assert_eq(game.possession_number, possession)
+		assert_eq(possession_label.text, _quarter_label(possession))
+		assert_eq(_score.text, "You %d  –  %d Opponent" % displayed_score)
+		assert_eq(_main.get_node("%OpeningHelp").visible, possession == 1)
 		for _attempt in range(5):
 			if game.is_final or game.possession_number != possession:
 				break
@@ -538,11 +557,12 @@ func test_play_through_the_scene_and_restart_at_a_fresh_tipoff() -> void:
 	assert_null(_court.ball.handler)
 	assert_true(Timeline.Team.HOME in played_shots)
 	assert_true(Timeline.Team.AWAY in played_shots)
-	assert_eq(played_handoffs.count(Timeline.Team.HOME), 7)
-	assert_eq(played_handoffs.count(Timeline.Team.AWAY), 8)
-	assert_true(_main.get_node("%Result").is_visible_in_tree())
+	assert_eq(played_handoffs.count(Timeline.Team.HOME), 19)
+	assert_eq(played_handoffs.count(Timeline.Team.AWAY), 20)
+	assert_true(result.is_visible_in_tree())
+	assert_eq(possession_label.text, "Q4 of 4 · Possession 5 of 5")
 	assert_false(_main.get_node("%Offense").visible)
-	assert_string_contains(_main.get_node("%FinalScore").text, str(game.player_score))
+	assert_eq(_main.get_node("%FinalScore").text, "Final score   You %d  –  %d Opponent" % displayed_score)
 	assert_gt(game.opponent_score, 0)
 	assert_gt(game.player_score, 0)
 	assert_true(game.roster.any(func(player: Player) -> bool: return game.get_player_heat(player) > 0))
@@ -552,6 +572,7 @@ func test_play_through_the_scene_and_restart_at_a_fresh_tipoff() -> void:
 	var fresh: GameState = _main.game
 	assert_ne(fresh, game)
 	assert_eq(_score.text, "You 0  –  0 Opponent")
+	assert_eq(possession_label.text, "Q1 of 4 · Possession 1 of 5")
 	assert_eq(fresh.possession_number, 1)
 	assert_eq(fresh.active_side, GameState.Side.PLAYER)
 	assert_eq(fresh.play_calls, GameState.CALLS_PER_POSSESSION)
@@ -573,6 +594,11 @@ func test_play_through_the_scene_and_restart_at_a_fresh_tipoff() -> void:
 	for player in fresh.opponent_roster:
 		assert_eq(fresh.get_player_heat(player, GameState.Side.OPPONENT), 0)
 		assert_eq(fresh.get_player_exhaustion(player, GameState.Side.OPPONENT), 0)
+
+
+func _quarter_label(round_number: int, away: bool = false) -> String:
+	var suffix := " · Opponent" if away else ""
+	return "Q%d of 4 · Possession %d of 5%s" % [ceili(round_number / 5.0), (round_number - 1) % 5 + 1, suffix]
 
 
 func test_restart_cancels_a_shot_that_was_still_in_flight() -> void:

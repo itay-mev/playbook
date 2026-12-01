@@ -1,6 +1,9 @@
 class_name AlphaMatch
 extends RefCounted
 
+const QUARTER_COUNT: int = 4
+const POSSESSIONS_PER_SIDE_PER_QUARTER: int = 5
+
 
 static func start(
 	starting_roster: Array[Player] = [], seed: int = 0, auto_run_opponent: bool = true,
@@ -18,8 +21,8 @@ static func start(
 		player.position = position
 		opponents.append(player)
 	return GameState.new(
-		starting_roster, starter_playbook, GameState.DEFAULT_POSSESSIONS_PER_SIDE, seed,
-		opponent_playbook, opponents, auto_run_opponent,
+		starting_roster, starter_playbook, POSSESSIONS_PER_SIDE_PER_QUARTER, seed,
+		opponent_playbook, opponents, auto_run_opponent, QUARTER_COUNT,
 	)
 
 

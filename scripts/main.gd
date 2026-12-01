@@ -77,7 +77,7 @@ func _start_game(seed: int = 0) -> void:
 
 func _refresh(selection: int = 0) -> void:
 	_update_score(game.player_score, game.opponent_score)
-	_show_possession(game.possession_number, game.active_side)
+	_show_possession(game.quarter, game.quarter_possession_number, game.active_side)
 	_calls.text = "Play Calls left: %d" % game.play_calls
 	_score.visible = not game.is_final
 	_calls.visible = not game.is_final
@@ -481,7 +481,7 @@ func _on_shot_landed(shot: Timeline.Beat) -> void:
 
 func _show_handoff(event: GameState.PossessionEvent) -> void:
 	_pending_selection = 0
-	_show_possession(event.possession_number, event.side)
+	_show_possession(event.quarter, event.quarter_possession_number, event.side)
 	if event.side == GameState.Side.OPPONENT:
 		_opening_help.hide()
 		_court_read.text = "Opponent possession"
@@ -561,8 +561,10 @@ func _capture_score() -> void:
 	_displayed_opponent_score = game.opponent_score
 
 
-func _show_possession(round_number: int, side: int) -> void:
-	_possession.text = "Possession %d of %d" % [round_number, game.possessions_per_side]
+func _show_possession(quarter: int, quarter_possession_number: int, side: int) -> void:
+	_possession.text = "Q%d of %d · Possession %d of %d" % [
+		quarter, game.quarter_count, quarter_possession_number, game.possessions_per_side_per_quarter,
+	]
 	if side == GameState.Side.OPPONENT and not game.is_final:
 		_possession.text += " · Opponent"
 
