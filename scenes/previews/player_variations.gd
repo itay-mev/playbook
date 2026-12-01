@@ -12,7 +12,6 @@ const INK := Color("#fff0d5")
 const MUTED := Color("#aebeb5")
 const ACCENT := Color("#efd189")
 const BLUE := Color("#7bb6e9")
-const RED := Color("#ed927e")
 const FLOOR_MARK := Color("#e8bc89")
 const FLOOR := Rect2(54, 157, 608, 356)
 const BOARDS := [
@@ -25,6 +24,7 @@ const STATIONS: Array[Vector2] = [
 ]
 const POSITIONS: Array[String] = ["PG", "SG", "SF", "PF", "C"]
 const NUMBERS: Array[int] = [4, 12, 21, 33, 45]
+const HOME_KIT := 0
 const FIELD_LABELS: Array[String] = [
 	"Skin tone", "Hair style", "Hair color", "Body build", "Socks", "Shoes",
 ]
@@ -32,10 +32,8 @@ const POSE_NAMES: Array[String] = ["Ready", "Moving", "Shot"]
 
 var _appearances := Appearances.new()
 var _selected := 0
-var _team := 0
 var _pose := Sprite.Pose.READY
 var _starters: Array[Button] = []
-var _teams: Array[Button] = []
 var _poses: Array[Button] = []
 var _editors: Array[OptionButton] = []
 
@@ -60,19 +58,6 @@ func _ready() -> void:
 			marker.add_theme_stylebox_override(state, transparent)
 		marker.add_theme_stylebox_override("hover", _box(Color.TRANSPARENT, ACCENT))
 		marker.pressed.connect(_select_starter.bind(starter))
-
-	for index: int in 2:
-		var kit := _add_button(
-			["Home", "Away"][index], ["Home", "Away"][index],
-			Rect2(480 + index * 92, 110, 90, 32)
-		)
-		kit.toggle_mode = true
-		var hue := BLUE if index == 0 else RED
-		kit.add_theme_color_override("font_color", hue)
-		kit.add_theme_color_override("font_hover_color", hue)
-		kit.add_theme_color_override("font_pressed_color", hue)
-		kit.pressed.connect(_select_team.bind(index))
-		_teams.append(kit)
 
 	for index: int in POSE_NAMES.size():
 		var pose_button := _add_button(
@@ -119,11 +104,6 @@ func _select_starter(starter: int) -> void:
 	_refresh()
 
 
-func _select_team(team: int) -> void:
-	_team = team
-	_refresh()
-
-
 func _select_pose(pose: Sprite.Pose) -> void:
 	_pose = pose
 	_refresh()
@@ -143,8 +123,6 @@ func _set_variant(item: int, field_index: int) -> void:
 func _refresh() -> void:
 	for starter: int in _starters.size():
 		_starters[starter].set_pressed_no_signal(starter == _selected)
-	for team: int in _teams.size():
-		_teams[team].set_pressed_no_signal(team == _team)
 	for pose: int in _poses.size():
 		_poses[pose].set_pressed_no_signal(pose == _pose)
 	for field_index: int in _editors.size():
@@ -165,7 +143,7 @@ func _draw() -> void:
 	_label(Vector2(364, 77), "Sprite preview", 17)
 
 	draw_style_box(_box(PANEL, BORDER), Rect2(39, 99, 638, 503))
-	_label(Vector2(54, 134), "Lineup at match scale", 18, INK)
+	_label(Vector2(54, 134), "Your lineup at match scale", 18, INK)
 	_draw_court()
 	_draw_lineup()
 	_label(Vector2(54, 591), "Select a starter on the floor or press 1–5.", 13)
@@ -200,7 +178,7 @@ func _draw_lineup() -> void:
 		var anchor := STATIONS[starter]
 		var selected := starter == _selected
 		Sprite.draw_player(
-			self, anchor, _appearances, starter, _team, NUMBERS[starter], _pose,
+			self, anchor, _appearances, starter, HOME_KIT, NUMBERS[starter], _pose,
 			starter > 2, selected
 		)
 		var badge := Rect2(anchor + Vector2(-25, 13), Vector2(50, 19))
@@ -214,20 +192,13 @@ func _draw_lineup() -> void:
 func _draw_detail() -> void:
 	_label(Vector2(721, 133), "Starter appearance", 18, INK)
 	draw_style_box(_box(INSET, BORDER), Rect2(721, 148, 373, 106))
-	var anchor := Vector2(788, 231)
+	var anchor := Vector2(802, 231)
 	Sprite.draw_player(
-		self, anchor, _appearances, _selected, _team, NUMBERS[_selected], _pose,
+		self, anchor, _appearances, _selected, HOME_KIT, NUMBERS[_selected], _pose,
 		_selected > 2, true, 4
 	)
-	_label(Vector2(859, 177), "%s · #%d" % [POSITIONS[_selected], NUMBERS[_selected]], 22, INK)
-	Sprite.draw_player(
-		self, Vector2(876, 225), _appearances, _selected, 0, NUMBERS[_selected], _pose
-	)
-	Sprite.draw_player(
-		self, Vector2(1004, 225), _appearances, _selected, 1, NUMBERS[_selected], _pose
-	)
-	_label(Vector2(900, 213), "Home", 13, BLUE)
-	_label(Vector2(1028, 213), "Away", 13, RED)
+	_label(Vector2(879, 196), "%s · #%d" % [POSITIONS[_selected], NUMBERS[_selected]], 22, INK)
+	_label(Vector2(880, 218), "Home kit", 13, BLUE)
 	draw_line(Vector2(721, 313), Vector2(1094, 313), BORDER)
 	for index: int in FIELD_LABELS.size():
 		_label(Vector2(733, 345 + index * 36), FIELD_LABELS[index], 16, INK)

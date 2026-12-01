@@ -1,6 +1,6 @@
 # Starting five appearance preview
 
-Select a player on the court, use the roster buttons, or press **1–5**. The selected starter carries the ball and appears in the larger detail view. The Home and Away buttons switch the full lineup. The detail inset shows the selected combination in both kits at the same time. Ready, Moving, and Shot apply to the full lineup. Reset starter restores the selected player's six defaults.
+Select one of your five starters on the court, use the roster buttons, or press **1–5**. The selected starter carries the ball and appears in the larger detail view. Both views use the home kit. Ready, Moving, and Shot apply to the full lineup. Reset starter restores the selected player's six defaults.
 
 `resources/player_appearance_catalog.tres` defines the starter defaults and the available options. Its IDs are independent of display names, team, jersey number, position, pose, stats, and abilities. Keep existing IDs stable when changing a label or a swatch. Add entries under the corresponding field with a unique ID, display name, and layer data. Every option in a field can be combined with every option in the other fields. Shaved has an empty hair mask. Its hair color stays selected for when visible hair is restored. Team issue shoes follow the kit. The other shoe colorways keep their colors across teams.
 
@@ -14,6 +14,12 @@ Select a player on the court, use the roster buttons, or press **1–5**. The se
 | Catalog fallback | Golden | Close crop | Ink | Balanced | Ankle | Team issue |
 
 An unknown or empty selection falls back to the configured starter default, then to the catalog default. If both are unavailable, the first remaining entry in that field is used. Every supported field needs at least one entry. Preview edits live in memory for the session.
+
+## Campaign setup handoff
+
+On confirmation, read the resolved IDs with `get_id(starter, field)` from [the starter appearance model](../scripts/starter_appearances.gd). Read each catalog field for the five slots in PG, SG, SF, PF, C order. Pass those five home profiles as slot plus field-to-ID mappings to the first match. The match supplies the team kit and jersey number, and player stats and abilities come from the roster. [Campaign setup #55](https://github.com/itay-mev/playbook/issues/55)
+
+The campaign generates its own read-only opponent profiles. [Opponent appearance generation #56](https://github.com/itay-mev/playbook/issues/56)
 
 ## Layers and palette
 
@@ -38,4 +44,4 @@ mkdir -p build/windows
 "$GODOT_BIN" --headless --path . --export-release "Windows Desktop" build/windows/basketball-playbook.exe
 ```
 
-At each resolution, give each player a distinct shoe colorway using their menu, then revisit all five to confirm their choices remain independent. Change skin, hair, build, and socks on a double-digit starter, switch kits, and inspect Ready, Moving, and Shot. Check the jersey digits, ball, and selection marker across the floor and the inset. Reset one starter and confirm the other starters keep their edits.
+At each resolution, select players with the mouse on the court and roster buttons and with the **1–5** shortcuts. Give each player a distinct shoe colorway using their menu, then revisit all five to confirm their choices remain independent. Change skin, hair, build, and socks on a double-digit starter and inspect Ready, Moving, and Shot. Check the home jersey colors, digits, ball, and selection marker across the floor and the inset. Reset one starter and confirm the other starters keep their edits.
