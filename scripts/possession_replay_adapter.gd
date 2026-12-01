@@ -72,7 +72,9 @@ func build_beats(
 				beats.append(handoff)
 				holder = owner
 			EventKind.BUZZER:
-				beats.append(_beat(event, Action.BUZZER, &"", Callable()))
+				var buzzer := _beat(event, Action.BUZZER, &"", Callable())
+				buzzer.keep_rebounder_in_front = event.reason == GameState.EndReason.DEFENSIVE_REBOUND
+				beats.append(buzzer)
 				break
 	return beats
 

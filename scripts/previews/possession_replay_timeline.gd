@@ -25,6 +25,7 @@ class Beat:
 	var shot_result: ShotResult
 	var retains_holder := false
 	var transition_available := false
+	var keep_rebounder_in_front := false
 
 	func _init(
 		kind: Action,

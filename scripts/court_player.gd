@@ -7,6 +7,7 @@ const HOME_COLOR := Color("#174d87")
 const AWAY_COLOR := Color("#9a2639")
 const CARRIER_COLOR := Color("#fff096")
 const MARKER_RADIUS := 20.0
+const FOREGROUND_Z_INDEX := 1
 
 @export var team: Team = Team.HOME
 @export_range(0, 99) var jersey_number: int
@@ -15,7 +16,7 @@ const MARKER_RADIUS := 20.0
 var has_ball := false:
 	set(value):
 		has_ball = value
-		z_index = 1 if value else 0
+		z_index = FOREGROUND_Z_INDEX if value else 0
 		queue_redraw()
 
 
