@@ -12,3 +12,4 @@ make_chance = 0.55
 tags = Array[StringName]([&"drive"])
 court_roles = 1
 required_phases = Array[int]([1])
+motion = 1

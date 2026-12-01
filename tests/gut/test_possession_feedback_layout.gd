@@ -1,7 +1,7 @@
 extends GutTest
 
 
-func test_kick_out_feedback_wraps_and_the_legacy_opponent_shot_plays() -> void:
+func test_kick_out_feedback_wraps_and_the_opponent_runs_a_post_finish() -> void:
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(1152, 648)
 	add_child_autofree(viewport)
@@ -49,11 +49,16 @@ func test_kick_out_feedback_wraps_and_the_legacy_opponent_shot_plays() -> void:
 	handoff.custom_step(5.0)
 	var away_pg := court.get_player(&"PG", CourtPlayer.Team.AWAY)
 	assert_eq(court.ball.handler, away_pg)
-	assert_string_contains(feedback.text, "Opponent PG #3 runs Baseline Reverse")
+	assert_string_contains(feedback.text, "Opponent PG #3 passes to Opponent PF #32")
+	var entry := court._sequence_tween
+	entry.pause()
+	entry.custom_step(5.0)
+	assert_eq(court.ball.handler, court.get_player(&"PF", CourtPlayer.Team.AWAY))
+	assert_string_contains(feedback.text, "Opponent PF #32 runs Baseline Reverse")
 	var away_shot := court._sequence_tween
 	away_shot.pause()
 	away_shot.custom_step(5.0)
-	assert_string_contains(feedback.text, "Opponent PG #3 made Baseline Reverse")
+	assert_string_contains(feedback.text, "Opponent PF #32 made Baseline Reverse")
 	assert_eq(game.possession_number, 2)
 	assert_true(main.get_node("%EndPossession").disabled)
 	var home_handoff := court._sequence_tween

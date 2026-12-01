@@ -1,34 +1,46 @@
 # Alpha possession resolution
 
-The match starts with the player team. The default is eight scheduled possessions per side, alternating sides until the buzzer. Each new possession draws up to five plays and starts with three Play Calls. A queued Fast Break bonus adds one call to that side’s next possession. Multiple copies can queue only one bonus per side.
+The match starts with the player team. The default is eight scheduled possessions per side, alternating sides until the buzzer. Each new possession draws up to five plays and starts with three Play Calls. A defensive rebound or forced steal opens a transition read for the incoming handler. Only the first accepted call can use that read. Fast Break banks one extra call for that side's next scheduled possession once a shot is attempted, including on a miss. An intercepted break earns no extra call.
 
 ## Calls and ball ownership
 
 - Setup calls such as Pick and Roll spend their effective cost, discard the card, record their participants and tags, and leave the offense active. They award no points or heat and use no shot roll. A named defender can still force a turnover before the setup resolves.
 - A made shot applies its resolved points and gives the named shooter one heat if points were awarded, subject to their heat cap. The shot closes the possession immediately. Unspent calls and the remaining hand do not carry over.
-- Every miss records a rebound. On a successful Glass Cleaner roll, the involved shooter or partner whose ability supplied the strongest positive chance gets the board. The default chance is 35%, applied after the shot roll. If the chances tie, the shooter takes precedence because their hook runs first. The rebounder becomes the ball handler and keeps the remaining calls, hand, and previous-play tag.
+- Every miss records a rebound. On a successful Glass Cleaner roll, the shooter or eligible partner with the strongest chance gets the board. On shots from a live screen, the roller can crash the glass while still in the paint. The default chance is 35%, applied after the shot roll. If the chances tie, the shooter takes precedence because their hook runs first. The rebounder becomes the ball handler and keeps the remaining calls, hand, and previous-play tag.
 - On a defensive board, the declared defender takes the rebound when one was supplied. Otherwise the first player on the defending roster gets it. The rebounder becomes the incoming possession’s starting handler. A possession without a named rebounder because the corresponding roster is empty still records the rebounding side.
-- Lockdown can force a turnover before a shot or setup resolves. The default chance is 35% when a caller names the defender. The defender gets the ball and the offense ends once. The opponent policy names a defender for each call when the home roster is available.
+- Lockdown can force a turnover before a shot or setup resolves. The default chance is 35% when a caller names the defender. The defender gets the ball and the offense ends once. The live match and opponent policy name the defender matched to the acting player. For a shooting pass or pop, that player is the receiver and shooter.
 - When there is no affordable legal call, the coach can use **End Possession**, which relinquishes the ball without a shot. Ending early with an affordable call works the same way and has a separate reason. The AI invokes the same relinquishment automatically when it runs out of eligible calls or reaches its existing limit of two accepted calls without completing the possession.
 - Rejected calls publish nothing and leave the score, conditions, hand, calls, ball handler, possession and seeded random state intact.
 
-Unmigrated plays keep the current call convention. The caller can name an eligible active-roster participant and, for supported plays, a partner. An omitted participant keeps the previous anonymous resolution for those plays. During the outlet phase, the current ball handler must run even an unmigrated call. An omitted participant defaults to that handler, so the original passer must get the ball back before taking a shot. A new possession without a specified incoming handler starts with the first player on its roster. The possession number is the round shared by the two teams, so pair it with the side to identify a possession. There is no active handler at the buzzer.
+A new possession without a specified incoming handler starts with the first player on its roster. The possession number is the round shared by the two teams, so pair it with the side to identify a possession. There is no active handler at the buzzer. Generic legacy resources still work in authored fixtures through the existing participant convention.
 
 ## Situational plays
 
 `GameState.possession_context` holds the current side, ball handler, phase, offensive locations, and defensive read. The coarse locations are perimeter, paint, and unavailable. A new possession starts in set offense. PG, SG and SF start on the perimeter, and PF and C start in the paint. A change of possession clears the screen, read, and lane overrides and rebuilds formation for the incoming roster. An offensive rebound sets the offense around the rebounder and keeps the possession's existing hand, calls, and previous-play tag.
 
-| Play | Required phase | Roles and outcome |
+| Play | Call and read | Roles and shared court actions |
 | --- | --- | --- |
-| Pick and Roll | Set | The current handler drives, a distinct available teammate screens and rolls, and the phase becomes live screen. |
-| Finish Drive | Live screen | The current ball handler continues the drive and takes a two-point shot. |
-| Isolation Drive | Set | The current ball handler shoots. |
-| Kick-Out Three | Live screen | The handler passes through the open help lane and the selected receiver shoots. |
-| Kick-Out Pass | Live screen | The handler passes through the same open help lane, and the receiver keeps the ball in the outlet phase. |
-| Return Pass | Outlet | The current handler can pass back to the original driver through an open lane, restoring set offense around the new handler. The pass uses a separate card and awards zero points. |
-| Reset Offense | Live screen | The current handler spends a card and its effective call cost to restore set offense. |
+| Pick and Roll | Set opener | The current handler uses the screen, a distinct teammate screens and rolls, and the screen stays live for the next read. |
+| Finish Drive | Live screen finish | The handler continues the drive and attempts two. The roller can crash the glass. |
+| Isolation Drive | Set finish | The handler drives and attempts two without a screen. |
+| Kick-Out Three | Live screen finish | The driver passes through the help lane, and the open perimeter receiver catches and attempts three. |
+| Kick-Out Pass | Live screen continuation | The same pass leaves the spaced receiver with the ball in the outlet phase. |
+| Return Pass | Outlet continuation | The receiver passes back through an open lane to the original driver, resetting the set. |
+| Reset Offense | Live screen or post continuation | The handler spends a call and retains the ball as the team returns to formation. |
+| Corner Three | Set finish | The handler passes to a spaced teammate who moves to the near corner and attempts three. |
+| Catch and Shoot | Set finish | The handler passes to a spaced teammate who catches and attempts three from their spot. |
+| Dribble Handoff | Set opener | The handler and a perimeter teammate meet for a direct exchange. The receiver keeps the ball and can run the next set call. |
+| Pick and Pop | Set finish | A distinct teammate screens, moves to the arc, receives the handler's pass, and attempts three. |
+| Post Up | Set opener | The handler feeds a teammate on the block, creating a post phase with the receiver holding the ball. |
+| Post Fadeaway | Post finish | The post receiver moves away from the basket and attempts two. |
+| Baseline Reverse | Post finish | The post receiver drives under the basket and attempts a reverse from the far side. |
+| Fast Break | First call in transition | The player who won the ball drives ahead for two and banks the next-possession call on an attempt. |
+| Trail Three | First call in transition | The break handler drives ahead and passes back to a trailing perimeter teammate for three. |
+| Logo Three | Set Heat Check | The current handler must have full heat. The handler moves to logo range, spends the heat when attempting the shot, and attempts three. |
+| Backdoor Cut | Deferred | Requires an off-ball defender denial read and a cut-behind-the-defender receiving lane. Both normal decks omit it. |
+| Alley-Oop | Deferred | Requires a lob to a moving target and a timed catch and finish near the rim. Both normal decks omit it. |
 
-The starter draws Pick and Roll, Kick-Out Three, Finish Drive, Corner Three, and Reset Offense on the opening possession. Kick-Out Pass and Return Pass remain available for authored flows and GUT fixtures.
+The starter opening hand stays Pick and Roll, Kick-Out Three, Finish Drive, Corner Three, and Reset Offense. Its later hands group transition cards with set options and Post Up with both post finishes. The opponent has its own deck with the Post Up and Baseline Reverse combo and the Pick and Roll follow-ups. Kick-Out Pass and Return Pass remain available for authored flows and GUT fixtures.
 
 Play resources declare required phases, role rules, passing-lane rules, and setup phase. `GameState.preview_call(hand_index, participant, partner, defender)` takes the same arguments as `resolve_call()`. On a contextual handler or screen play, the participant defaults to the current ball handler. An omitted screener defaults to the first available paint teammate, then the first other available teammate. On a pass, the participant selects the receiver and the current ball handler supplies the passer. The preview exposes the resolved roles, an `IllegalReason`, and the effective cost after ability discounts. The cost remains available when the budget is insufficient. A rejected phase or role assignment or a locked Heat Check has no computed cost and reports `-1`. Preview evaluation uses the same checks as resolution and leaves cards, calls, ability participation, and RNG intact.
 
@@ -55,6 +67,6 @@ Play events also carry the selected `Play` resource for presentation. `CALL_ACCE
 
 By default, a configured opponent resolves synchronously on handoff for simulation callers. Its events follow the away `POSSESSION_STARTED` in the same batch. The playable scene starts the match with `auto_run_opponent` set to false and consumes a handoff before calling `GameState.step_opponent()`. Each step returns one accepted call's outcome events or the normal relinquishment events. It returns an empty array on a home turn, at the buzzer, or without an opponent roster. Stepping makes no extra random rolls for playback.
 
-The policy looks for a legal continuation matching the current screen or outlet phase. It otherwise considers cards in hand order and rotates its starting participant through the roster. For a screen it tries the shared default screener before checking other teammates. It names the home defender in the acting player's position when available and falls back to the first home starter. The same call preview and resolver used for home calls enforce roles, spacing, lanes, cost, and heat. A make, defensive rebound, or forced turnover hands off immediately in the simulation. After two accepted calls the policy relinquishes any remaining possession. The demo opponent keeps its existing playbook.
+The policy looks for an available transition call or a legal continuation matching the live screen, post or outlet phase. It otherwise considers cards in hand order and rotates its starting participant through the roster. For a screen it tries the shared default screener before checking other teammates. It names the home defender in the acting player's position when available and falls back to the first home starter. The same call preview and resolver used for home calls enforce roles, spacing, lanes, cost, and heat. A make, defensive rebound, or forced turnover hands off immediately in the simulation. After two accepted calls the policy relinquishes any remaining possession. The demo opponent calls from its contextual playbook.
 
-The court uses the same basket for both teams and swaps their offensive and defensive spots at a handoff. It uses the resolved side to bind each player marker. Both teams play the same screen, pass, shot, rebound, turnover, and handoff animations. The visible score advances by the resolved points when the shot lands. Coach input and the result wait for the current sequence to finish.
+The court uses the same basket for both teams and swaps their offensive and defensive spots at a handoff. It uses the resolved side to bind each player marker. Both teams use the same movement, ball exchange, pass, shot, rebound, turnover, and handoff primitives. The card's motion and the event's resolved roles determine the order and who moves or handles the ball. The visible score advances by the resolved points when the shot lands. Coach input and the result wait for the current sequence to finish.

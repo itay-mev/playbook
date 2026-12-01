@@ -12,3 +12,6 @@ make_chance = 0.70
 tags = Array[StringName]([&"post"])
 previous_play_tag = &"post"
 chain_make_bonus = 0.22
+court_roles = 1
+required_phases = Array[int]([4])
+motion = 8

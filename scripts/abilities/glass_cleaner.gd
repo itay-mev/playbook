@@ -5,6 +5,7 @@ extends Ability
 
 
 func on_play_through(player: Player, context: PlayContext) -> void:
-	if context.role != PlayContext.Role.DEFENDER and rebound_chance > context.rebound_chance:
+	if context.role in [PlayContext.Role.SHOOTER, PlayContext.Role.PARTNER,
+		PlayContext.Role.SCREENER, PlayContext.Role.REBOUNDER] and rebound_chance > context.rebound_chance:
 		context.rebound_chance = rebound_chance
 		context.offensive_rebounder = player

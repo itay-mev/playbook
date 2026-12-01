@@ -85,6 +85,8 @@ func _refresh(selection: int = 0) -> void:
 
 	var possession := game.possession_context
 	_court_read.text = _phase_label(possession.phase).trim_prefix("a ").trim_prefix("an ").capitalize()
+	if possession.transition_available:
+		_court_read.text = "Transition available · First call"
 	if possession.open_teammate != null:
 		_court_read.text += " · Defense helps off %s" % _starter_label(possession.open_teammate)
 	elif possession.phase == PossessionContext.Phase.SCREEN:
@@ -143,7 +145,7 @@ func _select_card(index: int) -> void:
 			if not is_pass or player != game.ball_handler:
 				_participant.add_item(_starter_label(player), roster_index)
 		if is_pass:
-			preferred = game.roster.find(game.possession_context.open_teammate)
+			preferred = game.roster.find(_default_receiver(index))
 
 	_participant.select(maxi(0, _participant.get_item_index(preferred)))
 	_participant.disabled = fixed_handler or _participant.item_count == 0
@@ -154,7 +156,7 @@ func _select_card(index: int) -> void:
 
 func _uses_fixed_handler(play: Play) -> bool:
 	return (
-		play.court_roles in [Play.CourtRoles.HANDLER, Play.CourtRoles.SCREEN]
+		play.court_roles in [Play.CourtRoles.HANDLER, Play.CourtRoles.SCREEN, Play.CourtRoles.SCREEN_TO_SHOOTER]
 		or (play.court_roles == Play.CourtRoles.LEGACY
 			and game.possession_context.phase == PossessionContext.Phase.OUTLET)
 	)
@@ -195,7 +197,7 @@ func _show_call_preview(index: int) -> void:
 		return
 	var participant := _selected_player(_participant)
 	var screener := _selected_player(_screener)
-	var preview := game.preview_call(index, participant, screener)
+	var preview := game.preview_matchup(index, participant, screener)
 	for hand_index in range(game.hand.size()):
 		var card_preview := preview if hand_index == index else _default_preview(hand_index)
 		var unavailable := _call_reason(card_preview)
@@ -210,10 +212,15 @@ func _show_call_preview(index: int) -> void:
 		return
 
 	var roles := ""
-	if preview.passer != null:
+	if preview.screener != null and preview.shooter == preview.screener:
+		roles = "%s handles · %s screens, pops and shoots" % [
+			_starter_label(preview.handler), _starter_label(preview.shooter),
+		]
+	elif preview.passer != null:
 		var receiver_role := "receives and shoots" if preview.shooter != null else "receives"
-		roles = "%s passes · %s %s" % [
-			_starter_label(preview.passer), _starter_label(preview.receiver), receiver_role,
+		var exchange := "hands off" if preview.play.motion == Play.Motion.HANDOFF else "passes"
+		roles = "%s %s · %s %s" % [
+			_starter_label(preview.passer), exchange, _starter_label(preview.receiver), receiver_role,
 		]
 	elif preview.screener != null:
 		roles = "%s handles · %s screens" % [
@@ -229,6 +236,8 @@ func _show_call_preview(index: int) -> void:
 	]
 	if preview.shooter != null:
 		call_cost += " · %d%% make chance" % roundi(clampf(preview.make_chance, 0, 1) * 100)
+	if preview.play.grants_next_possession_call:
+		call_cost += " · +1 Play Call next possession"
 	_card_detail.text = "%s\n%s" % [roles, call_cost]
 
 
@@ -236,15 +245,23 @@ func _default_preview(index: int) -> PlayContext:
 	var play := game.hand[index]
 	var participant: Player
 	if play.court_roles == Play.CourtRoles.PASS:
-		participant = game.possession_context.open_teammate
-		if participant == null:
-			for player in game.roster:
-				if player != game.ball_handler:
-					participant = player
-					break
+		participant = _default_receiver(index)
 	elif not _uses_fixed_handler(play) and not game.roster.is_empty():
 		participant = game.roster[_preferred_shooter]
-	return game.preview_call(index, participant)
+	return game.preview_matchup(index, participant)
+
+
+func _default_receiver(index: int) -> Player:
+	var fallback: Player
+	for player in game.roster:
+		if player == game.ball_handler:
+			continue
+		var preview := game.preview_matchup(index, player)
+		if preview.reason in [PlayContext.IllegalReason.NONE, PlayContext.IllegalReason.INSUFFICIENT_CALLS]:
+			return player
+		if fallback == null:
+			fallback = player
+	return fallback
 
 
 func _call_reason(preview: PlayContext) -> String:
@@ -256,6 +273,10 @@ func _call_reason(preview: PlayContext) -> String:
 			for phase in preview.play.required_phases:
 				phases.append(_phase_label(phase))
 			return "Requires %s." % " or ".join(phases)
+		PlayContext.IllegalReason.NO_TRANSITION:
+			return "Call first after a defensive rebound or steal."
+		PlayContext.IllegalReason.RECEIVER_NOT_IN_POST:
+			return "The receiver must be in the paint."
 		PlayContext.IllegalReason.INSUFFICIENT_CALLS:
 			return "Insufficient Play Calls. Needs %d." % preview.effective_cost
 		PlayContext.IllegalReason.INSUFFICIENT_HEAT:
@@ -289,6 +310,8 @@ func _phase_label(phase: PossessionContext.Phase) -> String:
 			return "a live screen"
 		PossessionContext.Phase.OUTLET:
 			return "an outlet catch"
+		PossessionContext.Phase.POST:
+			return "a post entry"
 	return "an active possession"
 
 
@@ -299,7 +322,10 @@ func _on_call_play() -> void:
 	if index < 0:
 		return
 	_capture_score()
-	var outcome := game.resolve_call(index, _selected_player(_participant), _selected_player(_screener))
+	var participant := _selected_player(_participant)
+	var screener := _selected_player(_screener)
+	var preview := game.preview_matchup(index, participant, screener)
+	var outcome := game.resolve_call(index, participant, screener, preview.defender)
 	if outcome.result == GameState.PlayResult.ILLEGAL:
 		_show_call_preview(index)
 		return
@@ -346,6 +372,8 @@ func _advance_playback() -> void:
 			GameState.EventKind.POSSESSION_STARTED:
 				if _play_handoff(event):
 					return
+			GameState.EventKind.BUZZER:
+				_court.ball.begin_flight(_court)
 
 	_previous_handler = null
 	_set_playback_input(false)
@@ -365,8 +393,13 @@ func _play_setup(event: GameState.PossessionEvent) -> bool:
 		var receiver := _court_player(event.receiver, event.side)
 		if receiver == null:
 			return false
-		_show_pass(event.passer, event.receiver, event.side)
-		_court.play_pass(event.play_id, handler, receiver, phase == PossessionContext.Phase.SET)
+		if event.play.motion == Play.Motion.HANDOFF:
+			_feedback.text = "%s hands off to %s." % [
+				_starter_label(event.passer, event.side), _starter_label(event.receiver, event.side),
+			]
+		else:
+			_show_pass(event.passer, event.receiver, event.side)
+		_court.play_pass(event.play_id, handler, receiver, phase == PossessionContext.Phase.SET, event.play.motion)
 		return true
 	if phase == PossessionContext.Phase.SET:
 		_feedback.text = "%s resets the offense." % _starter_label(event.handler, event.side)
@@ -436,7 +469,9 @@ func _play_ball_transfer(event: GameState.PossessionEvent) -> bool:
 		_feedback.text = "You turned the ball over." if event.side == GameState.Side.OPPONENT else "Opponent turned the ball over."
 	if receiver == null:
 		return false
-	_court.play_ball_transfer(event.play_id, receiver, event.kind == GameState.EventKind.REBOUND)
+	var is_rebound := event.kind == GameState.EventKind.REBOUND
+	var retained := is_rebound and event.reason != GameState.EndReason.DEFENSIVE_REBOUND
+	_court.play_ball_transfer(event.play_id, receiver, is_rebound, retained)
 	return true
 
 
@@ -450,7 +485,7 @@ func _play_handoff(event: GameState.PossessionEvent) -> bool:
 	var handler := _court_player(event.ball_handler, event.side)
 	if handler == null:
 		return false
-	_court.play_handoff(handler)
+	_court.play_handoff(handler, event.transition_available)
 	return true
 
 
