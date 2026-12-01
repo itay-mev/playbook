@@ -65,9 +65,14 @@ func test_catalog_masks_fit_shared_layer_slots() -> void:
 	var catalog := Appearances.new().catalog
 	for id: String in catalog.options["hair"]:
 		var rows: PackedStringArray = catalog.value("hair", id)
-		assert_lte(rows.size(), 5)
+		assert_lte(rows.size(), 7)
 		for row: String in rows:
-			assert_eq(row.length(), 5)
+			assert_eq(row.length(), 12)
+	for id: String in catalog.options["socks"]:
+		var rows: PackedStringArray = catalog.value("socks", id)
+		assert_lte(rows.size(), 3)
+		for row: String in rows:
+			assert_eq(row.length(), 4)
 	for id: String in catalog.options["build"]:
 		var rows: PackedInt32Array = catalog.value("build", id)
 		assert_eq(rows.size(), 7)

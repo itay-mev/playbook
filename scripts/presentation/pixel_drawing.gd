@@ -19,7 +19,7 @@ const DIGITS := [
 
 static func draw_pixels(
 	canvas: CanvasItem, origin: Vector2, rows: Array, inks: Dictionary, mirror := false,
-	pixel_size := PIXEL
+	pixel_size: float = PIXEL
 ) -> void:
 	for y: int in rows.size():
 		var row: String = rows[y]

@@ -8,19 +8,19 @@ const Appearances := preload("res://scripts/starter_appearances.gd")
 const Catalog := preload("res://scripts/player_appearance_catalog.gd")
 const Sprite := preload("res://scenes/previews/player_variation_sprite.gd")
 
-const BACKGROUND := Color("#10191d")
-const PANEL := Color("#162326")
-const INSET := Color("#1b2c2e")
-const BORDER := Color("#344744")
-const INK := Color("#fff0d5")
-const MUTED := Color("#aebeb5")
-const ACCENT := Color("#efd189")
-const BLUE := Color("#7bb6e9")
-const FLOOR_MARK := Color("#e8bc89")
+const BACKGROUND := Color("#211c26")
+const PANEL := Color("#2c242b")
+const INSET := Color("#352a32")
+const BORDER := Color("#59444b")
+const INK := Color("#fff4db")
+const MUTED := Color("#c7b8ad")
+const ACCENT := Color("#ead7ad")
+const BLUE := Color("#acd8f8")
+const FLOOR_MARK := Color("#fff2cf")
 const FLOOR := Rect2(54, 157, 608, 356)
 const BOARDS := [
-	Color("#ae7853"), Color("#b07a54"), Color("#b68058"), Color("#b47e56"),
-	Color("#b78058"), Color("#ae7854"), Color("#b17a54"), Color("#b98159"),
+	Color("#dfb285"), Color("#e0b68b"), Color("#e2b88d"), Color("#deb083"),
+	Color("#d9aa7e"), Color("#e6bd92"), Color("#dcb084"), Color("#e0b68b"),
 ]
 const STATIONS: Array[Vector2] = [
 	Vector2(153, 323), Vector2(245, 413), Vector2(352, 317),
@@ -28,7 +28,6 @@ const STATIONS: Array[Vector2] = [
 ]
 const POSITIONS: Array[String] = ["PG", "SG", "SF", "PF", "C"]
 const NUMBERS: Array[int] = [4, 12, 21, 33, 45]
-const HOME_KIT := 0
 const FIELD_LABELS: Array[String] = [
 	"Skin tone", "Hair style", "Hair color", "Body build", "Socks", "Shoes",
 ]
@@ -186,9 +185,9 @@ func _draw_court() -> void:
 		draw_rect(Rect2(left, FLOOR.position.y, 16, FLOOR.size.y), BOARDS[board % BOARDS.size()])
 		for joint: int in 4:
 			var top := FLOOR.position.y + 24 + board % 4 * 10 + joint * 85
-			draw_rect(Rect2(left, top, 16, 1), Color("#81523765"))
+			draw_rect(Rect2(left, top, 16, 1), Color("#b9856165"))
 	var center := Vector2(358, 201)
-	draw_rect(Rect2(211, 158, 294, 128), Color("#824a3e"))
+	draw_rect(Rect2(211, 158, 294, 128), Color("#b48567"))
 	draw_rect(Rect2(211, 159, 294, 127), FLOOR_MARK, false, 2)
 	draw_arc(Vector2(358, 286), 56, 0.0, PI, 40, FLOOR_MARK, 2.0, true)
 	draw_arc(center, 256, 0.0, PI, 96, FLOOR_MARK, 2.0, true)
@@ -205,7 +204,7 @@ func _draw_lineup() -> void:
 		var anchor := STATIONS[starter]
 		var selected := starter == _selected
 		Sprite.draw_player(
-			self, anchor, appearances, starter, HOME_KIT, NUMBERS[starter], _pose,
+			self, anchor, appearances, starter, NUMBERS[starter], _pose,
 			starter > 2, selected
 		)
 		var badge := Rect2(anchor + Vector2(-25, 13), Vector2(50, 19))
@@ -221,8 +220,8 @@ func _draw_detail() -> void:
 	draw_style_box(_box(INSET, BORDER), Rect2(721, 148, 373, 106))
 	var anchor := Vector2(802, 231)
 	Sprite.draw_player(
-		self, anchor, appearances, _selected, HOME_KIT, NUMBERS[_selected], _pose,
-		_selected > 2, true, 4
+		self, anchor, appearances, _selected, NUMBERS[_selected], _pose,
+		_selected > 2, true, 2.25
 	)
 	_label(Vector2(879, 196), "%s · #%d" % [POSITIONS[_selected], NUMBERS[_selected]], 22, INK)
 	_label(Vector2(880, 218), "Home kit", 13, BLUE)
@@ -253,11 +252,11 @@ func _make_theme() -> Theme:
 		ui_theme.set_color("font_pressed_color", type, ACCENT)
 		ui_theme.set_color("font_focus_color", type, INK)
 		ui_theme.set_stylebox("normal", type, _box(INSET, BORDER))
-		ui_theme.set_stylebox("hover", type, _box(Color("#2c403e"), Color("#668176")))
-		ui_theme.set_stylebox("pressed", type, _box(Color("#34443b"), ACCENT))
+		ui_theme.set_stylebox("hover", type, _box(Color("#49363e"), Color("#80606a")))
+		ui_theme.set_stylebox("pressed", type, _box(Color("#5d434a"), ACCENT))
 		ui_theme.set_stylebox("focus", type, _box(Color.TRANSPARENT, INK))
 	ui_theme.set_stylebox("panel", "PopupMenu", _box(PANEL, BORDER))
-	ui_theme.set_stylebox("hover", "PopupMenu", _box(Color("#34443b"), ACCENT))
+	ui_theme.set_stylebox("hover", "PopupMenu", _box(Color("#5d434a"), ACCENT))
 	ui_theme.set_color("font_color", "PopupMenu", INK)
 	ui_theme.set_color("font_hover_color", "PopupMenu", ACCENT)
 	ui_theme.set_constant("v_separation", "PopupMenu", 10)

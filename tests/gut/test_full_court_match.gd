@@ -33,9 +33,9 @@ func test_campaign_appearance_seeds_change_away_art_and_leave_playback_and_kit_i
 		var art = first._arena.players[marker]
 		var profile := OpponentAppearanceGenerator.generate(42, AlphaMatch.OPPONENT_TEAM_ID, String(player.id), Catalog)
 		var skin: PackedStringArray = Catalog.value("skin", profile["skin"])
-		assert_eq(art._inks["S"], Color(skin[1]), String(player.id))
-		assert_eq(art._hair, Catalog.value("hair", profile["hair"]), String(player.id))
-		assert_eq(art._build, Catalog.value("build", profile["build"]), String(player.id))
+		assert_eq(art._sprite._inks["S"], Color(skin[1]), String(player.id))
+		assert_eq(art._sprite._hair, Array(Catalog.value("hair", profile["hair"])), String(player.id))
+		assert_eq(art._sprite._build, Catalog.value("build", profile["build"]), String(player.id))
 		var first_appearance: Array = first_away[player.id]
 		var second_appearance: Array = second_away[player.id]
 		var standalone_appearance: Array = standalone_away[player.id]
@@ -75,13 +75,13 @@ func test_live_art_uses_the_adopted_team_kits_and_marker_numbers_by_default() ->
 	var away_pg := court.get_player(&"PG", CourtPlayer.Team.AWAY)
 	var away_sg := court.get_player(&"SG", CourtPlayer.Team.AWAY)
 
-	assert_eq(arena.players[home_pg]._inks["M"], Color("#3c69b6"))
-	assert_eq(arena.players[away_pg]._inks["M"], Color("#b84953"))
-	assert_eq(arena.players[home_pg]._inks["D"], Color("#244575"))
-	assert_eq(arena.players[away_pg]._inks["D"], Color("#792c45"))
+	assert_eq(arena.players[home_pg]._sprite._inks["M"], Color("#3c69b6"))
+	assert_eq(arena.players[away_pg]._sprite._inks["M"], Color("#b84953"))
+	assert_eq(arena.players[home_pg]._sprite._inks["D"], Color("#244575"))
+	assert_eq(arena.players[away_pg]._sprite._inks["D"], Color("#792c45"))
 	assert_eq(match_scene.get_node("%HomeLegend").text, "You · Blue")
 	assert_eq(match_scene.get_node("%AwayLegend").text, "Opponent · Red")
-	assert_ne(arena.players[home_pg]._hair, arena.players[home_sg]._hair)
+	assert_ne(arena.players[home_pg]._sprite._hair, arena.players[home_sg]._sprite._hair)
 	for marker: CourtPlayer in [home_pg, home_sg, away_pg, away_sg]:
 		arena.players[marker]._process(0.0)
 		assert_eq(arena.players[marker]._number, marker.jersey_number)
@@ -117,19 +117,19 @@ func test_live_kits_are_independent_of_each_other_and_the_starter_profiles() -> 
 	var home_sg := court.get_player(&"SG")
 	var away_pg := court.get_player(&"PG", CourtPlayer.Team.AWAY)
 	var graphite: PackedStringArray = appearances.catalog.value("shoes", "graphite")
-	assert_eq(arena.players[home_pg]._inks["M"], home_kit.jersey)
-	assert_eq(arena.players[home_sg]._inks["M"], home_kit.jersey)
-	assert_eq(arena.players[away_pg]._inks["M"], away_kit.jersey)
+	assert_eq(arena.players[home_pg]._sprite._inks["M"], home_kit.jersey)
+	assert_eq(arena.players[home_sg]._sprite._inks["M"], home_kit.jersey)
+	assert_eq(arena.players[away_pg]._sprite._inks["M"], away_kit.jersey)
 	var home_legend: Label = match_scene.get_node("%HomeLegend")
 	var away_legend: Label = match_scene.get_node("%AwayLegend")
 	assert_eq(home_legend.text, "You · Green")
 	assert_eq(away_legend.text, "Opponent")
 	assert_eq(home_legend.get_theme_color("font_color"), home_kit.trim)
 	assert_eq(away_legend.get_theme_color("font_color"), away_kit.trim)
-	assert_eq(arena.players[home_pg]._inks["W"], home_kit.footwear)
-	assert_eq(arena.players[home_sg]._inks["W"], Color(graphite[1]))
-	assert_eq(arena.players[home_pg]._hair, appearances.catalog.value("hair", "braids"))
-	assert_eq(arena.players[home_sg]._hair, appearances.catalog.value("hair", "shaved"))
+	assert_eq(arena.players[home_pg]._sprite._inks["W"], home_kit.footwear)
+	assert_eq(arena.players[home_sg]._sprite._inks["W"], Color(graphite[1]))
+	assert_eq(arena.players[home_pg]._sprite._hair, Array(appearances.catalog.value("hair", "braids")))
+	assert_eq(arena.players[home_sg]._sprite._hair, Array(appearances.catalog.value("hair", "shaved")))
 	assert_eq(home_pg.jersey_number, 4)
 	assert_eq(home_sg.jersey_number, 12)
 	assert_eq(away_pg.jersey_number, 3)
@@ -318,7 +318,7 @@ func _away_rendering(match_scene: Node) -> Dictionary:
 	for player: Player in match_scene.game.opponent_roster:
 		var marker: CourtPlayer = match_scene._court_player(player, GameState.Side.OPPONENT)
 		var art = match_scene._arena.players[marker]
-		rendered[player.id] = [marker.jersey_number, art._inks["M"], art._inks["S"], art._hair, art._build]
+		rendered[player.id] = [marker.jersey_number, art._sprite._inks["M"], art._sprite._inks["S"], art._sprite._hair, art._sprite._build]
 	return rendered
 
 

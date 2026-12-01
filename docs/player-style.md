@@ -1,6 +1,6 @@
 # Player sprite style
 
-The match camera is top-down. Read the head, shoulders, bent arms, shorts and planted shoes before individual facial features. The [player preview](../scenes/previews/player_style.tscn) shows the target next to court lines at the 1152 × 648 match viewport.
+The [living art style sheet](art-style.md) defines the live 32 × 36 player grid and shared palette. This historical 16 × 18 template documents the original code-drawn preview. The match camera is top-down. Read the head, shoulders, bent arms, shorts and planted shoes before individual facial features. The [player preview](../scenes/previews/player_style.tscn) shows the target next to court lines at the 1152 × 648 match viewport.
 
 | Element | Source pixels and colors |
 | --- | --- |

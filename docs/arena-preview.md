@@ -2,6 +2,8 @@
 
 Open `res://scenes/previews/arena.tscn` to see a frozen home possession with ten player prototypes, a score and possession strip, and representative coaching controls. The controls are visual samples. The preview uses its own fixture and has no dependency on gameplay events or imported art. The playable match continues to use the live court and placeholders while production artwork goes through human review.
 
+See the [living art style sheet](art-style.md) for the current arena and player conventions. The fixture here preserves the original half-court study colors and grid.
+
 ## Coordinates and layers
 
 The live half-court remains in court-local space from `(40, 40)` (near basket baseline, left corner) to `(740, 580)` (midcourt, right sideline). The prototype maps it with `preview = (98, 134) + (live - (40, 40)) * 0.84`, snapping both axes to the nearest two-pixel step at the 1152 × 648 design size. The rim at `(390, 95)` maps to `(392, 180)`, and the half-court center at `(390, 580)` maps to `(392, 588)`. The live starting coordinates place the player's planted-foot anchor, including the home point guard at `(392, 512)` in the preview. The illustrated seats and HUD have no court coordinates or collision.
