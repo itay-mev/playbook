@@ -142,7 +142,10 @@ func _select_card(index: int) -> void:
 	var play := game.hand[index]
 	var fixed_handler := _uses_fixed_handler(play)
 	var is_pass := play.court_roles == Play.CourtRoles.PASS
+	var is_reset := play.court_roles == Play.CourtRoles.RESET
 	_participant_role.text = "Handler" if fixed_handler else ("Receiver" if is_pass else "Shooter")
+	if is_reset:
+		_participant_role.text = "New Handler"
 	var preferred := _preferred_shooter
 	if fixed_handler:
 		if game.ball_handler != null:
@@ -151,12 +154,20 @@ func _select_card(index: int) -> void:
 	else:
 		for roster_index in range(game.roster.size()):
 			var player := game.roster[roster_index]
-			if not is_pass or player != game.ball_handler:
-				_participant.add_item(_starter_label(player), roster_index)
+			if is_pass and player == game.ball_handler:
+				continue
+			if is_reset and game.possession_context.location_of(player) == PossessionContext.Location.UNAVAILABLE:
+				continue
+			_participant.add_item(_starter_label(player), roster_index)
 		if is_pass:
 			preferred = game.roster.find(_default_receiver(index))
+		elif is_reset:
+			var reset_preview := game.preview_call(index)
+			var handler := reset_preview.receiver if reset_preview.receiver != null else reset_preview.handler
+			preferred = game.roster.find(handler)
 
-	_participant.select(maxi(0, _participant.get_item_index(preferred)))
+	if _participant.item_count > 0:
+		_participant.select(maxi(0, _participant.get_item_index(preferred)))
 	_participant.disabled = fixed_handler or _participant.item_count == 0
 	_screener_controls.visible = play.supports_partner()
 	_update_screeners()
@@ -225,6 +236,10 @@ func _show_call_preview(index: int) -> void:
 		roles = "%s handles · %s screens, pops and shoots" % [
 			_starter_label(preview.handler), _starter_label(preview.shooter),
 		]
+	elif preview.play.court_roles == Play.CourtRoles.RESET and preview.receiver != null:
+		roles = "%s passes · %s resets the offense" % [
+			_starter_label(preview.passer), _starter_label(preview.receiver),
+		]
 	elif preview.passer != null:
 		var receiver_role := "receives and shoots" if preview.shooter != null else "receives"
 		var exchange := "hands off" if preview.play.motion == Play.Motion.HANDOFF else "passes"
@@ -255,7 +270,10 @@ func _default_preview(index: int) -> PlayContext:
 	var participant: Player
 	if play.court_roles == Play.CourtRoles.PASS:
 		participant = _default_receiver(index)
-	elif not _uses_fixed_handler(play) and not game.roster.is_empty():
+	elif (
+		play.court_roles != Play.CourtRoles.RESET
+		and not _uses_fixed_handler(play) and not game.roster.is_empty()
+	):
 		participant = game.roster[_preferred_shooter]
 	return game.preview_matchup(index, participant)
 
@@ -302,6 +320,8 @@ func _call_reason(preview: PlayContext) -> String:
 			return "No eligible teammate can set a screen."
 		PlayContext.IllegalReason.INELIGIBLE_PARTNER:
 			return "This teammate cannot set the screen."
+		PlayContext.IllegalReason.INELIGIBLE_PARTICIPANT:
+			return "Select an available offensive teammate."
 		PlayContext.IllegalReason.NO_HANDLER:
 			return "No ball handler is available."
 		PlayContext.IllegalReason.WRONG_HANDLER:

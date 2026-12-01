@@ -8,6 +8,6 @@ id = &"reset_offense"
 display_name = "Reset Offense"
 resolution = 1
 tags = Array[StringName]([&"reset"])
-court_roles = 1
+court_roles = 5
 required_phases = Array[int]([2, 4])
 setup_phase = 1

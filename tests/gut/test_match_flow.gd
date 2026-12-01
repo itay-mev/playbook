@@ -197,11 +197,15 @@ func test_paid_reset_returns_the_ball_handler_and_roller_to_formation() -> void:
 	_finish_animation()
 	var screen_position := pg.position
 	_select_play(&"reset_offense")
+	_select_person(_participant, Player.Position.PG)
+	var actions: Array[Timeline.Action] = []
+	_court.beat_started.connect(func(beat: Timeline.Beat) -> void: actions.append(beat.action))
 	_press("%CallPlay")
 	assert_eq(pg.position, screen_position)
 	assert_eq(_court.ball.handler, pg)
 	assert_eq(game.play_calls, 2)
 	_finish_animation()
+	assert_eq(actions, [Timeline.Action.RESET])
 	assert_eq(pg.position, starting_position)
 	assert_eq(_court.ball.handler, pg)
 	assert_eq(game.possession_context.phase, PossessionContext.Phase.SET)
@@ -209,6 +213,51 @@ func test_paid_reset_returns_the_ball_handler_and_roller_to_formation() -> void:
 	_select_play(&"finish_drive")
 	assert_true(_call_play.disabled)
 	assert_eq(_detail.text, "Requires a live screen.")
+
+
+func test_reset_passes_to_the_selected_handler_before_the_whole_lineup_re_spaces() -> void:
+	var game: GameState = _main.game
+	var pg := _court.get_player(&"PG")
+	var center := _court.get_player(&"C")
+	var pg_start := pg.position
+	_press("%CallPlay")
+	_finish_animation()
+	assert_true(_select_play(&"reset_offense"))
+	assert_eq(_main.get_node("%ParticipantRole").text, "New Handler")
+	assert_eq(_participant.get_selected_id(), Player.Position.PG)
+	assert_eq(_participant.item_count, 5)
+	assert_false(_participant.disabled)
+	_select_person(_participant, Player.Position.C)
+	assert_string_contains(_detail.text, "passes")
+	assert_string_contains(_detail.text, "resets the offense")
+
+	var actions: Array[Timeline.Action] = []
+	_court.beat_started.connect(func(beat: Timeline.Beat) -> void: actions.append(beat.action))
+	_press("%CallPlay")
+	assert_eq(game.ball_handler, game.roster[Player.Position.C])
+	assert_eq(_court.ball.handler, pg)
+	var animation := _court._sequence_tween
+	animation.pause()
+	animation.custom_step(0.2)
+	assert_null(_court.ball.handler)
+	animation.custom_step(0.35)
+	assert_eq(_court.ball.handler, center)
+	assert_eq(actions, [Timeline.Action.PASS, Timeline.Action.CATCH])
+	_finish_animation()
+
+	assert_eq(actions, [Timeline.Action.PASS, Timeline.Action.CATCH, Timeline.Action.RESET])
+	assert_eq(_court.ball.handler, center)
+	assert_eq(center.position, pg_start)
+	var positions := _court.formation_positions(center)
+	for player in positions:
+		assert_eq(player.position, positions[player])
+	assert_eq(game.possession_context.phase, PossessionContext.Phase.SET)
+	assert_eq(game.possession_number, 1)
+	assert_eq(game.play_calls, 2)
+	assert_eq(game.player_score, 0)
+	assert_eq(_hand.item_count, 3)
+	assert_true(_select_play(&"corner_three"))
+	assert_string_contains(_detail.text, "%s passes" % _main._starter_label(game.ball_handler))
 
 
 func test_dribble_handoff_exchanges_the_ball_then_restores_set_spacing() -> void:
