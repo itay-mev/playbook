@@ -1,14 +1,18 @@
-[gd_resource type="Resource" script_class="Deck" load_steps=9 format=3]
+[gd_resource type="Resource" script_class="Deck" load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/deck.gd" id="1_deck"]
 [ext_resource type="Script" path="res://scripts/play.gd" id="2_play"]
+[ext_resource type="Resource" path="res://resources/plays/post_up.tres" id="post_up"]
 [ext_resource type="Resource" path="res://resources/plays/baseline_reverse.tres" id="baseline_reverse"]
 [ext_resource type="Resource" path="res://resources/plays/corner_three.tres" id="corner_three"]
-[ext_resource type="Resource" path="res://resources/plays/backdoor_cut.tres" id="backdoor_cut"]
 [ext_resource type="Resource" path="res://resources/plays/dribble_handoff.tres" id="dribble_handoff"]
 [ext_resource type="Resource" path="res://resources/plays/isolation_drive.tres" id="isolation_drive"]
+[ext_resource type="Resource" path="res://resources/plays/fast_break.tres" id="fast_break"]
 [ext_resource type="Resource" path="res://resources/plays/trail_three.tres" id="trail_three"]
+[ext_resource type="Resource" path="res://resources/plays/pick_and_roll.tres" id="pick_and_roll"]
+[ext_resource type="Resource" path="res://resources/plays/kick_out_three.tres" id="kick_out_three"]
+[ext_resource type="Resource" path="res://resources/plays/finish_drive.tres" id="finish_drive"]
 
 [resource]
 script = ExtResource("1_deck")
-plays = Array[ExtResource("2_play")]([ExtResource("baseline_reverse"), ExtResource("corner_three"), ExtResource("trail_three"), ExtResource("backdoor_cut"), ExtResource("dribble_handoff"), ExtResource("isolation_drive")])
+plays = Array[ExtResource("2_play")]([ExtResource("post_up"), ExtResource("baseline_reverse"), ExtResource("corner_three"), ExtResource("dribble_handoff"), ExtResource("isolation_drive"), ExtResource("fast_break"), ExtResource("trail_three"), ExtResource("pick_and_roll"), ExtResource("kick_out_three"), ExtResource("finish_drive")])

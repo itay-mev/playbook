@@ -2,7 +2,7 @@ class_name PossessionContext
 extends RefCounted
 ## The alpha tracks coarse offensive spacing and an explicit defensive help read.
 
-enum Phase { INACTIVE, SET, SCREEN, OUTLET }
+enum Phase { INACTIVE, SET, SCREEN, OUTLET, POST }
 enum Location { UNAVAILABLE, PERIMETER, PAINT }
 
 var side: int:
@@ -14,6 +14,9 @@ var ball_handler: Player:
 var phase: Phase:
 	get:
 		return _phase
+var transition_available: bool:
+	get:
+		return _transition_available
 var driver: Player:
 	get:
 		return _driver
@@ -30,6 +33,7 @@ var open_teammate: Player:
 var _side: int
 var _ball_handler: Player
 var _phase: Phase = Phase.INACTIVE
+var _transition_available := false
 var _driver: Player
 var _screener: Player
 var _helping_defender: Player
@@ -77,12 +81,16 @@ func set_defensive_read(helper: Player = null, teammate: Player = null) -> bool:
 	return true
 
 
-func _start(side_value: int, handler: Player, offense: Array[Player], defense: Array[Player]) -> void:
+func _start(
+	side_value: int, handler: Player, offense: Array[Player], defense: Array[Player],
+	in_transition: bool,
+) -> void:
 	_side = side_value
 	_defenders = defense
 	for player in offense:
 		_locations[player] = _starting_location(player)
 	_set_offense(handler)
+	_transition_available = in_transition
 
 
 func _clear() -> void:
@@ -94,6 +102,7 @@ func _clear() -> void:
 
 func _set_offense(handler: Player) -> void:
 	_phase = Phase.SET
+	_transition_available = false
 	_ball_handler = handler
 	_driver = null
 	_screener = null
@@ -130,6 +139,12 @@ func _receive_outlet(receiver: Player) -> void:
 	_phase = Phase.OUTLET
 	_ball_handler = receiver
 	set_defensive_read()
+
+
+func _enter_post(receiver: Player) -> void:
+	_set_offense(receiver)
+	_phase = Phase.POST
+	set_location(receiver, Location.PAINT)
 
 
 func _starting_location(player: Player) -> Location:

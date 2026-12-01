@@ -2,6 +2,13 @@ extends GutTest
 
 const PLAY_DIRECTORY := "res://resources/plays/"
 const STARTER_PLAYBOOK: Deck = preload("res://resources/decks/starter_playbook.tres")
+const OPPONENT_PLAYBOOK: Deck = preload("res://resources/decks/opponent_playbook.tres")
+const HANDOFF: Play = preload("res://resources/plays/dribble_handoff.tres")
+const FINISH_DRIVE: Play = preload("res://resources/plays/finish_drive.tres")
+const REVERSE: Play = preload("res://resources/plays/baseline_reverse.tres")
+const FADEAWAY: Play = preload("res://resources/plays/post_fadeaway.tres")
+const POP: Play = preload("res://resources/plays/pick_and_pop.tres")
+const TRAIL: Play = preload("res://resources/plays/trail_three.tres")
 const PICK_AND_ROLL: Play = preload("res://resources/plays/pick_and_roll.tres")
 const KICK_OUT_THREE: Play = preload("res://resources/plays/kick_out_three.tres")
 const POST_UP: Play = preload("res://resources/plays/post_up.tres")
@@ -41,8 +48,12 @@ func test_catalog_loads_unique_plays_with_valid_effects() -> void:
 			assert_true(play.chain_make_bonus > 0.0, String(play.id))
 			assert_true(play.make_chance + play.chain_make_bonus <= 1.0, String(play.id))
 
-	for play in STARTER_PLAYBOOK.plays:
-		assert_eq(plays_by_id.get(play.id), play)
+	for deck in [STARTER_PLAYBOOK, OPPONENT_PLAYBOOK]:
+		for play: Play in deck.plays:
+			assert_eq(plays_by_id.get(play.id), play)
+			assert_ne(play.court_roles, Play.CourtRoles.LEGACY, String(play.id))
+			assert_false(play.required_phases.is_empty(), String(play.id))
+			assert_false(play.id in [&"backdoor_cut", &"alley_oop"], String(play.id))
 
 
 func test_fixed_starter_playbook_draws_a_legal_opening_hand() -> void:
@@ -99,102 +110,180 @@ func test_pick_and_roll_boosts_kick_out_three_only_in_the_same_possession() -> v
 	assert_eq(across.call_play(kick_out_index, shooter), GameState.PlayResult.ILLEGAL)
 
 
-func test_logo_three_uses_the_current_players_heat() -> void:
-	var deck := Deck.new()
-	deck.plays = [POST_UP, LOGO_THREE]
-	var shooter := Player.new()
-	shooter.heat_cap = 1
-	shooter.exhaustion_make_penalty = 0.0
-	var teammate := Player.new()
-	var seed_for_make := _seed_for_roll(0.0, POST_UP.make_chance)
-
-	var game := GameState.new([shooter, teammate], deck, 2, seed_for_make)
-	assert_eq(game.call_play(1, shooter), GameState.PlayResult.ILLEGAL)
-	assert_eq(game.call_play(0, shooter), GameState.PlayResult.MAKE)
-	assert_eq(game.get_player_heat(shooter), shooter.heat_cap)
+func test_logo_three_requires_full_heat_on_the_actual_ball_handler() -> void:
+	var guard := _player(Player.Position.PG, FloorGeneral.new())
+	var wing := _player(Player.Position.SG, Sharpshooter.new())
+	wing.heat_cap = 1
+	var corner := CORNER_THREE.duplicate() as Play
+	corner.make_chance = 1.0
+	var logo := LOGO_THREE.duplicate() as Play
+	logo.make_chance = 1.0
+	var game := _game([corner, HANDOFF, logo], [guard, wing])
+	assert_eq(game.preview_call(2).reason, PlayContext.IllegalReason.INSUFFICIENT_HEAT)
+	assert_eq(game.call_play(0, wing), GameState.PlayResult.MAKE)
+	assert_eq(game.get_player_heat(wing), 1)
+	assert_eq(game.get_player_heat(guard), 0)
 
 	game.end_possession()
-	var logo_index := game.hand.find(LOGO_THREE)
-	assert_eq(game.call_play(logo_index), GameState.PlayResult.ILLEGAL)
-	assert_eq(game.call_play(logo_index, teammate), GameState.PlayResult.ILLEGAL)
-	assert_ne(game.call_play(logo_index, shooter), GameState.PlayResult.ILLEGAL)
+	var logo_index := game.hand.find(logo)
+	assert_eq(game.preview_call(logo_index, wing).reason, PlayContext.IllegalReason.WRONG_HANDLER)
+	assert_eq(game.preview_call(logo_index, guard).reason, PlayContext.IllegalReason.INSUFFICIENT_HEAT)
+	var rng_before := game._rng.state
+	assert_eq(game.call_play(game.hand.find(HANDOFF), wing), GameState.PlayResult.SETUP)
+	assert_eq(game._rng.state, rng_before)
+	assert_eq(game.ball_handler, wing)
+	var outcome := game.resolve_call(game.hand.find(logo))
+	assert_eq(outcome.result, GameState.PlayResult.MAKE)
+	assert_eq(outcome.events[1].shooter, wing)
+	assert_eq(game.player_score, 6)
+
+
+func test_fast_break_needs_a_first_call_transition_and_banks_one_call_after_a_miss() -> void:
+	var fast_break := FAST_BREAK.duplicate() as Play
+	fast_break.make_chance = 0.0
+	var guard := _player(Player.Position.PG)
+	var wing := _player(Player.Position.SG)
+	var center := _player(Player.Position.C)
+	var game := _game([fast_break, TRAIL, HANDOFF], [guard, wing], [center])
+	assert_eq(game.preview_call(0).reason, PlayContext.IllegalReason.NO_TRANSITION)
+	game.end_possession()
+	var board := game.resolve_call(0, center, null, guard)
+	assert_eq(board.result, GameState.PlayResult.MISS)
+	assert_eq(board.events.back().ball_handler, guard)
+	assert_true(board.events.back().transition_available)
+	assert_true(game.possession_context.transition_available)
+	assert_eq(game.preview_call(game.hand.find(TRAIL), wing).shooter, wing)
+	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION)
+
+	var runout := game.resolve_call(game.hand.find(fast_break), guard)
+	assert_eq(runout.result, GameState.PlayResult.MISS)
+	assert_eq(runout.events[1].shooter, guard)
 	assert_eq(game.active_side, GameState.Side.OPPONENT)
-
-
-func test_starter_fast_break_adds_one_call_to_the_next_own_possession_even_after_a_miss() -> void:
-	var seed_for_miss := _seed_for_roll(FAST_BREAK.make_chance, 1.0)
-	var game := GameState.new([], STARTER_PLAYBOOK, 4, seed_for_miss)
-	var base_calls := GameState.CALLS_PER_POSSESSION
+	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION)
 	game.end_possession()
-	game.end_possession()
-
-	assert_eq(game.call_play(game.hand.find(FAST_BREAK)), GameState.PlayResult.MISS)
-	assert_eq(game.active_side, GameState.Side.OPPONENT)
-	assert_eq(game.play_calls, base_calls)
-	game.end_possession()
-	assert_eq(game.active_side, GameState.Side.PLAYER)
-	assert_eq(game.play_calls, base_calls + 1)
-	game.end_possession()
-	game.end_possession()
-	assert_eq(game.active_side, GameState.Side.PLAYER)
-	assert_eq(game.play_calls, base_calls)
-
-
-func test_fast_break_duplicates_queue_one_call_per_side() -> void:
-	var setup := FAST_BREAK.duplicate() as Play
-	setup.resolution = Play.Resolution.SETUP
-	var deck := Deck.new()
-	deck.plays = [setup, setup]
-	var game := GameState.new([], deck, 3)
-	var base_calls := GameState.CALLS_PER_POSSESSION
-
-	assert_ne(game.call_play(0), GameState.PlayResult.ILLEGAL)
-	assert_ne(game.call_play(0), GameState.PlayResult.ILLEGAL)
-	game.end_possession()
-	assert_eq(game.active_side, GameState.Side.OPPONENT)
-	assert_eq(game.play_calls, base_calls)
-	assert_ne(game.call_play(0), GameState.PlayResult.ILLEGAL)
-	assert_ne(game.call_play(0), GameState.PlayResult.ILLEGAL)
-	game.end_possession()
-	assert_eq(game.play_calls, base_calls + 1)
-	game.end_possession()
-	assert_eq(game.play_calls, base_calls + 1)
-	game.end_possession()
-	assert_eq(game.play_calls, base_calls)
-	game.end_possession()
-	assert_eq(game.play_calls, base_calls)
-
-
-func test_rejected_fast_break_does_not_queue_a_call() -> void:
-	var setup := Play.new()
-	setup.resolution = Play.Resolution.SETUP
-	setup.call_cost = 3
-	var deck := Deck.new()
-	deck.plays = [setup, FAST_BREAK]
-	var game := GameState.new([], deck, 2)
-
-	assert_eq(game.call_play(0), GameState.PlayResult.SETUP)
-	assert_eq(game.play_calls, 0)
-	assert_eq(game.call_play(0), GameState.PlayResult.ILLEGAL)
+	assert_false(game.possession_context.transition_available)
+	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION + 1)
 	game.end_possession()
 	game.end_possession()
 	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION)
 
 
-func test_starter_corner_three_can_be_rebounded_through_the_power_forward() -> void:
-	var forward := Player.new()
-	forward.position = Player.Position.PF
-	forward.ability = GlassCleaner.new()
-	var seed_for_rebound := _seed_for_roll(CORNER_THREE.make_chance, 1.0, 0, 0.35)
-	var game := GameState.new([forward], STARTER_PLAYBOOK, 2, seed_for_rebound)
-	var unassisted := GameState.new([forward], STARTER_PLAYBOOK, 2, seed_for_rebound)
-	var corner_index := game.hand.find(CORNER_THREE)
+func test_transition_closes_after_a_set_call_and_a_stolen_break_does_not_bank_a_call() -> void:
+	var guard := _player(Player.Position.PG)
+	var wing := _player(Player.Position.SG)
+	var steal := Lockdown.new()
+	steal.turnover_chance = 1.0
+	var center := _player(Player.Position.C, steal)
+	for take_break in [false, true]:
+		var game := _game([FAST_BREAK, TRAIL, HANDOFF], [guard, wing], [center])
+		game.end_possession()
+		game.resolve_call(0, center, null, guard)
+		assert_true(game.possession_context.transition_available)
+		if take_break:
+			var outcome := game.resolve_call(game.hand.find(FAST_BREAK), guard, null, center)
+			assert_eq(outcome.result, GameState.PlayResult.TURNOVER)
+			assert_eq(outcome.events[1].actor, center)
+			assert_eq(outcome.events.back().ball_handler, center)
+			assert_true(outcome.events.back().transition_available)
+		else:
+			assert_eq(game.call_play(game.hand.find(HANDOFF), wing), GameState.PlayResult.SETUP)
+			assert_false(game.possession_context.transition_available)
+			assert_eq(game.preview_call(game.hand.find(FAST_BREAK)).reason, PlayContext.IllegalReason.NO_TRANSITION)
+			assert_eq(game.preview_call(game.hand.find(TRAIL), guard).reason, PlayContext.IllegalReason.NO_TRANSITION)
+			game.end_possession()
+		game.end_possession()
+		assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION)
 
-	assert_eq(game.call_play(corner_index, forward), GameState.PlayResult.REBOUND)
-	assert_eq(game.active_side, GameState.Side.PLAYER)
-	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION - CORNER_THREE.call_cost)
-	assert_eq(unassisted.call_play(corner_index), GameState.PlayResult.MISS)
-	assert_eq(unassisted.active_side, GameState.Side.OPPONENT)
+
+func test_post_entry_resolves_a_paint_receiver_and_a_post_shooter() -> void:
+	var guard := _player(Player.Position.PG, FloorGeneral.new())
+	var wing := _player(Player.Position.SG)
+	var center := _player(Player.Position.C, RimProtector.new())
+	var defender := _player(Player.Position.C, RimProtector.new())
+	for card: Play in [FADEAWAY, REVERSE]:
+		var finish := card.duplicate() as Play
+		finish.make_chance = 0.80
+		var game := _game([POST_UP, finish], [guard, wing, center], [defender])
+		assert_eq(game.preview_call(0, wing).reason, PlayContext.IllegalReason.RECEIVER_NOT_IN_POST)
+		var rng_before := game._rng.state
+		assert_eq(game.call_play(0, center), GameState.PlayResult.SETUP)
+		assert_eq(game._rng.state, rng_before)
+		assert_eq(game.ball_handler, center)
+		assert_eq(game.possession_context.phase, PossessionContext.Phase.POST)
+		assert_eq(game.preview_call(0, guard).reason, PlayContext.IllegalReason.WRONG_HANDLER)
+		var shot := game.resolve_call(0, center, null, defender)
+		assert_eq(shot.result, GameState.PlayResult.MAKE)
+		assert_eq(shot.events[1].shooter, center)
+		assert_eq(shot.events[1].defender, defender)
+		assert_eq(shot.events[1].points, 1)
+		assert_eq(game.get_player_exhaustion(guard), 1)
+		assert_eq(game.get_player_exhaustion(center), 3)
+		assert_eq(game.get_player_heat(center), 1)
+
+
+func test_pick_and_pop_passes_to_the_screener_and_counts_each_role_once() -> void:
+	var guard := _player(Player.Position.PG, FloorGeneral.new())
+	var shooter := _player(Player.Position.SG, Sharpshooter.new())
+	var pop := POP.duplicate() as Play
+	pop.make_chance = 0.90
+	var game := _game([pop], [guard, shooter])
+	assert_true(game.possession_context.set_passing_lane_blocked(shooter, true))
+	assert_eq(game.preview_call(0, guard, shooter).reason, PlayContext.IllegalReason.PASSING_LANE_CLOSED)
+	assert_true(game.possession_context.set_passing_lane_blocked(shooter, false))
+	var preview := game.preview_call(0, guard, shooter)
+	assert_eq(preview.effective_cost, pop.call_cost - 1)
+	assert_almost_eq(preview.make_chance, 1.05, 0.0001)
+	var shot := game.resolve_call(0, guard, shooter)
+	assert_eq(shot.result, GameState.PlayResult.MAKE)
+	assert_eq(shot.events[0].ball_handler, guard)
+	assert_eq(shot.events[1].passer, guard)
+	assert_eq(shot.events[1].screener, shooter)
+	assert_eq(shot.events[1].receiver, shooter)
+	assert_eq(shot.events[1].shooter, shooter)
+	assert_eq(shot.events[1].ball_handler, shooter)
+	assert_eq(game.get_player_exhaustion(shooter), 1)
+	assert_eq(game.get_player_exhaustion(guard), 1)
+	assert_eq(game.get_player_heat(shooter), 1)
+	assert_eq(game.get_player_heat(guard), 0)
+
+
+func test_roller_on_the_glass_owns_the_rebound_of_the_handlers_miss() -> void:
+	var guard := _player(Player.Position.PG)
+	var ability := GlassCleaner.new()
+	ability.rebound_chance = 1.0
+	var forward := _player(Player.Position.PF, ability)
+	var finish := FINISH_DRIVE.duplicate() as Play
+	finish.make_chance = 0.0
+	var game := _game([PICK_AND_ROLL, finish], [guard, forward])
+	assert_eq(game.call_play(0, guard, forward), GameState.PlayResult.SETUP)
+	var shot := game.resolve_call(0)
+	assert_eq(shot.result, GameState.PlayResult.REBOUND)
+	assert_eq(shot.events[1].shooter, guard)
+	assert_eq(shot.events[2].actor, forward)
+	assert_eq(shot.events[2].ball_handler, forward)
+	assert_eq(game.ball_handler, forward)
+	assert_eq(game.possession_number, 1)
+	assert_eq(game.possession_context.phase, PossessionContext.Phase.SET)
+	assert_false(game.possession_context.transition_available)
+	assert_eq(game.play_calls, 1)
+
+
+func _player(position: Player.Position, ability: Ability = null) -> Player:
+	var player := Player.new()
+	player.position = position
+	player.ability = ability
+	player.exhaustion_make_penalty = 0.0
+	return player
+
+
+func _game(plays: Array[Play], roster: Array[Player], opponents: Array[Player] = []) -> GameState:
+	var home := Deck.new()
+	home.plays = plays
+	var away := Deck.new()
+	var miss := Play.new()
+	miss.make_chance = 0.0
+	away.plays = [miss]
+	return GameState.new(roster, home, 4, 0, away, opponents, false)
 
 
 func _seed_for_roll(

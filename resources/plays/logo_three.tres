@@ -11,3 +11,6 @@ points = 3
 make_chance = 0.84
 tags = Array[StringName]([&"perimeter"])
 is_heat_check = true
+court_roles = 1
+required_phases = Array[int]([1])
+motion = 10

@@ -11,6 +11,10 @@ const Primitive := PlayAnimationStep.Primitive
 
 const HOOP := Vector2(390.0, 95.0)
 const DRIVE_FINISH := Vector2(420.0, 145.0)
+const POST_BLOCK := Vector2(470.0, 168.0)
+const SCREEN_SPOT := Vector2(426.0, 390.0)
+const TRAIL_SPOT := Vector2(390.0, 405.0)
+const TRANSITION_START := Vector2(390.0, 510.0)
 const MISSED_SHOT_BOUNCE := Vector2(458.0, 130.0)
 
 @export var catalog_sequences: Array[PlayAnimationSequence] = []
@@ -73,7 +77,13 @@ func play_replay(
 				if receiver == null:
 					_append_transfer(null, beat.duration)
 				else:
+					if play != null and actor != null:
+						_append_call_movement(play.motion, actor, receiver)
 					_append_ball_flight(receiver, beat.duration)
+			Action.EXCHANGE:
+				var receiver := markers.get(beat.receiver) as CourtPlayer
+				_append_call_movement(Play.Motion.HANDOFF, actor, receiver)
+				_sequence_tween.tween_callback(ball.attach_to.bind(receiver))
 			Action.SHOT:
 				_append_shot(beat, actor, defender, play)
 			Action.REBOUND:
@@ -81,7 +91,7 @@ func play_replay(
 			Action.HANDOFF:
 				# Both teams attack the displayed basket and swap spots when possession changes.
 				_offense_team = CourtPlayer.Team.AWAY if beat.team == Timeline.Team.AWAY else CourtPlayer.Team.HOME
-				_append_formation(beat.duration)
+				_append_formation(beat.duration, actor if beat.transition_available else null)
 				if not beat.retains_holder:
 					_append_transfer(actor, 0.30)
 			Action.TURNOVER:
@@ -94,7 +104,7 @@ func play_replay(
 
 func _begin_replay_beat(beat: Timeline.Beat, actor: CourtPlayer) -> void:
 	match beat.action:
-		Action.DRIBBLE, Action.PASS, Action.CATCH, Action.SHOT, Action.RESET:
+		Action.DRIBBLE, Action.PASS, Action.CATCH, Action.SHOT, Action.RESET, Action.EXCHANGE:
 			if actor != null:
 				ball.attach_to(actor)
 			elif ball.handler != null:
@@ -154,13 +164,13 @@ func _append_transfer(actor: CourtPlayer, duration: float) -> void:
 		_append_pass(actor, duration)
 
 
-func _append_formation(duration: float) -> void:
+func _append_formation(duration: float, transition_handler: CourtPlayer = null) -> void:
 	# The interval makes the new formation readable even if all players are already spaced.
 	_sequence_tween.tween_interval(duration)
 	for player in _starting_positions:
-		var destination := _formation_position(player)
-		if player.position != destination:
-			_sequence_tween.parallel().tween_property(player, "position", destination, duration)
+		# Tween origins are sampled at playback time, after preceding moves in this sequence.
+		var destination := TRANSITION_START if player == transition_handler else _formation_position(player)
+		_sequence_tween.parallel().tween_property(player, "position", destination, duration)
 
 
 func _formation_position(player: CourtPlayer) -> Vector2:
@@ -175,8 +185,12 @@ func _append_shot(
 	beat: Timeline.Beat, shooter: CourtPlayer, defender: CourtPlayer, play: Play,
 ) -> void:
 	var preparation := beat.duration * (0.35 / 0.85)
-	if shooter != null and play != null and &"drive" in play.tags:
-		_sequence_tween.tween_property(shooter, "position", DRIVE_FINISH, preparation)
+	var motion := play.motion if shooter != null and play != null else Play.Motion.NONE
+	if motion in [Play.Motion.DRIVE, Play.Motion.RUNOUT, Play.Motion.FADEAWAY,
+		Play.Motion.REVERSE, Play.Motion.LOGO]:
+		_append_call_movement(motion, shooter)
+	elif motion == Play.Motion.NONE and shooter != null and play != null and &"drive" in play.tags:
+		_append_move(shooter, DRIVE_FINISH, preparation)
 	else:
 		_sequence_tween.tween_interval(preparation)
 	if shooter != null and defender != null:
@@ -191,6 +205,44 @@ func _append_shot(
 		_sequence_tween.tween_property(ball, "global_position", to_global(MISSED_SHOT_BOUNCE), 0.18)
 	_sequence_tween.tween_callback(shot_landed.emit.bind(beat))
 	_sequence_tween.tween_interval(0.55)
+
+
+func _append_call_movement(
+	motion: Play.Motion, handler: CourtPlayer, receiver: CourtPlayer = null,
+) -> void:
+	match motion:
+		Play.Motion.DRIVE:
+			_append_move(handler, DRIVE_FINISH, 0.35)
+		Play.Motion.CORNER:
+			var corner := Vector2(700, 92) if receiver.position.x >= HOOP.x else Vector2(80, 92)
+			_append_move(receiver, corner, 0.42)
+		Play.Motion.RUNOUT:
+			_append_move(handler, Vector2(455, 302), 0.30)
+			_append_move(handler, DRIVE_FINISH, 0.32)
+		Play.Motion.TRAIL:
+			_append_move(handler, Vector2(480, 228), 0.46)
+			_sequence_tween.parallel().tween_property(receiver, "position", TRAIL_SPOT, 0.46)
+		Play.Motion.HANDOFF:
+			_append_move(handler, Vector2(389, 408), 0.45)
+			_sequence_tween.parallel().tween_property(receiver, "position", SCREEN_SPOT, 0.45)
+		Play.Motion.POP:
+			_append_move(handler, Vector2(390, 414), 0.33)
+			_append_move(receiver, SCREEN_SPOT, 0.38)
+			_append_move(handler, Vector2(476, 310), 0.35)
+			_append_move(receiver, Vector2(583, 332), 0.35)
+		Play.Motion.POST_ENTRY:
+			_append_move(receiver, POST_BLOCK, 0.32)
+		Play.Motion.FADEAWAY:
+			_append_move(handler, POST_BLOCK + Vector2(60, 35), 0.28)
+		Play.Motion.REVERSE:
+			_append_move(handler, Vector2(435, 110), 0.25)
+			_append_move(handler, Vector2(350, 119), 0.30)
+		Play.Motion.LOGO:
+			_append_move(handler, Vector2(390, 520), 0.30)
+
+
+func _append_move(actor: CourtPlayer, destination: Vector2, duration: float) -> void:
+	_sequence_tween.tween_property(actor, "position", destination, duration)
 
 
 func _advance_contest(
@@ -228,7 +280,7 @@ func play_sequence(
 			_append_pass(role_bindings[step.receiver_role], step.duration)
 		else:
 			var actor := role_bindings[step.actor_role]
-			_sequence_tween.tween_property(actor, "position", step.destination, step.duration)
+			_append_move(actor, step.destination, step.duration)
 	return true
 
 

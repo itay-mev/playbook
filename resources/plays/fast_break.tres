@@ -11,3 +11,7 @@ points = 2
 make_chance = 0.45
 tags = Array[StringName]([&"fast_break"])
 grants_next_possession_call = true
+court_roles = 1
+required_phases = Array[int]([1])
+requires_transition = true
+motion = 3

@@ -2,8 +2,9 @@ class_name Play
 extends Resource
 
 enum Resolution { SHOT, SETUP }
-enum CourtRoles { LEGACY, HANDLER, SCREEN, PASS }
-enum PassLane { NONE, HELP_OUTLET, RETURN_TO_DRIVER }
+enum CourtRoles { LEGACY, HANDLER, SCREEN, PASS, SCREEN_TO_SHOOTER }
+enum PassLane { NONE, HELP_OUTLET, RETURN_TO_DRIVER, PERIMETER, POST_ENTRY }
+enum Motion { NONE, DRIVE, CORNER, RUNOUT, TRAIL, HANDOFF, POP, POST_ENTRY, FADEAWAY, REVERSE, LOGO }
 
 @export var id: StringName
 @export var display_name: String
@@ -19,17 +20,19 @@ enum PassLane { NONE, HELP_OUTLET, RETURN_TO_DRIVER }
 @export var previous_play_tag: StringName
 @export_range(0.0, 1.0) var chain_make_bonus: float = 0.0
 @export var is_heat_check: bool = false
-## An accepted call queues one extra Play Call on that side's next possession.
+## A resolved call queues one extra Play Call on that side's next possession.
 @export var grants_next_possession_call: bool = false
 
 @export var court_roles: CourtRoles = CourtRoles.LEGACY
 @export var required_phases: Array[PossessionContext.Phase] = []
 @export var pass_lane: PassLane = PassLane.NONE
+@export var requires_transition: bool = false
+@export var motion: Motion = Motion.NONE
 ## INACTIVE leaves the court phase as it is. Only resolved setups change the phase.
 @export var setup_phase: PossessionContext.Phase = PossessionContext.Phase.INACTIVE
 
 
 func supports_partner() -> bool:
-	return court_roles == CourtRoles.SCREEN or (
+	return court_roles in [CourtRoles.SCREEN, CourtRoles.SCREEN_TO_SHOOTER] or (
 		court_roles == CourtRoles.LEGACY and &"pick_and_roll" in tags
 	)

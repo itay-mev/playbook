@@ -29,11 +29,16 @@ func test_main_scene_starts_the_alpha_matchup() -> void:
 	assert_eq(_opponent_plays_called(game), 0)
 	var events := game.step_opponent()
 	assert_eq(events[0].kind, GameState.EventKind.CALL_ACCEPTED)
+	assert_eq(events[0].play_id, &"post_up")
+	assert_eq(events[0].actor, game.opponent_roster[Player.Position.PF])
+	assert_eq(events[0].passer, game.opponent_roster[Player.Position.PG])
+	assert_eq(events[0].defender, game.roster[Player.Position.PF])
+	assert_eq(events[1].kind, GameState.EventKind.SETUP_RESOLVED)
+	assert_eq(game.active_side, GameState.Side.OPPONENT)
+	events = game.step_opponent()
 	assert_eq(events[0].play_id, &"baseline_reverse")
-	assert_eq(events[0].actor, game.opponent_roster[0])
-	assert_eq(events[0].defender, game.roster[0])
+	assert_eq(events[0].shooter, game.opponent_roster[Player.Position.PF])
 	assert_eq(game.active_side, GameState.Side.PLAYER)
-	assert_gt(_opponent_plays_called(game), 0)
 	assert_eq(game.step_opponent(), [])
 
 
@@ -164,35 +169,142 @@ func test_defensive_boards_advance_the_loop_once_and_finish_at_the_buzzer() -> v
 	assert_eq(game.play_calls, 0)
 
 
-func test_seeded_alpha_match_reaches_the_buzzer_at_eight_possessions_each() -> void:
-	var game := AlphaMatch.start([], 0)
-	var replay := AlphaMatch.start([], 0)
-	for possession in range(1, GameState.DEFAULT_POSSESSIONS_PER_SIDE + 1):
-		assert_false(game.is_final)
-		assert_eq(game.active_side, GameState.Side.PLAYER)
-		var opponent_plays_before := _opponent_plays_called(game)
-		var hand_index := 0
-		while hand_index < game.hand.size():
-			if game.preview_call(hand_index).reason == PlayContext.IllegalReason.NONE:
-				break
-			hand_index += 1
-		var result := game.call_play(hand_index)
-		assert_eq(result, replay.call_play(hand_index))
-		assert_ne(result, GameState.PlayResult.ILLEGAL)
-		if not game.is_final and game.possession_number == possession:
-			game.end_possession()
-			replay.end_possession()
-		assert_eq(game.player_score, replay.player_score)
-		assert_eq(game.opponent_score, replay.opponent_score)
-		assert_between(
-			_opponent_plays_called(game) - opponent_plays_before, 1, GameState.MAX_OPPONENT_PLAYS,
-		)
+func test_seeded_alpha_match_has_consistent_events_to_the_buzzer() -> void:
+	var events := _play_seeded_match(0)
+	var replay := _play_seeded_match(0)
+	assert_eq(events, replay)
 
+
+func _play_seeded_match(seed: int) -> Array[String]:
+	var game := AlphaMatch.start([], seed, false)
+	var trace: Array[String] = []
+	var score := [0, 0]
+	var call_counts := [0, 0]
+	var shot_counts := [0, 0]
+	var end_counts := [0, 0]
+	var event_side := GameState.Side.PLAYER
+	var event_round := 1
+	var holder := game.ball_handler
+	var accepted: GameState.PossessionEvent
+	var ended := false
+	var buzzer := false
+	for _step in range(GameState.DEFAULT_POSSESSIONS_PER_SIDE * 2 * 6):
+		if game.is_final:
+			break
+		assert_eq(game.active_side, event_side)
+		assert_eq(game.possession_number, event_round)
+		assert_eq(game.ball_handler, holder)
+		var events := game.step_opponent() if event_side == GameState.Side.OPPONENT else _coach_call(game)
+		assert_false(events.is_empty())
+		for event in events:
+			trace.append("%d/%d %d %s %s %d" % [
+				event.possession_number, event.side, event.kind, event.play_id,
+				event.actor.id if event.actor != null else &"", event.points,
+			])
+			match event.kind:
+				GameState.EventKind.CALL_ACCEPTED:
+					assert_false(ended)
+					assert_eq(event.previous_handler, holder)
+					assert_eq(event.ball_handler, holder)
+					assert_eq(event.handler, holder)
+					assert_eq(event.side, event_side)
+					assert_eq(event.possession_number, event_round)
+					assert_ne(event.play.court_roles, Play.CourtRoles.LEGACY)
+					_assert_roles(event, game)
+					call_counts[event_side] += 1
+					accepted = event
+				GameState.EventKind.SETUP_RESOLVED:
+					assert_eq(event.play.resolution, Play.Resolution.SETUP)
+					assert_eq(event.play_id, accepted.play_id)
+					assert_eq(event.ball_handler, event.receiver if event.receiver != null else holder)
+					assert_null(event.shooter)
+					assert_eq(event.points, 0)
+					holder = event.ball_handler
+				GameState.EventKind.SHOT_MADE, GameState.EventKind.SHOT_MISSED:
+					assert_false(ended)
+					assert_eq(event.play_id, accepted.play_id)
+					assert_eq(event.actor, accepted.shooter)
+					assert_eq(event.ball_handler, accepted.shooter)
+					assert_eq(event.shooter, accepted.receiver if accepted.receiver != null else holder)
+					shot_counts[event_side] += 1
+					score[event_side] += event.points
+					holder = event.ball_handler
+				GameState.EventKind.REBOUND, GameState.EventKind.TURNOVER:
+					assert_eq(event.ball_handler, event.actor)
+					var roster := game.roster if event.side == GameState.Side.PLAYER else game.opponent_roster
+					assert_has(roster, event.actor, "The team taking the ball owns the recipient.")
+					holder = event.ball_handler
+				GameState.EventKind.POSSESSION_ENDED:
+					assert_false(ended)
+					assert_eq(event.possession_number, event_round)
+					assert_eq(event.side, event_side)
+					end_counts[event_side] += 1
+					ended = true
+				GameState.EventKind.POSSESSION_STARTED:
+					assert_true(ended)
+					event_round += int(event_side == GameState.Side.OPPONENT)
+					event_side = GameState.Side.OPPONENT if event_side == GameState.Side.PLAYER else GameState.Side.PLAYER
+					assert_eq(event.possession_number, event_round)
+					assert_eq(event.side, event_side)
+					if event.reason in [GameState.EndReason.DEFENSIVE_REBOUND, GameState.EndReason.FORCED_TURNOVER]:
+						assert_eq(event.ball_handler, holder)
+						assert_true(event.transition_available)
+					else:
+						assert_false(event.transition_available)
+					holder = event.ball_handler
+					ended = false
+				GameState.EventKind.BUZZER:
+					assert_true(ended)
+					assert_eq(event.side, GameState.Side.OPPONENT)
+					assert_eq(event.possession_number, GameState.DEFAULT_POSSESSIONS_PER_SIDE)
+					assert_null(event.ball_handler)
+					buzzer = true
+		assert_eq(game.player_score, score[0])
+		assert_eq(game.opponent_score, score[1])
+	assert_true(buzzer)
 	assert_true(game.is_final)
-	assert_true(replay.is_final)
-	assert_gt(game.opponent_score, 0)
+	assert_eq(end_counts, [8, 8])
+	assert_gt(call_counts[0], 0)
+	assert_gt(call_counts[1], 0)
+	assert_gt(shot_counts[0], 0)
+	assert_gt(shot_counts[1], 0)
+	assert_gt(score[0], 0)
+	assert_gt(score[1], 0)
 	assert_eq(game.play_calls, 0)
 	assert_eq(game.hand, [])
+	assert_eq(game.possession_context.phase, PossessionContext.Phase.INACTIVE)
+	assert_null(game.ball_handler)
+	assert_false(game.possession_context.transition_available)
+	return trace
+
+
+func _coach_call(game: GameState) -> Array[GameState.PossessionEvent]:
+	for index in range(game.hand.size()):
+		for player in game.roster:
+			var preview := game.preview_matchup(index, player)
+			if preview.reason != PlayContext.IllegalReason.NONE:
+				continue
+			var outcome := game.resolve_call(index, player, preview.partner, preview.defender)
+			assert_ne(outcome.result, GameState.PlayResult.ILLEGAL)
+			if outcome.result == GameState.PlayResult.SETUP and game.possession_context.phase == PossessionContext.Phase.SCREEN:
+				AlphaMatch.apply_demo_screen_coverage(game)
+			return outcome.events
+	return game.resolve_end_possession()
+
+
+func _assert_roles(event: GameState.PossessionEvent, game: GameState) -> void:
+	var offense := game.roster if event.side == GameState.Side.PLAYER else game.opponent_roster
+	var defense := game.opponent_roster if event.side == GameState.Side.PLAYER else game.roster
+	assert_has(offense, event.actor, "Every accepted call has an acting player.")
+	assert_has(defense, event.defender, "Every resolved matchup has a defending player.")
+	for player in [event.handler, event.screener, event.passer, event.receiver, event.shooter]:
+		if player != null:
+			assert_has(offense, player, "Every offensive role must belong to the active team.")
+	if event.passer != null:
+		assert_eq(event.passer, event.handler)
+		assert_ne(event.passer, event.receiver)
+	if event.screener != null:
+		assert_ne(event.screener, event.handler)
 
 
 func _opponent_plays_called(game: GameState) -> int:

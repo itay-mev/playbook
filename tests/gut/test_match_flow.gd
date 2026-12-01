@@ -127,8 +127,21 @@ func test_help_read_connects_the_handler_to_a_distinct_shooter() -> void:
 
 
 func test_later_screen_offers_a_handler_finish_through_a_defensive_rebound() -> void:
-	_main._start_game(1)
-	var game: GameState = _main.game
+	# Reuse the opening group so the later stay-home read has the same available counters.
+	var home := Deck.new()
+	var finish := preload("res://resources/plays/finish_drive.tres").duplicate() as Play
+	finish.make_chance = 0.0
+	home.plays = [
+		preload("res://resources/plays/pick_and_roll.tres"),
+		preload("res://resources/plays/kick_out_three.tres"),
+		finish,
+		preload("res://resources/plays/reset_offense.tres"),
+	]
+	var away := Deck.new()
+	away.plays = [Play.new()]
+	var game := GameState.new(_main.game.roster, home, 4, 1, away, _main.game.opponent_roster, false)
+	_main.game = game
+	_main._refresh()
 	var pg := _court.get_player(&"PG")
 	_press("%CallPlay")
 	_finish_animation()
@@ -196,6 +209,62 @@ func test_paid_reset_returns_the_ball_handler_and_roller_to_formation() -> void:
 	_select_play(&"finish_drive")
 	assert_true(_call_play.disabled)
 	assert_eq(_detail.text, "Requires a live screen.")
+
+
+func test_dribble_handoff_exchanges_the_ball_then_restores_set_spacing() -> void:
+	var cards := Deck.new()
+	cards.plays = [preload("res://resources/plays/dribble_handoff.tres")]
+	_main.game = GameState.new(_main.game.roster, cards, 1, 0, null, _main.game.opponent_roster, false)
+	_main._refresh()
+	var pg := _court.get_player(&"PG")
+	var sg := _court.get_player(&"SG")
+	var pg_start := pg.position
+	var sg_start := sg.position
+	_press("%CallPlay")
+	var handoff := _court._sequence_tween
+	handoff.pause()
+	handoff.custom_step(0.28)
+	assert_eq(_court.ball.handler, pg)
+	assert_ne(pg.position, pg_start)
+	assert_ne(sg.position, sg_start)
+	assert_string_contains(_feedback.text, "PG #4 hands off to SG #12")
+	handoff.custom_step(0.25)
+	assert_eq(_court.ball.handler, sg)
+	_finish_animation()
+	assert_eq(_main.game.ball_handler, _main.game.roster[Player.Position.SG])
+	assert_eq(_main.game.possession_context.phase, PossessionContext.Phase.SET)
+	assert_eq(pg.position, pg_start)
+	assert_eq(sg.position, sg_start)
+	assert_eq(_court.ball.handler, sg)
+	assert_false(_main.get_node("%EndPossession").disabled)
+
+
+func test_retained_rebound_restores_set_spacing_after_the_catch() -> void:
+	var pg := _court.get_player(&"PG")
+	var pg_start := pg.position
+	var glass_cleaner := GlassCleaner.new()
+	glass_cleaner.rebound_chance = 1.0
+	_main.game.roster[Player.Position.PG].ability = glass_cleaner
+	var cards := Deck.new()
+	var miss := Play.new()
+	miss.make_chance = 0.0
+	miss.court_roles = Play.CourtRoles.HANDLER
+	cards.plays = [miss]
+	_main.game = GameState.new(_main.game.roster, cards, 1, 0, null, _main.game.opponent_roster, false)
+	_main._refresh()
+	_press("%CallPlay")
+	_finish_current_animation() # The missed shot starts the rebound sequence.
+	var rebound := _court._sequence_tween
+	rebound.pause()
+	rebound.custom_step(0.35)
+	assert_eq(_court.ball.handler, pg)
+	assert_ne(pg.position, pg_start)
+	assert_string_contains(_feedback.text, "PG #4 grabbed the rebound")
+	_finish_animation()
+	assert_eq(_main.game.active_side, GameState.Side.PLAYER)
+	assert_eq(_main.game.possession_context.phase, PossessionContext.Phase.SET)
+	assert_eq(pg.position, pg_start)
+	assert_eq(_court.ball.handler, pg)
 
 
 func test_home_make_hands_off_to_an_away_screen_and_kick_out_at_the_buzzer() -> void:
@@ -309,7 +378,9 @@ func test_away_miss_keeps_the_coach_locked_until_the_home_rebound_and_handoff() 
 	assert_ne(home_sg.position, home_sg_start)
 	_finish_animation() # Home handoff.
 	assert_eq(_court.ball.handler, home_sg)
-	assert_eq(home_sg.position, home_sg_start)
+	assert_eq(home_sg.position, CourtView.TRANSITION_START)
+	assert_true(game.possession_context.transition_available)
+	assert_string_contains(_main.get_node("%CourtRead").text, "Transition available")
 	assert_eq(game.possession_number, 2)
 	assert_false(_main.get_node("%EndPossession").disabled)
 
@@ -323,10 +394,10 @@ func _start_opponent_fixture(away_make_chance: float, rounds: int) -> GameState:
 	var kick := (preload("res://resources/plays/kick_out_three.tres") as Play).duplicate() as Play
 	kick.make_chance = away_make_chance
 	kick.chain_make_bonus = 0.0
-	# The legacy shot is affordable, but the live screen gives the kick-out priority.
+	# The live screen gives the kick-out priority over an affordable generic shot.
 	away_cards.plays = [
 		preload("res://resources/plays/pick_and_roll.tres"),
-		preload("res://resources/plays/baseline_reverse.tres"),
+		Play.new(),
 		kick,
 	]
 	var game := GameState.new(_main.game.roster, home_cards, rounds, 7,
@@ -391,6 +462,7 @@ func test_play_through_the_scene_and_restart_at_a_fresh_tipoff() -> void:
 			played_handoffs.append(beat.team)
 	)
 	var opening_ids := _hand_ids(game)
+	var starting_positions := _court._starting_positions.duplicate()
 	var expected_abilities: Array[Script] = [
 		FloorGeneral, Sharpshooter, Lockdown, GlassCleaner, RimProtector,
 	]
@@ -400,11 +472,13 @@ func test_play_through_the_scene_and_restart_at_a_fresh_tipoff() -> void:
 
 	for possession in range(1, GameState.DEFAULT_POSSESSIONS_PER_SIDE + 1):
 		assert_eq(game.possession_number, possession)
-		if _select_play(&"corner_three") or _select_play(&"fast_break"):
-			_press("%CallPlay")
-			_finish_animation()
-		if not game.is_final and game.possession_number == possession:
-			_press("%EndPossession")
+		for _attempt in range(5):
+			if game.is_final or game.possession_number != possession:
+				break
+			if _select_first_legal_play():
+				_press("%CallPlay")
+			else:
+				_press("%EndPossession")
 			_finish_animation()
 
 	assert_true(game.is_final)
@@ -433,6 +507,13 @@ func test_play_through_the_scene_and_restart_at_a_fresh_tipoff() -> void:
 	assert_true(_main.get_node("%OpeningHelp").visible)
 	assert_false(_main.get_node("%Result").visible)
 	assert_eq(_court.ball.handler, _court.get_player(&"PG"))
+	assert_false(_court.is_playing())
+	assert_false(fresh.possession_context.transition_available)
+	assert_eq(fresh.possession_context.phase, PossessionContext.Phase.SET)
+	assert_null(fresh.possession_context.screener)
+	assert_null(fresh.possession_context.open_teammate)
+	for marker: CourtPlayer in starting_positions:
+		assert_eq(marker.position, starting_positions[marker])
 	for player in fresh.roster:
 		assert_eq(fresh.get_player_heat(player), 0)
 		assert_eq(fresh.get_player_exhaustion(player), 0)
@@ -496,6 +577,15 @@ func _press(path: String) -> void:
 	button.grab_focus()
 	_viewport.push_input(GutInputFactory.action_down("ui_accept"))
 	_viewport.push_input(GutInputFactory.action_up("ui_accept"))
+
+
+func _select_first_legal_play() -> bool:
+	for index in range(_hand.item_count):
+		_hand.select(index)
+		_hand.item_selected.emit(index)
+		if not _call_play.disabled:
+			return true
+	return false
 
 
 func _select_play(play_id: StringName) -> bool:
