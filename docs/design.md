@@ -32,7 +32,7 @@ A roguelike deckbuilder where you're the coach: your deck is your playbook, your
 - Implementation idea: track the last card played each possession — if it was a pick-and-roll, a kick-out three played after it gets a bonus. Synergy via sequencing, no special-casing every pair.
 
 ### Presentation
-- Simulation-style, top-down view of the court (like FIFA's camera). You don't control the players directly.
+- Simulation-style, elevated sideline view of the full court. The camera follows the attacking direction between possessions. You coach from the playbook while the players execute the calls.
 - Flow: you make your decision between plays, then the players execute it on the court.
 - The game needs a system that animates any play you choose — a dynamic player entity slotted into whatever play was called.
 

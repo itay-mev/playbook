@@ -15,6 +15,8 @@ const POST_BLOCK := Vector2(470.0, 168.0)
 const SCREEN_SPOT := Vector2(426.0, 390.0)
 const TRAIL_SPOT := Vector2(390.0, 405.0)
 const TRANSITION_START := Vector2(390.0, 510.0)
+const MIDCOURT := Vector2(390.0, 580.0)
+const CROSSING_PACES := [0.0, 0.13, -0.12, 0.10, -0.10]
 const MISSED_SHOT_BOUNCE := Vector2(458.0, 130.0)
 
 @export var catalog_sequences: Array[PlayAnimationSequence] = []
@@ -22,11 +24,19 @@ const MISSED_SHOT_BOUNCE := Vector2(458.0, 130.0)
 @onready var ball: CourtBall = $Ball
 @onready var _players: Node2D = $Players
 
+var full_court := false
+var attack_direction := -1.0
+var final_rebounder: CourtPlayer:
+	get:
+		return _final_rebounder
+
 var _sequence_tween: Tween
 var _starting_positions: Dictionary[CourtPlayer, Vector2] = {}
 var _offense_team := CourtPlayer.Team.HOME
 var _formation_handler: CourtPlayer
 var _final_rebounder: CourtPlayer
+var _rebound_origin: Vector2
+var _crossing_origins: Dictionary[CourtPlayer, Vector2] = {}
 
 
 func _ready() -> void:
@@ -51,6 +61,7 @@ func reset_formation(handler: CourtPlayer = null) -> void:
 		_final_rebounder.z_index = 0
 		_final_rebounder = null
 	_offense_team = handler.team if handler != null else CourtPlayer.Team.HOME
+	attack_direction = _offense_direction()
 	_formation_handler = handler if handler != null else get_player(&"PG")
 	var destinations := formation_positions(_formation_handler)
 	for player in destinations:
@@ -96,14 +107,16 @@ func play_replay(
 			Action.REBOUND:
 				_append_rebound(actor, beat.duration)
 			Action.HANDOFF:
-				# Both teams attack the displayed basket and swap spots when possession changes.
 				_offense_team = CourtPlayer.Team.AWAY if beat.team == Timeline.Team.AWAY else CourtPlayer.Team.HOME
 				_formation_handler = actor
-				_append_formation(beat.duration, beat.transition_available)
-				if not beat.retains_holder:
-					_append_transfer(actor, 0.30)
+				_append_possession_change(beat, actor)
 			Action.TURNOVER:
 				_append_transfer(actor, beat.duration)
+			Action.BUZZER:
+				if full_court and beat.keep_rebounder_in_front:
+					_sequence_tween.tween_property(ball, "presentation_height", CourtBall.FLOOR_BALL_HEIGHT, beat.duration)
+				else:
+					_sequence_tween.tween_interval(beat.duration)
 			Action.RESET:
 				if play_id == GameState.PG_HANDOFF_ID or (
 					play != null and play.court_roles == Play.CourtRoles.RESET
@@ -152,24 +165,38 @@ func _append_screen_route(
 				elif step.primitive == Primitive.ROLL:
 					mover = actor
 		if mover != null:
-			_sequence_tween.tween_property(mover, "position", step.destination, step.duration)
+			_append_move(mover, step.destination, step.duration)
 			if step.primitive in [Primitive.CUT, Primitive.DRIVE]:
 				_sequence_tween.parallel().tween_method(_bounce_dribble, 0.0, 1.0, step.duration)
 
 
 func _bounce_dribble(progress: float) -> void:
 	if ball.handler != null:
-		ball.position = ball.handler.ball_offset + Vector2.DOWN * sin(progress * PI) * 15.0
+		ball.advance_dribble(progress)
 
 
 func _append_rebound(actor: CourtPlayer, duration: float) -> void:
 	if actor == null:
 		_sequence_tween.tween_interval(duration)
 		return
-	var catch_position := to_local(ball.global_position) - actor.ball_offset
-	_sequence_tween.tween_property(actor, "position", catch_position, duration * 0.55)
+	if full_court:
+		# Rebound approach starts at the current sample, after the shot bounce.
+		_sequence_tween.tween_callback(_start_rebound.bind(actor))
+		_sequence_tween.tween_method(_advance_rebound.bind(actor), 0.0, 1.0, duration * 0.55)
+	else:
+		var catch_position := to_local(ball.global_position) - actor.ball_offset
+		_sequence_tween.tween_property(actor, "position", catch_position, duration * 0.55)
 	_sequence_tween.tween_callback(ball.attach_to.bind(actor))
 	_sequence_tween.tween_interval(duration * 0.45)
+
+
+func _start_rebound(actor: CourtPlayer) -> void:
+	_rebound_origin = actor.position
+
+
+func _advance_rebound(progress: float, actor: CourtPlayer) -> void:
+	var catch_position := to_local(ball.global_position) - actor.ball_offset
+	actor.position = _rebound_origin.lerp(catch_position, progress)
 
 
 func _append_transfer(actor: CourtPlayer, duration: float) -> void:
@@ -180,13 +207,47 @@ func _append_transfer(actor: CourtPlayer, duration: float) -> void:
 		_append_pass(actor, duration)
 
 
+func _append_possession_change(beat: Timeline.Beat, actor: CourtPlayer) -> void:
+	if full_court and not beat.retains_holder:
+		# Pick up the loose ball while the receiving player is still at this end.
+		_append_transfer(actor, 0.30)
+	_append_formation(beat.duration * 2.0 if full_court else beat.duration, beat.transition_available)
+	if not full_court and not beat.retains_holder:
+		_append_transfer(actor, 0.30)
+
+
 func _append_formation(duration: float, in_transition: bool = false) -> void:
-	# The interval makes the new formation readable even if all players are already spaced.
-	_sequence_tween.tween_interval(duration)
 	var destinations := formation_positions(_formation_handler, in_transition)
+	if full_court and attack_direction != _offense_direction():
+		_sequence_tween.tween_callback(_start_crossing.bind(destinations))
+		_sequence_tween.tween_property(self, "attack_direction", _offense_direction(), duration)
+		_sequence_tween.parallel().tween_method(_advance_crossing.bind(destinations), 0.0, 1.0, duration)
+		return
+
+	# Tween origins are sampled at playback time, after preceding moves in this sequence.
+	_sequence_tween.tween_interval(duration)
 	for player in destinations:
-		# Tween origins are sampled at playback time, after preceding moves in this sequence.
 		_sequence_tween.parallel().tween_property(player, "position", destinations[player], duration)
+
+
+func _start_crossing(destinations: Dictionary[CourtPlayer, Vector2]) -> void:
+	for player in destinations:
+		_crossing_origins[player] = player.position
+
+
+func _advance_crossing(progress: float, destinations: Dictionary[CourtPlayer, Vector2]) -> void:
+	var lane_weight := sin(progress * PI)
+	for player in destinations:
+		# A half-turn would converge at midcourt. Defenders run ahead and each slot takes a lane.
+		var role := _role_of(player)
+		var defending := player.team != _offense_team
+		var pace := float(CROSSING_PACES[role]) + (0.105 if defending else -0.105)
+		var leg_progress := clampf(progress + lane_weight * pace, 0.0, 1.0)
+		var point := _crossing_origins[player].lerp(destinations[player], leg_progress)
+		var lane := lerpf(92.0, 688.0, float(role) / float(Player.Position.C))
+		lane += -25.0 if defending else 25.0
+		point.x = lerpf(point.x, lane, lane_weight * 0.86)
+		player.position = point
 
 
 func formation_positions(
@@ -204,7 +265,18 @@ func formation_positions(
 		else:
 			var anchor := get_player(StringName(Player.Position.keys()[role]), CourtPlayer.Team.AWAY)
 			destinations[player] = _starting_positions[anchor]
+		destinations[player] = _at_attack_end(destinations[player])
 	return destinations
+
+
+func _offense_direction() -> float:
+	return -1.0 if _offense_team == CourtPlayer.Team.HOME else 1.0
+
+
+func _at_attack_end(canonical: Vector2) -> Vector2:
+	if full_court and _offense_team == CourtPlayer.Team.AWAY:
+		return 2.0 * MIDCOURT - canonical
+	return canonical
 
 
 func _role_of(player: CourtPlayer) -> Player.Position:
@@ -230,12 +302,21 @@ func _append_shot(
 			0.0, 1.0, 0.18)
 
 	_sequence_tween.tween_callback(ball.begin_flight.bind(self))
-	_sequence_tween.tween_method(ball.advance_shot.bind(to_global(beat.landing)),
+	_sequence_tween.tween_method(ball.advance_shot.bind(to_global(_at_attack_end(beat.landing))),
 		0.0, 1.0, beat.duration - preparation)
 	if beat.shot_result == Timeline.ShotResult.MISS:
-		_sequence_tween.tween_property(ball, "global_position", to_global(MISSED_SHOT_BOUNCE), 0.18)
+		var bounce := to_global(_at_attack_end(MISSED_SHOT_BOUNCE))
+		if full_court:
+			_sequence_tween.tween_callback(ball.begin_flight.bind(self))
+			_sequence_tween.tween_method(ball.advance_miss.bind(bounce), 0.0, 1.0, 0.18)
+		else:
+			_sequence_tween.tween_property(ball, "global_position", bounce, 0.18)
 	_sequence_tween.tween_callback(shot_landed.emit.bind(beat))
-	_sequence_tween.tween_interval(0.55)
+	if full_court and beat.shot_result == Timeline.ShotResult.MAKE:
+		_sequence_tween.tween_method(ball.drop_through_rim, 0.0, 1.0, 0.36)
+		_sequence_tween.tween_interval(0.19)
+	else:
+		_sequence_tween.tween_interval(0.55)
 
 
 func _append_call_movement(
@@ -245,17 +326,17 @@ func _append_call_movement(
 		Play.Motion.DRIVE:
 			_append_move(handler, DRIVE_FINISH, 0.35)
 		Play.Motion.CORNER:
-			var corner := Vector2(700, 92) if receiver.position.x >= HOOP.x else Vector2(80, 92)
+			var corner := Vector2(700, 92) if _at_attack_end(receiver.position).x >= HOOP.x else Vector2(80, 92)
 			_append_move(receiver, corner, 0.42)
 		Play.Motion.RUNOUT:
 			_append_move(handler, Vector2(455, 302), 0.30)
 			_append_move(handler, DRIVE_FINISH, 0.32)
 		Play.Motion.TRAIL:
 			_append_move(handler, Vector2(480, 228), 0.46)
-			_sequence_tween.parallel().tween_property(receiver, "position", TRAIL_SPOT, 0.46)
+			_sequence_tween.parallel().tween_property(receiver, "position", _at_attack_end(TRAIL_SPOT), 0.46)
 		Play.Motion.HANDOFF:
 			_append_move(handler, Vector2(389, 408), 0.45)
-			_sequence_tween.parallel().tween_property(receiver, "position", SCREEN_SPOT, 0.45)
+			_sequence_tween.parallel().tween_property(receiver, "position", _at_attack_end(SCREEN_SPOT), 0.45)
 		Play.Motion.POP:
 			_append_move(handler, Vector2(390, 414), 0.33)
 			_append_move(receiver, SCREEN_SPOT, 0.38)
@@ -273,7 +354,7 @@ func _append_call_movement(
 
 
 func _append_move(actor: CourtPlayer, destination: Vector2, duration: float) -> void:
-	_sequence_tween.tween_property(actor, "position", destination, duration)
+	_sequence_tween.tween_property(actor, "position", _at_attack_end(destination), duration)
 
 
 func _advance_contest(

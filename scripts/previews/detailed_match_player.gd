@@ -43,6 +43,7 @@ const KIT_BASES := [Color("#3c69b6"), Color("#b84953")]
 const KIT_HIGHLIGHTS := [Color("#6094d9"), Color("#e8796b")]
 const KIT_TRIMS := [Color("#acd8f8"), Color("#ffb69c")]
 
+var sideline_facing := false
 var shooting := false:
 	set(value):
 		shooting = value
@@ -88,10 +89,11 @@ func _process(_delta: float) -> void:
 	_previous_position = _marker.position
 	var moving := movement.length_squared() > 0.015
 	var west := _west
+	var lateral := movement.y if sideline_facing else movement.x
 	if shooting or _marker.has_ball:
-		west = false
-	elif absf(movement.x) > 0.15:
-		west = movement.x < 0.0
+		west = sideline_facing and _marker.team == CourtPlayer.Team.HOME
+	elif absf(lateral) > 0.15:
+		west = lateral < 0.0
 	if moving != _moving or west != _west or _carrying != _marker.has_ball or _number != _marker.jersey_number:
 		_moving = moving
 		_west = west
