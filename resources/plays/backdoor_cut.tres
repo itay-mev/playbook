@@ -6,6 +6,7 @@
 script = ExtResource("1_play")
 id = &"backdoor_cut"
 display_name = "Backdoor Cut"
+description = "Cut behind the defense for a close shot."
 call_cost = 1
 points = 2
 make_chance = 0.49

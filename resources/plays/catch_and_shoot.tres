@@ -6,6 +6,7 @@
 script = ExtResource("1_play")
 id = &"catch_and_shoot"
 display_name = "Catch and Shoot"
+description = "Find a spaced teammate for an immediate three."
 call_cost = 2
 points = 3
 make_chance = 0.55

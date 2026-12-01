@@ -6,6 +6,7 @@
 script = ExtResource("1_play")
 id = &"corner_three"
 display_name = "Corner Three"
+description = "Find a spaced teammate in the corner for three."
 call_cost = 2
 points = 3
 make_chance = 0.51

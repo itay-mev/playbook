@@ -6,6 +6,7 @@
 script = ExtResource("1_play")
 id = &"baseline_reverse"
 display_name = "Baseline Reverse"
+description = "Turn along the baseline for a reverse finish."
 call_cost = 1
 points = 2
 make_chance = 0.46

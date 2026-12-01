@@ -6,6 +6,7 @@
 script = ExtResource("1_play")
 id = &"reset_offense"
 display_name = "Reset Offense"
+description = "Re-form the set offense around the selected ball handler."
 resolution = 1
 tags = Array[StringName]([&"reset"])
 court_roles = 5

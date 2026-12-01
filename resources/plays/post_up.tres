@@ -6,6 +6,7 @@
 script = ExtResource("1_play")
 id = &"post_up"
 display_name = "Post Up"
+description = "Feed a teammate in the paint to start a post possession."
 call_cost = 1
 tags = Array[StringName]([&"post"])
 resolution = 1

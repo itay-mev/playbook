@@ -374,12 +374,14 @@ func test_defensive_rebound_lead_handler_hands_off_to_pg_for_one_call() -> void:
 	var wing_id := adapter.player_id(GameState.Side.PLAYER, _wing)
 	var pg_id := adapter.player_id(GameState.Side.PLAYER, _point_guard)
 	var beats := adapter.build_beats(outcome.events, wing_id, Callable())
-	assert_eq(beats.size(), 2)
-	assert_eq(beats[0].action, PossessionReplayAdapter.Timeline.Action.EXCHANGE)
+	assert_eq(beats.size(), 3)
+	assert_eq(beats[0].action, PossessionReplayAdapter.Timeline.Action.PASS)
 	assert_eq(beats[0].actor, wing_id)
 	assert_eq(beats[0].receiver, pg_id)
-	assert_eq(beats[1].action, PossessionReplayAdapter.Timeline.Action.RESET)
+	assert_eq(beats[1].action, PossessionReplayAdapter.Timeline.Action.CATCH)
 	assert_eq(beats[1].actor, pg_id)
+	assert_eq(beats[2].action, PossessionReplayAdapter.Timeline.Action.RESET)
+	assert_eq(beats[2].actor, pg_id)
 
 
 func test_pg_handoff_rejects_pg_holder_or_unavailable_players_without_mutation() -> void:
@@ -464,3 +466,167 @@ func _make_game(plays: Array[Play]) -> GameState:
 	return GameState.new(
 		[_point_guard, _wing, _other_wing, _center], deck, 2, 0, Deck.new(), [_helper],
 	)
+
+
+func test_legal_offers_cover_set_screen_and_outlet_after_hand_exhaustion() -> void:
+	_point_guard.ability = FloorGeneral.new()
+	var game := _make_game([SCREEN, CORNER_THREE, SCREEN])
+	assert_eq(_offer_ids(game), [&"pick_and_roll", &"corner_three", &"isolation_drive", &"post_up"])
+	var screen_offers := _offers_for(game, &"pick_and_roll")
+	assert_eq(screen_offers.size(), 6)
+	var chosen := screen_offers[5]
+	assert_eq(chosen.hand_index, 2, "The second copy keeps its own hand index.")
+	assert_eq(chosen.preview.handler, _point_guard)
+	assert_eq(chosen.participant, _point_guard)
+	assert_eq(chosen.partner, _center)
+	assert_eq(chosen.preview.screener, _center)
+	assert_eq(chosen.cost, 0)
+	assert_eq(chosen.make_percentage, -1)
+	assert_eq(chosen.role_labels, PackedStringArray(["Handler: PG", "Screener: C"]))
+	assert_false(chosen.description.is_empty())
+
+	var outcome := game.resolve_offer(chosen)
+	assert_eq(outcome.result, GameState.PlayResult.SETUP)
+	assert_eq(game.hand, [SCREEN, CORNER_THREE])
+	assert_eq(game.play_calls, 3)
+	assert_eq(game.resolve_offer(chosen).result, GameState.PlayResult.ILLEGAL)
+	assert_eq(_offer_ids(game), [&"finish_drive", &"kick_out_pass", &"reset_offense"])
+	var kick_out := _offers_for(game, &"kick_out_pass")[0]
+	assert_eq(kick_out.preview.passer, _point_guard)
+	assert_eq(kick_out.participant, _wing)
+	assert_eq(kick_out.cost, 1)
+	assert_eq(game.resolve_offer(kick_out).result, GameState.PlayResult.SETUP)
+	assert_eq(game.ball_handler, _wing)
+	assert_eq(_offer_ids(game), [&"return_pass", &"outlet_jumper"])
+	var jumper := _offers_for(game, &"outlet_jumper")[0]
+	assert_eq(jumper.preview.shooter, _wing)
+	assert_eq(jumper.participant, _wing)
+	assert_null(jumper.preview.passer)
+	assert_eq(jumper.make_percentage, 44)
+
+	var empty_hand := _make_game([SCREEN])
+	assert_eq(empty_hand.call_play(0), GameState.PlayResult.SETUP)
+	assert_true(empty_hand.hand.is_empty())
+	assert_eq(_offer_ids(empty_hand), [&"finish_drive", &"kick_out_pass", &"reset_offense"])
+	assert_eq(empty_hand.resolve_end_possession()[0].reason, GameState.EndReason.COACH_ENDED)
+
+
+func test_legal_post_offers_respect_available_receivers_and_per_possession_uses() -> void:
+	var game := _make_game([])
+	var court := game.possession_context
+	assert_true(court.set_passing_lane_blocked(_center, true))
+	assert_eq(_offer_ids(game), [&"isolation_drive"])
+	assert_true(court.set_passing_lane_blocked(_center, false))
+	var entry := _offers_for(game, &"post_up")[0]
+	assert_eq(entry.preview.passer, _point_guard)
+	assert_eq(entry.participant, _center)
+	assert_eq(entry.hand_index, -1)
+	assert_eq(game.resolve_offer(entry).result, GameState.PlayResult.SETUP)
+	assert_eq(game.ball_handler, _center)
+	assert_eq(court.phase, PossessionContext.Phase.POST)
+	assert_eq(_offer_ids(game), [&"baseline_reverse", &"reset_offense"])
+	assert_true(court.set_location(_point_guard, PossessionContext.Location.UNAVAILABLE))
+	var resets := _offers_for(game, &"reset_offense")
+	for reset in resets:
+		assert_ne(reset.participant, _point_guard)
+	assert_eq(game.resolve_offer(resets.back()).result, GameState.PlayResult.SETUP)
+	assert_eq(game.ball_handler, _center)
+	assert_eq(court.phase, PossessionContext.Phase.SET)
+	assert_false(&"post_up" in _offer_ids(game), "The entry cannot be reused as a situational play.")
+
+
+func test_transition_offers_pg_pass_with_real_playback_and_preserve_restrictions() -> void:
+	_point_guard.ability = FloorGeneral.new()
+	var game := _game_after_wing_defensive_rebound([])
+	assert_eq(_offer_ids(game), [
+		&"isolation_drive", &"post_up", &"fast_break", &"trail_three", GameState.PG_HANDOFF_ID,
+	])
+	var handoff := _offers_for(game, GameState.PG_HANDOFF_ID)[0]
+	assert_eq(handoff.play.display_name, "Pass to PG")
+	assert_eq(handoff.cost, 1)
+	assert_eq(handoff.preview.passer, _wing)
+	assert_eq(handoff.participant, _point_guard)
+
+	assert_true(game.possession_context.set_passing_lane_blocked(_point_guard, true))
+	assert_false(GameState.PG_HANDOFF_ID in _offer_ids(game))
+	assert_eq(game.resolve_offer(handoff).result, GameState.PlayResult.ILLEGAL)
+	assert_true(game.possession_context.set_passing_lane_blocked(_point_guard, false))
+	var rng_before := game._rng.state
+	var outcome := game.resolve_offer(handoff)
+	assert_eq(outcome.result, GameState.PlayResult.SETUP)
+	assert_eq(outcome.events[0].ball_handler, _wing)
+	assert_eq(outcome.events[1].ball_handler, _point_guard)
+	assert_eq(game.ball_handler, _point_guard)
+	assert_eq(game.play_calls, 2)
+	assert_eq(game.get_player_exhaustion(_point_guard), 0)
+	assert_eq(_offer_ids(game), [&"isolation_drive", &"post_up"])
+	assert_eq(game._rng.state, rng_before)
+
+
+func test_offer_queries_keep_rng_card_state_and_ability_previews_pure() -> void:
+	_point_guard.ability = FloorGeneral.new()
+	_wing.ability = Sharpshooter.new()
+	var logo: Play = load("res://resources/plays/logo_three.tres")
+	var game := _make_game([CORNER_THREE, logo])
+	var rng_before := game._rng.state
+	var hand_before := game.hand
+	for attempt in range(3):
+		var corners := _offers_for(game, &"corner_three")
+		assert_eq(corners.size(), 2)
+		assert_eq(corners[0].preview.passer, _point_guard)
+		assert_eq(corners[0].preview.shooter, _wing)
+		assert_eq(corners[0].cost, 1)
+		assert_eq(corners[0].make_percentage, roundi(corners[0].preview.make_chance * 100.0))
+		assert_gt(corners[0].make_percentage, corners[1].make_percentage)
+		assert_false(&"logo_three" in _offer_ids(game))
+		assert_eq(game.hand, hand_before)
+		assert_eq(game.play_calls, 3)
+		assert_eq(game.player_score, 0)
+		assert_eq(game.ball_handler, _point_guard)
+		assert_eq(game.get_player_exhaustion(_point_guard), 0)
+		assert_eq(game.get_player_heat(_wing), 0)
+		assert_eq(game._rng.state, rng_before)
+
+	var foreign := _make_game([CORNER_THREE])
+	var other_game_offer := _offers_for(foreign, &"corner_three")[0]
+	assert_eq(game.resolve_offer(other_game_offer).result, GameState.PlayResult.ILLEGAL)
+
+
+func test_offers_filter_unaffordable_cards_and_respect_no_legal_call_and_opponent_turn() -> void:
+	var setup := Play.new()
+	setup.resolution = Play.Resolution.SETUP
+	setup.call_cost = GameState.CALLS_PER_POSSESSION
+	var game := _make_game([setup, CORNER_THREE])
+	assert_eq(game.call_play(0, _point_guard), GameState.PlayResult.SETUP)
+	assert_eq(game.play_calls, 0)
+	assert_true(game.get_legal_call_offers().is_empty())
+	assert_eq(game.resolve_end_possession()[0].reason, GameState.EndReason.NO_LEGAL_CALL)
+
+	var opponent_deck := Deck.new()
+	opponent_deck.plays = [ISOLATION]
+	var manual := GameState.new([_point_guard, _wing], Deck.new(), 1, 0, opponent_deck, [_helper], false)
+	var home_offer := manual.get_legal_call_offers()[0]
+	assert_eq(manual.resolve_end_possession()[0].reason, GameState.EndReason.COACH_ENDED)
+	assert_eq(manual.active_side, GameState.Side.OPPONENT)
+	assert_false(manual.hand.is_empty())
+	assert_true(manual.get_legal_call_offers().is_empty())
+	assert_eq(manual.resolve_offer(home_offer).result, GameState.PlayResult.ILLEGAL)
+	manual.resolve_end_possession()
+	assert_true(manual.is_final)
+	assert_true(manual.get_legal_call_offers().is_empty())
+
+
+func _offer_ids(game: GameState) -> Array[StringName]:
+	var ids: Array[StringName] = []
+	for offer in game.get_legal_call_offers():
+		if offer.play.id not in ids:
+			ids.append(offer.play.id)
+	return ids
+
+
+func _offers_for(game: GameState, play_id: StringName) -> Array[GameState.CallOffer]:
+	var matches: Array[GameState.CallOffer] = []
+	for offer in game.get_legal_call_offers():
+		if offer.play.id == play_id:
+			matches.append(offer)
+	return matches

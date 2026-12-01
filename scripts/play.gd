@@ -8,6 +8,7 @@ enum Motion { NONE, DRIVE, CORNER, RUNOUT, TRAIL, HANDOFF, POP, POST_ENTRY, FADE
 
 @export var id: StringName
 @export var display_name: String
+@export_multiline var description: String
 @export var resolution: Resolution = Resolution.SHOT
 @export_range(1, 3) var call_cost: int = 1:
 	set(value):
