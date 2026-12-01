@@ -13,7 +13,7 @@ Select one of your five starters on the court, use the roster buttons, or press 
 | C #45 | Alabaster | Shaved | Chestnut | Broad | No-show | Rose |
 | Catalog fallback | Golden | Close crop | Ink | Balanced | Ankle | Team issue |
 
-An unknown or empty selection falls back to the configured starter default, then to the catalog default. If both are unavailable, the first remaining entry in that field is used. Every supported field needs at least one entry. Preview edits live in memory for the session.
+An unknown or empty selection falls back to the configured starter default, then to the catalog default. If both are unavailable, the first remaining entry in that field is used. Every supported field needs at least one entry. Standalone preview edits live in memory for the session. From Home, open **Settings → Starting Five** to save changes in the coach profile. **Play** uses those saved home appearances.
 
 ## Campaign setup handoff
 

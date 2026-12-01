@@ -21,6 +21,10 @@ func get_id(starter: int, field: String) -> String:
 	return catalog.resolve(field, _overrides[starter].get(field, ""), defaults.get(field, ""))
 
 
+func get_override_id(starter: int, field: String) -> String:
+	return _overrides[starter].get(field, "")
+
+
 func set_id(starter: int, field: String, id: String) -> void:
 	_overrides[starter][field] = id
 
