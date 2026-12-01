@@ -15,11 +15,15 @@ The arena takes its lit maple, scarlet perimeter lines, and dark seating and apr
 
 The match uses Playbook's adopted code-drawn arena, 32 × 36 layered players, and separate ball renderer. Each player pose uses the same ground anchor at (16, 31). The jersey digits stay upright when the body turns. The [detailed-art comparison](../scenes/previews/detailed_match.tscn) still shares the player and ball renderers.
 
-Edit `home_kit` or `away_kit` on the root of [FullCourtMatch](../scenes/full_court_match.tscn) in the Inspector. Assign a new `PlayerKit` or duplicate the default kit before editing. Code can assign either property before adding the scene to the tree. The default kit resources are [home blue](../resources/player_kits/home.tres) and [away scarlet](../resources/player_kits/away.tres). Each kit supplies the jersey shade, base, highlight, trim, and team footwear. Set a short `legend_name` to include the kit name next to the team in the HUD. Use a light trim color for the jersey and HUD legend. Individual shoe choices take precedence over the kit on the shoe layer.
+Edit `home_kit` or `away_kit` on the root of [FullCourtMatch](../scenes/full_court_match.tscn) in the Inspector. Assign a new `PlayerKit` or duplicate the default kit before editing. Code can assign either property before adding the scene to the tree. The default kit resources are [home blue](../resources/player_kits/home.tres) and [away scarlet](../resources/player_kits/away.tres). Each kit supplies the jersey shade, base, highlight, trim, and team footwear. Use a light trim color for the jersey and the Home or Away label on the scoreboard. Individual shoe choices take precedence over the kit on the shoe layer.
 
 Set `starter_appearances` to a `StarterAppearances` instance before adding the scene to the tree to apply the user's Starting Five profiles. Edit a player's `jersey_number` (0–99) on the corresponding [court marker](../scenes/court.tscn). The player art, replay feedback, and HUD labels share that number.
 
 Future raster art follows the [sprite cleanup and human review workflow](player-style.md#aseprite-review) before approved files enter `assets/sprites/`. The [Sideline/Overhead comparison](broadcast-camera.md) remains available as a development scene.
+
+## Calling plays
+
+During your possession, move the pointer onto the clipboard clamp or focus it with Tab and press Enter or Space. The clipboard slides over the floor and shows the calls you can afford and the players who can run each one. Move the pointer away to retract the hover preview, or click the clamp to hold it open. Select a diagram to see its description, cost, and make chance for a shot. Choose participants if the play has more than one eligible assignment, then select Call Play. Pass to PG appears here when available. End Possession is available even when there are no legal calls.
 
 ## Verification
 
@@ -37,4 +41,4 @@ mkdir -p build/windows
 ./build/windows/basketball-playbook.exe --resolution 960x540 res://scenes/full_court_match.tscn
 ```
 
-At both sizes, call the opening Pick and Roll and Kick-Out Three. Watch the home three land at the left rim and the opponent attack the right rim. Check both teams' uniform colors and upright single- and double-digit numbers at tipoff. Follow the named player and ball through the pan. Check the coach controls while playback runs and the correct rebounder at the next missed shot. Play to the buzzer, confirm the final score and restart. Restart returns the camera to the left end and the home PG to the ball.
+At both sizes, open the clipboard by hovering, clicking, and using the keyboard. Check diagram names, legal role choices, cost, and shot percentage. Call the opening Pick and Roll, choose the center as screener, and follow with Kick-Out Three. Watch the home three land at the left rim and the opponent attack the right rim. Check both teams' uniform colors and upright single- and double-digit numbers at tipoff. Follow the named player and ball through the pan. Check the coach controls while playback runs and the correct rebounder at the next missed shot. Play to the buzzer, confirm the final score and restart. Restart returns the camera to the left end and the home PG to the ball.

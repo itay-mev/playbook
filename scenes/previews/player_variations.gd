@@ -49,8 +49,6 @@ func _ready() -> void:
 	if mode != Mode.PREVIEW:
 		var back_x := 812.0 if mode == Mode.CAMPAIGN_ENTRY else 996.0
 		var back := _add_button("Back", "Back", Rect2(back_x, 39, 118, 40))
-		if mode == Mode.CAMPAIGN_ENTRY:
-			back.tooltip_text = "Discard lineup edits and return to Home"
 		back.pressed.connect(back_requested.emit)
 	for starter: int in Appearances.STARTER_COUNT:
 		var button := _add_button(
@@ -64,7 +62,6 @@ func _ready() -> void:
 			"Court%d" % (starter + 1), "", Rect2(STATIONS[starter] - Vector2(32, 42), Vector2(64, 75))
 		)
 		marker.focus_mode = Control.FOCUS_NONE
-		marker.tooltip_text = "%s · #%d" % [POSITIONS[starter], NUMBERS[starter]]
 		var transparent := StyleBoxEmpty.new()
 		for state: String in ["normal", "pressed", "focus"]:
 			marker.add_theme_stylebox_override(state, transparent)
@@ -86,9 +83,6 @@ func _ready() -> void:
 		editor.position = Vector2(866, 323 + index * 36)
 		editor.size = Vector2(228, 31)
 		editor.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		editor.tooltip_text = FIELD_LABELS[index]
-		if field == "hair_color":
-			editor.tooltip_text = "Shaved keeps this color for the next hairstyle."
 		var entries: Dictionary = appearances.catalog.options[field]
 		for id: String in entries:
 			editor.add_item(entries[id][0])
@@ -162,17 +156,15 @@ func _draw() -> void:
 	_label(Vector2(52, 81), "Starting five", 36, INK)
 	match mode:
 		Mode.CAMPAIGN_ENTRY:
-			_label(Vector2(364, 77), "Review your lineup for Game 1", 17)
+			_label(Vector2(364, 77), "Game 1", 17)
 		Mode.SETTINGS:
-			_label(Vector2(364, 77), "Default lineup appearance", 17)
+			_label(Vector2(364, 77), "Default lineup", 17)
 		Mode.PREVIEW:
 			_label(Vector2(364, 77), "Sprite preview", 17)
 
 	draw_style_box(_box(PANEL, BORDER), Rect2(39, 99, 638, 503))
-	_label(Vector2(54, 134), "Your lineup at match scale", 18, INK)
 	_draw_court()
 	_draw_lineup()
-	_label(Vector2(54, 591), "Select a starter on the floor or press 1–5.", 13)
 
 	draw_style_box(_box(PANEL, BORDER), Rect2(700, 99, 414, 503))
 	_draw_detail()

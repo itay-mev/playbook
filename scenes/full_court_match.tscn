@@ -1,7 +1,317 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=6 format=3]
 
-[ext_resource type="PackedScene" path="res://scenes/main.tscn" id="1_match"]
+[ext_resource type="PackedScene" path="res://scenes/court.tscn" id="1_court"]
 [ext_resource type="Script" path="res://scripts/full_court_match.gd" id="2_broadcast"]
+[ext_resource type="Script" path="res://scripts/presentation/coaching_clipboard.gd" id="3_clipboard"]
 
-[node name="FullCourtMatch" instance=ExtResource("1_match")]
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_score"]
+content_margin_left = 18.0
+content_margin_top = 6.0
+content_margin_right = 18.0
+content_margin_bottom = 7.0
+bg_color = Color(0.105, 0.084, 0.093, 0.96)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.45, 0.32, 0.29, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_left = 4
+corner_radius_bottom_right = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_result"]
+content_margin_left = 28.0
+content_margin_top = 18.0
+content_margin_right = 28.0
+content_margin_bottom = 18.0
+bg_color = Color(0.128, 0.095, 0.1, 0.98)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.65, 0.44, 0.28, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+
+[node name="FullCourtMatch" type="Node2D"]
 script = ExtResource("2_broadcast")
+
+[node name="ArenaLayer" type="CanvasLayer" parent="."]
+
+[node name="CourtArea" type="Control" parent="ArenaLayer"]
+unique_name_in_owner = true
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Background" type="ColorRect" parent="ArenaLayer/CourtArea"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.069, 0.058, 0.077, 1)
+
+[node name="Court" parent="ArenaLayer/CourtArea" instance=ExtResource("1_court")]
+unique_name_in_owner = true
+visible = false
+
+[node name="OverlayLayer" type="CanvasLayer" parent="."]
+layer = 3
+
+[node name="Overlay" type="Control" parent="OverlayLayer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Scoreboard" type="PanelContainer" parent="OverlayLayer/Overlay"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -177.0
+offset_top = 11.0
+offset_right = 177.0
+offset_bottom = 79.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_score")
+
+[node name="Display" type="VBoxContainer" parent="OverlayLayer/Overlay/Scoreboard"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="ScoreLine" type="HBoxContainer" parent="OverlayLayer/Overlay/Scoreboard/Display"]
+layout_mode = 2
+mouse_filter = 2
+alignment = 1
+theme_override_constants/separation = 14
+
+[node name="HomeLegend" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "HOME"
+
+[node name="Score" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(116, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.97, 0.89, 0.74, 1)
+theme_override_font_sizes/font_size = 27
+horizontal_alignment = 1
+
+[node name="AwayLegend" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "AWAY"
+
+[node name="Meta" type="HBoxContainer" parent="OverlayLayer/Overlay/Scoreboard/Display"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Possession" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/Meta"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.89, 0.8, 0.73, 1)
+theme_override_font_sizes/font_size = 14
+
+[node name="Calls" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/Meta"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.75, 0.48, 1)
+theme_override_font_sizes/font_size = 14
+
+[node name="LiveRead" type="VBoxContainer" parent="OverlayLayer/Overlay"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -355.0
+offset_top = 81.0
+offset_right = 355.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="CourtRead" type="Label" parent="OverlayLayer/Overlay/LiveRead"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.89, 0.73, 1)
+theme_override_colors/font_outline_color = Color(0.09, 0.057, 0.071, 1)
+theme_override_constants/outline_size = 7
+theme_override_font_sizes/font_size = 17
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="Feedback" type="Label" parent="OverlayLayer/Overlay/LiveRead"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.93, 0.82, 1)
+theme_override_colors/font_outline_color = Color(0.09, 0.057, 0.071, 1)
+theme_override_constants/outline_size = 7
+theme_override_font_sizes/font_size = 17
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="Clipboard" type="Control" parent="OverlayLayer/Overlay"]
+unique_name_in_owner = true
+visible = false
+offset_bottom = 391.0
+mouse_filter = 1
+script = ExtResource("3_clipboard")
+
+[node name="ClipboardTab" type="Button" parent="OverlayLayer/Overlay/Clipboard"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -84.0
+offset_right = 84.0
+offset_bottom = 52.0
+grow_horizontal = 2
+text = "Open playbook"
+
+[node name="Sheet" type="VBoxContainer" parent="OverlayLayer/Overlay/Clipboard"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 48.0
+offset_top = 53.0
+offset_right = -42.0
+offset_bottom = 358.0
+grow_horizontal = 2
+mouse_filter = 0
+theme_override_constants/separation = 6
+
+[node name="SheetTitle" type="Label" parent="OverlayLayer/Overlay/Clipboard/Sheet"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 21
+text = "Playbook"
+
+[node name="PlayScroll" type="ScrollContainer" parent="OverlayLayer/Overlay/Clipboard/Sheet"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 110)
+layout_mode = 2
+follow_focus = true
+vertical_scroll_mode = 0
+
+[node name="PlayTiles" type="HBoxContainer" parent="OverlayLayer/Overlay/Clipboard/Sheet/PlayScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Notes" type="HBoxContainer" parent="OverlayLayer/Overlay/Clipboard/Sheet"]
+layout_mode = 2
+theme_override_constants/separation = 22
+
+[node name="Read" type="VBoxContainer" parent="OverlayLayer/Overlay/Clipboard/Sheet/Notes"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="PlayDetail" type="Label" parent="OverlayLayer/Overlay/Clipboard/Sheet/Notes/Read"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 2
+
+[node name="CallCost" type="Label" parent="OverlayLayer/Overlay/Clipboard/Sheet/Notes/Read"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+
+[node name="RoleSummary" type="Label" parent="OverlayLayer/Overlay/Clipboard/Sheet/Notes/Read"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 2
+
+[node name="Assignments" type="VBoxContainer" parent="OverlayLayer/Overlay/Clipboard/Sheet/Notes"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ClipboardParticipant" type="OptionButton" parent="OverlayLayer/Overlay/Clipboard/Sheet/Notes/Assignments"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(212, 34)
+layout_mode = 2
+fit_to_longest_item = false
+text_overrun_behavior = 3
+
+[node name="ClipboardPartner" type="OptionButton" parent="OverlayLayer/Overlay/Clipboard/Sheet/Notes/Assignments"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(212, 34)
+layout_mode = 2
+fit_to_longest_item = false
+text_overrun_behavior = 3
+
+[node name="Actions" type="HBoxContainer" parent="OverlayLayer/Overlay/Clipboard/Sheet"]
+layout_mode = 2
+size_flags_vertical = 10
+alignment = 2
+theme_override_constants/separation = 8
+
+[node name="CallPlay" type="Button" parent="OverlayLayer/Overlay/Clipboard/Sheet/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(116, 34)
+layout_mode = 2
+text = "Call Play"
+
+[node name="EndPossession" type="Button" parent="OverlayLayer/Overlay/Clipboard/Sheet/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(138, 34)
+layout_mode = 2
+text = "End Possession"
+
+[node name="ResultPanel" type="PanelContainer" parent="OverlayLayer/Overlay"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -155.0
+offset_top = -119.0
+offset_right = 155.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_result")
+
+[node name="Result" type="VBoxContainer" parent="OverlayLayer/Overlay/ResultPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ResultTitle" type="Label" parent="OverlayLayer/Overlay/ResultPanel/Result"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.75, 0.49, 1)
+theme_override_font_sizes/font_size = 25
+horizontal_alignment = 1
+
+[node name="Restart" type="Button" parent="OverlayLayer/Overlay/ResultPanel/Result"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(124, 34)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Restart"

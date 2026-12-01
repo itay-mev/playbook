@@ -1,6 +1,7 @@
-extends "res://scripts/main.gd"
+extends "res://scripts/match_replay.gd"
 
 const Appearances := preload("res://scripts/starter_appearances.gd")
+const Clipboard := preload("res://scripts/presentation/coaching_clipboard.gd")
 const Arena := preload("res://scripts/full_court_arena.gd")
 const PlayerArt := preload("res://scripts/presentation/broadcast_player.gd")
 const OpponentAppearanceGenerator := preload("res://scripts/opponent_appearance_generator.gd")
@@ -8,6 +9,7 @@ const OpponentAppearanceGenerator := preload("res://scripts/opponent_appearance_
 const HELD_BALL_OFFSET := Vector2(-1, 44)
 const SHOT_BALL_OFFSET := Vector2(1, 42)
 const AWAY_APPEARANCE_ORDER := [2, 4, 0, 1, 3]
+const ARENA_CROP_HEIGHT := 340.0
 
 @export var home_kit: PlayerKit = PlayerArt.HOME_KIT
 @export var away_kit: PlayerKit = PlayerArt.AWAY_KIT
@@ -15,6 +17,10 @@ const AWAY_APPEARANCE_ORDER := [2, 4, 0, 1, 3]
 var starter_appearances: Appearances
 ## Null keeps the default standalone lineup. This seed is independent of the gameplay seed.
 var opponent_appearance_seed: Variant = null
+
+@onready var _area: Control = %CourtArea
+@onready var _clipboard: Clipboard = %Clipboard
+
 var _arena: Arena
 var _shooter: PlayerArt
 
@@ -24,17 +30,17 @@ func _ready() -> void:
 	_court.ball.uses_floor_projection = true
 	_court.hide()
 
-	var area := _court.get_parent() as Control
-	area.clip_contents = true
 	_arena = Arena.new()
 	_arena.name = "BroadcastArena"
 	_arena.court = _court
 	_arena.home_kit = home_kit if home_kit != null else PlayerArt.HOME_KIT
 	_arena.away_kit = away_kit if away_kit != null else PlayerArt.AWAY_KIT
-	_apply_kit_legend(%HomeLegend, "You", _arena.home_kit)
-	_apply_kit_legend(%AwayLegend, "Opponent", _arena.away_kit)
-	area.add_child(_arena)
-	area.move_child(_arena, _court.get_index() + 1)
+	%HomeLegend.add_theme_color_override("font_color", _arena.home_kit.trim)
+	%AwayLegend.add_theme_color_override("font_color", _arena.away_kit.trim)
+	_area.add_child(_arena)
+	_area.resized.connect(_fit_arena)
+	_fit_arena()
+	_clipboard.play_committed.connect(_on_play_committed)
 
 	var home := starter_appearances if starter_appearances != null else Appearances.new()
 	var slots := Player.Position.keys()
@@ -48,10 +54,78 @@ func _ready() -> void:
 	_arena.update_projection()
 
 
-func _apply_kit_legend(label: Label, side: String, kit: PlayerKit) -> void:
-	var kit_name := kit.legend_name.strip_edges()
-	label.text = side if kit_name.is_empty() else "%s · %s" % [side, kit_name]
-	label.add_theme_color_override("font_color", kit.trim)
+func _fit_arena() -> void:
+	var frame := Arena.CameraProjection.FRAME_SIZE
+	# Keep the near and far sidelines visible when a window is wider than the broadcast crop.
+	var zoom := minf(_area.size.x / frame.x, _area.size.y / ARENA_CROP_HEIGHT)
+	_arena.scale = Vector2.ONE * zoom
+	_arena.position = Vector2(
+		(_area.size.x - frame.x * zoom) * 0.5,
+		_area.size.y * 0.48 - Arena.CameraProjection.FRAME_CENTER.y * zoom,
+	).round()
+
+
+func _refresh(selection: int = 0) -> void:
+	%ResultPanel.visible = game.is_final
+	super._refresh(selection)
+	_score.show()
+	_calls.text = "%d Call%s" % [game.play_calls, "" if game.play_calls == 1 else "s"]
+	_clipboard.set_active(_coach_can_act())
+	if _coach_can_act():
+		_clipboard.present(game.get_legal_call_offers(), selection, _starter_label)
+
+
+func _focus_coaching_entry() -> void:
+	_clipboard.focus_entry()
+
+
+func _set_playback_input(locked: bool) -> void:
+	super._set_playback_input(locked)
+	if locked:
+		_clipboard.set_active(false)
+
+
+func _on_play_committed(offer: GameState.CallOffer) -> void:
+	if not _coach_can_act():
+		return
+	_capture_score()
+	var outcome := game.resolve_offer(offer)
+	if outcome.result == GameState.PlayResult.ILLEGAL:
+		_refresh(offer.hand_index)
+		return
+	_start_playback(outcome.events, maxi(offer.hand_index, 0))
+
+
+func _show_possession(quarter: int, quarter_possession_number: int, side: int) -> void:
+	if game.is_final and not _playback_locked:
+		_possession.text = "FINAL"
+		return
+	_possession.text = "Q%d  ·  %s ball  ·  %d/%d" % [
+		quarter, _side_name(side), quarter_possession_number, game.possessions_per_side_per_quarter,
+	]
+
+
+func _side_name(side: int) -> String:
+	return "Away" if side == GameState.Side.OPPONENT else "Home"
+
+
+func _starter_label(player: Player, side: int = GameState.Side.PLAYER) -> String:
+	var label := super._starter_label(player, side)
+	if side == GameState.Side.OPPONENT and label.begins_with("Opponent "):
+		return "Away " + label.trim_prefix("Opponent ")
+	return label
+
+
+func _update_score(player_score: int, opponent_score: int) -> void:
+	_score.text = "%d  –  %d" % [player_score, opponent_score]
+
+
+func _show_final_result() -> void:
+	if game.player_score == game.opponent_score:
+		_result_title.text = "Tie game"
+	else:
+		_result_title.text = "Home wins" if game.player_score > game.opponent_score else "Away wins"
+	_restart.grab_focus()
 
 
 func _bind_replay_rosters() -> void:
