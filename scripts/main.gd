@@ -1,5 +1,8 @@
 extends Node2D
 
+const Timeline := PossessionReplayAdapter.Timeline
+const Action := Timeline.Action
+
 var game: GameState
 
 @onready var _score: Label = %Score
@@ -27,8 +30,11 @@ var game: GameState
 var _preferred_shooter: int
 var _preferred_screener: int
 var _pending_events: Array[GameState.PossessionEvent] = []
-var _pending_shot: GameState.PossessionEvent
-var _previous_handler: Player
+var _replay_adapter: PossessionReplayAdapter
+var _replay_markers: Dictionary[StringName, CourtPlayer] = {}
+var _replay_players: Dictionary[StringName, Player] = {}
+var _replay_ids: Dictionary[CourtPlayer, StringName] = {}
+var _playing_event: GameState.PossessionEvent
 var _pending_selection: int
 var _displayed_player_score: int
 var _displayed_opponent_score: int
@@ -42,7 +48,7 @@ func _ready() -> void:
 	_call_play.pressed.connect(_on_call_play)
 	_end_possession.pressed.connect(_on_end_possession)
 	_restart.pressed.connect(_on_restart)
-	_court.shot_ready.connect(_on_shot_ready)
+	_court.beat_started.connect(_on_beat_started)
 	_court.shot_landed.connect(_on_shot_landed)
 	_court.sequence_completed.connect(_on_sequence_completed)
 	_start_game()
@@ -55,9 +61,9 @@ func _on_restart() -> void:
 
 func _start_game(seed: int = 0) -> void:
 	_pending_events.clear()
-	_pending_shot = null
-	_previous_handler = null
+	_playing_event = null
 	game = AlphaMatch.start([], seed, false)
+	_bind_replay_rosters()
 	_court.reset_formation(_court_player(game.ball_handler, game.active_side))
 	_preferred_shooter = Player.Position.PG
 	_preferred_screener = Player.Position.C
@@ -331,127 +337,77 @@ func _advance_playback() -> void:
 			if _pending_events.is_empty():
 				break
 		var event: GameState.PossessionEvent = _pending_events.pop_front()
-		match event.kind:
-			GameState.EventKind.CALL_ACCEPTED:
-				_previous_handler = event.previous_handler
-			GameState.EventKind.SETUP_RESOLVED:
-				if _play_setup(event):
-					return
-			GameState.EventKind.SHOT_MADE, GameState.EventKind.SHOT_MISSED:
-				if _play_shot(event):
-					return
-			GameState.EventKind.REBOUND, GameState.EventKind.TURNOVER:
-				if _play_ball_transfer(event):
-					return
-			GameState.EventKind.POSSESSION_STARTED:
-				if _play_handoff(event):
-					return
+		var holder: StringName = _replay_ids.get(_court.ball.handler, &"")
+		var beats := _replay_adapter.build_beats([event], holder, _shot_target)
+		if beats.is_empty():
+			continue
+		_playing_event = event
+		var defense := GameState.Side.PLAYER if event.side == GameState.Side.OPPONENT else GameState.Side.OPPONENT
+		_court.play_replay(beats, event.play_id, _replay_markers, event.play, _court_player(event.defender, defense))
+		return
 
-	_previous_handler = null
+	_playing_event = null
 	_set_playback_input(false)
 	_refresh(_pending_selection)
 	if _coach_can_act():
 		_hand.grab_focus()
 
 
-func _play_setup(event: GameState.PossessionEvent) -> bool:
-	var handler := _court_player(event.handler, event.side)
-	if handler == null:
-		return false
-	var phase := event.play.setup_phase
-	if phase == PossessionContext.Phase.SCREEN and event.side == GameState.Side.PLAYER:
-		AlphaMatch.apply_demo_screen_coverage(game)
-	if event.passer != null:
-		var receiver := _court_player(event.receiver, event.side)
-		if receiver == null:
-			return false
-		_show_pass(event.passer, event.receiver, event.side)
-		_court.play_pass(event.play_id, handler, receiver, phase == PossessionContext.Phase.SET)
-		return true
-	if phase == PossessionContext.Phase.SET:
-		_feedback.text = "%s resets the offense." % _starter_label(event.handler, event.side)
-		_court.play_reset(event.play_id, handler)
-		return true
-	var screener := _court_player(event.screener, event.side)
-	if screener == null:
-		return false
-	var bindings: Dictionary[StringName, CourtPlayer] = {&"handler": handler, &"screener": screener}
-	if not _court.play_named(event.play, bindings):
-		return false
-	_feedback.text = "%s sets a screen for %s." % [
-		_starter_label(event.screener, event.side), _starter_label(event.handler, event.side),
-	]
-	return true
+func _shot_target(event: GameState.PossessionEvent) -> Vector2:
+	return CourtView.HOOP if event.kind == GameState.EventKind.SHOT_MADE else CourtView.HOOP + Vector2(22, -10)
 
 
-func _play_shot(event: GameState.PossessionEvent) -> bool:
-	_pending_shot = event
-	var shooter := _court_player(event.shooter, event.side)
-	if shooter == null:
-		_on_shot_landed()
-		return false
-	var source := event.passer
-	if event.play.court_roles == Play.CourtRoles.LEGACY and _previous_handler != event.shooter:
-		source = _previous_handler
-	var passer := _court_player(source, event.side)
-	if passer != null:
-		_show_pass(source, event.shooter, event.side)
-	else:
-		_feedback.text = "%s runs %s." % [_starter_label(event.shooter, event.side), event.play.display_name]
-	var defense := GameState.Side.PLAYER if event.side == GameState.Side.OPPONENT else GameState.Side.OPPONENT
-	_court.play_shot(event.play, shooter, passer, event.kind == GameState.EventKind.SHOT_MADE,
-		_court_player(event.defender, defense))
-	return true
+func _on_beat_started(beat: Timeline.Beat) -> void:
+	var event := _playing_event
+	var side := event.side
+	var actor := _replay_label(beat.actor, side)
+	match beat.action:
+		Action.SCREEN:
+			if side == GameState.Side.PLAYER:
+				AlphaMatch.apply_demo_screen_coverage(game)
+			var holder: StringName = _replay_ids.get(_court.ball.handler, &"")
+			_feedback.text = "%s sets a screen for %s." % [actor, _replay_label(holder, side)]
+		Action.PASS:
+			_feedback.text = "%s passes to %s." % [actor, _replay_label(beat.receiver, side)]
+		Action.CATCH:
+			var shooting := event.play.resolution == Play.Resolution.SHOT
+			_feedback.text = "%s catches and shoots." % actor if shooting else "%s catches the pass." % actor
+		Action.SHOT:
+			if event.passer == null:
+				_feedback.text = "%s runs %s." % [actor, event.play.display_name]
+		Action.REBOUND:
+			if not beat.actor.is_empty():
+				_feedback.text += " %s grabbed the rebound." % actor
+		Action.TURNOVER:
+			var loser := "You" if beat.team == Timeline.Team.AWAY else "Opponent"
+			_feedback.text = "%s turned the ball over." % loser
+		Action.HANDOFF:
+			_show_handoff(event)
+		Action.RESET:
+			_feedback.text = "%s resets the offense." % actor
 
 
-func _show_pass(passer: Player, receiver: Player, side: int) -> void:
-	_feedback.text = "%s passes to %s." % [_starter_label(passer, side), _starter_label(receiver, side)]
-
-
-func _on_shot_ready() -> void:
-	_feedback.text = "%s catches and shoots." % _starter_label(_pending_shot.shooter, _pending_shot.side)
-
-
-func _on_shot_landed() -> void:
-	var shot := _pending_shot
-	var shooter := _starter_label(shot.shooter, shot.side)
-	if shot.kind == GameState.EventKind.SHOT_MADE:
-		if shot.side == GameState.Side.PLAYER:
+func _on_shot_landed(shot: Timeline.Beat) -> void:
+	var shooter := _replay_label(shot.actor, _playing_event.side)
+	var play_name := _playing_event.play.display_name
+	if shot.shot_result == Timeline.ShotResult.MAKE:
+		if shot.team == Timeline.Team.HOME:
 			_displayed_player_score += shot.points
 		else:
 			_displayed_opponent_score += shot.points
 		_update_score(_displayed_player_score, _displayed_opponent_score)
-		_feedback.text = "%s made %s for %d points." % [shooter, shot.play.display_name, shot.points]
+		_feedback.text = "%s made %s for %d points." % [shooter, play_name, shot.points]
 	else:
-		_feedback.text = "%s missed %s." % [shooter, shot.play.display_name]
-	_pending_shot = null
+		_feedback.text = "%s missed %s." % [shooter, play_name]
 
 
-func _play_ball_transfer(event: GameState.PossessionEvent) -> bool:
-	var receiver := _court_player(event.actor, event.side)
-	if event.kind == GameState.EventKind.REBOUND:
-		if receiver != null:
-			_feedback.text += " %s grabbed the rebound." % _starter_label(event.actor, event.side)
-	else:
-		_feedback.text = "You turned the ball over." if event.side == GameState.Side.OPPONENT else "Opponent turned the ball over."
-	if receiver == null:
-		return false
-	_court.play_ball_transfer(event.play_id, receiver, event.kind == GameState.EventKind.REBOUND)
-	return true
-
-
-func _play_handoff(event: GameState.PossessionEvent) -> bool:
+func _show_handoff(event: GameState.PossessionEvent) -> void:
 	_pending_selection = 0
 	_show_possession(event.possession_number, event.side)
 	if event.side == GameState.Side.OPPONENT:
 		_opening_help.hide()
 		_court_read.text = "Opponent possession"
 		_calls.hide()
-	var handler := _court_player(event.ball_handler, event.side)
-	if handler == null:
-		return false
-	_court.play_handoff(handler)
-	return true
 
 
 func _on_sequence_completed(_play_id: StringName) -> void:
@@ -467,18 +423,48 @@ func _selected_player(control: OptionButton) -> Player:
 	return null if control.selected < 0 else game.roster[control.get_selected_id()]
 
 
-func _court_player(player: Player, side: int) -> CourtPlayer:
-	if player == null:
-		return null
+func _bind_replay_rosters() -> void:
+	_replay_adapter = PossessionReplayAdapter.new(game.roster, game.opponent_roster)
+	_replay_markers.clear()
+	_replay_players.clear()
+	_replay_ids.clear()
+	_bind_replay_team(game.roster, GameState.Side.PLAYER)
+	_bind_replay_team(game.opponent_roster, GameState.Side.OPPONENT)
+
+
+func _bind_replay_team(roster: Array[Player], side: GameState.Side) -> void:
 	var team := CourtPlayer.Team.AWAY if side == GameState.Side.OPPONENT else CourtPlayer.Team.HOME
-	return _court.get_player(StringName(Player.Position.keys()[player.position]), team)
+	var slots := Player.Position.keys()
+	for player in roster:
+		var id := _replay_adapter.player_id(side, player)
+		if id.is_empty() or _replay_players.has(id):
+			continue
+		_replay_players[id] = player
+		var marker := _court.get_player(slots[player.position], team)
+		if _replay_ids.has(marker):
+			for slot in slots:
+				var alternate := _court.get_player(slot, team)
+				if not _replay_ids.has(alternate):
+					marker = alternate
+					break
+		if marker != null and not _replay_ids.has(marker):
+			_replay_markers[id] = marker
+			_replay_ids[marker] = id
+
+
+func _court_player(player: Player, side: int) -> CourtPlayer:
+	return _replay_markers.get(_replay_adapter.player_id(side, player))
+
+
+func _replay_label(id: StringName, side: int) -> String:
+	return _starter_label(_replay_players.get(id), side)
 
 
 func _starter_label(player: Player, side: int = GameState.Side.PLAYER) -> String:
 	if player == null:
 		return "Opponent" if side == GameState.Side.OPPONENT else "You"
 	var marker := _court_player(player, side)
-	return "%s #%d" % [player.display_name, marker.jersey_number]
+	return "%s #%d" % [player.display_name, marker.jersey_number] if marker != null else player.display_name
 
 
 func _set_playback_input(locked: bool) -> void:

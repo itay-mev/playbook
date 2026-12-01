@@ -60,7 +60,7 @@ func test_home_screen_and_kick_out_make_then_away_miss_and_named_board() -> void
 	var replay := _replay(adapter, events, guard, move_for_beat)
 	assert_eq(_actions(replay), [
 		Action.DRIBBLE, Action.SCREEN, Action.ROLL, Action.PASS, Action.CATCH,
-		Action.SHOT, Action.HANDOFF, Action.SHOT, Action.REBOUND,
+		Action.SHOT, Action.HANDOFF, Action.SHOT, Action.REBOUND, Action.HANDOFF,
 	])
 	assert_eq(replay.beats[0].actor, guard)
 	assert_eq(replay.beats[1].actor, center)
@@ -96,6 +96,9 @@ func test_home_screen_and_kick_out_make_then_away_miss_and_named_board() -> void
 	_step(replay, 1)
 	assert_eq(replay.holder, guard)
 	assert_eq(replay.score, Vector2i(game.player_score, game.opponent_score))
+	assert_true(replay.current_beat().retains_holder)
+	_step(replay, 1)
+	assert_eq(replay.holder, guard)
 	assert_null(replay.current_beat())
 
 
@@ -104,17 +107,22 @@ func test_end_possession_replays_away_screen_pass_and_score_delta() -> void:
 	var adapter := PossessionReplayAdapter.new(game.roster, game.opponent_roster)
 	var replay := _replay(adapter, game.resolve_end_possession(), _home_id(adapter, _guard))
 	assert_eq(_actions(replay), [
-		Action.TURNOVER, Action.DRIBBLE, Action.SCREEN, Action.ROLL, Action.PASS,
+		Action.TURNOVER, Action.HANDOFF, Action.DRIBBLE, Action.SCREEN, Action.ROLL, Action.PASS,
 		Action.CATCH, Action.SHOT, Action.HANDOFF,
 	])
 	assert_eq(replay.beats[0].actor, _away_id(adapter, _away_guard))
 	assert_eq(replay.beats[0].team, Timeline.Team.AWAY)
 	assert_eq(replay.beats[1].actor, _away_id(adapter, _away_guard))
-	assert_eq(replay.beats[2].actor, _away_id(adapter, _away_center))
+	assert_true(replay.beats[1].retains_holder)
+	assert_eq(replay.beats[2].actor, _away_id(adapter, _away_guard))
 	assert_eq(replay.beats[3].actor, _away_id(adapter, _away_center))
-	assert_eq(replay.beats[4].actor, _away_id(adapter, _away_guard))
-	assert_eq(replay.beats[4].receiver, _away_id(adapter, _away_wing))
-	assert_eq(replay.beats[6].actor, _away_id(adapter, _away_wing))
+	assert_eq(replay.beats[4].actor, _away_id(adapter, _away_center))
+	assert_eq(replay.beats[5].actor, _away_id(adapter, _away_guard))
+	assert_eq(replay.beats[5].receiver, _away_id(adapter, _away_wing))
+	assert_eq(replay.beats[7].actor, _away_id(adapter, _away_wing))
+	_step(replay, 1)
+	replay.advance(0.15)
+	assert_eq(replay.holder, _away_id(adapter, _away_guard))
 	_step(replay, 6)
 	assert_eq(replay.holder, _away_id(adapter, _away_wing))
 	replay.advance(0.4)
@@ -141,7 +149,7 @@ func test_outlet_and_return_end_at_catch_and_rejected_pass_has_no_beats() -> voi
 	var events := outlet.events.duplicate()
 	events.append_array(returned.events)
 	var replay := _replay(adapter, events, _home_id(adapter, _guard))
-	assert_eq(_actions(replay), [Action.PASS, Action.CATCH, Action.PASS, Action.CATCH])
+	assert_eq(_actions(replay), [Action.PASS, Action.CATCH, Action.PASS, Action.CATCH, Action.RESET])
 	assert_eq(replay.beats[0].actor, _home_id(adapter, _guard))
 	assert_eq(replay.beats[0].receiver, _home_id(adapter, _wing))
 	assert_eq(replay.beats[2].actor, _home_id(adapter, _wing))
@@ -165,11 +173,11 @@ func test_turnover_interrupts_an_accepted_passing_shot() -> void:
 	assert_eq(kick.events[0].passer, _guard)
 	assert_eq(kick.events[0].receiver, _wing)
 	var replay := _replay(adapter, kick.events, _home_id(adapter, _guard))
-	assert_eq(_actions(replay), [Action.TURNOVER, Action.SHOT, Action.HANDOFF])
+	assert_eq(_actions(replay), [Action.TURNOVER, Action.HANDOFF, Action.SHOT, Action.HANDOFF])
 	assert_eq(replay.beats[0].actor, _away_id(adapter, _away_wing))
 	_step(replay, 1)
 	assert_eq(replay.holder, _away_id(adapter, _away_wing))
-	assert_eq(replay.beats[1].team, Timeline.Team.AWAY)
+	assert_eq(replay.beats[2].team, Timeline.Team.AWAY)
 	assert_eq(game.player_score, 0)
 
 
@@ -202,11 +210,11 @@ func test_anonymous_shooter_still_scores_and_anonymous_rebound_stays_loose() -> 
 	var first := _home_id(adapter, _guard)
 	var scoring := _replay(adapter, scoring_game.resolve_call(0).events, first)
 	var rebounding := _replay(adapter, rebound_game.resolve_call(0).events, first)
-	assert_eq(_actions(scoring), [Action.SHOT])
+	assert_eq(_actions(scoring), [Action.SHOT, Action.HANDOFF])
 	assert_eq(scoring.current_beat().actor, &"")
 	_step(scoring, 1)
 	assert_eq(scoring.score, Vector2i(scoring_game.player_score, 0))
-	assert_eq(_actions(rebounding), [Action.SHOT, Action.REBOUND])
+	assert_eq(_actions(rebounding), [Action.SHOT, Action.REBOUND, Action.HANDOFF])
 	assert_eq(rebounding.beats[1].actor, &"")
 	assert_eq(rebounding.beats[1].team, Timeline.Team.AWAY)
 	_step(rebounding, 2)
@@ -220,8 +228,8 @@ func test_buzzer_clears_last_named_board_and_restart_replays_it() -> void:
 	var events := game.resolve_end_possession()
 	assert_true(game.is_final)
 	var replay := _replay(adapter, events, first)
-	assert_eq(_actions(replay), [Action.TURNOVER, Action.SHOT, Action.REBOUND, Action.BUZZER])
-	_step(replay, 3)
+	assert_eq(_actions(replay), [Action.TURNOVER, Action.HANDOFF, Action.SHOT, Action.REBOUND, Action.BUZZER])
+	_step(replay, 4)
 	assert_eq(replay.holder, first)
 	_step(replay, 1)
 	assert_eq(replay.holder, &"")

@@ -30,7 +30,7 @@ func test_kick_out_feedback_wraps_and_the_legacy_opponent_shot_plays() -> void:
 	call_play.pressed.emit()
 	var shot := court._sequence_tween
 	shot.pause()
-	shot.custom_step(1.30)
+	shot.custom_step(1.65)
 	await wait_process_frames(3)
 
 	assert_eq(
