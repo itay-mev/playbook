@@ -9,6 +9,9 @@ const DETAIL_BALL_OFFSET := Vector2(34, -20)
 const SHOT_BALL_OFFSET := Vector2(30, -37)
 const AWAY_APPEARANCE_ORDER := [2, 4, 0, 1, 3]
 
+var starter_appearances: Appearances
+var show_art_comparison := true
+
 var _arena: ArenaArt
 var _ball_art: BallArt
 var _player_art: Dictionary[CourtPlayer, PlayerArt] = {}
@@ -23,7 +26,7 @@ func _ready() -> void:
 	_court.add_child(_arena)
 	_court.move_child(_arena, 0)
 
-	var home := Appearances.new()
+	var home := starter_appearances if starter_appearances != null else Appearances.new()
 	var away := Appearances.new()
 	var slots := Player.Position.keys()
 	for slot: int in slots.size():
@@ -38,6 +41,7 @@ func _ready() -> void:
 	_comparison = CheckButton.new()
 	_comparison.name = "CompareOriginalArt"
 	_comparison.text = "Original art"
+	_comparison.visible = show_art_comparison
 	_comparison.tooltip_text = "Compare the regular court and markers in the current match."
 	%Calls.get_parent().add_child(_comparison)
 	_comparison.toggled.connect(func(original: bool) -> void: _set_detailed(not original))

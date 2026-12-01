@@ -2,8 +2,8 @@ config_version=5
 
 [application]
 
-config/name="Basketball Playbook"
-run/main_scene="res://scenes/main.tscn"
+config/name="Playbook"
+run/main_scene="res://scenes/home.tscn"
 config/features=PackedStringArray("4.5", "GL Compatibility")
 
 [display]

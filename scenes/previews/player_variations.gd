@@ -1,5 +1,8 @@
 extends Control
 
+signal appearance_changed
+signal back_requested
+
 const Appearances := preload("res://scripts/starter_appearances.gd")
 const Catalog := preload("res://scripts/player_appearance_catalog.gd")
 const Sprite := preload("res://scenes/previews/player_variation_sprite.gd")
@@ -30,7 +33,8 @@ const FIELD_LABELS: Array[String] = [
 ]
 const POSE_NAMES: Array[String] = ["Ready", "Moving", "Shot"]
 
-var _appearances := Appearances.new()
+var show_back := false
+var appearances := Appearances.new()
 var _selected := 0
 var _pose := Sprite.Pose.READY
 var _starters: Array[Button] = []
@@ -40,6 +44,9 @@ var _editors: Array[OptionButton] = []
 
 func _ready() -> void:
 	theme = _make_theme()
+	if show_back:
+		var back := _add_button("Back", "Back", Rect2(996, 39, 118, 40))
+		back.pressed.connect(back_requested.emit)
 	for starter: int in Appearances.STARTER_COUNT:
 		var button := _add_button(
 			"Starter%d" % (starter + 1), "%s    #%d" % [POSITIONS[starter], NUMBERS[starter]],
@@ -77,7 +84,7 @@ func _ready() -> void:
 		editor.tooltip_text = FIELD_LABELS[index]
 		if field == "hair_color":
 			editor.tooltip_text = "Shaved keeps this color for the next hairstyle."
-		var entries: Dictionary = _appearances.catalog.options[field]
+		var entries: Dictionary = appearances.catalog.options[field]
 		for id: String in entries:
 			editor.add_item(entries[id][0])
 			editor.set_item_metadata(editor.item_count - 1, id)
@@ -88,6 +95,8 @@ func _ready() -> void:
 	var reset := _add_button("ResetStarter", "Reset starter", Rect2(966, 553, 128, 33))
 	reset.pressed.connect(_reset_starter)
 	_refresh()
+	if show_back:
+		_starters[0].grab_focus()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -110,14 +119,16 @@ func _select_pose(pose: Sprite.Pose) -> void:
 
 
 func _reset_starter() -> void:
-	_appearances.reset(_selected)
+	appearances.reset(_selected)
 	_refresh()
+	appearance_changed.emit()
 
 
 func _set_variant(item: int, field_index: int) -> void:
 	var id: String = _editors[field_index].get_item_metadata(item)
-	_appearances.set_id(_selected, Catalog.FIELDS[field_index], id)
+	appearances.set_id(_selected, Catalog.FIELDS[field_index], id)
 	queue_redraw()
+	appearance_changed.emit()
 
 
 func _refresh() -> void:
@@ -127,7 +138,7 @@ func _refresh() -> void:
 		_poses[pose].set_pressed_no_signal(pose == _pose)
 	for field_index: int in _editors.size():
 		var editor := _editors[field_index]
-		var id := _appearances.get_id(_selected, Catalog.FIELDS[field_index])
+		var id := appearances.get_id(_selected, Catalog.FIELDS[field_index])
 		for item: int in editor.item_count:
 			if editor.get_item_metadata(item) == id:
 				editor.select(item)
@@ -138,7 +149,7 @@ func _refresh() -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BACKGROUND)
 	draw_rect(Rect2(39, 33, 3, 47), ACCENT)
-	_label(Vector2(54, 47), "BASKETBALL PLAYBOOK", 13, ACCENT)
+	_label(Vector2(54, 47), "PLAYBOOK", 13, ACCENT)
 	_label(Vector2(52, 81), "Starting five", 36, INK)
 	_label(Vector2(364, 77), "Sprite preview", 17)
 
@@ -178,7 +189,7 @@ func _draw_lineup() -> void:
 		var anchor := STATIONS[starter]
 		var selected := starter == _selected
 		Sprite.draw_player(
-			self, anchor, _appearances, starter, HOME_KIT, NUMBERS[starter], _pose,
+			self, anchor, appearances, starter, HOME_KIT, NUMBERS[starter], _pose,
 			starter > 2, selected
 		)
 		var badge := Rect2(anchor + Vector2(-25, 13), Vector2(50, 19))
@@ -194,7 +205,7 @@ func _draw_detail() -> void:
 	draw_style_box(_box(INSET, BORDER), Rect2(721, 148, 373, 106))
 	var anchor := Vector2(802, 231)
 	Sprite.draw_player(
-		self, anchor, _appearances, _selected, HOME_KIT, NUMBERS[_selected], _pose,
+		self, anchor, appearances, _selected, HOME_KIT, NUMBERS[_selected], _pose,
 		_selected > 2, true, 4
 	)
 	_label(Vector2(879, 196), "%s · #%d" % [POSITIONS[_selected], NUMBERS[_selected]], 22, INK)

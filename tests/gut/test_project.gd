@@ -9,4 +9,5 @@ func test_configured_main_scene_can_be_instantiated() -> void:
 		return
 
 	var root := autofree(scene.instantiate()) as Node
-	assert_is(root, Node2D)
+	assert_is(root, Control)
+	assert_eq(root.name, &"Playbook")
