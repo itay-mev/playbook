@@ -81,7 +81,10 @@ func _draw_end(rim: Vector2, inward: float) -> void:
 
 
 func _draw_player(id: StringName, beat: Timeline.Beat) -> void:
-	var at := replay.positions[id].round()
+	_draw_player_at(id, beat, replay.positions[id].round())
+
+
+func _draw_player_at(id: StringName, beat: Timeline.Beat, at: Vector2) -> void:
 	var home := replay.team_of(id) == Timeline.Team.HOME
 	var palette := HOME if home else AWAY
 	var side := 1 if home else -1
@@ -155,7 +158,10 @@ func _draw_ball() -> void:
 	var at := replay.ball_floor.round()
 	var lift := roundf(replay.ball_height)
 	draw_rect(Rect2(at + Vector2(-5, 1), Vector2(10, 3)), Color("#624445"))
-	var center := at - Vector2(0, lift)
+	_draw_ball_at(at - Vector2(0, lift))
+
+
+func _draw_ball_at(center: Vector2) -> void:
 	draw_rect(Rect2(center + Vector2(-5, -6), Vector2(10, 12)), INK)
 	draw_rect(Rect2(center + Vector2(-6, -5), Vector2(12, 10)), INK)
 	draw_rect(Rect2(center + Vector2(-4, -4), Vector2(8, 8)), BALL)
