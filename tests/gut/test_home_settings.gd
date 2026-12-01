@@ -150,6 +150,7 @@ func test_campaign_confirmation_hands_off_all_five_edits_through_restart() -> vo
 	var match_view: Node = app.get("_active_content")
 	assert_eq(match_view.scene_file_path, "res://scenes/full_court_match.tscn")
 	assert_eq(match_view.get("starter_appearances"), run.starter_appearances)
+	assert_eq(match_view.get("opponent_appearance_seed"), run.seed)
 	assert_ne(run.starter_appearances, draft)
 	assert_false(play.is_visible_in_tree())
 	assert_false(FileAccess.file_exists(_settings_path))

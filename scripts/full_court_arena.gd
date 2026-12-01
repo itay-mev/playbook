@@ -58,13 +58,17 @@ func _ready() -> void:
 
 
 func add_player(marker: CourtPlayer, appearances: Appearances, index: int) -> void:
-	var art := PlayerArt.new()
-	art.name = "Broadcast" + String(marker.name)
-	art.sideline_facing = true
+	var art := players.get(marker) as PlayerArt
+	if art == null:
+		art = PlayerArt.new()
+		art.name = "Broadcast" + String(marker.name)
+		art.sideline_facing = true
 	var kit := home_kit if marker.team == CourtPlayer.Team.HOME else away_kit
 	art.configure(marker, appearances, index, kit)
-	add_child(art)
-	players[marker] = art
+	if art.get_parent() == null:
+		add_child(art)
+		players[marker] = art
+	art.queue_redraw()
 
 
 func _process(_delta: float) -> void:

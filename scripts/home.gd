@@ -104,6 +104,7 @@ func _start_match(lineup: StarterAppearances) -> void:
 	campaign = CampaignRun.new(lineup)
 	var match_view = FullCourtMatchScene.instantiate()
 	match_view.starter_appearances = campaign.starter_appearances
+	match_view.opponent_appearance_seed = campaign.seed
 	_screen = Screen.MATCH
 	_replace_content(match_view)
 	queue_redraw()

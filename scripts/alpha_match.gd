@@ -3,6 +3,7 @@ extends RefCounted
 
 const QUARTER_COUNT: int = 4
 const POSSESSIONS_PER_SIDE_PER_QUARTER: int = 5
+const OPPONENT_TEAM_ID := "alpha_opponent"
 
 
 static func start(
