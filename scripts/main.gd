@@ -28,10 +28,11 @@ var _preferred_shooter: int
 var _preferred_screener: int
 var _pending_events: Array[GameState.PossessionEvent] = []
 var _pending_shot: GameState.PossessionEvent
-var _pending_play: Play
+var _previous_handler: Player
 var _pending_selection: int
-var _player_score_before: int
-var _opponent_score_before: int
+var _displayed_player_score: int
+var _displayed_opponent_score: int
+var _playback_locked := false
 
 
 func _ready() -> void:
@@ -40,19 +41,24 @@ func _ready() -> void:
 	_screener.item_selected.connect(_on_screener_selected)
 	_call_play.pressed.connect(_on_call_play)
 	_end_possession.pressed.connect(_on_end_possession)
-	_restart.pressed.connect(_start_game)
+	_restart.pressed.connect(_on_restart)
 	_court.shot_ready.connect(_on_shot_ready)
 	_court.shot_landed.connect(_on_shot_landed)
 	_court.sequence_completed.connect(_on_sequence_completed)
 	_start_game()
 
 
+func _on_restart() -> void:
+	if not _playback_locked and game.is_final:
+		_start_game()
+
+
 func _start_game(seed: int = 0) -> void:
 	_pending_events.clear()
 	_pending_shot = null
-	_pending_play = null
-	game = AlphaMatch.start([], seed)
-	_court.reset_formation(_court_player(game.ball_handler))
+	_previous_handler = null
+	game = AlphaMatch.start([], seed, false)
+	_court.reset_formation(_court_player(game.ball_handler, game.active_side))
 	_preferred_shooter = Player.Position.PG
 	_preferred_screener = Player.Position.C
 	_set_playback_input(false)
@@ -63,7 +69,7 @@ func _start_game(seed: int = 0) -> void:
 
 func _refresh(selection: int = 0) -> void:
 	_update_score(game.player_score, game.opponent_score)
-	_possession.text = "Possession %d of %d" % [game.possession_number, game.possessions_per_side]
+	_show_possession(game.possession_number, game.active_side)
 	_calls.text = "Play Calls left: %d" % game.play_calls
 	_score.visible = not game.is_final
 	_calls.visible = not game.is_final
@@ -110,6 +116,8 @@ func _refresh(selection: int = 0) -> void:
 
 
 func _select_card(index: int) -> void:
+	if not _coach_can_act():
+		return
 	_participant.clear()
 	_screener.clear()
 	_screener_controls.hide()
@@ -153,6 +161,8 @@ func _uses_fixed_handler(play: Play) -> bool:
 
 
 func _on_participant_selected(_selection: int) -> void:
+	if not _coach_can_act():
+		return
 	var index := _selected_card()
 	if index < 0:
 		return
@@ -163,6 +173,8 @@ func _on_participant_selected(_selection: int) -> void:
 
 
 func _on_screener_selected(_selection: int) -> void:
+	if not _coach_can_act():
+		return
 	_preferred_screener = _screener.get_selected_id()
 	_show_call_preview(_selected_card())
 
@@ -281,134 +293,169 @@ func _phase_label(phase: PossessionContext.Phase) -> String:
 
 
 func _on_call_play() -> void:
-	var index := _selected_card()
-	if game.is_final or _court.is_playing() or _call_play.disabled or index < 0:
+	if not _coach_can_act() or _call_play.disabled:
 		return
-	var play := game.hand[index]
-	var participant := _selected_player(_participant)
-	var screener := _selected_player(_screener)
+	var index := _selected_card()
+	if index < 0:
+		return
 	_capture_score()
-	var outcome := game.resolve_call(index, participant, screener)
+	var outcome := game.resolve_call(index, _selected_player(_participant), _selected_player(_screener))
 	if outcome.result == GameState.PlayResult.ILLEGAL:
 		_show_call_preview(index)
 		return
+	_start_playback(outcome.events, index)
 
-	_pending_play = play
-	_pending_selection = index
-	_pending_events = outcome.events
+
+func _on_end_possession() -> void:
+	if not _coach_can_act():
+		return
+	_capture_score()
+	_start_playback(game.resolve_end_possession(), 0)
+
+
+func _coach_can_act() -> bool:
+	return not _playback_locked and not game.is_final and game.active_side == GameState.Side.PLAYER
+
+
+func _start_playback(events: Array[GameState.PossessionEvent], selection: int) -> void:
+	_pending_selection = selection
+	_pending_events = events
 	_set_playback_input(true)
-	for event in _pending_events:
-		if event.side != GameState.Side.PLAYER:
-			continue
+	_advance_playback()
+
+
+func _advance_playback() -> void:
+	while true:
+		if _pending_events.is_empty():
+			_pending_events = game.step_opponent()
+			if _pending_events.is_empty():
+				break
+		var event: GameState.PossessionEvent = _pending_events.pop_front()
 		match event.kind:
+			GameState.EventKind.CALL_ACCEPTED:
+				_previous_handler = event.previous_handler
 			GameState.EventKind.SETUP_RESOLVED:
 				if _play_setup(event):
 					return
 			GameState.EventKind.SHOT_MADE, GameState.EventKind.SHOT_MISSED:
-				_play_shot(event)
-				return
-	_finish_playback()
-
-
-func _play_setup(event: GameState.PossessionEvent) -> bool:
-	if _pending_play.setup_phase == PossessionContext.Phase.SCREEN:
-		AlphaMatch.apply_demo_screen_coverage(game)
-	var handler := _court_player(event.handler)
-	if _pending_play.setup_phase == PossessionContext.Phase.SET and handler != null:
-		_feedback.text = "%s resets the offense." % _starter_label(event.handler)
-		_court.play_reset(event.play_id, handler)
-		return true
-
-	var bindings: Dictionary[StringName, CourtPlayer] = {&"handler": handler}
-	if event.screener != null:
-		bindings[&"screener"] = _court_player(event.screener)
-	if _court.play_named(_pending_play, bindings):
-		_feedback.text = "%s sets a screen for %s." % [
-			_starter_label(event.screener), _starter_label(event.handler),
-		]
-		return true
-	return false
-
-
-func _play_shot(event: GameState.PossessionEvent) -> void:
-	_pending_shot = event
-	if event.passer != null:
-		_feedback.text = "%s passes to %s." % [
-			_starter_label(event.passer), _starter_label(event.receiver),
-		]
-	else:
-		_feedback.text = "%s runs %s." % [_starter_label(event.shooter), _pending_play.display_name]
-	_court.play_shot(
-		_pending_play,
-		_court_player(event.shooter),
-		_court_player(event.passer),
-		event.kind == GameState.EventKind.SHOT_MADE,
-	)
-
-
-func _on_shot_ready() -> void:
-	_feedback.text = "%s catches and shoots." % _starter_label(_pending_shot.shooter)
-
-
-func _on_shot_landed() -> void:
-	var shooter := _starter_label(_pending_shot.shooter)
-	if _pending_shot.kind == GameState.EventKind.SHOT_MADE:
-		_update_score(_player_score_before + _pending_shot.points, _opponent_score_before)
-		_feedback.text = "%s made %s for %d points." % [
-			shooter, _pending_play.display_name, _pending_shot.points,
-		]
-	else:
-		_feedback.text = "%s missed %s." % [shooter, _pending_play.display_name]
-	_pending_shot = null
-
-
-func _on_sequence_completed(_play_id: StringName) -> void:
-	_finish_playback()
-
-
-func _finish_playback() -> void:
-	var opponent_points := 0
-	var opponent_finished := false
-	var selection := _pending_selection
-	for event in _pending_events:
-		match event.kind:
-			GameState.EventKind.REBOUND:
-				if event.side == GameState.Side.PLAYER and event.actor != null:
-					_court.ball.attach_to(_court_player(event.actor))
-					_feedback.text += " %s grabbed the rebound." % _starter_label(event.actor)
-			GameState.EventKind.TURNOVER:
-				if event.side == GameState.Side.OPPONENT:
-					_feedback.text = "You turned the ball over."
-			GameState.EventKind.SHOT_MADE:
-				if event.side == GameState.Side.OPPONENT:
-					opponent_points += event.points
-			GameState.EventKind.POSSESSION_ENDED:
-				if event.side == GameState.Side.OPPONENT:
-					opponent_finished = true
+				if _play_shot(event):
+					return
+			GameState.EventKind.REBOUND, GameState.EventKind.TURNOVER:
+				if _play_ball_transfer(event):
+					return
 			GameState.EventKind.POSSESSION_STARTED:
-				if event.side == GameState.Side.PLAYER:
-					_court.reset_formation(_court_player(event.ball_handler))
-					selection = 0
-	if opponent_finished:
-		if opponent_points > 0:
-			_feedback.text += " Opponent scored %d points." % opponent_points
-		else:
-			_feedback.text += " Opponent went scoreless."
-	_pending_events.clear()
-	_pending_play = null
+				if _play_handoff(event):
+					return
+
+	_previous_handler = null
 	_set_playback_input(false)
-	_refresh(selection)
-	if not game.is_final:
+	_refresh(_pending_selection)
+	if _coach_can_act():
 		_hand.grab_focus()
 
 
-func _on_end_possession() -> void:
-	if game.is_final or _court.is_playing():
-		return
-	_capture_score()
+func _play_setup(event: GameState.PossessionEvent) -> bool:
+	var handler := _court_player(event.handler, event.side)
+	if handler == null:
+		return false
+	var phase := event.play.setup_phase
+	if phase == PossessionContext.Phase.SCREEN and event.side == GameState.Side.PLAYER:
+		AlphaMatch.apply_demo_screen_coverage(game)
+	if event.passer != null:
+		var receiver := _court_player(event.receiver, event.side)
+		if receiver == null:
+			return false
+		_show_pass(event.passer, event.receiver, event.side)
+		_court.play_pass(event.play_id, handler, receiver, phase == PossessionContext.Phase.SET)
+		return true
+	if phase == PossessionContext.Phase.SET:
+		_feedback.text = "%s resets the offense." % _starter_label(event.handler, event.side)
+		_court.play_reset(event.play_id, handler)
+		return true
+	var screener := _court_player(event.screener, event.side)
+	if screener == null:
+		return false
+	var bindings: Dictionary[StringName, CourtPlayer] = {&"handler": handler, &"screener": screener}
+	if not _court.play_named(event.play, bindings):
+		return false
+	_feedback.text = "%s sets a screen for %s." % [
+		_starter_label(event.screener, event.side), _starter_label(event.handler, event.side),
+	]
+	return true
+
+
+func _play_shot(event: GameState.PossessionEvent) -> bool:
+	_pending_shot = event
+	var shooter := _court_player(event.shooter, event.side)
+	if shooter == null:
+		_on_shot_landed()
+		return false
+	var source := event.passer
+	if event.play.court_roles == Play.CourtRoles.LEGACY and _previous_handler != event.shooter:
+		source = _previous_handler
+	var passer := _court_player(source, event.side)
+	if passer != null:
+		_show_pass(source, event.shooter, event.side)
+	else:
+		_feedback.text = "%s runs %s." % [_starter_label(event.shooter, event.side), event.play.display_name]
+	var defense := GameState.Side.PLAYER if event.side == GameState.Side.OPPONENT else GameState.Side.OPPONENT
+	_court.play_shot(event.play, shooter, passer, event.kind == GameState.EventKind.SHOT_MADE,
+		_court_player(event.defender, defense))
+	return true
+
+
+func _show_pass(passer: Player, receiver: Player, side: int) -> void:
+	_feedback.text = "%s passes to %s." % [_starter_label(passer, side), _starter_label(receiver, side)]
+
+
+func _on_shot_ready() -> void:
+	_feedback.text = "%s catches and shoots." % _starter_label(_pending_shot.shooter, _pending_shot.side)
+
+
+func _on_shot_landed() -> void:
+	var shot := _pending_shot
+	var shooter := _starter_label(shot.shooter, shot.side)
+	if shot.kind == GameState.EventKind.SHOT_MADE:
+		if shot.side == GameState.Side.PLAYER:
+			_displayed_player_score += shot.points
+		else:
+			_displayed_opponent_score += shot.points
+		_update_score(_displayed_player_score, _displayed_opponent_score)
+		_feedback.text = "%s made %s for %d points." % [shooter, shot.play.display_name, shot.points]
+	else:
+		_feedback.text = "%s missed %s." % [shooter, shot.play.display_name]
+	_pending_shot = null
+
+
+func _play_ball_transfer(event: GameState.PossessionEvent) -> bool:
+	var receiver := _court_player(event.actor, event.side)
+	if event.kind == GameState.EventKind.REBOUND:
+		if receiver != null:
+			_feedback.text += " %s grabbed the rebound." % _starter_label(event.actor, event.side)
+	else:
+		_feedback.text = "You turned the ball over." if event.side == GameState.Side.OPPONENT else "Opponent turned the ball over."
+	if receiver == null:
+		return false
+	_court.play_ball_transfer(event.play_id, receiver, event.kind == GameState.EventKind.REBOUND)
+	return true
+
+
+func _play_handoff(event: GameState.PossessionEvent) -> bool:
 	_pending_selection = 0
-	_pending_events = game.resolve_end_possession()
-	_finish_playback()
+	_show_possession(event.possession_number, event.side)
+	if event.side == GameState.Side.OPPONENT:
+		_opening_help.hide()
+		_court_read.text = "Opponent possession"
+		_calls.hide()
+	var handler := _court_player(event.ball_handler, event.side)
+	if handler == null:
+		return false
+	_court.play_handoff(handler)
+	return true
+
+
+func _on_sequence_completed(_play_id: StringName) -> void:
+	_advance_playback()
 
 
 func _selected_card() -> int:
@@ -420,17 +467,22 @@ func _selected_player(control: OptionButton) -> Player:
 	return null if control.selected < 0 else game.roster[control.get_selected_id()]
 
 
-func _court_player(player: Player) -> CourtPlayer:
+func _court_player(player: Player, side: int) -> CourtPlayer:
 	if player == null:
 		return null
-	return _court.get_player(StringName(Player.Position.keys()[player.position]))
+	var team := CourtPlayer.Team.AWAY if side == GameState.Side.OPPONENT else CourtPlayer.Team.HOME
+	return _court.get_player(StringName(Player.Position.keys()[player.position]), team)
 
 
-func _starter_label(player: Player) -> String:
-	return "%s #%d" % [player.display_name, _court_player(player).jersey_number]
+func _starter_label(player: Player, side: int = GameState.Side.PLAYER) -> String:
+	if player == null:
+		return "Opponent" if side == GameState.Side.OPPONENT else "You"
+	var marker := _court_player(player, side)
+	return "%s #%d" % [player.display_name, marker.jersey_number]
 
 
 func _set_playback_input(locked: bool) -> void:
+	_playback_locked = locked
 	_hand.mouse_filter = Control.MOUSE_FILTER_IGNORE if locked else Control.MOUSE_FILTER_STOP
 	_hand.focus_mode = Control.FOCUS_NONE if locked else Control.FOCUS_ALL
 	_participant.disabled = locked
@@ -440,8 +492,14 @@ func _set_playback_input(locked: bool) -> void:
 
 
 func _capture_score() -> void:
-	_player_score_before = game.player_score
-	_opponent_score_before = game.opponent_score
+	_displayed_player_score = game.player_score
+	_displayed_opponent_score = game.opponent_score
+
+
+func _show_possession(round_number: int, side: int) -> void:
+	_possession.text = "Possession %d of %d" % [round_number, game.possessions_per_side]
+	if side == GameState.Side.OPPONENT and not game.is_final:
+		_possession.text += " · Opponent"
 
 
 func _update_score(player_score: int, opponent_score: int) -> void:

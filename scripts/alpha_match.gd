@@ -2,7 +2,9 @@ class_name AlphaMatch
 extends RefCounted
 
 
-static func start(starting_roster: Array[Player] = [], seed: int = 0) -> GameState:
+static func start(
+	starting_roster: Array[Player] = [], seed: int = 0, auto_run_opponent: bool = true,
+) -> GameState:
 	if starting_roster.is_empty():
 		starting_roster = _make_starters()
 	var starter_playbook := load("res://resources/decks/starter_playbook.tres") as Deck
@@ -17,7 +19,7 @@ static func start(starting_roster: Array[Player] = [], seed: int = 0) -> GameSta
 		opponents.append(player)
 	return GameState.new(
 		starting_roster, starter_playbook, GameState.DEFAULT_POSSESSIONS_PER_SIDE, seed,
-		opponent_playbook, opponents,
+		opponent_playbook, opponents, auto_run_opponent,
 	)
 
 

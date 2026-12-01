@@ -132,7 +132,9 @@ func test_later_screen_offers_a_handler_finish_through_a_defensive_rebound() -> 
 	_finish_animation()
 	assert_string_contains(_main.get_node("%CourtRead").text, "Defense helps off SG #12")
 	_press("%EndPossession")
+	_finish_animation()
 	_press("%EndPossession")
+	_finish_animation()
 	assert_eq(game.possession_number, 3)
 	assert_true(_select_play(&"pick_and_roll"))
 	_press("%CallPlay")
@@ -155,7 +157,8 @@ func test_later_screen_offers_a_handler_finish_through_a_defensive_rebound() -> 
 	_press("%CallPlay")
 	assert_eq(_court.ball.handler, pg)
 	assert_eq(pg.position, position_before)
-	assert_eq(game.possession_number, 4)
+	assert_eq(game.possession_number, 3)
+	assert_eq(game.active_side, GameState.Side.OPPONENT)
 	assert_string_contains(_main.get_node("%Possession").text, "Possession 3")
 	var animation := _court._sequence_tween
 	animation.pause()
@@ -193,6 +196,134 @@ func test_paid_reset_returns_the_ball_handler_and_roller_to_formation() -> void:
 	assert_eq(_detail.text, "Requires a live screen.")
 
 
+func test_home_make_hands_off_to_an_away_screen_and_kick_out_at_the_buzzer() -> void:
+	var game := _start_opponent_fixture(1.0, 1)
+	var home_pg := _court.get_player(&"PG")
+	var away_pg := _court.get_player(&"PG", CourtPlayer.Team.AWAY)
+	var away_pf := _court.get_player(&"PF", CourtPlayer.Team.AWAY)
+	var away_sg := _court.get_player(&"SG", CourtPlayer.Team.AWAY)
+	var home_start := home_pg.position
+
+	_press("%CallPlay")
+	assert_eq(game.player_score, 2)
+	assert_eq(game.opponent_score, 0)
+	assert_eq(_score.text, "You 0  –  0 Opponent")
+	_finish_current_animation()
+	assert_eq(_score.text, "You 2  –  0 Opponent")
+	assert_eq(game.active_side, GameState.Side.OPPONENT)
+	assert_eq(game.possession_context.phase, PossessionContext.Phase.SET)
+	assert_string_contains(_main.get_node("%Possession").text, "Opponent")
+	assert_true(_court.is_playing())
+
+	_finish_current_animation()
+	assert_eq(_court.ball.handler, away_pg)
+	assert_eq(away_pg.position, home_start)
+	assert_eq(game.possession_context.phase, PossessionContext.Phase.SCREEN)
+	assert_eq(game.possession_context.screener, game.opponent_roster[Player.Position.PF])
+	assert_string_contains(_feedback.text, "Opponent PF #32 sets a screen for Opponent PG #3")
+	var screener_start := away_pf.position
+	assert_eq(game.opponent_score, 0)
+
+	# Signal attempts also go through the coach input guard while the away team plays.
+	var away_hand := _hand_ids(game)
+	_call_play.pressed.emit()
+	_main.get_node("%EndPossession").pressed.emit()
+	_main.get_node("%Restart").pressed.emit()
+	_hand.item_selected.emit(0)
+	assert_eq(_main.game, game)
+	assert_eq(_hand_ids(game), away_hand)
+	assert_true(_call_play.disabled)
+	assert_true(_main.get_node("%EndPossession").disabled)
+	assert_true(_participant.disabled)
+
+	_finish_current_animation()
+	assert_ne(away_pf.position, screener_start)
+	assert_eq(_court.ball.handler, away_pg)
+	assert_string_contains(_feedback.text, "Opponent PG #3 passes to Opponent SG #11")
+	assert_eq(game.opponent_score, 3)
+	assert_true(game.is_final)
+	assert_eq(_score.text, "You 2  –  0 Opponent")
+	assert_false(_main.get_node("%Result").visible)
+	assert_eq(game.step_opponent(), [])
+	assert_eq(game.get_player_exhaustion(game.opponent_roster[Player.Position.SG], GameState.Side.OPPONENT), 1)
+	assert_eq(game.get_player_exhaustion(game.opponent_roster[Player.Position.SF], GameState.Side.OPPONENT), 0)
+
+	var shot := _court._sequence_tween
+	shot.pause()
+	shot.custom_step(0.40)
+	assert_eq(_court.ball.handler, away_sg)
+	assert_string_contains(_feedback.text, "Opponent SG #11 catches and shoots")
+	shot.custom_step(0.55)
+	assert_null(_court.ball.handler)
+	assert_eq(_score.text, "You 2  –  0 Opponent")
+	shot.custom_step(0.50)
+	assert_almost_eq(_court.to_local(_court.ball.global_position), CourtView.HOOP, Vector2(0.01, 0.01))
+	assert_eq(_score.text, "You 2  –  3 Opponent")
+	assert_false(_main.get_node("%Result").visible)
+	_finish_animation()
+	assert_true(_main.get_node("%Result").visible)
+	assert_string_contains(_main.get_node("%FinalScore").text, "You 2  –  3 Opponent")
+
+	_press("%Restart")
+	assert_ne(_main.game, game)
+	assert_eq(_score.text, "You 0  –  0 Opponent")
+	assert_eq(_court.ball.handler, home_pg)
+	assert_eq(home_pg.position, home_start)
+	assert_false(_court.is_playing())
+	assert_false(_call_play.disabled)
+
+
+func test_away_miss_keeps_the_coach_locked_until_the_home_rebound_and_handoff() -> void:
+	var game := _start_opponent_fixture(0.0, 2)
+	var home_sg := _court.get_player(&"SG")
+	var home_sg_start := home_sg.position
+
+	_press("%CallPlay")
+	_finish_current_animation() # Home make.
+	_finish_current_animation() # Away handoff.
+	_finish_current_animation() # Away screen.
+	assert_eq(game.active_side, GameState.Side.PLAYER)
+	assert_eq(game.ball_handler, game.roster[Player.Position.SG])
+	assert_string_contains(_main.get_node("%Possession").text, "Opponent")
+	_finish_current_animation() # Away miss.
+	assert_string_contains(_feedback.text, "Opponent SG #11 missed Kick-Out Three")
+	assert_eq(_score.text, "You 2  –  0 Opponent")
+	assert_true(_main.get_node("%EndPossession").disabled)
+	assert_null(_court.ball.handler)
+	_finish_current_animation() # Home rebound.
+	assert_eq(_court.ball.handler, home_sg)
+	assert_ne(home_sg.position, home_sg_start)
+	assert_string_contains(_feedback.text, "SG #12 grabbed the rebound")
+	assert_true(_main.get_node("%EndPossession").disabled)
+	_finish_animation() # Home handoff.
+	assert_eq(_court.ball.handler, home_sg)
+	assert_eq(home_sg.position, home_sg_start)
+	assert_eq(game.possession_number, 2)
+	assert_false(_main.get_node("%EndPossession").disabled)
+
+
+func _start_opponent_fixture(away_make_chance: float, rounds: int) -> GameState:
+	var home_cards := Deck.new()
+	var home_shot := (preload("res://resources/plays/isolation_drive.tres") as Play).duplicate() as Play
+	home_shot.make_chance = 1.0
+	home_cards.plays = [home_shot]
+	var away_cards := Deck.new()
+	var kick := (preload("res://resources/plays/kick_out_three.tres") as Play).duplicate() as Play
+	kick.make_chance = away_make_chance
+	kick.chain_make_bonus = 0.0
+	# The legacy shot is affordable, but the live screen gives the kick-out priority.
+	away_cards.plays = [
+		preload("res://resources/plays/pick_and_roll.tres"),
+		preload("res://resources/plays/baseline_reverse.tres"),
+		kick,
+	]
+	var game := GameState.new(_main.game.roster, home_cards, rounds, 7,
+		away_cards, _main.game.opponent_roster, false)
+	_main.game = game
+	_main._refresh()
+	return game
+
+
 func test_play_through_the_scene_and_restart_at_a_fresh_tipoff() -> void:
 	var game: GameState = _main.game
 	var opening_ids := _hand_ids(game)
@@ -210,6 +341,7 @@ func test_play_through_the_scene_and_restart_at_a_fresh_tipoff() -> void:
 			_finish_animation()
 		if not game.is_final and game.possession_number == possession:
 			_press("%EndPossession")
+			_finish_animation()
 
 	assert_true(game.is_final)
 	assert_true(_main.get_node("%Result").is_visible_in_tree())
@@ -260,6 +392,7 @@ func test_restart_cancels_a_shot_that_was_still_in_flight() -> void:
 
 func test_heat_locked_card_stays_in_hand_and_shows_its_reason() -> void:
 	_press("%EndPossession")
+	_finish_animation()
 	var game: GameState = _main.game
 	_hand.grab_focus()
 	for _index in range(1, _hand.item_count):
@@ -278,11 +411,12 @@ func test_heat_locked_card_stays_in_hand_and_shows_its_reason() -> void:
 func test_the_buzzer_labels_wins_losses_and_ties() -> void:
 	for expected in [[3, "You won"], [1, "You lost"], [2, "Tie game"]]:
 		# An empty deck lets the final possession end without changing either score.
-		var fixture := GameState.new([], Deck.new(), 1, 0, null, [Player.new()])
+		var fixture := GameState.new([], Deck.new(), 1, 0, null, [Player.new()], false)
 		fixture.player_score = expected[0]
 		fixture.opponent_score = 2
 		_main.game = fixture
 		_press("%EndPossession")
+		_finish_animation()
 		assert_true(fixture.is_final)
 		assert_eq(_main.get_node("%ResultTitle").text, expected[1])
 		_press("%Restart")
@@ -310,6 +444,14 @@ func _select_person(control: OptionButton, position: Player.Position) -> void:
 
 
 func _finish_animation() -> void:
+	for _index in range(12):
+		if not _court.is_playing():
+			return
+		_finish_current_animation()
+	fail_test("Possession playback did not finish within 12 sequences.")
+
+
+func _finish_current_animation() -> void:
 	if _court.is_playing():
 		var animation := _court._sequence_tween
 		animation.pause()
