@@ -2,6 +2,12 @@ class_name CourtView
 extends Node2D
 
 signal sequence_completed(play_id: StringName)
+signal shot_ready
+signal shot_landed
+
+const HOOP := Vector2(390.0, 95.0)
+const DRIVE_FINISH := Vector2(420.0, 145.0)
+const MISSED_SHOT_BOUNCE := Vector2(458.0, 130.0)
 
 @export var catalog_sequences: Array[PlayAnimationSequence] = []
 
@@ -27,10 +33,51 @@ func is_playing() -> bool:
 	return _sequence_tween != null
 
 
-func reset_formation() -> void:
+func reset_formation(handler: CourtPlayer = null) -> void:
+	cancel_playback()
 	for player in _starting_positions:
 		player.position = _starting_positions[player]
-	ball.attach_to(get_player(&"PG"))
+	ball.attach_to(handler if handler != null else get_player(&"PG"))
+
+
+func cancel_playback() -> void:
+	if _sequence_tween != null:
+		_sequence_tween.kill()
+		_sequence_tween = null
+
+
+func play_reset(play_id: StringName, handler: CourtPlayer) -> void:
+	_begin_sequence(play_id)
+	ball.attach_to(handler)
+	_sequence_tween.set_parallel()
+	for player in _starting_positions:
+		if player.position != _starting_positions[player]:
+			_sequence_tween.tween_property(player, "position", _starting_positions[player], 0.35)
+	# A reset remains visible even if all players are already in formation.
+	_sequence_tween.tween_interval(0.35)
+
+
+func play_shot(
+	play: Play, shooter: CourtPlayer, passer: CourtPlayer, made: bool,
+) -> void:
+	_begin_sequence(play.id)
+	if passer != null:
+		ball.attach_to(passer)
+		_append_pass(shooter, 0.35)
+		_sequence_tween.tween_callback(shot_ready.emit)
+		_sequence_tween.tween_interval(0.35)
+	else:
+		ball.attach_to(shooter)
+		if &"drive" in play.tags:
+			_sequence_tween.tween_property(shooter, "position", DRIVE_FINISH, 0.35)
+
+	_sequence_tween.tween_callback(ball.begin_flight.bind(self))
+	var target := HOOP if made else HOOP + Vector2(22.0, -10.0)
+	_sequence_tween.tween_method(ball.advance_shot.bind(to_global(target)), 0.0, 1.0, 0.50)
+	if not made:
+		_sequence_tween.tween_property(ball, "global_position", to_global(MISSED_SHOT_BOUNCE), 0.18)
+	_sequence_tween.tween_callback(shot_landed.emit)
+	_sequence_tween.tween_interval(0.55)
 
 
 ## Start the configured animation for the play ID with the caller's role bindings.
@@ -50,19 +97,25 @@ func play_sequence(
 		return false
 
 	ball.attach_to(role_bindings[sequence.initial_handler_role])
-	_sequence_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_begin_sequence(sequence.play_id)
 	for step in sequence.steps:
 		if step.primitive == PlayAnimationStep.Primitive.KICK:
-			var receiver := role_bindings[step.receiver_role]
-			_sequence_tween.tween_callback(ball.begin_pass.bind(self))
-			_sequence_tween.tween_method(ball.advance_pass.bind(receiver), 0.0, 1.0, step.duration)
-			_sequence_tween.tween_callback(ball.attach_to.bind(receiver))
+			_append_pass(role_bindings[step.receiver_role], step.duration)
 		else:
 			var actor := role_bindings[step.actor_role]
 			_sequence_tween.tween_property(actor, "position", step.destination, step.duration)
-
-	_sequence_tween.finished.connect(_finish_sequence.bind(sequence.play_id))
 	return true
+
+
+func _begin_sequence(play_id: StringName) -> void:
+	_sequence_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_sequence_tween.finished.connect(_finish_sequence.bind(play_id))
+
+
+func _append_pass(receiver: CourtPlayer, duration: float) -> void:
+	_sequence_tween.tween_callback(ball.begin_flight.bind(self))
+	_sequence_tween.tween_method(ball.advance_pass.bind(receiver), 0.0, 1.0, duration)
+	_sequence_tween.tween_callback(ball.attach_to.bind(receiver))
 
 
 func _can_play(
@@ -120,5 +173,5 @@ func _draw() -> void:
 	draw_line(Vector2(105.0, 40.0), Vector2(105.0, 95.0), markings, 2.0)
 	draw_line(Vector2(675.0, 40.0), Vector2(675.0, 95.0), markings, 2.0)
 	draw_line(Vector2(365.0, 77.0), Vector2(415.0, 77.0), markings, 3.0)
-	draw_arc(Vector2(390.0, 95.0), 10.0, 0.0, TAU, 24, markings, 2.0, true)
+	draw_arc(HOOP, 10.0, 0.0, TAU, 24, markings, 2.0, true)
 	draw_arc(Vector2(390.0, 580.0), 64.0, PI, TAU, 32, markings, 2.0, true)

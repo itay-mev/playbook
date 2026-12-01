@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="PlayAnimationSequence" load_steps=8 format=3]
+[gd_resource type="Resource" script_class="PlayAnimationSequence" load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/play_animation_sequence.gd" id="1_sequence"]
 [ext_resource type="Script" path="res://scripts/play_animation_step.gd" id="2_step"]
@@ -30,15 +30,8 @@ actor_role = &"screener"
 destination = Vector2(365, 160)
 duration = 0.4
 
-[sub_resource type="Resource" id="Resource_kick"]
-script = ExtResource("2_step")
-primitive = 4
-actor_role = &"handler"
-receiver_role = &"screener"
-duration = 0.25
-
 [resource]
 script = ExtResource("1_sequence")
 play_id = &"pick_and_roll"
 initial_handler_role = &"handler"
-steps = Array[ExtResource("2_step")]([SubResource("Resource_cut"), SubResource("Resource_screen"), SubResource("Resource_drive"), SubResource("Resource_roll"), SubResource("Resource_kick")])
+steps = Array[ExtResource("2_step")]([SubResource("Resource_cut"), SubResource("Resource_screen"), SubResource("Resource_drive"), SubResource("Resource_roll")])

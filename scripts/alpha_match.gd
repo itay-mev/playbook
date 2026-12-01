@@ -21,6 +21,12 @@ static func start(starting_roster: Array[Player] = [], seed: int = 0) -> GameSta
 	)
 
 
+## The opening demo possession uses the default help read. Later screens get stay-home coverage.
+static func apply_demo_screen_coverage(game: GameState) -> void:
+	if game.possession_number > 1:
+		game.possession_context.set_defensive_read()
+
+
 static func _make_starters() -> Array[Player]:
 	var abilities: Array[Ability] = [
 		FloorGeneral.new(), Sharpshooter.new(), Lockdown.new(), GlassCleaner.new(),

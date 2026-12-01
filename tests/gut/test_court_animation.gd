@@ -84,7 +84,7 @@ func _assert_pick_and_roll(handler_slot: StringName, screener_slot: StringName) 
 		PlayAnimationStep.Primitive.SCREEN,
 		PlayAnimationStep.Primitive.DRIVE,
 		PlayAnimationStep.Primitive.ROLL,
-		PlayAnimationStep.Primitive.KICK,
+
 	]
 	watch_signals(_court)
 	assert_true(_court.play_named(play, bindings))
@@ -103,20 +103,11 @@ func _assert_pick_and_roll(handler_slot: StringName, screener_slot: StringName) 
 	_assert_movement(animation, steps[2], primitives[2], handler, screener)
 	_assert_movement(animation, steps[3], primitives[3], screener, handler)
 
-	assert_eq(steps[4].primitive, primitives[4])
-	animation.custom_step(steps[4].duration / 2.0)
-	assert_null(_court.ball.handler)
-	assert_false(handler.has_ball)
+	animation.custom_step(0.01)
+	assert_eq(_court.ball.handler, handler)
+	assert_true(handler.has_ball)
 	assert_false(screener.has_ball)
-	assert_ne(_court.ball.global_position, handler.ball_position())
-	assert_ne(_court.ball.global_position, screener.ball_position())
-	assert_signal_not_emitted(_court, "sequence_completed")
-
-	animation.custom_step(steps[4].duration / 2.0 + 0.01)
-	assert_eq(_court.ball.handler, screener)
-	assert_false(handler.has_ball)
-	assert_true(screener.has_ball)
-	assert_eq(_court.ball.global_position, screener.ball_position())
+	assert_eq(_court.ball.global_position, handler.ball_position())
 	assert_eq(bystander.position, bystander_start)
 	assert_false(_court.is_playing())
 	assert_signal_emit_count(_court, "sequence_completed", 1)
