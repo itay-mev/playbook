@@ -97,7 +97,7 @@ func _action_text(beat: Timeline.Beat) -> String:
 	var roles := _player(beat.actor)
 	if beat.action == Action.PASS:
 		roles += " → " + _player(beat.receiver)
-	return "%s · %s" % [Timeline.ACTION_NAMES[beat.action], roles]
+	return _with_player(Timeline.ACTION_NAMES[beat.action], roles)
 
 
 func _last_result() -> String:
@@ -105,11 +105,12 @@ func _last_result() -> String:
 		var beat := _replay.beats[i]
 		match beat.action:
 			Action.REBOUND:
-				return "Rebound · " + _player(beat.actor)
+				return _with_player("Rebound", _player(beat.actor))
 			Action.SHOT:
-				if beat.points == 0:
-					return "Miss · " + _player(beat.actor)
-				return "Make +%d · %s" % [beat.points, _player(beat.actor)]
+				var result := "Make +%d" % beat.points if (
+					beat.shot_result == Timeline.ShotResult.MAKE
+				) else "Miss"
+				return _with_player(result, _player(beat.actor))
 	return ""
 
 
@@ -120,5 +121,11 @@ func _play_text(beat: Timeline.Beat) -> String:
 
 
 func _player(id: StringName) -> String:
+	if not Fixture.JERSEYS.has(id):
+		return ""
 	var side := "Home" if _replay.team_of(id) == Timeline.Team.HOME else "Away"
 	return "%s #%s" % [side, Fixture.JERSEYS[id]]
+
+
+func _with_player(label: String, player: String) -> String:
+	return label if player.is_empty() else "%s · %s" % [label, player]
