@@ -101,7 +101,9 @@ func play_replay(
 			Action.TURNOVER:
 				_append_transfer(actor, beat.duration)
 			Action.RESET:
-				if play_id == GameState.PG_HANDOFF_ID:
+				if play_id == GameState.PG_HANDOFF_ID or (
+					play != null and play.court_roles == Play.CourtRoles.RESET
+				):
 					_formation_handler = actor
 				_append_formation(beat.duration)
 			_:

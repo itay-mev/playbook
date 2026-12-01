@@ -102,7 +102,9 @@ func _clear() -> void:
 	_phase = Phase.INACTIVE
 
 
-func _set_offense(handler: Player) -> void:
+func _set_offense(handler: Player, reassign_lead: bool = false) -> void:
+	if reassign_lead and handler != null:
+		_formation_lead = handler.position
 	_phase = Phase.SET
 	_transition_available = false
 	_ball_handler = handler

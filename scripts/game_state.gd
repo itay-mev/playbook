@@ -249,14 +249,15 @@ func preview_call(
 
 	if context.shooter != null:
 		_apply_ability(context.shooter, PlayContext.Role.SHOOTER, context)
-	elif context.receiver != null:
+	elif context.receiver != null and play.court_roles != Play.CourtRoles.RESET:
 		_apply_ability(context.receiver, PlayContext.Role.RECEIVER, context)
 	elif context.actor != null:
 		var actor_role := PlayContext.Role.HANDLER
 		if play.court_roles == Play.CourtRoles.LEGACY:
 			actor_role = PlayContext.Role.SHOOTER
 		_apply_ability(context.actor, actor_role, context)
-	_apply_ability(context.passer, PlayContext.Role.PASSER, context)
+	if context.passer != context.actor:
+		_apply_ability(context.passer, PlayContext.Role.PASSER, context)
 	var partner_role := PlayContext.Role.PARTNER
 	if context.screener != null:
 		partner_role = PlayContext.Role.SCREENER
@@ -267,7 +268,7 @@ func preview_call(
 		and _possession.location_of(roller) == PossessionContext.Location.PAINT \
 		and roller not in [context.actor, context.passer, context.partner]:
 		_apply_ability(roller, PlayContext.Role.REBOUNDER, context)
-	_apply_ability(defender, PlayContext.Role.DEFENDER, context)
+	_apply_ability(context.defender, PlayContext.Role.DEFENDER, context)
 
 	context.call_cost = maxi(context.call_cost, 0)
 	if context.call_cost > _play_calls:
@@ -278,7 +279,7 @@ func preview_call(
 ## Preview the default positional matchup of the resolved actor for either side.
 func preview_matchup(hand_index: int, participant: Player = null, partner: Player = null) -> PlayContext:
 	var preview := preview_call(hand_index, participant, partner)
-	if preview.reason != PlayContext.IllegalReason.NONE:
+	if preview.reason != PlayContext.IllegalReason.NONE or preview.play.court_roles == Play.CourtRoles.RESET:
 		return preview
 	var defender := _matchup_defender(preview.actor)
 	return preview_call(hand_index, participant, partner, defender) if defender != null else preview
@@ -307,6 +308,18 @@ func _resolve_roles(
 	)
 	if requires_handler and not _available_offensive_player(ball_handler):
 		return PlayContext.IllegalReason.NO_HANDLER
+	if play.court_roles == Play.CourtRoles.RESET:
+		if participant == null:
+			participant = _default_reset_handler()
+		if not _available_offensive_player(participant):
+			return PlayContext.IllegalReason.INELIGIBLE_PARTICIPANT
+		# The current holder runs the setup even when a teammate receives the ball.
+		context.handler = ball_handler
+		context.actor = ball_handler
+		if participant != ball_handler:
+			context.passer = ball_handler
+			context.receiver = participant
+		return PlayContext.IllegalReason.NONE
 	if requires_handler and play.court_roles != Play.CourtRoles.PASS:
 		if participant != null and participant != ball_handler:
 			return PlayContext.IllegalReason.WRONG_HANDLER
@@ -380,6 +393,13 @@ func _available_offensive_player(player: Player) -> bool:
 	return _possession.location_of(player) != PossessionContext.Location.UNAVAILABLE
 
 
+func _default_reset_handler() -> Player:
+	for player in _offense_conditions():
+		if player.position == Player.Position.PG and _available_offensive_player(player):
+			return player
+	return ball_handler
+
+
 func _default_screener(handler: Player) -> Player:
 	var teammate: Player
 	for player in _offense_conditions():
@@ -408,8 +428,9 @@ func _resolve_play(
 	_record_participation(context.actor, context, offense_conditions.get(context.actor))
 	if context.partner != null and context.partner != context.actor:
 		_record_participation(context.partner, context, offense_conditions[context.partner])
-	if context.passer != null:
+	if context.passer != null and context.passer != context.actor:
 		_record_participation(context.passer, context, offense_conditions[context.passer])
+	defender = context.defender
 	if defender != null:
 		_record_participation(defender, context, _conditions_for(_other_side())[defender])
 	_accept_call(context, events)
@@ -460,7 +481,7 @@ func _resolve_setup(context: PlayContext, events: Array[PossessionEvent]) -> voi
 		_possession._ball_handler = context.receiver
 	match context.play.setup_phase:
 		PossessionContext.Phase.SET:
-			_possession._set_offense(ball_handler)
+			_possession._set_offense(ball_handler, context.play.court_roles == Play.CourtRoles.RESET)
 		PossessionContext.Phase.SCREEN:
 			_possession._start_screen(context.handler, context.screener)
 		PossessionContext.Phase.OUTLET:

@@ -53,6 +53,76 @@ func test_set_openers_become_unavailable_in_a_live_screen_until_a_paid_reset() -
 	assert_eq(game.preview_call(1).reason, PlayContext.IllegalReason.NONE)
 
 
+func test_reset_selects_an_available_new_handler_from_a_live_screen() -> void:
+	var game := _make_game([SCREEN, RESET, ISOLATION])
+	assert_eq(game.preview_call(1, _center).reason, PlayContext.IllegalReason.WRONG_PHASE)
+	assert_eq(game.call_play(0), GameState.PlayResult.SETUP)
+	var court := game.possession_context
+	assert_true(court.set_location(_wing, PossessionContext.Location.UNAVAILABLE))
+	assert_true(court.set_passing_lane_blocked(_center, true))
+	var rng_before := game._rng.state
+	var calls_before := game.play_calls
+	for ineligible in [_wing, _helper]:
+		assert_eq(game.preview_call(0, ineligible).reason, PlayContext.IllegalReason.INELIGIBLE_PARTICIPANT)
+		assert_eq(game.resolve_call(0, ineligible).events, [])
+	assert_eq(game.ball_handler, _point_guard)
+	assert_eq(court.phase, PossessionContext.Phase.SCREEN)
+	assert_eq(game.hand, [RESET, ISOLATION])
+	assert_eq(game.play_calls, calls_before)
+
+	var reset := game.resolve_call(0, _center)
+	assert_eq(reset.result, GameState.PlayResult.SETUP)
+	assert_eq(reset.events.size(), 2)
+	assert_eq(reset.events[0].ball_handler, _point_guard)
+	assert_eq(reset.events[1].kind, GameState.EventKind.SETUP_RESOLVED)
+	assert_eq(reset.events[1].ball_handler, _center)
+	assert_eq(reset.events[1].passer, _point_guard)
+	assert_eq(reset.events[1].receiver, _center)
+	assert_null(reset.events[1].shooter)
+	assert_eq(game.ball_handler, _center)
+	assert_eq(court.phase, PossessionContext.Phase.SET)
+	assert_false(court.passing_lane_is_blocked(_center))
+	assert_eq(court.location_of(_wing), PossessionContext.Location.UNAVAILABLE)
+	assert_eq(court.location_of(_center), PossessionContext.Location.PERIMETER)
+	assert_eq(court.location_of(_point_guard), PossessionContext.Location.PERIMETER)
+	assert_eq(court.location_of(_other_wing), PossessionContext.Location.PAINT)
+	assert_eq(game.hand, [ISOLATION])
+	assert_eq(game.play_calls, calls_before - RESET.call_cost)
+	assert_eq(game.active_side, GameState.Side.PLAYER)
+	assert_eq(game.possession_number, 1)
+	assert_eq(game.player_score, 0)
+	assert_eq(game._rng.state, rng_before)
+	assert_eq(game.preview_call(0).shooter, _center)
+	assert_eq(game.preview_call(0, _point_guard).reason, PlayContext.IllegalReason.WRONG_HANDLER)
+
+
+func test_reset_defaults_to_the_pg_after_a_post_entry() -> void:
+	var post: Play = preload("res://resources/plays/post_up.tres")
+	_point_guard.ability = FloorGeneral.new()
+	var game := _make_game([post, RESET])
+	assert_eq(game.call_play(0, _center), GameState.PlayResult.SETUP)
+	assert_eq(game.ball_handler, _center)
+	assert_eq(game.possession_context.phase, PossessionContext.Phase.POST)
+
+	var retained := game.preview_call(0, _center)
+	assert_eq(retained.reason, PlayContext.IllegalReason.NONE)
+	assert_null(retained.passer)
+	assert_null(retained.receiver)
+	assert_true(game.possession_context.set_location(_point_guard, PossessionContext.Location.UNAVAILABLE))
+	assert_eq(game.preview_call(0).handler, _center)
+	assert_null(game.preview_call(0).receiver)
+	assert_true(game.possession_context.set_location(_point_guard, PossessionContext.Location.PERIMETER))
+	var preview := game.preview_call(0)
+	assert_eq(preview.passer, _center)
+	assert_eq(preview.receiver, _point_guard)
+	assert_eq(preview.effective_cost, RESET.call_cost)
+	var reset := game.resolve_call(0, _point_guard)
+	assert_eq(reset.result, GameState.PlayResult.SETUP)
+	assert_eq(reset.events[0].ball_handler, _center)
+	assert_eq(reset.events[1].ball_handler, _point_guard)
+	assert_eq(game.ball_handler, _point_guard)
+
+
 func test_kick_out_preview_checks_help_spacing_availability_and_lane() -> void:
 	var game := _make_game([SCREEN, KICK_OUT_THREE])
 	var court := game.possession_context
