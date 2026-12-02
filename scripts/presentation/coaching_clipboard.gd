@@ -196,7 +196,13 @@ func _select_group(index: int) -> void:
 	var first: GameState.CallOffer = _groups[index][0]
 	var role := _participant_role(first)
 	for player in participants:
-		_participant.add_item(_choice_label(role, player))
+		var player_offer := first
+		for offer: GameState.CallOffer in _groups[index]:
+			if offer.participant == player:
+				player_offer = offer
+				break
+		var resolved_role := _roles_for_player(player_offer.preview, player)
+		_participant.add_item(_choice_label(resolved_role if not resolved_role.is_empty() else role, player))
 		_participant.set_item_metadata(_participant.item_count - 1, player)
 	_participant.visible = participants.size() > 1
 	_participant.select(0)
@@ -210,8 +216,11 @@ func _select_participant(index: int) -> void:
 	_partner.clear()
 	for offer: GameState.CallOffer in _groups[_selected_group]:
 		if offer.participant == player:
-			var role := "Receiver" if offer.special_variant == &"no_look" else "Shooter"
-			var label := _choice_label(role, offer.participant)
+			var assigned_player := offer.partner if offer.partner != null else offer.participant
+			var role := _roles_for_player(offer.preview, assigned_player)
+			if role.is_empty():
+				role = _participant_role(offer) if offer.partner == null else "Partner"
+			var label := _choice_label(role, assigned_player)
 			if offer.special_variant == &"no_look":
 				label += " · No-look pass"
 			elif offer.special_variant == &"alley_oop":
@@ -242,7 +251,7 @@ func _select_partner(index: int) -> void:
 		_cost.text += "  ·  %d%% make chance" % _offer.make_percentage
 	if _offer.play.grants_next_possession_call:
 		_cost.text += "  ·  +1 next possession"
-	_role_summary.text = "  ·  ".join(_offer.role_labels)
+	_role_summary.text = "\n".join(_offer.role_labels)
 	_submit.disabled = not _active or (audible and _audible_discard.item_count == 0)
 
 
@@ -256,6 +265,25 @@ func _participant_role(offer: GameState.CallOffer) -> String:
 	if offer.participant == offer.preview.handler and offer.play.supports_partner():
 		return "Handler"
 	return "Shooter"
+
+
+func _roles_for_player(preview: PlayContext, player: Player) -> String:
+	if preview == null or player == null:
+		return ""
+	var roles := PackedStringArray()
+	if preview.passer == player:
+		roles.append("Passer")
+	if preview.screener == player:
+		roles.append("Screener")
+	if preview.receiver == player:
+		roles.append("Receiver")
+	if preview.shooter == player:
+		roles.append("Shooter")
+	if roles.is_empty() and preview.handler == player:
+		roles.append("Handler")
+	if roles.is_empty() and preview.partner == player:
+		roles.append("Partner")
+	return " / ".join(roles)
 
 
 func _choice_label(role: String, player: Player) -> String:
