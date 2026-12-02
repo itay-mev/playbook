@@ -248,6 +248,7 @@ func _on_play_committed(offer: GameState.CallOffer) -> void:
 	if outcome.result == GameState.PlayResult.ILLEGAL:
 		_refresh(offer.hand_index)
 		return
+	_bind_replay_rosters()
 	_start_playback(outcome.events, maxi(offer.hand_index, 0))
 
 

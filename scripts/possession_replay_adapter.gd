@@ -46,16 +46,18 @@ func build_beats(
 			EventKind.SETUP_RESOLVED:
 				_append_setup(beats, event, owner, destinations_for)
 				holder = owner
-			EventKind.SHOT_MADE, EventKind.SHOT_MISSED:
+			EventKind.SHOT_MADE, EventKind.SHOT_MISSED, EventKind.FREE_THROW_MADE, EventKind.FREE_THROW_MISSED:
 				_append_pass(beats, event, destinations_for)
 				var shooter := event.shooter if event.shooter != null else event.actor
 				var shot := _beat(event, Action.SHOT, player_id(event.side, shooter), destinations_for)
 				shot.landing = shot_landing_for.call(event)
-				if event.kind == EventKind.SHOT_MADE:
+				if event.kind in [EventKind.SHOT_MADE, EventKind.FREE_THROW_MADE]:
 					shot.shot_result = Timeline.ShotResult.MAKE
 					shot.points = event.points
 				beats.append(shot)
 				holder = &""
+			EventKind.FOUL:
+				beats.append(_beat(event, Action.FOUL, player_id(event.side, event.actor), destinations_for))
 			EventKind.REBOUND:
 				beats.append(_beat(event, Action.REBOUND, owner, destinations_for))
 				if event.reason == GameState.EndReason.NONE and not owner.is_empty():

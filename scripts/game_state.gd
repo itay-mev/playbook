@@ -5,6 +5,7 @@ enum Side { PLAYER, OPPONENT }
 enum PlayResult { ILLEGAL, MISS, MAKE, REBOUND, TURNOVER, SETUP }
 enum EventKind {
 	CALL_ACCEPTED, SETUP_RESOLVED, SHOT_MADE, SHOT_MISSED, REBOUND, TURNOVER,
+	FOUL, FREE_THROW_MADE, FREE_THROW_MISSED,
 	POSSESSION_ENDED, POSSESSION_STARTED, BUZZER,
 }
 enum EndReason {
@@ -64,7 +65,11 @@ class PossessionEvent extends RefCounted:
 	var ball_handler: Player
 	var transition_available: bool
 	var points: int = 0
+	var call_cost: int = 0
 	var blocked: bool = false
+	var attempt_number: int = 0
+	var attempt_count: int = 0
+	var personal_fouls: int = 0
 	var reason: EndReason = EndReason.NONE
 
 
@@ -183,6 +188,9 @@ var _rng := RandomNumberGenerator.new()
 var _player_conditions: Dictionary[Player, PlayerCondition] = {}
 var _bench_conditions: Dictionary[Player, PlayerCondition] = {}
 var _opponent_conditions: Dictionary[Player, PlayerCondition] = {}
+var _personal_fouls: Dictionary[Player, int] = {}
+var _foul_trouble_until_quarter: Dictionary[Player, int] = {}
+var _disqualified_players: Dictionary[Player, bool] = {}
 var _bench_roster: Array[Player] = []
 var _bench_roster_configured: bool = false
 var _possession_participants: Array[Player] = []
@@ -190,6 +198,8 @@ var _opponent_roster: Array[Player] = []
 var _next_opponent_shooter: int = 0
 var _opponent_calls: int = 0
 var _auto_run_opponent: bool
+var campaign_rules_enabled: bool = false
+var _forced_foul_used: bool = false
 var _pg_handoff: Play
 var _situational_plays: Array[Play] = []
 var _call_revision: int = 0
@@ -206,8 +216,10 @@ func _init(
 	auto_run_opponent: bool = true,
 	scheduled_quarters: int = 1,
 	starting_bench: Array[Player] = [],
+	campaign_rules_enabled: bool = false,
 ) -> void:
 	_auto_run_opponent = auto_run_opponent
+	self.campaign_rules_enabled = campaign_rules_enabled
 	_pg_handoff = load("res://resources/situational/handoff_to_pg.tres") as Play
 	for path in SITUATIONAL_PLAY_PATHS:
 		_situational_plays.append(load(path) as Play)
@@ -263,6 +275,8 @@ func exchange_roster_players(starter_index: int, bench_index: int) -> bool:
 		return false
 	var outgoing := roster[starter_index]
 	var incoming := _bench_roster[bench_index]
+	if not _can_enter_game(incoming):
+		return false
 	roster[starter_index] = incoming
 	_bench_roster[bench_index] = outgoing
 	var outgoing_condition: PlayerCondition = _player_conditions.get(outgoing)
@@ -326,6 +340,31 @@ func resolve_call(
 	if outcome.result != PlayResult.ILLEGAL:
 		_run_opponent_if_started(outcome.events)
 	return outcome
+
+
+## Narrow reaction seam for Hard Foul. Call only after an accepted shooting call is selected.
+func resolve_forced_shooting_foul(
+	hand_index: int, participant: Player = null, partner: Player = null,
+	defender: Player = null,
+) -> CallOutcome:
+	var outcome := CallOutcome.new()
+	var preview := preview_call(hand_index, participant, partner, defender)
+	if _forced_foul_used or preview.reason != PlayContext.IllegalReason.NONE \
+		or preview.play.resolution != Play.Resolution.SHOT or not FoulRules.is_enforcer(defender):
+		return outcome
+	outcome.result = _resolve_play(hand_index, participant, partner, defender, outcome.events, true)
+	if outcome.result != PlayResult.ILLEGAL:
+		if not _events_end_possession(outcome.events):
+			_forced_foul_used = true
+		_run_opponent_if_started(outcome.events)
+	return outcome
+
+
+func _events_end_possession(events: Array[PossessionEvent]) -> bool:
+	for event: PossessionEvent in events:
+		if event.kind == EventKind.POSSESSION_ENDED:
+			return true
+	return false
 
 
 ## Enumerate the coach's affordable calls and explicit player assignments without changing state.
@@ -1083,9 +1122,12 @@ func _resolve_roles(
 	var offense := _offense_conditions()
 	if defender != null and not _conditions_for(_other_side()).has(defender):
 		return PlayContext.IllegalReason.INELIGIBLE_DEFENDER
-	if participant != null and not offense.has(participant):
+	if participant != null and (not offense.has(participant) or not _can_enter_game(participant)):
 		return PlayContext.IllegalReason.INELIGIBLE_PARTICIPANT
-	if partner != null and (not offense.has(partner) or not play.supports_partner()):
+	if defender != null and not _can_enter_game(defender):
+		return PlayContext.IllegalReason.INELIGIBLE_DEFENDER
+	if partner != null and (not offense.has(partner) or not _can_enter_game(partner)
+		or not play.supports_partner()):
 		return PlayContext.IllegalReason.INELIGIBLE_PARTNER
 	if not play.required_phases.is_empty() and _possession.phase not in play.required_phases:
 		return PlayContext.IllegalReason.WRONG_PHASE
@@ -1181,7 +1223,7 @@ func _pass_illegal_reason(lane: Play.PassLane, receiver: Player) -> PlayContext.
 
 
 func _available_offensive_player(player: Player) -> bool:
-	return _possession.location_of(player) != PossessionContext.Location.UNAVAILABLE
+	return _can_enter_game(player) and _possession.location_of(player) != PossessionContext.Location.UNAVAILABLE
 
 
 func _default_reset_handler() -> Player:
@@ -1205,17 +1247,18 @@ func _default_screener(handler: Player) -> Player:
 
 func _resolve_play(
 	hand_index: int, participant: Player, partner: Player, defender: Player,
-	events: Array[PossessionEvent],
+	events: Array[PossessionEvent], force_shooting_foul: bool = false,
 ) -> PlayResult:
 	var context := preview_call(hand_index, participant, partner, defender)
 	if context.reason != PlayContext.IllegalReason.NONE:
 		return PlayResult.ILLEGAL
 
-	return _resolve_context(context, hand_index, events)
+	return _resolve_context(context, hand_index, events, force_shooting_foul)
 
 
 func _resolve_context(
 	context: PlayContext, hand_index: int, events: Array[PossessionEvent],
+	force_shooting_foul: bool = false,
 ) -> PlayResult:
 	var play := context.play
 	if hand_index >= 0:
@@ -1245,16 +1288,29 @@ func _resolve_context(
 	if defender != null and context.turnover_chance > 0.0 and _roll_succeeds(context.turnover_chance):
 		_record_turnover(events, EndReason.FORCED_TURNOVER, defender, play.id)
 		return PlayResult.TURNOVER
-	if play.grants_next_possession_call:
-		_bank_next_possession_call(_active_side, 1)
-	if play.resolution == Play.Resolution.SHOT and play.is_heat_check:
-		shooter_condition.heat = 0
-		shooter_condition.heat_fraction = 0.0
 	if play.resolution == Play.Resolution.SETUP:
+		if play.grants_next_possession_call:
+			_bank_next_possession_call(_active_side, 1)
 		_resolve_setup(context, events)
 		return PlayResult.SETUP
 	if context.receiver != null:
 		_possession._ball_handler = context.receiver
+	if play.resolution == Play.Resolution.SHOT:
+		var aggressive_finish := &"aggressive_finish" in play.tags
+		var offensive_chance := FoulRules.offensive_foul_chance(context.shooter, aggressive_finish) \
+			if campaign_rules_enabled and not force_shooting_foul else 0.0
+		if offensive_chance > 0.0 and _roll_succeeds(offensive_chance):
+			return _resolve_foul_trip(events, context, true)
+		if play.grants_next_possession_call:
+			_bank_next_possession_call(_active_side, 1)
+		if play.is_heat_check:
+			shooter_condition.heat = 0
+			shooter_condition.heat_fraction = 0.0
+		var defensive_chance := FoulRules.shooting_foul_chance(
+			defender, context.shooting_foul_chance_bonus,
+		) if campaign_rules_enabled else 0.0
+		if force_shooting_foul or (defensive_chance > 0.0 and _roll_succeeds(defensive_chance)):
+			return _resolve_foul_trip(events, context, false)
 	var shot_roll := _rng.randf()
 	if context.make_chance < 1.0 and shot_roll >= context.make_chance:
 		var blocked := shot_roll < minf(context.make_chance + context.block_chance, 1.0)
@@ -1275,6 +1331,112 @@ func _resolve_context(
 	return PlayResult.MAKE
 
 
+func _resolve_foul_trip(
+	events: Array[PossessionEvent], context: PlayContext, offensive_foul: bool,
+) -> PlayResult:
+	var fouled_player := context.shooter if offensive_foul else context.defender
+	var foul := _add_play_event(events, EventKind.FOUL, context)
+	foul.side = _active_side if offensive_foul else _other_side()
+	foul.actor = fouled_player
+	foul.personal_fouls = _charge_personal_foul(fouled_player)
+	if offensive_foul:
+		_record_turnover(events, EndReason.FORCED_TURNOVER, null, context.play.id)
+		return PlayResult.TURNOVER
+
+	var attempts := FoulRules.free_throw_count(context.play.points)
+	var make_chance := FoulRules.free_throw_make_chance(context.shooter)
+	for attempt in range(attempts):
+		var made := _roll_succeeds(make_chance)
+		var kind := EventKind.FREE_THROW_MADE if made else EventKind.FREE_THROW_MISSED
+		var free_throw := _add_play_event(events, kind, context)
+		free_throw.attempt_number = attempt + 1
+		free_throw.attempt_count = attempts
+		free_throw.points = 1 if made else 0
+		if made:
+			if _active_side == Side.PLAYER:
+				player_score += 1
+			else:
+				opponent_score += 1
+		if attempt < attempts - 1 or made:
+			continue
+		return _resolve_final_free_throw_miss(events, context)
+	_finish_possession(events, EndReason.MADE_SHOT)
+	return PlayResult.MAKE
+
+
+func _resolve_final_free_throw_miss(
+	events: Array[PossessionEvent], context: PlayContext,
+) -> PlayResult:
+	var rebounder := context.offensive_rebounder
+	if rebounder != null and context.rebound_chance > 0.0 and _roll_succeeds(context.rebound_chance):
+		if context.skill_refund_on_offensive_rebound > 0:
+			_bank_next_possession_call(_active_side, context.skill_refund_on_offensive_rebound)
+		_possession._take_offensive_rebound(rebounder)
+		_record_rebound(events, context.play.id, _active_side, rebounder)
+		return PlayResult.REBOUND
+	var defense := _other_side()
+	rebounder = context.defender if context.defender != null and _can_enter_game(context.defender) \
+		else _first_player(defense)
+	_record_rebound(events, context.play.id, defense, rebounder).reason = EndReason.DEFENSIVE_REBOUND
+	_finish_possession(events, EndReason.DEFENSIVE_REBOUND, rebounder)
+	return PlayResult.MISS
+
+
+func get_player_personal_fouls(player: Player) -> int:
+	return int(_personal_fouls.get(player, 0)) if player != null else 0
+
+
+func is_player_disqualified(player: Player) -> bool:
+	return player != null and bool(_disqualified_players.get(player, false))
+
+
+func can_player_enter(player: Player) -> bool:
+	return _can_enter_game(player)
+
+
+func _can_enter_game(player: Player) -> bool:
+	return FoulRules.can_enter(
+		player,
+		get_player_personal_fouls(player),
+		quarter,
+		int(_foul_trouble_until_quarter.get(player, 0)),
+		is_player_disqualified(player),
+	)
+
+
+func _charge_personal_foul(player: Player) -> int:
+	if player == null:
+		return 0
+	var count: int = _personal_fouls.get(player, 0) + 1
+	_personal_fouls[player] = count
+	if count == FoulRules.FOUL_TROUBLE_LIMIT:
+		_foul_trouble_until_quarter[player] = quarter
+	if count >= FoulRules.DISQUALIFICATION_LIMIT:
+		_disqualified_players[player] = true
+	if count >= FoulRules.FOUL_TROUBLE_LIMIT:
+		_replace_after_foul(player)
+	return count
+
+
+func _replace_after_foul(player: Player) -> void:
+	var starter_index := roster.find(player)
+	if starter_index < 0:
+		return
+	var bench_index := -1
+	for index in _bench_roster.size():
+		var candidate := _bench_roster[index]
+		if candidate.position == player.position and _can_enter_game(candidate):
+			bench_index = index
+			break
+	if bench_index < 0:
+		for index in _bench_roster.size():
+			if _can_enter_game(_bench_roster[index]):
+				bench_index = index
+				break
+	if bench_index >= 0:
+		exchange_roster_players(starter_index, bench_index)
+
+
 func _accept_call(context: PlayContext, events: Array[PossessionEvent]) -> void:
 	var previous_handler := ball_handler
 	var was_in_transition := _possession.transition_available
@@ -1289,6 +1451,7 @@ func _accept_call(context: PlayContext, events: Array[PossessionEvent]) -> void:
 	var accepted := _add_play_event(events, EventKind.CALL_ACCEPTED, context)
 	accepted.previous_handler = previous_handler
 	accepted.transition_available = was_in_transition
+	accepted.call_cost = context.call_cost
 
 
 func _resolve_setup(context: PlayContext, events: Array[PossessionEvent]) -> void:
@@ -1370,9 +1533,15 @@ func _other_side() -> int:
 
 func _first_player(side: int) -> Player:
 	if side == Side.PLAYER:
-		return roster[0] if not roster.is_empty() else null
+		for player: Player in roster:
+			if _can_enter_game(player):
+				return player
+		return null
 	var players := _conditions_for(side)
-	return null if players.is_empty() else players.keys()[0]
+	for player: Player in players:
+		if _can_enter_game(player):
+			return player
+	return null
 
 
 func _record_participation(
@@ -1659,18 +1828,19 @@ func _matchup_defender(participant: Player) -> Player:
 	var defense := _other_side()
 	if participant != null:
 		for defender in _conditions_for(defense):
-			if defender.position == participant.position:
+			if defender.position == participant.position and _can_enter_game(defender):
 				return defender
 	return _first_player(defense)
 
 
 func _start_possession(handler: Player = null, in_transition: bool = false) -> void:
+	_forced_foul_used = false
 	if _active_side == Side.OPPONENT:
 		_opponent_calls = 0
 	if handler == null:
 		handler = _first_player(_active_side)
 	_possession._start(
-		_active_side, handler, _offense_conditions().keys(), _conditions_for(_other_side()).keys(),
+		_active_side, handler, _eligible_players(_active_side), _eligible_players(_other_side()),
 		in_transition,
 	)
 	_play_calls = CALLS_PER_POSSESSION + _extra_call_pending[_active_side]
@@ -1684,3 +1854,11 @@ func _start_possession(handler: Player = null, in_transition: bool = false) -> v
 			draw_pile.append_array(discard_pile)
 			discard_pile.clear()
 		_hand.append(draw_pile.pop_front())
+
+
+func _eligible_players(side: int) -> Array[Player]:
+	var eligible: Array[Player] = []
+	for player: Player in _conditions_for(side):
+		if _can_enter_game(player):
+			eligible.append(player)
+	return eligible
