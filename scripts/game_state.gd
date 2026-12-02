@@ -1675,6 +1675,7 @@ func use_captains_huddle(leader: Player, side: int) -> bool:
 	if not campaign_rules_enabled or leader == null \
 		or side not in [Side.PLAYER, Side.OPPONENT] \
 		or not _conditions_for(side).has(leader) or not leader.has_trait(&"leader") \
+		or not _can_enter_game(leader) \
 		or _captains_huddle_used_by_leader.has(leader):
 		return false
 	_captains_huddle_used_by_leader[leader] = true
@@ -1742,7 +1743,8 @@ func _has_opposing_intimidator(side: int) -> bool:
 		return false
 	var opponent_side := Side.OPPONENT if side == Side.PLAYER else Side.PLAYER
 	for defender: Player in _conditions_for(opponent_side):
-		if _has_trait(defender, &"intimidator") or _has_trait(defender, &"enforcer"):
+		if _can_enter_game(defender) \
+			and (_has_trait(defender, &"intimidator") or _has_trait(defender, &"enforcer")):
 			return true
 	return false
 

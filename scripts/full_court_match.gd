@@ -214,6 +214,7 @@ func _refresh(selection: int = 0) -> void:
 	_refresh_heat_auras()
 	_score.show()
 	_calls.text = "%d Call%s" % [game.play_calls, "" if game.play_calls == 1 else "s"]
+	%TeamHeat.visible = campaign_mode
 	%TeamHeat.text = "Heat %d/3  ·  %d/3" % [
 		game.get_team_heat(GameState.Side.PLAYER), game.get_team_heat(GameState.Side.OPPONENT),
 	]

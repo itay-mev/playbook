@@ -114,13 +114,30 @@ func test_captains_huddle_hook_is_once_per_leader_per_match() -> void:
 	leader_one.traits.append(load("res://resources/traits/leader.tres") as PlayerTrait)
 	var leader_two := Player.new()
 	leader_two.traits.append(load("res://resources/traits/leader.tres") as PlayerTrait)
+	var disqualified_leader := Player.new()
+	disqualified_leader.traits.append(load("res://resources/traits/leader.tres") as PlayerTrait)
 	var game := GameState.new(
-		[leader_one, leader_two], _deck([]), 1, 1, _deck([]), [], false, 1, [], true,
+		[leader_one, leader_two, disqualified_leader], _deck([]), 1, 1, _deck([]), [], false, 1, [], true,
 	)
 	assert_true(game.use_captains_huddle(leader_one, GameState.Side.PLAYER))
 	assert_false(game.use_captains_huddle(leader_one, GameState.Side.PLAYER))
 	assert_true(game.use_captains_huddle(leader_two, GameState.Side.PLAYER))
 	assert_eq(game.get_team_heat(GameState.Side.PLAYER), 2)
+	for _foul in range(FoulRules.DISQUALIFICATION_LIMIT):
+		game._charge_personal_foul(disqualified_leader)
+	assert_false(game.use_captains_huddle(disqualified_leader, GameState.Side.PLAYER))
+
+
+func test_foul_ineligible_enforcer_does_not_slow_opponent_heat() -> void:
+	var shooter := Player.new()
+	var defender := _enforcer()
+	var game := GameState.new([shooter], _deck([]), 1, 8, _deck([]), [defender], false, 1, [], true)
+	assert_true(game._has_opposing_intimidator(GameState.Side.PLAYER))
+	for _foul in range(FoulRules.DISQUALIFICATION_LIMIT):
+		game._charge_personal_foul(defender)
+	assert_true(game._opponent_conditions.has(defender), "The foul-out player remains on a shorthanded court.")
+	assert_false(game._can_enter_game(defender))
+	assert_false(game._has_opposing_intimidator(GameState.Side.PLAYER))
 
 
 func test_deep_shot_gunner_gate_is_opt_in_and_logo_three_stays_eligible() -> void:

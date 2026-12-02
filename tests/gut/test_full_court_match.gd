@@ -9,6 +9,19 @@ const OpponentAppearanceGenerator := preload("res://scripts/opponent_appearance_
 const Catalog := preload("res://resources/player_appearance_catalog.tres")
 
 
+func test_team_heat_hud_is_visible_only_for_campaign_matches() -> void:
+	var standalone := Match.instantiate()
+	add_child_autofree(standalone)
+	assert_false(standalone.get_node("%TeamHeat").visible)
+	assert_false(standalone.game.campaign_rules_enabled)
+
+	var campaign := Match.instantiate()
+	campaign.campaign_mode = true
+	add_child_autofree(campaign)
+	assert_true(campaign.get_node("%TeamHeat").visible)
+	assert_true(campaign.game.campaign_rules_enabled)
+
+
 func test_intermission_walk_and_crowd_do_not_advance_match_playback() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
