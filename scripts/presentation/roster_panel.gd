@@ -37,6 +37,7 @@ func _ready() -> void:
 	content_scroll.name = "ContentScroll"
 	content_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content_scroll.follow_focus = true
 	frame.add_child(content_scroll)
 	var content := VBoxContainer.new()
 	content.name = "Content"
@@ -97,14 +98,18 @@ func _ready() -> void:
 	_starter_picker.focus_next = _starter_picker.get_path_to(_bench_picker)
 	_bench_picker.focus_next = _bench_picker.get_path_to(_substitute_button)
 	_substitute_button.focus_next = _substitute_button.get_path_to(_continue_button)
+	_update_action_focus_path()
 
 
 func open_roster(roster: TeamRoster, state: GameState) -> void:
+	var newly_opened := not is_open
 	_roster = roster
 	_game = state
 	is_open = true
 	visible = true
 	_refresh()
+	if newly_opened:
+		call_deferred("_focus_roster")
 
 
 func close_roster() -> void:
@@ -155,11 +160,28 @@ func _refresh() -> void:
 		_bench_picker.add_item("No bench players")
 		_bench_picker.set_item_disabled(0, true)
 	_status.text = ""
+	_update_substitute_availability(reserves)
+	_update_bench_detail(_bench_picker.selected)
+
+
+func _update_substitute_availability(reserves: Array[Player]) -> void:
 	var selected_reserve: Player
 	if _bench_picker.selected >= 0 and _bench_picker.selected < reserves.size():
 		selected_reserve = reserves[_bench_picker.selected]
 	_substitute_button.disabled = reserves.is_empty() or not _game.can_player_enter(selected_reserve)
-	_update_bench_detail(_bench_picker.selected)
+	_update_action_focus_path()
+
+
+func _update_action_focus_path() -> void:
+	if _bench_picker == null or _substitute_button == null or _continue_button == null:
+		return
+	var next_control := _substitute_button if not _substitute_button.disabled else _continue_button
+	_bench_picker.focus_next = _bench_picker.get_path_to(next_control)
+
+
+func _focus_roster() -> void:
+	if is_open and _starter_picker != null and _starter_picker.is_visible_in_tree():
+		_starter_picker.grab_focus()
 
 
 func _player_summary(player: Player) -> String:
@@ -176,6 +198,7 @@ func _player_summary(player: Player) -> String:
 
 
 func _on_bench_selected(index: int) -> void:
+	_update_substitute_availability(_roster.bench_players())
 	_update_bench_detail(index)
 
 

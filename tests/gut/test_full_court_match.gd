@@ -132,6 +132,25 @@ func test_quarter_break_actions_stay_outside_scrolling_content_and_tab_reaches_c
 	assert_eq(bench_picker.focus_next, bench_picker.get_path_to(substitute))
 	assert_eq(substitute.focus_next, substitute.get_path_to(continue_button))
 	assert_eq(continue_button.focus_mode, Control.FOCUS_ALL)
+	substitute.disabled = true
+	panel._update_action_focus_path()
+	assert_eq(bench_picker.focus_next, bench_picker.get_path_to(continue_button))
+
+
+func test_quarter_break_takes_focus_on_first_open_without_stealing_it_after_a_substitution() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var panel: RosterPanel = match_scene._roster_panel
+	var starter_picker: OptionButton = panel.get_node("Frame/ContentScroll/Content/Selectors/StarterPicker")
+	var continue_button: Button = panel.get_node("Frame/ActionRow/ContinueButton")
+
+	match_scene._enter_quarter_break()
+	await get_tree().process_frame
+	assert_same(get_viewport().gui_get_focus_owner(), starter_picker)
+	continue_button.grab_focus()
+	panel.substitute_requested.emit(0, 0)
+	await get_tree().process_frame
+	assert_same(get_viewport().gui_get_focus_owner(), continue_button)
 
 
 func test_campaign_appearance_seeds_change_away_art_and_leave_playback_and_kit_intact() -> void:
