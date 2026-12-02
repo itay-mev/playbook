@@ -75,6 +75,20 @@ func cancel_playback() -> void:
 		_sequence_tween = null
 
 
+## Plays the walk to each bench without starting a possession replay.
+func move_to_bench_huddles() -> Tween:
+	var movement := create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	for player: CourtPlayer in _starting_positions:
+		var slot := int(_role_of(player))
+		var bench_end := 175.0 if player.team == CourtPlayer.Team.HOME else 985.0
+		var destination := Vector2(
+			768.0 + 25.0 * (slot % 2),
+			bench_end + (slot - 2) * 39.0,
+		)
+		movement.tween_property(player, "position", destination, 0.90).set_delay(slot * 0.065)
+	return movement
+
+
 func play_replay(
 	beats: Array[Timeline.Beat], play_id: StringName, markers: Dictionary[StringName, CourtPlayer],
 	play: Play, defender: CourtPlayer,

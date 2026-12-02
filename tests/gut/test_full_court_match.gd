@@ -9,6 +9,99 @@ const OpponentAppearanceGenerator := preload("res://scripts/opponent_appearance_
 const Catalog := preload("res://resources/player_appearance_catalog.tres")
 
 
+func test_intermission_walk_and_crowd_do_not_advance_match_playback() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var court: CourtView = match_scene.get_node("%Court")
+	var arena: FullCourtArena = match_scene._arena
+	var home := court.get_player(&"PG")
+	var away := court.get_player(&"PG", CourtPlayer.Team.AWAY)
+	var home_start := home.position
+	var away_start := away.position
+	var movement := court.move_to_bench_huddles()
+	movement.pause()
+	movement.custom_step(0.5)
+	assert_ne(home.position, home_start)
+	assert_ne(away.position, away_start)
+	assert_false(court.is_playing())
+	assert_eq(match_scene.game.quarter, 1)
+	movement.custom_step(1.0)
+	assert_lt(home.position.y, CourtView.MIDCOURT.y)
+	assert_gt(away.position.y, CourtView.MIDCOURT.y)
+
+	arena.set_crowd_reacting(true)
+	arena._process(FullCourtArena.CROWD_REACTION_INTERVAL)
+	assert_eq(arena._crowd_frame, 1)
+	arena.set_crowd_reacting(false)
+	arena._process(FullCourtArena.CROWD_REACTION_INTERVAL)
+	assert_eq(arena._crowd_frame, 0)
+
+
+func test_quarter_break_starts_huddle_and_recovers_active_exhaustion_once() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var game: GameState = match_scene.game
+	var court: CourtView = match_scene.get_node("%Court")
+	var arena: FullCourtArena = match_scene._arena
+	var starter: Player = game.roster[0]
+	game._player_conditions[starter].exhaustion = 2
+
+	match_scene._enter_quarter_break()
+	var movement: Tween = match_scene._intermission_tween
+	assert_eq(game.get_player_exhaustion(starter), 1)
+	assert_true(arena._crowd_reacting)
+	assert_true(movement.is_running())
+	match_scene._enter_quarter_break()
+	assert_eq(game.get_player_exhaustion(starter), 1)
+
+	match_scene.continue_after_quarter_break()
+	assert_false(arena._crowd_reacting)
+	assert_false(movement.is_running())
+	assert_null(match_scene._intermission_tween)
+	assert_false(match_scene.team_roster.substitution_window_open)
+	assert_eq(court.get_player(&"PG").position, court.formation_positions()[court.get_player(&"PG")])
+
+
+func test_playback_stops_at_each_quarter_break_until_the_roster_panel_continues() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var game: GameState = match_scene.game
+	var court: CourtView = match_scene.get_node("%Court")
+	var panel: RosterPanel = match_scene._roster_panel
+	var end_possession: Button = match_scene.get_node("%EndPossession")
+
+	for completed_quarter: int in range(1, game.quarter_count + 1):
+		for _possession: int in game.possessions_per_side_per_quarter:
+			end_possession.pressed.emit()
+			_finish_playback(court)
+		if completed_quarter == game.quarter_count:
+			assert_true(game.is_final)
+			assert_false(panel.is_open)
+			break
+
+		assert_true(panel.is_open)
+		assert_eq(game.quarter, completed_quarter + 1)
+		var held_possession := game.possession_number
+		end_possession.pressed.emit()
+		assert_eq(game.possession_number, held_possession)
+		assert_false(court.is_playing())
+		assert_false(match_scene._coach_can_act())
+
+		if completed_quarter == 1:
+			match_scene.open_pause()
+			panel.continue_requested.emit()
+			assert_true(panel.is_open)
+			match_scene.get_node("%Pause").get_node("%PauseUnpause").pressed.emit()
+			assert_false(get_tree().paused)
+			assert_true(panel.is_open)
+			var reserve := game.get_bench_roster()[0]
+			panel.substitute_requested.emit(0, 0)
+			assert_same(game.roster[0], reserve)
+		panel.continue_requested.emit()
+		assert_false(panel.is_open)
+		assert_true(match_scene._coach_can_act())
+
+
 func test_campaign_appearance_seeds_change_away_art_and_leave_playback_and_kit_intact() -> void:
 	var first := Match.instantiate()
 	first.opponent_appearance_seed = 42
@@ -245,6 +338,8 @@ func test_seeded_match_lands_both_teams_at_their_rims_and_restarts() -> void:
 	for _play: int in range(7 * game.possessions_per_side):
 		if game.is_final:
 			break
+		if match_scene._roster_panel.is_open:
+			match_scene._roster_panel.continue_requested.emit()
 		match_scene.get_node("%ClipboardTab").pressed.emit()
 		if call_play.disabled:
 			end_possession.pressed.emit()

@@ -280,6 +280,15 @@ func recover_bench_exhaustion(amount: int = 1) -> void:
 			condition.exhaustion = maxi(condition.exhaustion - maxi(amount, 0), 0)
 
 
+## Active players regain one point at quarter breaks, matching bench recovery.
+func recover_active_exhaustion(amount: int = 1) -> void:
+	var recovery := maxi(amount, 0)
+	for player: Player in roster:
+		var condition: PlayerCondition = _player_conditions.get(player)
+		if condition != null:
+			condition.exhaustion = maxi(condition.exhaustion - recovery, 0)
+
+
 ## Refresh the newly-started home possession after a quarter-break substitution.
 func refresh_player_possession_after_substitution() -> void:
 	if is_final or _active_side != Side.PLAYER:

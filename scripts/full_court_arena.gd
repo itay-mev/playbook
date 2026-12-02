@@ -17,6 +17,7 @@ const RIGHT_RIM := -LEFT_RIM
 const PLAYER_SCALE := 0.59
 const BALL_SCALE := 0.61
 const FOREGROUND := 720
+const CROWD_REACTION_INTERVAL := 0.16
 const MAPLE := [
 	Color("#dfb285"), Color("#e2b68a"), Color("#dcb084"), Color("#e6bd92"),
 	Color("#d9aa7e"), Color("#e1b589"), Color("#e4b88e"),
@@ -49,6 +50,9 @@ var camera := CameraProjection.new()
 var players: Dictionary[CourtPlayer, PlayerArt] = {}
 var ball_art: BallArt
 var _baskets: Array[Basket] = []
+var _crowd_reacting := false
+var _crowd_time := 0.0
+var _crowd_frame := 0
 
 
 func _ready() -> void:
@@ -77,8 +81,21 @@ func add_player(marker: CourtPlayer, appearances: Appearances, index: int) -> vo
 	art.queue_redraw()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	update_projection()
+	if _crowd_reacting:
+		_crowd_time += delta
+		if _crowd_time >= CROWD_REACTION_INTERVAL:
+			_crowd_time = fmod(_crowd_time, CROWD_REACTION_INTERVAL)
+			_crowd_frame = (_crowd_frame + 1) % 6
+			queue_redraw()
+
+
+func set_crowd_reacting(active: bool) -> void:
+	_crowd_reacting = active
+	_crowd_time = 0.0
+	_crowd_frame = 0
+	queue_redraw()
 
 
 func update_projection() -> void:
@@ -185,13 +202,17 @@ func _draw_fan(x: int, y: int, seed: int, wide: bool, foreground: bool) -> void:
 	var face: Color = CROWD_FACES[floori(seed / 8.0) % CROWD_FACES.size()].darkened(shade)
 	var head_x := x + seed % 3 - 1
 	var head_y := y - (6 if seed % 7 != 0 else 7)
+	var cheering := _crowd_reacting and not foreground and seed % 5 == 0 \
+		and (_crowd_frame + seed) % 6 < 3
+	if cheering:
+		head_y -= 2
 	draw_rect(Rect2(x - shoulder, y - 2, shoulder * 2 + 1, 3), shirt)
 	draw_rect(Rect2(x - shoulder + 1, y - 3, shoulder * 2 - 1, 1), shirt.lightened(0.05))
 	draw_rect(Rect2(head_x - 1, head_y + 1, 3, 3), face)
 	draw_rect(Rect2(head_x - 1, head_y, 3, 1), AISLE)
 	if seed % 7 == 0 and not foreground:
 		draw_rect(Rect2(head_x - 2, head_y, 5, 1), shirt.lightened(0.08))
-	if seed % 11 == 0 and wide and not foreground:
+	if cheering or (seed % 11 == 0 and wide and not foreground):
 		draw_rect(Rect2(x + shoulder, y - 5, 1, 3), shirt)
 		draw_rect(Rect2(x + shoulder, y - 6, 1, 1), face)
 
