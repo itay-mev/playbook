@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="PlayerTrait" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player_trait.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"spark_plug"
+display_name = "Spark Plug"
+draft_copy = "Changes the game the second he checks in."
+upside_description = "From the bench, his first possession after entering gets +15%."
+drawback_description = "As a starter, his exhaustion builds 25% faster."
+upside_effects = Array[Dictionary]([{"kind": &"make_bonus", "value": 0.15, "trigger": &"first_possession_after_substitution"}])
+drawback_effects = Array[Dictionary]([{"kind": &"exhaustion_multiplier", "value": 1.25, "trigger": &"starter_exhaustion_gain"}])
+unlocked_play_ids = Array[StringName]([&"instant_offense"])
+unlocked_play_names = Array[String](["Instant Offense"])

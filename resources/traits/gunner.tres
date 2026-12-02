@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="PlayerTrait" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player_trait.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"gunner"
+display_name = "Gunner"
+draft_copy = "If he can see the rim, he's shooting."
+upside_description = "Unlocks deep and logo threes at their normal make chance and gets +10% on all threes."
+drawback_description = "-10% on non-shooting plays and extra turnover risk when doubled (assumed +10%)."
+upside_effects = Array[Dictionary]([{"kind": &"make_bonus", "value": 0.1, "trigger": &"three_point_shot"}, {"kind": &"ignore_deep_three_penalty", "value": 1.0, "trigger": &"deep_three"}])
+drawback_effects = Array[Dictionary]([{"kind": &"make_penalty", "value": -0.1, "trigger": &"non_shooting_play"}, {"kind": &"turnover_bonus", "value": 0.1, "trigger": &"doubled"}])
+unlocked_play_ids = Array[StringName]([&"logo_three_unlocked"])
+unlocked_play_names = Array[String](["Logo Three"])

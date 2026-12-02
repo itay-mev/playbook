@@ -9,6 +9,8 @@ enum Position { PG, SG, SF, PF, C }
 @export var ability: Ability
 ## Optional skills are distinct from the player's positional ability.
 @export var skills: Array[PlayerSkill] = []
+## An empty array keeps legacy and authored players unchanged.
+@export var traits: Array[PlayerTrait] = []
 ## Leave empty for legacy fixtures: a missing sheet reads as 50 in every attribute.
 @export var stats: PlayerStats
 @export_range(1, 20, 1, "or_greater") var heat_cap: int = 3:
@@ -26,3 +28,17 @@ enum Position { PG, SG, SF, PF, C }
 ## their authored make, turnover, and rebound chances exactly.
 func stat_value(stat: PlayerStats.Stat) -> int:
 	return stats.value_of(stat) if stats != null else PlayerStats.NEUTRAL
+
+
+func has_trait(trait_id: StringName) -> bool:
+	for trait: PlayerTrait in traits:
+		if trait != null and trait.id == trait_id:
+			return true
+	return false
+
+
+func trait_copy() -> String:
+	for trait: PlayerTrait in traits:
+		if trait != null:
+			return trait.draft_copy
+	return ""

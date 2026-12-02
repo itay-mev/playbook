@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="PlayerTrait" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player_trait.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"showman"
+display_name = "Showman"
+draft_copy = "Every play is a poster waiting to happen."
+upside_description = "Flashy plays build double Heat; a made flashy play adds one team Heat."
+drawback_description = "Flashy plays have double turnover risk and failed flashy plays give the opponent a fast break."
+upside_effects = Array[Dictionary]([{"kind": &"heat_gain_multiplier", "value": 2.0, "trigger": &"flashy_play"}, {"kind": &"team_heat_gain", "value": 1.0, "trigger": &"flashy_make"}])
+drawback_effects = Array[Dictionary]([{"kind": &"turnover_chance_multiplier", "value": 2.0, "trigger": &"flashy_play"}, {"kind": &"opponent_transition", "value": 1.0, "trigger": &"flashy_miss"}])
+unlocked_play_ids = Array[StringName]([&"highlight_reel"])
+unlocked_play_names = Array[String](["Highlight Reel"])

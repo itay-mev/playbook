@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="PlayerTrait" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player_trait.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"hustler"
+display_name = "Hustler"
+draft_copy = "First to every loose ball."
+upside_description = "+15% on all rebound chances and loose balls."
+drawback_description = "Exhaustion builds 25% faster."
+upside_effects = Array[Dictionary]([{"kind": &"rebound_bonus", "value": 0.15, "trigger": &"rebound_chance"}])
+drawback_effects = Array[Dictionary]([{"kind": &"exhaustion_multiplier", "value": 1.25, "trigger": &"exhaustion_gain"}])
+unlocked_play_ids = Array[StringName]([&"second_chance"])
+unlocked_play_names = Array[String](["Second Chance"])

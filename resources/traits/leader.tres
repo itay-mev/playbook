@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="PlayerTrait" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player_trait.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"leader"
+display_name = "Leader"
+draft_copy = "Makes everyone around him better."
+upside_description = "Teammates get +5% on plays while he is on court."
+drawback_description = "His own exhaustion builds 25% faster."
+upside_effects = Array[Dictionary]([{"kind": &"make_bonus", "value": 0.05, "trigger": &"teammate_play"}])
+drawback_effects = Array[Dictionary]([{"kind": &"exhaustion_multiplier", "value": 1.25, "trigger": &"exhaustion_gain"}])
+unlocked_play_ids = Array[StringName]([&"captains_huddle"])
+unlocked_play_names = Array[String](["Captain's Huddle"])

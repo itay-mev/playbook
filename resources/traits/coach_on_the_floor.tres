@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="PlayerTrait" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player_trait.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"coach_on_the_floor"
+display_name = "Coach on the Floor"
+draft_copy = "Sees the play before it happens."
+upside_description = "Unlocks Audible: once per possession, swap one play card in hand for another."
+drawback_description = "His own scoring is reduced by 10%."
+upside_effects = Array[Dictionary]([{"kind": &"swap_card_once", "value": 1.0, "trigger": &"audible"}])
+drawback_effects = Array[Dictionary]([{"kind": &"make_penalty", "value": -0.1, "trigger": &"own_scoring"}])
+unlocked_play_ids = Array[StringName]([&"audible", &"quarterback"])
+unlocked_play_names = Array[String](["Audible", "Quarterback"])

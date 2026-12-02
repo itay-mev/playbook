@@ -201,7 +201,7 @@ func _select_partner(index: int) -> void:
 	_offer = _partner.get_item_metadata(index) as GameState.CallOffer
 	if _offer == null:
 		return
-	_detail.text = _offer.description
+	_detail.text = _offer.description + _trait_play_annotation(_offer)
 	_cost.text = "%d Play Call%s" % [_offer.cost, "" if _offer.cost == 1 else "s"]
 	if _offer.make_percentage >= 0:
 		_cost.text += "  ·  %d%% make chance" % _offer.make_percentage
@@ -222,7 +222,40 @@ func _participant_role(offer: GameState.CallOffer) -> String:
 
 
 func _choice_label(role: String, player: Player) -> String:
-	return "%s · %s" % [role, _player_label.call(player)] if player != null else "Current handler"
+	if player == null:
+		return "Current handler"
+	var label := "%s · %s" % [role, _player_label.call(player)]
+	if not player.traits.is_empty() and player.traits[0] != null:
+		label += " · " + player.traits[0].display_name
+	return label
+
+
+func _trait_play_annotation(offer: GameState.CallOffer) -> String:
+	if offer == null or offer.play == null or offer.participant == null:
+		return ""
+	var notes := PackedStringArray()
+	for trait: PlayerTrait in offer.participant.traits:
+		if trait == null:
+			continue
+		var unlocked_names: PackedStringArray = trait.unlocked_play_names
+		var locked_names: PackedStringArray = []
+		for special_name: String in TraitRules.all_special_play_names():
+			if special_name not in unlocked_names:
+				locked_names.append(special_name)
+		notes.append("%s: %s" % [trait.display_name, trait.draft_copy])
+		notes.append("Planned special plays (not available yet): %s" % ", ".join(unlocked_names))
+		notes.append("Other planned specials (not available yet): %s" % ", ".join(locked_names))
+		if offer.play.id in trait.unlocked_play_ids:
+			notes.append("This planned special belongs to %s." % trait.display_name)
+		elif not offer.play.trait_unlock_ids.is_empty() and trait.id not in offer.play.trait_unlock_ids:
+			var required := TraitRules.find_trait(offer.play.trait_unlock_ids[0])
+			if required != null:
+				notes.append("Planned for %s players; this special is not implemented yet." % required.display_name)
+		for tag: StringName in offer.play.tags:
+			for effect: Dictionary in trait.drawback_effects:
+				if effect.get("trigger", &"") == tag:
+					notes.append("%s drawback: %s" % [trait.display_name, trait.drawback_description])
+	return "\n" + "\n".join(notes) if not notes.is_empty() else ""
 
 
 func _commit() -> void:
