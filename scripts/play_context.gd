@@ -49,6 +49,8 @@ var skill_refund_on_make: int = 0
 var skill_refund_on_block: int = 0
 var skill_refund_on_offensive_rebound: int = 0
 var skill_heat_on_make: int = 0
+## Downstream traits can request one shared half-rate heat gain.
+var half_heat_gain: bool = false
 var skill_ignore_exhaustion: Dictionary[Player, bool] = {}
 var skill_half_exhaustion: Dictionary[Player, bool] = {}
 var skill_open_shot: bool = false

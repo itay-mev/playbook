@@ -12,11 +12,14 @@ enum EndReason {
 	NONE, MADE_SHOT, DEFENSIVE_REBOUND, FORCED_TURNOVER, NO_LEGAL_CALL, COACH_ENDED, AI_CALL_LIMIT,
 }
 
+const MatchSituation := preload("res://scripts/match_context.gd")
+
 const HAND_SIZE: int = 5
 const CALLS_PER_POSSESSION: int = 3
 const DEFAULT_POSSESSIONS_PER_SIDE: int = 8
 const MAX_OPPONENT_PLAYS: int = 2
 const STAT_NEUTRAL: int = PlayerStats.NEUTRAL
+const STAMINA_EXHAUSTION_WEIGHT: float = 0.004
 ## Attribute tuning. Every term is centered on 50, so a neutral sheet is a no-op.
 const SHOT_STAT_WEIGHT: float = 0.006
 const PAINT_CONTEST_WEIGHT: float = 0.0035
@@ -94,8 +97,6 @@ class CallOutcome extends RefCounted:
 	var events: Array[PossessionEvent] = []
 
 class PlayerCondition extends RefCounted:
-	const STAMINA_EXHAUSTION_WEIGHT: float = 0.004
-
 	var heat: int = 0
 	var heat_fraction: float = 0.0
 	var exhaustion: int = 0
@@ -104,19 +105,11 @@ class PlayerCondition extends RefCounted:
 	var heat_cap: int
 	var exhaustion_per_play: int
 	var exhaustion_make_penalty: float
-	## High stamina builds less exhaustion; 1.0 at the neutral 50.
-	var stamina_factor: float = 1.0
 
 	func _init(player: Player) -> void:
 		heat_cap = player.heat_cap
 		exhaustion_per_play = player.exhaustion_per_play
 		exhaustion_make_penalty = player.exhaustion_make_penalty
-		stamina_factor = clampf(
-			1.0 - float(player.stat_value(PlayerStats.Stat.STAMINA) - STAT_NEUTRAL)
-				* STAMINA_EXHAUSTION_WEIGHT,
-			0.6,
-			1.4,
-		)
 
 
 var roster: Array[Player]
@@ -191,6 +184,8 @@ var _opponent_conditions: Dictionary[Player, PlayerCondition] = {}
 var _personal_fouls: Dictionary[Player, int] = {}
 var _foul_trouble_until_quarter: Dictionary[Player, int] = {}
 var _disqualified_players: Dictionary[Player, bool] = {}
+var _team_heat: Array[TeamHeat] = [TeamHeat.new(), TeamHeat.new()]
+var _captains_huddle_used_by_leader: Dictionary[Player, bool] = {}
 var _bench_roster: Array[Player] = []
 var _bench_roster_configured: bool = false
 var _possession_participants: Array[Player] = []
@@ -573,6 +568,11 @@ func _preview_play(play: Play, participant: Player, partner: Player, defender: P
 		context.reason = PlayContext.IllegalReason.INSUFFICIENT_HEAT
 		context.call_cost = -1
 		return context
+	if campaign_rules_enabled and play.is_deep_range and play.requires_gunner_for_deep_range \
+		and not MatchSituation.deep_shot_is_eligible(play, _has_trait(context.shooter, &"gunner")):
+		context.reason = PlayContext.IllegalReason.INELIGIBLE_PARTICIPANT
+		context.call_cost = -1
+		return context
 	if previous_play_has_tag(play.previous_play_tag):
 		context.make_chance += play.chain_make_bonus
 	if shooter_condition != null:
@@ -620,6 +620,13 @@ func _preview_play(play: Play, participant: Player, partner: Player, defender: P
 		stats_applied = true
 	if context.skill_turnover_on_contested_miss > 0.0:
 		stats_applied = true
+	if campaign_rules_enabled and context.play.resolution == Play.Resolution.SHOT \
+		and context.play.shot_stat != PlayerStats.Stat.FREE_THROW \
+		and context.shooter != null:
+		var pressure := get_pressure_penalty(context.shooter, _active_side)
+		if pressure > 0.0:
+			context.make_chance -= pressure
+			stats_applied = true
 	if not is_equal_approx(context.turnover_multiplier, 1.0):
 		context.turnover_chance *= context.turnover_multiplier
 		stats_applied = true
@@ -636,7 +643,14 @@ func _preview_play(play: Play, participant: Player, partner: Player, defender: P
 
 
 func _stat(player: Player, stat: PlayerStats.Stat) -> int:
-	return player.stat_value(stat) if player != null else STAT_NEUTRAL
+	if player == null:
+		return STAT_NEUTRAL
+	var value := player.stat_value(stat)
+	if campaign_rules_enabled and _player_conditions.has(player):
+		return _team_heat[Side.PLAYER].scale_attribute(value)
+	if campaign_rules_enabled and _opponent_conditions.has(player):
+		return _team_heat[Side.OPPONENT].scale_attribute(value)
+	return value
 
 
 func _is_paint_shot(shot_stat: PlayerStats.Stat) -> bool:
@@ -898,19 +912,22 @@ func _trait_in_offense(trait_id: StringName, except_player: Player = null) -> Pl
 
 
 func _is_late_close_game() -> bool:
-	if _remaining_possessions > 2:
-		return false
-	var offense_score := player_score if _active_side == Side.PLAYER else opponent_score
-	var defense_score := opponent_score if _active_side == Side.PLAYER else player_score
-	return abs(offense_score - defense_score) <= 5
+	return MatchSituation.is_close_and_late(
+		_score_for_side(_active_side), _score_for_side(_other_side()), _remaining_possessions,
+	)
 
 
 func _record_heat_gain(
 	player: Player, condition: PlayerCondition, play: Play, base_gain: int,
+	half_rate: bool = false,
 ) -> void:
 	if player == null or condition == null or base_gain <= 0:
 		return
 	var multiplier := TraitRules.effect_multiplier(player.traits, &"heat_gain_multiplier", &"heat_gain")
+	var personal_slowdown_count := int(player.has_trait(&"stoic")) \
+		+ int(player.has_trait(&"iron_man"))
+	if personal_slowdown_count > 1:
+		multiplier *= pow(2.0, float(personal_slowdown_count - 1))
 	if quarter == 1:
 		multiplier *= TraitRules.effect_multiplier(
 			player.traits, &"heat_gain_multiplier", &"early_heat_gain",
@@ -919,6 +936,8 @@ func _record_heat_gain(
 		multiplier *= TraitRules.effect_multiplier(
 			player.traits, &"heat_gain_multiplier", &"flashy_play",
 		)
+	if campaign_rules_enabled and half_rate:
+		multiplier *= 0.5
 	var extra_gain := TraitRules.total_effect_value(player.traits, &"heat_gain_bonus", &"score")
 	var accumulated := condition.heat_fraction + float(base_gain) * multiplier + extra_gain
 	var whole_heat := floori(accumulated)
@@ -1322,7 +1341,20 @@ func _resolve_context(
 	else:
 		opponent_score += points
 	if shooter_condition != null and points > 0:
-		_record_heat_gain(context.shooter, shooter_condition, play, 1 + context.skill_heat_on_make)
+		var half_heat_rate := context.half_heat_gain or (
+			_has_opposing_intimidator(_active_side)
+			and not context.shooter.has_trait(&"stoic")
+			and not context.shooter.has_trait(&"iron_man")
+		)
+		_record_heat_gain(
+			context.shooter, shooter_condition, play, 1 + context.skill_heat_on_make,
+			half_heat_rate,
+		)
+	# A flashy tag and an explicit Showman/special trigger are one make event.
+	if campaign_rules_enabled and (
+		play.grants_team_heat_on_make or &"flashy" in play.tags
+	):
+		add_team_heat(_active_side)
 	if context.skill_refund_on_make > 0:
 		_bank_next_possession_call(_active_side, context.skill_refund_on_make)
 	var made := _add_play_event(events, EventKind.SHOT_MADE, context)
@@ -1344,7 +1376,12 @@ func _resolve_foul_trip(
 		return PlayResult.TURNOVER
 
 	var attempts := FoulRules.free_throw_count(context.play.points)
-	var make_chance := FoulRules.free_throw_make_chance(context.shooter)
+	var free_throw_stat := _stat(context.shooter, PlayerStats.Stat.FREE_THROW)
+	var make_chance := clampf(
+		float(free_throw_stat) / 100.0 - get_pressure_penalty(context.shooter, _active_side),
+		0.0,
+		1.0,
+	)
 	for attempt in range(attempts):
 		var made := _roll_succeeds(make_chance)
 		var kind := EventKind.FREE_THROW_MADE if made else EventKind.FREE_THROW_MISSED
@@ -1556,14 +1593,18 @@ func _record_participation(
 		play_exhaustion = 0
 	elif context.skill_half_exhaustion.get(player, false):
 		play_exhaustion = floori(float(play_exhaustion) * 0.5)
+	var stamina_delta := _stat(player, PlayerStats.Stat.STAMINA) - STAT_NEUTRAL
+	var stamina_factor := clampf(
+		1.0 - float(stamina_delta) * STAMINA_EXHAUSTION_WEIGHT, 0.6, 1.4,
+	)
 	var trait_multiplier := _trait_exhaustion_multiplier(player)
 	if is_equal_approx(trait_multiplier, 1.0):
-		condition.exhaustion += maxi(roundi(play_exhaustion * condition.stamina_factor), 0)
+		condition.exhaustion += maxi(roundi(float(play_exhaustion) * stamina_factor), 0)
 	else:
-		condition.exhaustion_fraction += float(play_exhaustion) * condition.stamina_factor * trait_multiplier
-	var whole_exhaustion := floori(condition.exhaustion_fraction)
-	condition.exhaustion_fraction -= float(whole_exhaustion)
-	condition.exhaustion += maxi(whole_exhaustion, 0)
+		condition.exhaustion_fraction += float(play_exhaustion) * stamina_factor * trait_multiplier
+		var whole_exhaustion := floori(condition.exhaustion_fraction)
+		condition.exhaustion_fraction -= float(whole_exhaustion)
+		condition.exhaustion += maxi(whole_exhaustion, 0)
 	if player not in _possession_participants:
 		_possession_participants.append(player)
 
@@ -1616,6 +1657,108 @@ func swap_opening_card(hand_index: int, cost: int) -> bool:
 	_called_play_ids[&"audible"] = true
 	_call_revision += 1
 	return true
+
+
+func get_team_heat(side: int = Side.PLAYER) -> int:
+	return _team_heat[side].stage if side in [Side.PLAYER, Side.OPPONENT] else 0
+
+
+## Shared hook for Captain's Huddle and made flashy plays. The meter is match-local.
+func add_team_heat(side: int, amount: int = 1) -> int:
+	if not campaign_rules_enabled or side not in [Side.PLAYER, Side.OPPONENT]:
+		return 0
+	return _team_heat[side].add(amount)
+
+
+## Captain's Huddle can be used once by each active Leader per game.
+func use_captains_huddle(leader: Player, side: int) -> bool:
+	if not campaign_rules_enabled or leader == null \
+		or side not in [Side.PLAYER, Side.OPPONENT] \
+		or not _conditions_for(side).has(leader) or not leader.has_trait(&"leader") \
+		or not _can_enter_game(leader) \
+		or _captains_huddle_used_by_leader.has(leader):
+		return false
+	_captains_huddle_used_by_leader[leader] = true
+	add_team_heat(side)
+	return true
+
+
+## Public heat hook for trait triggers. Half-rate gains preserve fractional progress.
+func add_player_heat(
+	player: Player, amount: int, side: int = Side.PLAYER, half_rate: bool = false,
+) -> int:
+	if side not in [Side.PLAYER, Side.OPPONENT]:
+		return 0
+	var condition: PlayerCondition = _conditions_for(side).get(player)
+	_award_player_heat(condition, amount, half_rate)
+	return condition.heat if condition != null else 0
+
+
+func is_close_and_late() -> bool:
+	return MatchSituation.is_close_and_late(
+		_score_for_side(_active_side), _score_for_side(_other_side()), _remaining_possessions,
+	)
+
+
+## Shared named penalty query for field goals and free throws.
+func get_pressure_penalty(
+	shooter: Player, side: int = Side.PLAYER, stoic_exempt: bool = false,
+) -> float:
+	if not campaign_rules_enabled or side not in [Side.PLAYER, Side.OPPONENT]:
+		return 0.0
+	return MatchSituation.pressure_penalty(
+		_score_for_side(side), _score_for_side(Side.OPPONENT if side == Side.PLAYER else Side.PLAYER),
+		get_player_heat(shooter, side), stoic_exempt or _has_trait(shooter, &"stoic"),
+	)
+
+
+## Complete situational snapshot for trait and special-play consumers.
+func get_match_context(
+	player: Player, side: int = Side.PLAYER, stoic_exempt: bool = false,
+) -> Dictionary:
+	var own_score := _score_for_side(side)
+	var opponent_score := _score_for_side(Side.OPPONENT if side == Side.PLAYER else Side.PLAYER)
+	var heat := get_player_heat(player, side)
+	return {
+		"trailing": MatchSituation.is_trailing(own_score, opponent_score),
+		"cold": MatchSituation.is_cold(heat),
+		"close_and_late": MatchSituation.is_close_and_late(
+			own_score, opponent_score, _remaining_possessions,
+		),
+		"pressure_penalty": get_pressure_penalty(player, side, stoic_exempt),
+		"team_heat": get_team_heat(side),
+	}
+
+
+func _score_for_side(side: int) -> int:
+	return player_score if side == Side.PLAYER else opponent_score
+
+
+func _has_trait(player: Player, trait_id: StringName) -> bool:
+	return player != null and player.has_trait(trait_id)
+
+
+func _has_opposing_intimidator(side: int) -> bool:
+	if not campaign_rules_enabled or side not in [Side.PLAYER, Side.OPPONENT]:
+		return false
+	var opponent_side := Side.OPPONENT if side == Side.PLAYER else Side.PLAYER
+	for defender: Player in _conditions_for(opponent_side):
+		if _can_enter_game(defender) \
+			and (_has_trait(defender, &"intimidator") or _has_trait(defender, &"enforcer")):
+			return true
+	return false
+
+
+func _award_player_heat(condition: PlayerCondition, amount: int, half_rate: bool) -> void:
+	if condition == null or amount <= 0 or condition.heat >= condition.heat_cap:
+		return
+	condition.heat_fraction += float(amount) * (0.5 if half_rate else 1.0)
+	var whole_points := floori(condition.heat_fraction)
+	if whole_points > 0:
+		condition.heat = mini(condition.heat_cap, condition.heat + whole_points)
+		condition.heat_fraction -= float(whole_points)
+	if condition.heat >= condition.heat_cap:
+		condition.heat_fraction = 0.0
 
 
 func get_pending_play_calls(side: int = Side.PLAYER) -> int:
