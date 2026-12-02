@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/play.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = &"captains_huddle"
+display_name = "Captain's Huddle"
+description = "Setup: add one team heat. Once per Leader each game."
+resolution = 1
+call_cost = 1
+points = 1
+make_chance = 1.0
+trait_unlock_ids = Array[StringName]([&"leader"])
+trait_unlock_role = &"handler"
+special_effect = &"captains_huddle"
+court_roles = 1
+required_phases = Array[int]([1, 2, 3, 4])
+

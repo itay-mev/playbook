@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/play.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = &"bully_ball"
+display_name = "Bully Ball"
+description = "Aggressive two-point post finish. Hot Headed gains +15 percentage points and risks an offensive foul."
+call_cost = 2
+points = 2
+make_chance = 0.62
+shot_stat = 0
+tags = Array[StringName]([&"post", &"aggressive_finish"])
+trait_unlock_ids = Array[StringName]([&"hot_headed"])
+trait_unlock_role = &"shooter"
+special_effect = &"bully_ball"
+court_roles = 0
+required_phases = Array[int]([1, 4])
+

@@ -239,20 +239,39 @@ func _trait_play_annotation(offer: GameState.CallOffer) -> String:
 	for player_trait: PlayerTrait in offer.participant.traits:
 		if player_trait == null:
 			continue
-		var unlocked_names: PackedStringArray = player_trait.unlocked_play_names
+		var unlocked_names: PackedStringArray = []
+		var reactions: PackedStringArray = []
+		var passives: PackedStringArray = []
+		for play_id: StringName in player_trait.unlocked_play_ids:
+			var special := SpecialPlayCatalog.find_play(play_id)
+			if special == null and play_id == SpecialPlayCatalog.LOGO_THREE_UNLOCK:
+				special = load("res://resources/plays/logo_three.tres") as Play
+			if special == null:
+				continue
+			match special.special_mode:
+				"reaction": reactions.append(special.display_name)
+				"passive": passives.append(special.display_name)
+				_: unlocked_names.append(special.display_name)
 		var locked_names: PackedStringArray = []
 		for special_name: String in TraitRules.all_special_play_names():
-			if special_name not in unlocked_names:
+			if special_name not in unlocked_names and special_name not in reactions \
+				and special_name not in passives:
 				locked_names.append(special_name)
 		notes.append("%s: %s" % [player_trait.display_name, player_trait.draft_copy])
-		notes.append("Planned special plays (not available yet): %s" % ", ".join(unlocked_names))
-		notes.append("Other planned specials (not available yet): %s" % ", ".join(locked_names))
+		if not unlocked_names.is_empty():
+			notes.append("Unlocked special cards: %s" % ", ".join(unlocked_names))
+		if not reactions.is_empty():
+			notes.append("Defensive reactions: %s" % ", ".join(reactions))
+		if not passives.is_empty():
+			notes.append("Active passives: %s" % ", ".join(passives))
+		if not locked_names.is_empty():
+			notes.append("Other locked specials: %s" % ", ".join(locked_names))
 		if offer.play.id in player_trait.unlocked_play_ids:
 			notes.append("This planned special belongs to %s." % player_trait.display_name)
 		elif not offer.play.trait_unlock_ids.is_empty() and player_trait.id not in offer.play.trait_unlock_ids:
 			var required := TraitRules.find_trait(offer.play.trait_unlock_ids[0])
 			if required != null:
-				notes.append("Planned for %s players; this special is not implemented yet." % required.display_name)
+				notes.append("Requires an active %s player." % required.display_name)
 		for tag: StringName in offer.play.tags:
 			for effect: Dictionary in player_trait.drawback_effects:
 				if effect.get("trigger", &"") == tag:

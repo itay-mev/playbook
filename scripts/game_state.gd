@@ -199,6 +199,9 @@ var _pg_handoff: Play
 var _situational_plays: Array[Play] = []
 var _call_revision: int = 0
 var _called_play_ids: Dictionary[StringName, bool] = {}
+var _captains_huddle_used: Dictionary[Player, bool] = {}
+var _instant_offense_used: Dictionary[Player, bool] = {}
+var _armed_hard_foul: Player
 
 
 func _init(
@@ -228,10 +231,17 @@ func _init(
 			_opponent_roster.append(player)
 			_opponent_conditions[player] = PlayerCondition.new(player)
 	deck = starting_deck.plays.duplicate()
+	var player_team := roster.duplicate()
+	player_team.append_array(_bench_roster)
+	for special: Play in SpecialPlayCatalog.plays_unlocked_by(player_team, deck):
+		deck.append(special)
 	_draw_piles.append(deck.duplicate())
 	if opponent_deck == null:
 		opponent_deck = starting_deck
-	_draw_piles.append(opponent_deck.plays.duplicate())
+	var opponent_plays := opponent_deck.plays.duplicate()
+	for special: Play in SpecialPlayCatalog.plays_unlocked_by(_opponent_roster, opponent_plays):
+		opponent_plays.append(special)
+	_draw_piles.append(opponent_plays)
 	_quarter_count = maxi(scheduled_quarters, 1)
 	_possessions_per_side_per_quarter = maxi(possession_limit, 1)
 	_remaining_possessions = possessions_per_side * 2
@@ -284,6 +294,7 @@ func exchange_roster_players(starter_index: int, bench_index: int) -> bool:
 		outgoing_condition = PlayerCondition.new(outgoing)
 	outgoing_condition.spark_plug_bonus_pending = false
 	incoming_condition.spark_plug_bonus_pending = incoming.has_trait(&"spark_plug")
+	_instant_offense_used.erase(incoming)
 	_player_conditions[incoming] = incoming_condition
 	_bench_conditions[outgoing] = outgoing_condition
 	return true
@@ -557,6 +568,11 @@ func _preview_play(play: Play, participant: Player, partner: Player, defender: P
 		context.reason = PlayContext.IllegalReason.TRAIT_REQUIRED
 		context.call_cost = -1
 		return context
+	var special_reason := _validate_special_play(context)
+	if special_reason != PlayContext.IllegalReason.NONE:
+		context.reason = special_reason
+		context.call_cost = -1
+		return context
 
 	var shooter_condition: PlayerCondition = _offense_conditions().get(context.shooter)
 	var clutch_heat_unlock := _has_plus_skill(context.shooter, PlayerSkill.SkillId.CLUTCH) \
@@ -610,6 +626,7 @@ func _preview_play(play: Play, participant: Player, partner: Player, defender: P
 	stats_applied = _apply_turnover_stats(context) or stats_applied
 	stats_applied = _apply_rebound_stats(context) or stats_applied
 	stats_applied = _apply_rebounder_skills(context) or stats_applied
+	stats_applied = _apply_special_play_preview(context) or stats_applied
 	if context.prevent_interception:
 		context.turnover_chance = 0.0
 	if context.skill_rebound_bonus > 0.0:
@@ -635,11 +652,75 @@ func _preview_play(play: Play, participant: Player, partner: Player, defender: P
 		context.turnover_chance = clampf(context.turnover_chance, 0.0, 1.0)
 		context.rebound_chance = clampf(context.rebound_chance, 0.0, 1.0)
 		context.block_chance = clampf(context.block_chance, 0.0, 1.0)
+	if play.special_effect == &"workhorse":
+		context.make_chance = 1.0
 
 	context.call_cost = maxi(context.call_cost, 0)
 	if context.call_cost > _play_calls:
 		context.reason = PlayContext.IllegalReason.INSUFFICIENT_CALLS
 	return context
+
+
+func _validate_special_play(context: PlayContext) -> PlayContext.IllegalReason:
+	match context.play.special_effect:
+		&"captains_huddle":
+			if _captains_huddle_used.get(context.handler, false):
+				return PlayContext.IllegalReason.TRAIT_REQUIRED
+		&"hero_ball":
+			if context.handler != ball_handler or context.actor != ball_handler or context.partner != null:
+				return PlayContext.IllegalReason.WRONG_HANDLER
+		&"second_chance":
+			if _possession.last_offensive_rebounder == null:
+				return PlayContext.IllegalReason.WRONG_PHASE
+			if context.shooter != _possession.last_offensive_rebounder \
+				and _possession.location_of(context.shooter) != PossessionContext.Location.PAINT:
+				return PlayContext.IllegalReason.WRONG_HANDLER
+		&"ice_in_his_veins", &"dagger":
+			if not _is_late_close_game():
+				return PlayContext.IllegalReason.WRONG_PHASE
+		&"instant_offense":
+			var condition: PlayerCondition = _offense_conditions().get(context.shooter)
+			if condition == null or not condition.spark_plug_bonus_pending \
+				or _instant_offense_used.get(context.shooter, false):
+				return PlayContext.IllegalReason.TRAIT_REQUIRED
+	return PlayContext.IllegalReason.NONE
+
+
+func _apply_special_play_preview(context: PlayContext) -> bool:
+	var applied := false
+	match context.play.special_effect:
+		&"bully_ball":
+			context.make_chance += 0.15
+			context.shooting_foul_chance_bonus = 0.05
+			applied = true
+		&"poster_attempt":
+			context.make_chance += 0.10
+			context.shooting_foul_chance_bonus = 0.10
+			applied = true
+		&"hero_ball":
+			context.make_chance += 0.20
+			context.special_exhaustion_after_attempt = 10
+			applied = true
+		&"second_chance":
+			context.make_chance += 0.15
+			applied = true
+		&"highlight_reel":
+			context.turnover_chance *= 2.0
+			context.special_heat_on_make = 1
+			context.special_team_heat_on_make = 1
+			applied = true
+		&"dagger":
+			context.special_drain_hottest_opponent = true
+			applied = true
+		&"instant_offense":
+			context.make_chance += 0.20
+			applied = true
+		&"workhorse":
+			context.make_chance = 1.0
+			applied = true
+	if applied:
+		context.trait_effect_notes.append(context.play.display_name + " special effect")
+	return applied
 
 
 func _stat(player: Player, stat: PlayerStats.Stat) -> int:
@@ -945,6 +1026,26 @@ func _record_heat_gain(
 	condition.heat = mini(condition.heat + whole_heat, condition.heat_cap)
 	if condition.heat >= condition.heat_cap:
 		condition.heat_fraction = 0.0
+
+
+func _roster_for_side(side: int) -> Array[Player]:
+	return roster if side == Side.PLAYER else _opponent_roster
+
+
+func _drain_hottest_opponent_heat() -> void:
+	var side := _other_side()
+	var target: Player
+	var highest_heat := 0
+	for player: Player in _roster_for_side(side):
+		var candidate: PlayerCondition = _conditions_for(side).get(player)
+		if candidate != null and candidate.heat > highest_heat:
+			highest_heat = candidate.heat
+			target = player
+	if target != null:
+		var condition: PlayerCondition = _conditions_for(side)[target]
+		condition.heat -= 1
+		if condition.heat == 0:
+			condition.heat_fraction = 0.0
 
 
 func _trait_exhaustion_multiplier(player: Player) -> float:
@@ -1303,6 +1404,8 @@ func _resolve_context(
 	if defender != null:
 		_record_participation(defender, context, _conditions_for(_other_side())[defender])
 	_accept_call(context, events)
+	if play.special_effect == &"captains_huddle":
+		_captains_huddle_used[context.handler] = true
 
 	if defender != null and context.turnover_chance > 0.0 and _roll_succeeds(context.turnover_chance):
 		_record_turnover(events, EndReason.FORCED_TURNOVER, defender, play.id)
@@ -1320,6 +1423,10 @@ func _resolve_context(
 			if campaign_rules_enabled and not force_shooting_foul else 0.0
 		if offensive_chance > 0.0 and _roll_succeeds(offensive_chance):
 			return _resolve_foul_trip(events, context, true)
+		if context.special_exhaustion_after_attempt > 0 and shooter_condition != null:
+			shooter_condition.exhaustion += context.special_exhaustion_after_attempt
+		if play.special_effect == &"instant_offense":
+			_instant_offense_used[context.shooter] = true
 		if play.grants_next_possession_call:
 			_bank_next_possession_call(_active_side, 1)
 		if play.is_heat_check:
@@ -1347,14 +1454,18 @@ func _resolve_context(
 			and not context.shooter.has_trait(&"iron_man")
 		)
 		_record_heat_gain(
-			context.shooter, shooter_condition, play, 1 + context.skill_heat_on_make,
+			context.shooter, shooter_condition, play,
+			1 + context.skill_heat_on_make + context.special_heat_on_make,
 			half_heat_rate,
 		)
-	# A flashy tag and an explicit Showman/special trigger are one make event.
+	# A made flashy play and its explicit special trigger share one event point.
 	if campaign_rules_enabled and (
 		play.grants_team_heat_on_make or &"flashy" in play.tags
+		or context.special_team_heat_on_make > 0
 	):
 		add_team_heat(_active_side)
+	if context.special_drain_hottest_opponent:
+		_drain_hottest_opponent_heat()
 	if context.skill_refund_on_make > 0:
 		_bank_next_possession_call(_active_side, context.skill_refund_on_make)
 	var made := _add_play_event(events, EventKind.SHOT_MADE, context)
@@ -1492,6 +1603,9 @@ func _accept_call(context: PlayContext, events: Array[PossessionEvent]) -> void:
 
 
 func _resolve_setup(context: PlayContext, events: Array[PossessionEvent]) -> void:
+	if context.play.special_effect == &"captains_huddle":
+		_captains_huddle_used[context.handler] = true
+		use_captains_huddle(context.handler, _active_side)
 	if context.passer != null:
 		_possession_last_passer = context.passer
 		_possession_last_pass_receiver = context.receiver
@@ -1772,6 +1886,28 @@ func has_full_heat(player: Player, side: int = Side.PLAYER) -> bool:
 	return condition != null and condition.heat >= condition.heat_cap
 
 
+func get_armed_hard_foul() -> Player:
+	return _armed_hard_foul
+
+
+func get_armable_hard_foul_player() -> Player:
+	for player: Player in roster:
+		if player.has_trait(&"enforcer") and _player_conditions.has(player) \
+			and _can_enter_game(player):
+			return player
+	return null
+
+
+func arm_hard_foul(defender: Player) -> bool:
+	if defender == null:
+		_armed_hard_foul = null
+		return true
+	if is_final or _active_side != Side.PLAYER or defender != get_armable_hard_foul_player():
+		return false
+	_armed_hard_foul = defender
+	return true
+
+
 func get_player_exhaustion(player: Player, side: int = Side.PLAYER) -> int:
 	var conditions := _player_conditions if side == Side.PLAYER else _opponent_conditions
 	var condition: PlayerCondition = conditions.get(player)
@@ -1864,6 +2000,8 @@ func _add_play_event(
 func _finish_possession(
 	events: Array[PossessionEvent], reason: EndReason, next_handler: Player = null,
 ) -> void:
+	if _active_side == Side.OPPONENT:
+		_armed_hard_foul = null
 	_clear_spark_plug_bonus_for_side(_active_side)
 	_add_event(events, EventKind.POSSESSION_ENDED, _active_side).reason = reason
 
@@ -1948,9 +2086,24 @@ func _call_first_legal_opponent_play(
 			var preview := _preview_opponent_call(hand_index, play, participant)
 			if preview.reason != PlayContext.IllegalReason.NONE:
 				continue
+			var use_armed_foul := false
+			if play.resolution == Play.Resolution.SHOT and _armed_hard_foul != null \
+				and _can_enter_game(_armed_hard_foul):
+				var foul_preview := _preview_play(play, participant, preview.partner, _armed_hard_foul)
+				if foul_preview.reason == PlayContext.IllegalReason.NONE:
+					preview = foul_preview
+					use_armed_foul = true
 			_opponent_calls += 1
 			_next_opponent_shooter = (participant_index + 1) % roster_size
-			_resolve_play(hand_index, participant, preview.partner, preview.defender, events)
+			if use_armed_foul:
+				var outcome := resolve_forced_shooting_foul(
+					hand_index, participant, preview.partner, _armed_hard_foul,
+				)
+				if outcome.result != PlayResult.ILLEGAL:
+					_armed_hard_foul = null
+					events.append_array(outcome.events)
+			else:
+				_resolve_play(hand_index, participant, preview.partner, preview.defender, events)
 			return true
 	return false
 

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/play.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = &"highlight_reel"
+display_name = "Highlight Reel"
+description = "A flashy alley-oop or no-look pass with doubled turnover risk."
+call_cost = 2
+points = 2
+make_chance = 0.60
+tags = Array[StringName]([&"flashy"])
+trait_unlock_ids = Array[StringName]([&"showman"])
+special_effect = &"highlight_reel"
+court_roles = 0
+required_phases = Array[int]([1])
+

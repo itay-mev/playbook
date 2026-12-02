@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/play.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = &"hard_foul"
+display_name = "Hard Foul"
+description = "Defensive reaction: replace the opponent shot with its free-throw trip."
+call_cost = 0
+points = 0
+trait_unlock_ids = Array[StringName]([&"enforcer"])
+trait_unlock_role = &"defender"
+special_effect = &"hard_foul"
+special_mode = "reaction"
+

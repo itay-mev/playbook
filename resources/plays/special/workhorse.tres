@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/play.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = &"workhorse"
+display_name = "Workhorse"
+description = "Automatic two-point field goal with no make roll."
+call_cost = 3
+points = 2
+make_chance = 1.0
+trait_unlock_ids = Array[StringName]([&"iron_man"])
+trait_unlock_role = &"shooter"
+special_effect = &"workhorse"
+court_roles = 0
+required_phases = Array[int]([1, 2, 4])
+

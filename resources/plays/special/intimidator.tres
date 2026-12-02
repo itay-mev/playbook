@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/play.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = &"intimidator"
+display_name = "Intimidator"
+description = "Passive while on court: halve opponents' individual heat gains."
+call_cost = 0
+points = 0
+trait_unlock_ids = Array[StringName]([&"enforcer"])
+trait_unlock_role = &"actor"
+special_effect = &"intimidator"
+special_mode = "passive"
+

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/play.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = &"audible"
+display_name = "Audible"
+description = "Discard one card and draw its replacement for the next decision."
+resolution = 1
+call_cost = 1
+points = 1
+make_chance = 1.0
+trait_unlock_ids = Array[StringName]([&"coach_on_the_floor"])
+trait_unlock_role = &"handler"
+special_effect = &"audible"
+court_roles = 1
+required_phases = Array[int]([1, 2, 3, 4])
+
