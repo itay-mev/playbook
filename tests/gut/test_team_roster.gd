@@ -47,3 +47,17 @@ func test_bench_roster_caps_at_five_and_skips_active_or_duplicate_players() -> v
 	assert_eq(game.get_bench_roster().size(), 5)
 	assert_false(base.roster[0] in game.get_bench_roster())
 	assert_eq(game.get_bench_roster().count(duplicate), 1)
+
+
+func test_bench_recovers_each_possession_with_only_one_tick_at_the_break() -> void:
+	var game := AlphaMatch.start([], 1, false)
+	var reserve := game.get_bench_roster()[0]
+	game._bench_conditions[reserve].exhaustion = 30
+	for _possession: int in range(game.possessions_per_side_per_quarter * 2 - 1):
+		game.resolve_end_possession()
+	assert_eq(game.get_player_exhaustion(reserve), 21)
+	game.resolve_end_possession()
+	assert_eq(game.quarter, 2)
+	assert_eq(game.get_player_exhaustion(reserve), 21)
+	TeamRoster.new(game).open_between_quarters()
+	assert_eq(game.get_player_exhaustion(reserve), 20)

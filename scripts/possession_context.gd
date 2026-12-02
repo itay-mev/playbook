@@ -17,6 +17,9 @@ var phase: Phase:
 var transition_available: bool:
 	get:
 		return _transition_available
+var last_offensive_rebounder: Player:
+	get:
+		return _last_offensive_rebounder
 var driver: Player:
 	get:
 		return _driver
@@ -35,6 +38,7 @@ var _ball_handler: Player
 var _formation_lead := Player.Position.PG
 var _phase: Phase = Phase.INACTIVE
 var _transition_available := false
+var _last_offensive_rebounder: Player
 var _driver: Player
 var _screener: Player
 var _helping_defender: Player
@@ -107,6 +111,7 @@ func _set_offense(handler: Player, reassign_lead: bool = false) -> void:
 		_formation_lead = handler.position
 	_phase = Phase.SET
 	_transition_available = false
+	_last_offensive_rebounder = null
 	_ball_handler = handler
 	_driver = null
 	_screener = null
@@ -115,6 +120,11 @@ func _set_offense(handler: Player, reassign_lead: bool = false) -> void:
 	for player in _locations:
 		if _locations[player] != Location.UNAVAILABLE:
 			_locations[player] = _starting_location(player)
+
+
+func _take_offensive_rebound(rebounder: Player) -> void:
+	_set_offense(rebounder)
+	_last_offensive_rebounder = rebounder
 
 
 func _start_screen(handler: Player, roller: Player) -> void:

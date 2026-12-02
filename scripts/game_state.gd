@@ -1067,7 +1067,7 @@ func _resolve_context(
 		_record_turnover(events, EndReason.FORCED_TURNOVER, defender, play.id)
 		return PlayResult.TURNOVER
 	if play.grants_next_possession_call:
-		_extra_call_pending[_active_side] += 1
+		_bank_next_possession_call(_active_side, 1)
 	if play.resolution == Play.Resolution.SHOT and play.is_heat_check:
 		shooter_condition.heat = 0
 	if play.resolution == Play.Resolution.SETUP:
@@ -1089,7 +1089,7 @@ func _resolve_context(
 		shooter_condition.heat = mini(shooter_condition.heat + 1 + context.skill_heat_on_make,
 			shooter_condition.heat_cap)
 	if context.skill_refund_on_make > 0:
-		_extra_call_pending[_active_side] += context.skill_refund_on_make
+		_bank_next_possession_call(_active_side, context.skill_refund_on_make)
 	var made := _add_play_event(events, EventKind.SHOT_MADE, context)
 	made.points = points
 	_finish_possession(events, EndReason.MADE_SHOT)
@@ -1103,6 +1103,7 @@ func _accept_call(context: PlayContext, events: Array[PossessionEvent]) -> void:
 	_call_revision += 1
 	_called_play_ids[context.play.id] = true
 	_possession._transition_available = false
+	_possession._last_offensive_rebounder = null
 	_previous_play = context.play
 	if context.passer == null:
 		_possession._ball_handler = context.handler
@@ -1126,6 +1127,8 @@ func _resolve_setup(context: PlayContext, events: Array[PossessionEvent]) -> voi
 			_possession._receive_outlet(context.receiver)
 		PossessionContext.Phase.POST:
 			_possession._enter_post(context.receiver)
+	if context.play.grants_transition_after_setup and context.receiver != null:
+		_possession._transition_available = true
 	_add_play_event(events, EventKind.SETUP_RESOLVED, context)
 
 
@@ -1135,7 +1138,7 @@ func _resolve_miss(
 ) -> PlayResult:
 	_add_play_event(events, EventKind.SHOT_MISSED, context).blocked = blocked
 	if blocked and context.skill_refund_on_block > 0:
-		_extra_call_pending[_other_side()] += context.skill_refund_on_block
+		_bank_next_possession_call(_other_side(), context.skill_refund_on_block)
 	if not blocked and context.skill_turnover_on_contested_miss > 0.0 \
 		and defender != null and _roll_succeeds(context.skill_turnover_on_contested_miss):
 		_record_turnover(events, EndReason.FORCED_TURNOVER, defender, context.play.id)
@@ -1145,8 +1148,8 @@ func _resolve_miss(
 	if not eraser_fast_break and rebounder != null and context.rebound_chance > 0.0 \
 		and _roll_succeeds(context.rebound_chance):
 		if context.skill_refund_on_offensive_rebound > 0:
-			_extra_call_pending[_active_side] += context.skill_refund_on_offensive_rebound
-		_possession._set_offense(rebounder)
+			_bank_next_possession_call(_active_side, context.skill_refund_on_offensive_rebound)
+		_possession._take_offensive_rebound(rebounder)
 		_record_rebound(events, context.play.id, _active_side, rebounder)
 		return PlayResult.REBOUND
 	var defense := _other_side()
@@ -1220,6 +1223,42 @@ func get_player_heat(player: Player, side: int = Side.PLAYER) -> int:
 	if condition == null and side == Side.PLAYER:
 		condition = _bench_conditions.get(player)
 	return condition.heat if condition != null else 0
+
+
+func _bank_next_possession_call(side: int, amount: int) -> void:
+	_extra_call_pending[side] = mini(1, _extra_call_pending[side] + amount)
+
+
+## The caller handles role eligibility and any positional discount before asking
+## the match to exchange a card. Preview leaves both decks and RNG untouched.
+func can_swap_opening_card(hand_index: int, cost: int) -> bool:
+	if is_final or not _called_play_ids.is_empty() or cost < 0 or cost > _play_calls:
+		return false
+	if hand_index < 0 or hand_index >= _hand.size():
+		return false
+	return not (_draw_piles[_active_side].is_empty() and _discard_piles[_active_side].is_empty())
+
+
+func swap_opening_card(hand_index: int, cost: int) -> bool:
+	if not can_swap_opening_card(hand_index, cost):
+		return false
+	var draw_pile: Array = _draw_piles[_active_side]
+	var discard_pile: Array = _discard_piles[_active_side]
+	if draw_pile.is_empty():
+		draw_pile.append_array(discard_pile)
+		discard_pile.clear()
+		for index: int in range(draw_pile.size() - 1, 0, -1):
+			var other := _rng.randi_range(0, index)
+			var card: Play = draw_pile[index]
+			draw_pile[index] = draw_pile[other]
+			draw_pile[other] = card
+	var replaced := _hand[hand_index]
+	_hand[hand_index] = draw_pile.pop_front()
+	discard_pile.append(replaced)
+	_play_calls -= cost
+	_called_play_ids[&"audible"] = true
+	_call_revision += 1
+	return true
 
 
 func get_pending_play_calls(side: int = Side.PLAYER) -> int:
@@ -1338,6 +1377,10 @@ func _finish_possession(
 	_play_calls = 0
 	_possession._clear()
 	_remaining_possessions -= 1
+	# The quarter-break roster window already grants its own recovery.
+	var at_quarter_break := _remaining_possessions > 0 		and _remaining_possessions % (_possessions_per_side_per_quarter * 2) == 0
+	if not at_quarter_break:
+		recover_bench_exhaustion()
 	if _remaining_possessions == 0:
 		_is_final = true
 		_add_event(events, EventKind.BUZZER, _active_side).reason = reason

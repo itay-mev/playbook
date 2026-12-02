@@ -323,3 +323,68 @@ func test_selected_skills_persist_and_legacy_saves_load_without_them() -> void:
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_directory))
+
+
+func test_next_possession_call_bank_caps_each_side_at_one() -> void:
+	var game := _game(_player(Player.Position.PG), _shot())
+	game._bank_next_possession_call(GameState.Side.PLAYER, 2)
+	game._bank_next_possession_call(GameState.Side.PLAYER, 1)
+	assert_eq(game.get_pending_play_calls(GameState.Side.PLAYER), 1)
+	assert_eq(game.get_pending_play_calls(GameState.Side.OPPONENT), 0)
+	game._start_possession()
+	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION + 1)
+	assert_eq(game.get_pending_play_calls(GameState.Side.PLAYER), 0)
+
+
+func test_opening_exchange_costs_one_call_and_updates_only_the_selected_slot() -> void:
+	var first := _shot()
+	var stock := _shot()
+	var game := _game(_player(Player.Position.PG), first)
+	game._draw_piles[GameState.Side.PLAYER].append(stock)
+	var before := game._rng.state
+	assert_true(game.can_swap_opening_card(0, 1))
+	assert_eq(game._rng.state, before)
+	assert_eq(game.hand[0], first)
+	assert_true(game.swap_opening_card(0, 1))
+	assert_eq(game.hand[0], stock)
+	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION - 1)
+	assert_has(game._discard_piles[GameState.Side.PLAYER], first)
+	assert_false(game.swap_opening_card(0, 1))
+
+
+func test_opening_exchange_requires_a_replacement_and_preserves_the_hand_when_illegal() -> void:
+	var first := _shot()
+	var game := _game(_player(Player.Position.PG), first)
+	assert_false(game.can_swap_opening_card(0, 1))
+	assert_false(game.swap_opening_card(0, 1))
+	assert_eq(game.hand[0], first)
+	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION)
+
+
+func test_offensive_rebound_context_is_cleared_by_the_next_accepted_call() -> void:
+	var rebounder := _player(Player.Position.PG)
+	var game := _game(rebounder, _shot())
+	game.possession_context._take_offensive_rebound(rebounder)
+	assert_same(game.possession_context.last_offensive_rebounder, rebounder)
+	var context := game.preview_call(0, rebounder)
+	assert_same(game.possession_context.last_offensive_rebounder, rebounder)
+	var events: Array[GameState.PossessionEvent] = []
+	game._accept_call(context, events)
+	assert_null(game.possession_context.last_offensive_rebounder)
+
+
+func test_outlet_setup_carries_transition_to_the_new_handler() -> void:
+	var passer := _player(Player.Position.PG)
+	var receiver := _player(Player.Position.SG)
+	var game := _game(passer, _shot(), null, [receiver])
+	var outlet := Play.new()
+	outlet.resolution = Play.Resolution.SETUP
+	outlet.grants_transition_after_setup = true
+	var context := PlayContext.new(outlet)
+	context.passer = passer
+	context.receiver = receiver
+	var events: Array[GameState.PossessionEvent] = []
+	game._resolve_setup(context, events)
+	assert_same(game.ball_handler, receiver)
+	assert_true(game.possession_context.transition_available)
+	assert_true(events[0].transition_available)
