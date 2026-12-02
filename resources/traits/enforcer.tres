@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="PlayerTrait" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player_trait.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"enforcer"
+display_name = "Enforcer"
+draft_copy = "Nobody scores easy on his watch."
+upside_description = "Opponent scoring plays through his matchup lose 15 percentage points."
+drawback_description = "Fouls far more often; foul trouble can force him to the bench. Assumption: foul chance doubles and the fifth foul triggers benching."
+upside_effects = Array[Dictionary]([{"kind": &"make_penalty", "value": -0.15, "trigger": &"matched_scoring_play"}])
+drawback_effects = Array[Dictionary]([{"kind": &"foul_chance_multiplier", "value": 2.0, "trigger": &"foul_check"}, {"kind": &"foul_limit", "value": 5.0, "trigger": &"foul_trouble"}])
+unlocked_play_ids = Array[StringName]([&"hard_foul", &"intimidator"])
+unlocked_play_names = Array[String](["Hard Foul", "Intimidator"])

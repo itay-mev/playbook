@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="PlayerTrait" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player_trait.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"iron_man"
+display_name = "Iron Man"
+draft_copy = "Plays every minute. Never gets tired. Never gets hot."
+upside_description = "Exhaustion builds 50% slower."
+drawback_description = "Heat also builds 50% slower."
+upside_effects = Array[Dictionary]([{"kind": &"exhaustion_multiplier", "value": 0.5, "trigger": &"exhaustion_gain"}])
+drawback_effects = Array[Dictionary]([{"kind": &"heat_gain_multiplier", "value": 0.5, "trigger": &"heat_gain"}])
+unlocked_play_ids = Array[StringName]([&"workhorse"])
+unlocked_play_names = Array[String](["Workhorse"])

@@ -92,7 +92,10 @@ class PlayerCondition extends RefCounted:
 	const STAMINA_EXHAUSTION_WEIGHT: float = 0.004
 
 	var heat: int = 0
+	var heat_fraction: float = 0.0
 	var exhaustion: int = 0
+	var exhaustion_fraction: float = 0.0
+	var spark_plug_bonus_pending: bool = false
 	var heat_cap: int
 	var exhaustion_per_play: int
 	var exhaustion_make_penalty: float
@@ -270,6 +273,8 @@ func exchange_roster_players(starter_index: int, bench_index: int) -> bool:
 		incoming_condition = PlayerCondition.new(incoming)
 	if outgoing_condition == null:
 		outgoing_condition = PlayerCondition.new(outgoing)
+	outgoing_condition.spark_plug_bonus_pending = false
+	incoming_condition.spark_plug_bonus_pending = incoming.has_trait(&"spark_plug")
 	_player_conditions[incoming] = incoming_condition
 	_bench_conditions[outgoing] = outgoing_condition
 	return true
@@ -514,6 +519,10 @@ func _preview_play(play: Play, participant: Player, partner: Player, defender: P
 	if context.reason != PlayContext.IllegalReason.NONE:
 		context.call_cost = -1
 		return context
+	if not TraitRules.is_play_eligible_for_context(context):
+		context.reason = PlayContext.IllegalReason.TRAIT_REQUIRED
+		context.call_cost = -1
+		return context
 
 	var shooter_condition: PlayerCondition = _offense_conditions().get(context.shooter)
 	var clutch_heat_unlock := _has_plus_skill(context.shooter, PlayerSkill.SkillId.CLUTCH) \
@@ -550,6 +559,7 @@ func _preview_play(play: Play, participant: Player, partner: Player, defender: P
 	if context.partner != context.actor:
 		_apply_ability(context.partner, partner_role, context)
 	stats_applied = _apply_player_skills(context) or stats_applied
+	stats_applied = _apply_player_traits(context) or stats_applied
 	var roller := _possession.screener
 	if play.resolution == Play.Resolution.SHOT and _possession.phase == PossessionContext.Phase.SCREEN \
 		and _possession.location_of(roller) == PossessionContext.Location.PAINT \
@@ -719,6 +729,175 @@ func _apply_player_skills(context: PlayContext) -> bool:
 							context.skill_open_shot = true
 							context.contest_multiplier = 0.0
 	return applied
+
+
+## Traits modify only existing chance, heat, rebound, and exhaustion paths.
+## Special-play mechanics and pressure/foul/team-heat systems are defined by later issues.
+func _apply_player_traits(context: PlayContext) -> bool:
+	var play := context.play
+	var shooter := context.shooter
+	var applied := false
+	if shooter != null and play.resolution == Play.Resolution.SHOT:
+		var shooter_traits := shooter.traits
+		var aggressive_finish := &"aggressive_finish" in play.tags \
+			or &"drive" in play.tags or &"post" in play.tags
+		if aggressive_finish and TraitRules.has_effect(
+			shooter_traits, &"make_bonus", &"aggressive_finish",
+		):
+			context.make_chance += TraitRules.total_effect_value(
+				shooter_traits, &"make_bonus", &"aggressive_finish",
+			)
+			context.trait_effect_notes.append("Hot Headed: +15 percentage points on aggressive finishes")
+			applied = true
+		if (play.id == &"isolation_drive" or &"iso" in play.tags) and TraitRules.has_effect(
+			shooter_traits, &"make_bonus", &"iso_through_player",
+		):
+			context.make_chance += TraitRules.total_effect_value(
+				shooter_traits, &"make_bonus", &"iso_through_player",
+			)
+			context.trait_effect_notes.append("Ball Hog: +15 percentage points on isolation")
+			applied = true
+		if play.shot_stat == PlayerStats.Stat.THREE_POINT_SHOT and TraitRules.has_effect(
+			shooter_traits, &"make_bonus", &"three_point_shot",
+		):
+			context.make_chance += TraitRules.total_effect_value(
+				shooter_traits, &"make_bonus", &"three_point_shot",
+			)
+			context.trait_effect_notes.append("Gunner: +10 percentage points on threes")
+			applied = true
+		if TraitRules.has_effect(shooter_traits, &"make_penalty", &"own_scoring"):
+			context.make_chance += TraitRules.total_effect_value(
+				shooter_traits, &"make_penalty", &"own_scoring",
+			)
+			context.trait_effect_notes.append("Coach on the Floor: −10 percentage points to own scoring chance")
+			applied = true
+		var leader := _trait_in_offense(&"leader", shooter)
+		if leader != null:
+			context.make_chance += TraitRules.total_effect_value(
+				leader.traits, &"make_bonus", &"teammate_play",
+			)
+			context.trait_effect_notes.append("Leader: +5 percentage points for teammates")
+			applied = true
+		var shooter_condition: PlayerCondition = _offense_conditions().get(shooter)
+		if shooter_condition != null and shooter_condition.spark_plug_bonus_pending:
+			context.make_chance += TraitRules.total_effect_value(
+				shooter_traits, &"make_bonus", &"first_possession_after_substitution",
+			)
+			context.trait_effect_notes.append("Spark Plug: +15 percentage points this possession")
+			applied = true
+		if TraitRules.has_effect(shooter_traits, &"make_penalty", &"first_quarter") and quarter == 1:
+			context.make_chance += TraitRules.total_effect_value(
+				shooter_traits, &"make_penalty", &"first_quarter",
+			)
+			context.trait_effect_notes.append("Silent Assassin: −10 percentage points in Q1")
+			applied = true
+		if _is_late_close_game():
+			var late_bonus := TraitRules.total_effect_value(
+				shooter_traits, &"make_bonus", &"late_close_game_shot",
+			)
+			if not is_zero_approx(late_bonus):
+				context.make_chance += late_bonus
+				context.trait_effect_notes.append("Silent Assassin: +15 percentage points in a late close game")
+				applied = true
+		if &"flashy" in play.tags and TraitRules.has_effect(
+			shooter_traits, &"heat_gain_multiplier", &"flashy_play",
+		):
+			context.turnover_chance *= TraitRules.effect_multiplier(
+				shooter_traits, &"turnover_chance_multiplier", &"flashy_play",
+			)
+			context.trait_effect_notes.append("Showman: double existing flashy turnover risk")
+			applied = true
+
+	var enforcer := context.defender
+	if enforcer != null and play.resolution == Play.Resolution.SHOT \
+		and TraitRules.has_effect(
+			enforcer.traits, &"make_penalty", &"matched_scoring_play",
+		):
+		context.make_chance += TraitRules.total_effect_value(
+			enforcer.traits, &"make_penalty", &"matched_scoring_play",
+		)
+		context.trait_effect_notes.append("Enforcer: −15 percentage points to matched scoring")
+		applied = true
+
+	var pass_chain_player := context.passer if context.passer != null else context.actor
+	if pass_chain_player != null and previous_play_has_tag(play.previous_play_tag) \
+		and TraitRules.has_effect(
+			pass_chain_player.traits, &"chain_bonus_multiplier", &"pass_chain_through_player",
+		):
+		context.make_chance -= play.chain_make_bonus
+		context.turnover_chance += TraitRules.total_effect_value(
+			pass_chain_player.traits, &"turnover_bonus", &"pass_chain_through_player",
+		)
+		context.trait_effect_notes.append("Ball Hog: removes chain bonus, +10 percentage points turnover risk")
+		applied = true
+
+	var rebounder := context.offensive_rebounder
+	if rebounder == null:
+		for candidate: Player in _offense_conditions():
+			if candidate != null and TraitRules.has_effect(
+				candidate.traits, &"rebound_bonus", &"rebound_chance",
+			):
+				rebounder = candidate
+				context.offensive_rebounder = candidate
+				break
+	if rebounder != null and TraitRules.has_effect(
+		rebounder.traits, &"rebound_bonus", &"rebound_chance",
+	):
+		context.rebound_chance += TraitRules.total_effect_value(
+			rebounder.traits, &"rebound_bonus", &"rebound_chance",
+		)
+		context.trait_effect_notes.append("Hustler: +15 percentage points offensive rebound chance")
+		applied = true
+	return applied
+
+
+func _trait_in_offense(trait_id: StringName, except_player: Player = null) -> Player:
+	for player: Player in _offense_conditions():
+		if player != except_player and player.has_trait(trait_id):
+			return player
+	return null
+
+
+func _is_late_close_game() -> bool:
+	if _remaining_possessions > 2:
+		return false
+	var offense_score := player_score if _active_side == Side.PLAYER else opponent_score
+	var defense_score := opponent_score if _active_side == Side.PLAYER else player_score
+	return abs(offense_score - defense_score) <= 5
+
+
+func _record_heat_gain(
+	player: Player, condition: PlayerCondition, play: Play, base_gain: int,
+) -> void:
+	if player == null or condition == null or base_gain <= 0:
+		return
+	var multiplier := TraitRules.effect_multiplier(player.traits, &"heat_gain_multiplier", &"heat_gain")
+	if quarter == 1:
+		multiplier *= TraitRules.effect_multiplier(
+			player.traits, &"heat_gain_multiplier", &"early_heat_gain",
+		)
+	if &"flashy" in play.tags:
+		multiplier *= TraitRules.effect_multiplier(
+			player.traits, &"heat_gain_multiplier", &"flashy_play",
+		)
+	var extra_gain := TraitRules.total_effect_value(player.traits, &"heat_gain_bonus", &"score")
+	var accumulated := condition.heat_fraction + float(base_gain) * multiplier + extra_gain
+	var whole_heat := floori(accumulated)
+	condition.heat_fraction = accumulated - float(whole_heat)
+	condition.heat = mini(condition.heat + whole_heat, condition.heat_cap)
+	if condition.heat >= condition.heat_cap:
+		condition.heat_fraction = 0.0
+
+
+func _trait_exhaustion_multiplier(player: Player) -> float:
+	var multiplier := TraitRules.effect_multiplier(
+		player.traits, &"exhaustion_multiplier", &"exhaustion_gain",
+	)
+	if player.has_trait(&"spark_plug") and (player in roster or player in _opponent_roster):
+		multiplier *= TraitRules.effect_multiplier(
+			player.traits, &"exhaustion_multiplier", &"starter_exhaustion_gain",
+		)
+	return multiplier
 
 
 func _apply_rebounder_skills(context: PlayContext) -> bool:
@@ -1070,6 +1249,7 @@ func _resolve_context(
 		_bank_next_possession_call(_active_side, 1)
 	if play.resolution == Play.Resolution.SHOT and play.is_heat_check:
 		shooter_condition.heat = 0
+		shooter_condition.heat_fraction = 0.0
 	if play.resolution == Play.Resolution.SETUP:
 		_resolve_setup(context, events)
 		return PlayResult.SETUP
@@ -1086,8 +1266,7 @@ func _resolve_context(
 	else:
 		opponent_score += points
 	if shooter_condition != null and points > 0:
-		shooter_condition.heat = mini(shooter_condition.heat + 1 + context.skill_heat_on_make,
-			shooter_condition.heat_cap)
+		_record_heat_gain(context.shooter, shooter_condition, play, 1 + context.skill_heat_on_make)
 	if context.skill_refund_on_make > 0:
 		_bank_next_possession_call(_active_side, context.skill_refund_on_make)
 	var made := _add_play_event(events, EventKind.SHOT_MADE, context)
@@ -1201,12 +1380,21 @@ func _record_participation(
 ) -> void:
 	if player == null:
 		return
+	if condition == null:
+		return
 	var play_exhaustion: int = condition.exhaustion_per_play + context.extra_exhaustion.get(player, 0)
 	if context.skill_ignore_exhaustion.has(player):
 		play_exhaustion = 0
 	elif context.skill_half_exhaustion.get(player, false):
 		play_exhaustion = floori(float(play_exhaustion) * 0.5)
-	condition.exhaustion += maxi(roundi(float(play_exhaustion) * condition.stamina_factor), 0)
+	var trait_multiplier := _trait_exhaustion_multiplier(player)
+	if is_equal_approx(trait_multiplier, 1.0):
+		condition.exhaustion += maxi(roundi(play_exhaustion * condition.stamina_factor), 0)
+	else:
+		condition.exhaustion_fraction += float(play_exhaustion) * condition.stamina_factor * trait_multiplier
+	var whole_exhaustion := floori(condition.exhaustion_fraction)
+	condition.exhaustion_fraction -= float(whole_exhaustion)
+	condition.exhaustion += maxi(whole_exhaustion, 0)
 	if player not in _possession_participants:
 		_possession_participants.append(player)
 
@@ -1364,6 +1552,7 @@ func _add_play_event(
 func _finish_possession(
 	events: Array[PossessionEvent], reason: EndReason, next_handler: Player = null,
 ) -> void:
+	_clear_spark_plug_bonus_for_side(_active_side)
 	_add_event(events, EventKind.POSSESSION_ENDED, _active_side).reason = reason
 
 	_discard_piles[_active_side].append_array(_hand)
@@ -1390,6 +1579,11 @@ func _finish_possession(
 	var in_transition := reason in [EndReason.DEFENSIVE_REBOUND, EndReason.FORCED_TURNOVER]
 	_start_possession(next_handler, in_transition and next_handler != null)
 	_add_event(events, EventKind.POSSESSION_STARTED, _active_side).reason = reason
+
+
+func _clear_spark_plug_bonus_for_side(side: int) -> void:
+	for condition: PlayerCondition in _conditions_for(side).values():
+		condition.spark_plug_bonus_pending = false
 
 
 func _run_opponent_if_started(events: Array[PossessionEvent]) -> void:

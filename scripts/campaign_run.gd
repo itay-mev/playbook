@@ -382,6 +382,7 @@ func _candidate(position: Player.Position, rng: RandomNumberGenerator) -> Dictio
 	_candidate_index += 1
 	return {"id": "draft_%d_%d" % [seed, _candidate_index], "display_name": first + " " + last,
 		"position": position, "ability_index": position, "stats": _stats_to_data(stats),
+		"traits": [String(TraitRules.default_trait_id("draft_%d_%d" % [seed, _candidate_index]))],
 		"appearance": appearance, "skills": _candidate_skills(rng)}
 
 
@@ -417,6 +418,11 @@ func _player_from_data(data: Dictionary) -> Player:
 	player.ability = AbilityTypes[ability_index].new()
 	player.stats = _stats_from_data(data.get("stats", {}))
 	player.skills = _skills_from_data(data.get("skills", []))
+	player.traits.clear()
+	for trait_id: Variant in data.get("traits", []):
+		var player_trait := TraitRules.find_trait(StringName(str(trait_id)))
+		if player_trait != null and player_trait not in player.traits:
+			player.traits.append(player_trait)
 	return player
 
 
@@ -424,7 +430,10 @@ func _player_to_data(player: Player) -> Dictionary:
 	var ability_index := clampi(int(player.position), 0, AbilityTypes.size() - 1)
 	return {"id": String(player.id), "display_name": player.display_name,
 		"position": int(player.position), "ability_index": ability_index,
-		"stats": _stats_to_data(player.stats), "skills": _skills_to_data(player.skills)}
+		"stats": _stats_to_data(player.stats), "skills": _skills_to_data(player.skills),
+		"traits": player.traits.filter(func(player_trait: PlayerTrait) -> bool: return player_trait != null).map(
+			func(player_trait: PlayerTrait) -> String: return String(player_trait.id),
+		)}
 
 
 func _skills_to_data(skills: Array[PlayerSkill]) -> Array[Dictionary]:

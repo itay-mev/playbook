@@ -42,6 +42,8 @@ func test_seed_repeats_randomized_position_order_candidates_and_looks() -> void:
 			assert_true(candidate.stats.size() == 18)
 			assert_eq(candidate.ability_index, candidate.position)
 			assert_true(candidate.appearance.has("shoes"))
+			assert_eq(candidate.traits.size(), 1)
+			assert_true(TraitRules.find_trait(StringName(candidate.traits[0])) != null)
 
 
 func test_specialty_nudges_related_attributes_without_material_power_gain() -> void:
@@ -103,6 +105,9 @@ func test_draft_saves_full_roster_bench_appearances_and_seed_for_reload() -> voi
 	assert_eq(restored.roster.size(), 5)
 	assert_eq(restored.bench.size(), 2)
 	assert_eq(restored.to_dictionary(), run.to_dictionary())
+	for player: Player in restored.roster + restored.bench:
+		assert_eq(player.traits.size(), 1)
+		assert_ne(player.trait_copy(), "")
 	var ability_names := ["floor_general", "sharpshooter", "lockdown", "glass_cleaner", "rim_protector"]
 	assert_eq(restored.roster[0].ability.get_script().resource_path,
 		"res://scripts/abilities/%s.gd" % ability_names[int(restored.roster[0].position)])
@@ -114,6 +119,20 @@ func test_draft_saves_full_roster_bench_appearances_and_seed_for_reload() -> voi
 	assert_eq(overwritten.load_from_slot(0), OK)
 	assert_eq(overwritten.roster[0].display_name, "Replacement Draft")
 	assert_ne(overwritten.roster[0].display_name, previous_name)
+
+
+func test_legacy_campaign_save_without_trait_ids_loads_players_without_traits() -> void:
+	var run := Run.new(null, 7612)
+	run.begin_draft()
+	for _pick: int in 7:
+		assert_eq(run.choose_draft_candidate(0), OK)
+	var legacy_data := run.to_dictionary()
+	for player_data: Dictionary in legacy_data.roster + legacy_data.bench:
+		player_data.erase("traits")
+	var restored := Run.new(null, 1)
+	assert_eq(restored.from_dictionary(legacy_data), OK)
+	for player: Player in restored.roster + restored.bench:
+		assert_true(player.traits.is_empty())
 
 
 func _stat_total(stats: PlayerStats) -> int:

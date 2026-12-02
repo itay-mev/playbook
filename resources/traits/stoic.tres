@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="PlayerTrait" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player_trait.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"stoic"
+display_name = "Stoic"
+draft_copy = "Nothing rattles him. Nothing fires him up either."
+upside_description = "Never rattled: trailing or cold states do not reduce his plays, and pressure does not affect his free throws."
+drawback_description = "Heat builds 50% slower."
+upside_effects = Array[Dictionary]([{"kind": &"ignore_negative_state", "value": 1.0, "trigger": &"play_effectiveness"}, {"kind": &"ignore_pressure", "value": 1.0, "trigger": &"free_throw"}])
+drawback_effects = Array[Dictionary]([{"kind": &"heat_gain_multiplier", "value": 0.5, "trigger": &"heat_gain"}])
+unlocked_play_ids = Array[StringName]([&"ice_in_his_veins"])
+unlocked_play_names = Array[String](["Ice in His Veins"])

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="PlayerTrait" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player_trait.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"hot_headed"
+display_name = "Hot Headed"
+draft_copy = "Plays angry. Finishes angry. Fouls angry."
+upside_description = "+15 percentage points on aggressive finishes and planned high-aggression plays."
+drawback_description = "Fouls far more often. Assumption: foul chance is doubled."
+upside_effects = Array[Dictionary]([{"kind": &"make_bonus", "value": 0.15, "trigger": &"aggressive_finish"}])
+drawback_effects = Array[Dictionary]([{"kind": &"foul_chance_multiplier", "value": 2.0, "trigger": &"foul_check"}])
+unlocked_play_ids = Array[StringName]([&"bully_ball", &"poster_attempt"])
+unlocked_play_names = Array[String](["Bully Ball", "Poster Attempt"])

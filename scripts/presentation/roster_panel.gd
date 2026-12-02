@@ -107,6 +107,8 @@ func _refresh() -> void:
 		row.text = "%s · %s · EXH %d" % [
 			Player.Position.keys()[player.position], player.display_name, fatigue,
 		]
+		if not player.traits.is_empty() and player.traits[0] != null:
+			row.text += " · " + player.traits[0].display_name
 		if fatigue >= EXHAUSTED_AT:
 			row.text += " · Exhausted" if reserves.is_empty() else " · Exhausted, consider a swap"
 			row.add_theme_color_override("font_color", EXHAUSTION_WARNING)
@@ -119,6 +121,8 @@ func _refresh() -> void:
 			Player.Position.keys()[player.position], player.display_name,
 			_game.get_player_exhaustion(player),
 		]
+		if not player.traits.is_empty() and player.traits[0] != null:
+			row.text += " · " + player.traits[0].display_name
 		_bench_rows.add_child(row)
 		_bench_picker.add_item("%s · %s" % [Player.Position.keys()[player.position], player.display_name])
 	if reserves.is_empty():
@@ -157,7 +161,16 @@ func _update_bench_detail(index: int) -> void:
 		_bench_detail.text = "Select a bench player to view attributes."
 		return
 	var player := reserves[index]
-	_bench_detail.text = "%s attributes\n%s" % [player.display_name, _player_summary(player)]
+	_bench_detail.text = "%s attributes\n%s%s" % [
+		player.display_name, _player_summary(player), _trait_summary(player),
+	]
+
+
+func _trait_summary(player: Player) -> String:
+	if player == null or player.traits.is_empty() or player.traits[0] == null:
+		return "\nNo playstyle trait"
+	var player_trait := player.traits[0]
+	return "\n%s\n%s" % [player_trait.display_name, player_trait.draft_copy]
 
 
 func _clear_rows(container: VBoxContainer) -> void:

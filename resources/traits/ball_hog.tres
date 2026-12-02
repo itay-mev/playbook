@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="PlayerTrait" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player_trait.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"ball_hog"
+display_name = "Ball Hog"
+draft_copy = "Give him the ball and get out of the way."
+upside_description = "+15% on iso plays through him and +1 Heat when he scores."
+drawback_description = "Kick-out and chain plays through him lose their chaining bonus and gain 10 percentage points of turnover risk (tunable assumption)."
+upside_effects = Array[Dictionary]([{"kind": &"make_bonus", "value": 0.15, "trigger": &"iso_through_player"}, {"kind": &"heat_gain_bonus", "value": 1.0, "trigger": &"score"}])
+drawback_effects = Array[Dictionary]([{"kind": &"chain_bonus_multiplier", "value": 0.0, "trigger": &"pass_chain_through_player"}, {"kind": &"turnover_bonus", "value": 0.1, "trigger": &"pass_chain_through_player"}])
+unlocked_play_ids = Array[StringName]([&"hero_ball"])
+unlocked_play_names = Array[String](["Hero Ball"])

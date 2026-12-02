@@ -299,6 +299,14 @@ func _build_candidate_card(button: Button) -> void:
 	ability_label.clip_text = true
 	ability_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	details_row.add_child(ability_label)
+	var trait_label := Label.new()
+	trait_label.name = "Trait"
+	trait_label.custom_minimum_size.y = 34
+	trait_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	trait_label.add_theme_font_size_override("font_size", 12)
+	trait_label.add_theme_color_override("font_color", ACCENT)
+	trait_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(trait_label)
 	var look_label := Label.new()
 	look_label.name = "Look"
 	look_label.add_theme_font_size_override("font_size", 14)
@@ -341,7 +349,7 @@ func _build_candidate_card(button: Button) -> void:
 			values.add_child(stat_label)
 			stat_labels.append(stat_label)
 	_candidate_card_parts.append({"name": player_name_label, "details": details_label,
-		"ability": ability_label, "overall": overall_label,
+		"ability": ability_label, "trait": trait_label, "overall": overall_label,
 		"look": look_label, "skills": skills_box, "grid": grid, "stats": stat_labels})
 
 
@@ -355,6 +363,18 @@ func _update_candidate_card(button: Button, candidate: Dictionary) -> void:
 	(parts.name as Label).text = str(candidate.get("display_name", "Player"))
 	(parts.details as Label).text = "Position  %s" % POSITIONS[position]
 	(parts.ability as Label).text = "Ability  %s" % ABILITIES[position]
+	var trait_ids: Array = candidate.get("traits", [])
+	var trait_label := parts.trait as Label
+	if not trait_ids.is_empty():
+		var player_trait := TraitRules.find_trait(StringName(str(trait_ids[0])))
+		if player_trait != null:
+			var special_names: PackedStringArray = player_trait.unlocked_play_names
+			trait_label.text = "%s  ·  %s\nPlanned specials (not available yet): %s" % [player_trait.display_name, player_trait.draft_copy,
+				", ".join(special_names)]
+		else:
+			trait_label.text = "No trait assigned"
+	else:
+		trait_label.text = "No trait assigned"
 	var look: Dictionary = candidate.get("appearance", {})
 	(parts.look as Label).text = "Look  %s / %s / %s" % [look.get("skin", ""),
 		look.get("hair", ""), look.get("shoes", "")]
