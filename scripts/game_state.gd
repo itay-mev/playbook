@@ -619,7 +619,7 @@ func _apply_player_skills(context: PlayContext) -> bool:
 		or (_possession.phase == PossessionContext.Phase.SCREEN and _possession.screener != null)
 	var contested_jumper := shot and not _is_paint_shot(play.shot_stat) \
 		and play.shot_stat != PlayerStats.Stat.FREE_THROW
-	var clutch := _remaining_possessions <= 2 and abs(player_score - opponent_score) <= 5
+	var clutch: bool = _remaining_possessions <= 2 and abs(player_score - opponent_score) <= 5
 	var applied := false
 	var players: Array[Player] = [context.actor, context.partner, context.screener,
 		context.passer, context.receiver, shooter, context.defender, _possession.screener,
@@ -708,7 +708,7 @@ func _apply_player_skills(context: PlayContext) -> bool:
 						if skill.is_plus and first_through:
 							context.skill_open_shot = true
 							context.contest_multiplier = 0.0
-		return applied
+	return applied
 
 
 func _apply_rebounder_skills(context: PlayContext) -> bool:

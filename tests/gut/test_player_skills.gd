@@ -2,6 +2,7 @@ extends GutTest
 
 const Skills := preload("res://scripts/player_skill.gd")
 const Run := preload("res://scripts/campaign_run.gd")
+const ScreenPlay: Play = preload("res://resources/plays/pick_and_roll.tres")
 
 
 func _player(position: Player.Position = Player.Position.PG, skill_id: int = -1,
@@ -133,6 +134,17 @@ func test_brick_wall_bonus_is_limited_to_handler_or_roll_man_and_banks_refund() 
 	unrelated.screener = screener
 	assert_false(game._apply_player_skills(unrelated))
 	assert_eq(unrelated.skill_refund_on_make, 0)
+	var finish := _shot(PlayerStats.Stat.DRIVING_LAYUP, 1.0, [&"drive"])
+	finish.required_phases = [PossessionContext.Phase.SCREEN]
+	var live_game := GameState.new([handler, screener], _deck([ScreenPlay, finish]), 1, 0,
+		_deck([]), [], false)
+	var screen_index := live_game.hand.find(ScreenPlay)
+	assert_gte(screen_index, 0)
+	assert_eq(live_game.resolve_call(screen_index, handler, screener).result,
+		GameState.PlayResult.SETUP)
+	var finish_index := live_game.hand.find(finish)
+	assert_eq(live_game.resolve_call(finish_index, handler).result, GameState.PlayResult.MAKE)
+	assert_eq(live_game.get_pending_play_calls(GameState.Side.PLAYER), 1)
 
 
 func test_dimer_applies_to_last_passer_and_plus_stops_interceptions() -> void:
@@ -216,7 +228,8 @@ func test_board_crasher_and_eraser_add_event_contingent_calls() -> void:
 	assert_eq(block_preview.skill_refund_on_block, 1)
 	var missed := defense_game.resolve_call(0, attacker, null, eraser)
 	assert_eq(missed.result, GameState.PlayResult.MISS)
-	assert_eq(defense_game.get_pending_play_calls(GameState.Side.OPPONENT), 1)
+	assert_eq(defense_game.active_side, GameState.Side.OPPONENT)
+	assert_eq(defense_game.play_calls, GameState.CALLS_PER_POSSESSION + 1)
 
 
 func test_clamps_deadeye_and_relocator_modify_contest_math() -> void:
@@ -227,13 +240,16 @@ func test_clamps_deadeye_and_relocator_modify_contest_math() -> void:
 	var clamps := _preview(_player(), jumper, defender)
 	assert_almost_eq(clamps.make_chance, 0.4285, 0.0001)
 	assert_almost_eq(clamps.skill_turnover_on_contested_miss, 0.20, 0.0001)
-	var deadeye := _preview(_player(Player.Position.SG, Skills.SkillId.DEADEYE), jumper, defender)
+	var plain_defender := _player(Player.Position.SF)
+	plain_defender.stats = defender_stats
+	var deadeye := _preview(_player(Player.Position.SG, Skills.SkillId.DEADEYE), jumper,
+		plain_defender)
 	var deadeye_plus := _preview(_player(Player.Position.SG, Skills.SkillId.DEADEYE, true), jumper,
-		defender)
+		plain_defender)
 	assert_almost_eq(deadeye.make_chance, 0.71425, 0.0001)
 	assert_almost_eq(deadeye_plus.make_chance, 0.80, 0.0001)
 	var relocator := _preview(_player(Player.Position.SG, Skills.SkillId.RELOCATOR, true),
-		_shot(PlayerStats.Stat.THREE_POINT_SHOT, 0.80, [&"spot_up"]), defender)
+		_shot(PlayerStats.Stat.THREE_POINT_SHOT, 0.80, [&"spot_up"]), plain_defender)
 	assert_almost_eq(relocator.make_chance, 1.0, 0.0001)
 	assert_true(relocator.skill_open_shot)
 
