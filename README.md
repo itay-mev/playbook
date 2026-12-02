@@ -4,6 +4,9 @@ A solo basketball roguelike deckbuilder. Your deck is your playbook, and you coa
 
 ## Development
 
+Start with [Agent onboarding](docs/onboarding.md) for the repository map,
+ticket workflow, local setup, validation, and Windows build instructions.
+
 Use **Godot 4.5.1 stable**, standard edition, verified as `4.5.1.stable.official.f62fdbde1`. CI uses `barichello/godot-ci:4.5.1`. The project vendors [GUT 9.5.0](https://github.com/bitwes/Gut/releases/tag/v9.5.0) under `addons/gut`.
 
 Install [the matching Godot editor](https://godotengine.org/download/archive/4.5.1-stable/), Bash, and Python 3. Open `project.godot` in the editor, or run the checks from the repository root.

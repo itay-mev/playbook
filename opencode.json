@@ -1,0 +1,19 @@
+{
+	"$schema": "https://opencode.ai/config.json",
+	"instructions": ["docs/local-environment.md"],
+	"mcp": {
+		"servers": {
+			"godot": {
+				"type": "local",
+				"command": [
+					"node",
+					"D:/Playbook/.tools/godot-mcp-src/mkdevkit-godot-mcp-328e15f/server/build/index.js"
+				],
+				"cwd": "D:/Playbook",
+				"environment": {
+					"GODOT_MCP_PORT": "6505"
+				}
+			}
+		}
+	}
+}

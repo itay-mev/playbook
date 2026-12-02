@@ -1,5 +1,11 @@
 # Basketball Playbook agent guide
 
+Start with [Agent onboarding](docs/onboarding.md) for the checkout, development,
+validation, and Windows build steps. Use the rules below throughout the ticket.
+Machine-specific tool paths, current blockers, and live repository state live in
+[local environment notes](docs/local-environment.md), which `opencode.json` loads
+into every session.
+
 - Read `docs/design.md` for the game design and alpha boundary. The alpha tests whether calling plays is fun.
 - Use the Godot version in `README.md`, which matches CI. Keep pure game logic in `RefCounted` classes under `scripts/` and use GUT as the only test framework.
 - Write typed GDScript where practical. Use tabs, `snake_case` for functions and variables, and `PascalCase` for named classes.
