@@ -3,6 +3,7 @@ extends Control
 const Preferences := preload("res://scripts/coach_preferences.gd")
 const LineupEditor := preload("res://scenes/previews/player_variations.gd")
 const LineupScene := preload("res://scenes/previews/player_variations.tscn")
+const CampaignDraftScene := preload("res://scenes/campaign_draft.tscn")
 const FullCourtMatchScene := preload("res://scenes/full_court_match.tscn")
 
 const BACKGROUND := Color("#161719")
@@ -12,10 +13,11 @@ const ACCENT := Color("#ef987d")
 const LINE := Color("#554544")
 const PANEL := Color("#252123")
 
-enum Screen { HOME, SETTINGS, SETTINGS_LINEUP, CAMPAIGN_LINEUP, MATCH }
+enum Screen { HOME, SETTINGS, SETTINGS_LINEUP, CAMPAIGN_DRAFT, MATCH }
 
 var preferences := Preferences.new()
 var campaign: CampaignRun
+var campaign_save_directory := CampaignRun.SAVE_DIRECTORY
 var _screen := Screen.HOME
 var _active_content: Node
 
@@ -41,11 +43,11 @@ func _ready() -> void:
 
 	for dimensions: Vector2i in Preferences.WINDOW_SIZES:
 		_window_size.add_item("%d × %d" % [dimensions.x, dimensions.y])
-	_play.pressed.connect(_show_lineup.bind(true))
+	_play.pressed.connect(_show_campaign)
 	_settings_button.pressed.connect(_show_settings)
 	%Exit.pressed.connect(get_tree().quit)
 	%Back.pressed.connect(_go_back)
-	_lineup.pressed.connect(_show_lineup.bind(false))
+	_lineup.pressed.connect(_show_lineup)
 	_fullscreen.toggled.connect(_set_fullscreen)
 	_window_size.item_selected.connect(_set_window_size)
 	_play.grab_focus()
@@ -87,18 +89,12 @@ func _show_settings(focus: Button = null) -> void:
 	queue_redraw()
 
 
-func _show_lineup(entering_campaign: bool) -> void:
+func _show_lineup() -> void:
 	var lineup := LineupScene.instantiate() as LineupEditor
-	if entering_campaign:
-		lineup.mode = LineupEditor.Mode.CAMPAIGN_ENTRY
-		lineup.appearances = preferences.starter_appearances.copy()
-		lineup.start_requested.connect(_start_match.bind(lineup.appearances))
-		_screen = Screen.CAMPAIGN_LINEUP
-	else:
-		lineup.mode = LineupEditor.Mode.SETTINGS
-		lineup.appearances = preferences.starter_appearances
-		lineup.appearance_changed.connect(_save_preferences)
-		_screen = Screen.SETTINGS_LINEUP
+	lineup.mode = LineupEditor.Mode.SETTINGS
+	lineup.appearances = preferences.starter_appearances
+	lineup.appearance_changed.connect(_save_preferences)
+	_screen = Screen.SETTINGS_LINEUP
 	lineup.back_requested.connect(_go_back)
 	_home.hide()
 	_settings.hide()
@@ -106,11 +102,26 @@ func _show_lineup(entering_campaign: bool) -> void:
 	queue_redraw()
 
 
-func _start_match(lineup: StarterAppearances) -> void:
-	campaign = CampaignRun.new(lineup)
-	var match_view = FullCourtMatchScene.instantiate()
-	match_view.starter_appearances = campaign.starter_appearances
-	match_view.opponent_appearance_seed = campaign.seed
+func _show_campaign() -> void:
+	var draft := CampaignDraftScene.instantiate()
+	draft.save_directory = campaign_save_directory
+	draft.campaign_ready.connect(_on_campaign_ready)
+	draft.back_requested.connect(_go_back)
+	_screen = Screen.CAMPAIGN_DRAFT
+	_home.hide()
+	_settings.hide()
+	_replace_content(draft)
+	queue_redraw()
+
+
+func _on_campaign_ready(run: CampaignRun) -> void:
+	campaign = run
+	var match_view := FullCourtMatchScene.instantiate()
+	match_view.starting_roster = run.roster.duplicate()
+	match_view.starting_bench = run.bench.duplicate()
+	match_view.starter_appearances = run.starter_appearances
+	match_view.drafted_appearances = run.player_appearances
+	match_view.opponent_appearance_seed = run.seed
 	match_view.preferences = preferences
 	match_view.exit_to_lobby.connect(_show_home.bind(_play))
 	_screen = Screen.MATCH
@@ -124,7 +135,7 @@ func _go_back() -> void:
 			_show_home(_settings_button)
 		Screen.SETTINGS_LINEUP:
 			_show_settings(_lineup)
-		Screen.CAMPAIGN_LINEUP, Screen.MATCH:
+		Screen.CAMPAIGN_DRAFT, Screen.MATCH:
 			_show_home(_play)
 
 
@@ -161,7 +172,7 @@ func _save_preferences() -> void:
 
 
 func _draw() -> void:
-	if _screen in [Screen.SETTINGS_LINEUP, Screen.CAMPAIGN_LINEUP, Screen.MATCH]:
+	if _screen in [Screen.SETTINGS_LINEUP, Screen.CAMPAIGN_DRAFT, Screen.MATCH]:
 		return
 	draw_rect(Rect2(Vector2.ZERO, size), BACKGROUND)
 	if _screen == Screen.HOME:

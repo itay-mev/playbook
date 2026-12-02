@@ -1,0 +1,98 @@
+extends GutTest
+
+const Run := preload("res://scripts/campaign_run.gd")
+const DraftScreen := preload("res://scenes/campaign_draft.tscn")
+
+var _save_directory := ""
+
+
+func before_each() -> void:
+	_save_directory = "user://gut_campaign_%d" % Time.get_ticks_usec()
+
+
+func after_each() -> void:
+	for slot: int in Run.SLOT_COUNT:
+		var path := ProjectSettings.globalize_path("%s/slot_%d.json" % [_save_directory, slot + 1])
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+	var directory := ProjectSettings.globalize_path(_save_directory)
+	if DirAccess.dir_exists_absolute(directory):
+		DirAccess.remove_absolute(directory)
+
+
+func test_seed_repeats_randomized_position_order_candidates_and_looks() -> void:
+	var first := Run.new(null, 92341)
+	var second := Run.new(null, 92341)
+	var first_draft := first.make_draft()
+	var second_draft := second.make_draft()
+	assert_eq(first_draft, second_draft)
+	assert_eq(first_draft.size(), 7)
+	var positions: Array[int] = []
+	for pick: int in 5:
+		positions.append(first_draft[pick].position)
+	positions.sort()
+	assert_eq(positions, [0, 1, 2, 3, 4])
+	for pick: Dictionary in first_draft:
+		assert_eq(pick.candidates.size(), 2)
+		for candidate: Dictionary in pick.candidates:
+			assert_true(candidate.stats.size() == 18)
+			assert_eq(candidate.ability_index, candidate.position)
+			assert_true(candidate.appearance.has("shoes"))
+
+
+func test_draft_saves_full_roster_bench_appearances_and_seed_for_reload() -> void:
+	var run := Run.new(null, 4371)
+	run.save_directory = _save_directory
+	run.begin_draft()
+	for _pick: int in 7:
+		assert_eq(run.choose_draft_candidate(0), OK)
+	assert_eq(run.roster.size(), 5)
+	assert_eq(run.bench.size(), 2)
+	assert_eq(run.roster[0].stats.value_of(PlayerStats.Stat.STAMINA) >= 35, true)
+	assert_eq(run.save_to_slot(0), OK)
+	assert_eq(run.save_to_slot(0), ERR_ALREADY_EXISTS)
+	var restored := Run.new(null, 1)
+	restored.save_directory = _save_directory
+	assert_eq(restored.load_from_slot(0), OK)
+	assert_eq(restored.seed, run.seed)
+	assert_eq(restored.roster.size(), 5)
+	assert_eq(restored.bench.size(), 2)
+	assert_eq(restored.to_dictionary(), run.to_dictionary())
+	var ability_names := ["floor_general", "sharpshooter", "lockdown", "glass_cleaner", "rim_protector"]
+	assert_eq(restored.roster[0].ability.get_script().resource_path,
+		"res://scripts/abilities/%s.gd" % ability_names[int(restored.roster[0].position)])
+	var previous_name: String = restored.roster[0].display_name
+	restored.roster[0].display_name = "Replacement Draft"
+	assert_eq(restored.save_to_slot(0, true), OK)
+	var overwritten := Run.new(null, 1)
+	overwritten.save_directory = _save_directory
+	assert_eq(overwritten.load_from_slot(0), OK)
+	assert_eq(overwritten.roster[0].display_name, "Replacement Draft")
+	assert_ne(overwritten.roster[0].display_name, previous_name)
+
+
+func test_campaign_slot_screen_has_three_independent_slots_and_draft_choices() -> void:
+	var screen = DraftScreen.instantiate()
+	screen.save_directory = _save_directory
+	add_child_autofree(screen)
+	assert_eq(screen._slot_screen.get_child_count(), Run.SLOT_COUNT)
+	screen._request_new_slot(0)
+	assert_true(screen._draft_screen.visible)
+	assert_eq(screen._run.draft_candidates.size(), 7)
+	assert_eq(screen._candidate_buttons.size(), 2)
+	for _pick: int in 7:
+		screen._choose(0)
+	assert_true(FileAccess.file_exists(ProjectSettings.globalize_path("%s/slot_1.json" % _save_directory)))
+	assert_eq(screen._run.roster.size(), 5)
+	assert_eq(screen._run.bench.size(), 2)
+	assert_eq(screen._run.roster[0].position, Player.Position.PG)
+	var saved_before := Run.new(null, 1)
+	saved_before.save_directory = _save_directory
+	assert_eq(saved_before.load_from_slot(0), OK)
+	screen._request_new_slot(0)
+	assert_eq(screen._pending_overwrite, 0)
+	screen._cancel_overwrite()
+	var saved_after := Run.new(null, 1)
+	saved_after.save_directory = _save_directory
+	assert_eq(saved_after.load_from_slot(0), OK)
+	assert_eq(saved_after.to_dictionary(), saved_before.to_dictionary())

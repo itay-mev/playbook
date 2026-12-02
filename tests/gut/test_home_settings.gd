@@ -4,15 +4,22 @@ const Home := preload("res://scenes/home.tscn")
 const Preferences := preload("res://scripts/coach_preferences.gd")
 
 var _settings_path: String
+var _campaign_path: String
 
 
 func before_each() -> void:
 	_settings_path = "user://gut_coach_preferences_%s.cfg" % Time.get_ticks_usec()
+	_campaign_path = _settings_path.get_basename() + "_campaign"
 
 
 func after_each() -> void:
 	if FileAccess.file_exists(_settings_path):
 		DirAccess.remove_absolute(_settings_path)
+	var campaign_dir := DirAccess.open(_campaign_path)
+	if campaign_dir != null:
+		for filename: String in campaign_dir.get_files():
+			campaign_dir.remove(filename)
+		DirAccess.remove_absolute(_campaign_path)
 
 
 func test_saved_appearance_overrides_and_display_settings_survive_reload() -> void:
@@ -93,78 +100,51 @@ func test_home_routes_to_settings_editor_and_back() -> void:
 	assert_true(home.visible)
 
 
-func test_campaign_preview_cancels_to_home_and_reloads_saved_defaults() -> void:
+func test_campaign_slots_return_home_without_changing_coach_preferences() -> void:
 	var defaults := Preferences.new(_settings_path)
 	defaults.starter_appearances.set_id(0, "shoes", "rose")
 	assert_eq(defaults.save(), OK)
-	var app = Home.instantiate()
+	var app := Home.instantiate()
 	app.preferences = Preferences.new(_settings_path)
+	app.campaign_save_directory = _campaign_path
 	add_child_autofree(app)
 	var play: Button = app.get_node("%Play")
-
 	play.pressed.emit()
-	var review = app.get_node("PlayerVariations")
-	assert_null(app.campaign)
-	assert_ne(review.appearances, app.preferences.starter_appearances)
-	assert_eq(review.appearances.get_id(0, "shoes"), "rose")
-	for starter: int in 5:
-		assert_true(review.get_node("Starter%d" % (starter + 1)).visible)
-	review.get_node("ResetStarter").pressed.emit()
-	assert_eq(review.appearances.get_id(0, "shoes"), "mint")
-	review.get_node("Back").pressed.emit()
+	var draft: Node = app.get("_active_content")
+	assert_eq(draft.scene_file_path, "res://scenes/campaign_draft.tscn")
+	assert_eq(draft._slot_screen.get_child_count(), CampaignRun.SLOT_COUNT)
+	draft._request_new_slot(0)
+	draft._choose(0)
+	draft._cancel_draft()
+	assert_true(draft._slot_screen.visible)
+	draft._back.pressed.emit()
 	assert_true(play.has_focus())
 	assert_null(app.campaign)
-
-	play.pressed.emit()
-	review = app.get_node("PlayerVariations")
-	assert_eq(review.appearances.get_id(0, "shoes"), "rose")
-	review.get_node("ResetStarter").pressed.emit()
-	app._unhandled_key_input(_escape())
-	assert_true(play.has_focus())
-	assert_null(app.campaign)
-	assert_eq(app.preferences.starter_appearances.get_id(0, "shoes"), "rose")
 	assert_eq(defaults.load_saved(), OK)
 	assert_eq(defaults.starter_appearances.get_id(0, "shoes"), "rose")
 
 
-func test_campaign_confirmation_hands_off_all_five_edits_through_restart() -> void:
-	var app = Home.instantiate()
+func test_campaign_checkpoint_reloads_the_drafted_players_and_returns_to_lobby() -> void:
+	var app := Home.instantiate()
 	app.preferences = Preferences.new(_settings_path)
+	app.campaign_save_directory = _campaign_path
 	add_child_autofree(app)
 	var play: Button = app.get_node("%Play")
 	play.pressed.emit()
-	var review = app.get_node("PlayerVariations")
-	var draft: StarterAppearances = review.appearances
-	var shoes: OptionButton = review.get_node("shoes")
-	var expected: Array[String] = ["rose", "mint", "ivory", "rose", "mint"]
-	for starter: int in expected.size():
-		review.get_node("Starter%d" % (starter + 1)).pressed.emit()
-		for item: int in shoes.item_count:
-			if shoes.get_item_metadata(item) == expected[starter]:
-				shoes.select(item)
-				shoes.item_selected.emit(item)
-				break
-	review.get_node("StartGame").pressed.emit()
+	var draft: Node = app.get("_active_content")
+	draft._request_new_slot(1)
+	for pick: int in 7:
+		draft._choose(pick % 2)
 
 	var run: CampaignRun = app.campaign
+	var saved := run.to_dictionary()
 	var match_view: Node = app.get("_active_content")
 	assert_eq(match_view.scene_file_path, "res://scenes/full_court_match.tscn")
-	assert_eq(match_view.get("starter_appearances"), run.starter_appearances)
-	assert_eq(match_view.get("opponent_appearance_seed"), run.seed)
-	assert_ne(run.starter_appearances, draft)
+	assert_eq(match_view.game.roster, run.roster)
+	assert_eq(match_view.game.get_bench_roster(), run.bench)
+	assert_eq(match_view.starter_appearances, run.starter_appearances)
+	assert_eq(match_view.opponent_appearance_seed, run.seed)
 	assert_false(play.is_visible_in_tree())
-	assert_false(FileAccess.file_exists(_settings_path))
-	draft.reset(0)
-	var seed_at_tipoff := run.seed
-	var opening_game: GameState = match_view.get("game")
-	opening_game._is_final = true
-	match_view.get_node("%Restart").pressed.emit()
-	assert_ne(match_view.get("game"), opening_game)
-	assert_eq(app.campaign, run)
-	assert_eq(run.seed, seed_at_tipoff)
-	for starter: int in expected.size():
-		assert_eq(run.starter_appearances.get_id(starter, "shoes"), expected[starter])
-	assert_eq(app.preferences.starter_appearances.get_id(0, "shoes"), "mint")
 
 	app._unhandled_key_input(_escape())
 	var pause_overlay: Control = match_view.get_node("%Pause")
@@ -172,9 +152,13 @@ func test_campaign_confirmation_hands_off_all_five_edits_through_restart() -> vo
 	match_view.get_node("%PauseButton").pressed.emit()
 	assert_true(pause_overlay.visible)
 	pause_overlay.get_node("%PauseExit").pressed.emit()
-	get_tree().paused = false
 	assert_true(play.has_focus())
 	assert_null(app.campaign)
+	play.pressed.emit()
+	draft = app.get("_active_content")
+	draft._continue_slot(1)
+	assert_eq(app.campaign.to_dictionary(), saved)
+	assert_false(FileAccess.file_exists(_settings_path))
 
 
 func _escape() -> InputEventKey:
