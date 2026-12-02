@@ -79,7 +79,7 @@ func _ready() -> void:
 		_add_player_art(_court.get_player(slots[slot]), home, slot)
 
 	_court.beat_started.connect(_on_art_beat_started)
-	_court.shot_landed.connect(_clear_shooter.unbind(1))
+	_court.shot_landed.connect(_on_art_shot_landed)
 	_court.sequence_completed.connect(_clear_shooter.unbind(1))
 	super._ready()
 	_arena.update_projection()
@@ -132,6 +132,7 @@ func _on_substitute_requested(starter_index: int, bench_index: int) -> void:
 	if get_tree().paused or team_roster == null or not team_roster.substitute(starter_index, bench_index):
 		return
 	_bind_replay_rosters()
+	_refresh_heat_auras()
 	_roster_panel.open_roster(team_roster, game)
 
 
@@ -175,6 +176,7 @@ func _on_pause_exit() -> void:
 func _refresh(selection: int = 0) -> void:
 	%ResultPanel.visible = game.is_final
 	super._refresh(selection)
+	_refresh_heat_auras()
 	_score.show()
 	_calls.text = "%d Call%s" % [game.play_calls, "" if game.play_calls == 1 else "s"]
 	_clipboard.set_active(_coach_can_act())
@@ -286,8 +288,30 @@ func _on_art_beat_started(beat: Timeline.Beat) -> void:
 		_shooter = _arena.players.get(marker)
 		if _shooter != null:
 			_shooter.shooting = true
+			if _playing_event.play.is_heat_check:
+				_shooter.has_heat_aura = false
 			if _court.ball.handler == marker:
 				_court.ball.raise_for_shot(_hand_offset(marker, SHOT_BALL_OFFSET))
+
+
+func _on_art_shot_landed(_shot: Timeline.Beat) -> void:
+	_update_heat_aura(_playing_event.shooter, _playing_event.side)
+	_clear_shooter()
+
+
+func _refresh_heat_auras() -> void:
+	for player: Player in game.roster:
+		_update_heat_aura(player, GameState.Side.PLAYER)
+	for player: Player in game.opponent_roster:
+		_update_heat_aura(player, GameState.Side.OPPONENT)
+
+
+func _update_heat_aura(player: Player, side: int) -> void:
+	if player == null:
+		return
+	var art := _arena.players.get(_court_player(player, side)) as PlayerArt
+	if art != null:
+		art.has_heat_aura = game.has_full_heat(player, side)
 
 
 func _hand_offset(marker: CourtPlayer, offset: Vector2) -> Vector2:

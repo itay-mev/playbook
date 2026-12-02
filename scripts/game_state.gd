@@ -1033,6 +1033,11 @@ func get_player_heat(player: Player, side: int = Side.PLAYER) -> int:
 	return condition.heat if condition != null else 0
 
 
+func has_full_heat(player: Player, side: int = Side.PLAYER) -> bool:
+	var condition: PlayerCondition = _conditions_for(side).get(player)
+	return condition != null and condition.heat >= condition.heat_cap
+
+
 func get_player_exhaustion(player: Player, side: int = Side.PLAYER) -> int:
 	var conditions := _player_conditions if side == Side.PLAYER else _opponent_conditions
 	var condition: PlayerCondition = conditions.get(player)

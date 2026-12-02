@@ -8,6 +8,11 @@ const AWAY_KIT := preload("res://resources/player_kits/away.tres")
 const CELL := Sprite.CELL
 
 var sideline_facing := false
+var has_heat_aura := false:
+	set(value):
+		if has_heat_aura != value:
+			has_heat_aura = value
+			queue_redraw()
 var shooting := false:
 	set(value):
 		shooting = value
@@ -49,5 +54,12 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
+	if has_heat_aura:
+		draw_set_transform(Vector2(0, -18), 0.0, Vector2(1.0, 1.18))
+		draw_circle(Vector2.ZERO, 38.0, Color("#ff6b171c"), true, -1.0, true)
+		draw_circle(Vector2.ZERO, 33.0, Color("#ff781e38"), true, -1.0, true)
+		draw_circle(Vector2.ZERO, 28.0, Color("#ffad2770"), true, -1.0, true)
+		draw_circle(Vector2.ZERO, 22.0, Color("#ffe46b9e"), true, -1.0, true)
+		draw_set_transform(Vector2.ZERO)
 	var pose := Sprite.Pose.SHOT if shooting else (Sprite.Pose.MOVING if _moving else Sprite.Pose.READY)
 	_sprite.draw(self, Vector2.ZERO, _marker.jersey_number, pose, _west, _marker.has_ball)
