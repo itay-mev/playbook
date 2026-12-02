@@ -9,6 +9,34 @@ const OpponentAppearanceGenerator := preload("res://scripts/opponent_appearance_
 const Catalog := preload("res://resources/player_appearance_catalog.tres")
 
 
+func test_intermission_walk_and_crowd_do_not_advance_match_playback() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var court: CourtView = match_scene.get_node("%Court")
+	var arena: FullCourtArena = match_scene._arena
+	var home := court.get_player(&"PG")
+	var away := court.get_player(&"PG", CourtPlayer.Team.AWAY)
+	var home_start := home.position
+	var away_start := away.position
+	var movement := court.move_to_bench_huddles()
+	movement.pause()
+	movement.custom_step(0.5)
+	assert_ne(home.position, home_start)
+	assert_ne(away.position, away_start)
+	assert_false(court.is_playing())
+	assert_eq(match_scene.game.quarter, 1)
+	movement.custom_step(1.0)
+	assert_lt(home.position.y, CourtView.MIDCOURT.y)
+	assert_gt(away.position.y, CourtView.MIDCOURT.y)
+
+	arena.set_crowd_reacting(true)
+	arena._process(FullCourtArena.CROWD_REACTION_INTERVAL)
+	assert_eq(arena._crowd_frame, 1)
+	arena.set_crowd_reacting(false)
+	arena._process(FullCourtArena.CROWD_REACTION_INTERVAL)
+	assert_eq(arena._crowd_frame, 0)
+
+
 func test_campaign_appearance_seeds_change_away_art_and_leave_playback_and_kit_intact() -> void:
 	var first := Match.instantiate()
 	first.opponent_appearance_seed = 42
