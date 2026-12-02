@@ -166,11 +166,12 @@ var _hand: Array[Play] = []
 var _active_side := Side.PLAYER
 var _possession := PossessionContext.new()
 var _play_calls: int = 0
-var _extra_call_pending: Array[bool] = [false, false]
+var _extra_call_pending: Array[int] = [0, 0]
 var _is_final: bool = false
 var _draw_piles: Array[Array] = []
 var _discard_piles: Array[Array] = [[], []]
 var _previous_play: Play
+var _possession_last_passer: Player
 var _quarter_count: int
 var _possessions_per_side_per_quarter: int
 var _remaining_possessions: int
@@ -514,8 +515,11 @@ func _preview_play(play: Play, participant: Player, partner: Player, defender: P
 		return context
 
 	var shooter_condition: PlayerCondition = _offense_conditions().get(context.shooter)
+	var clutch_heat_unlock := _has_plus_skill(context.shooter, PlayerSkill.SkillId.CLUTCH) \
+		and shooter_condition != null and shooter_condition.heat >= shooter_condition.heat_cap - 1
 	if play.resolution == Play.Resolution.SHOT and play.is_heat_check and (
-		shooter_condition == null or shooter_condition.heat < shooter_condition.heat_cap
+		shooter_condition == null or (shooter_condition.heat < shooter_condition.heat_cap
+		and not clutch_heat_unlock)
 	):
 		context.reason = PlayContext.IllegalReason.INSUFFICIENT_HEAT
 		context.call_cost = -1
@@ -544,6 +548,7 @@ func _preview_play(play: Play, participant: Player, partner: Player, defender: P
 		partner_role = PlayContext.Role.SCREENER
 	if context.partner != context.actor:
 		_apply_ability(context.partner, partner_role, context)
+	stats_applied = _apply_player_skills(context) or stats_applied
 	var roller := _possession.screener
 	if play.resolution == Play.Resolution.SHOT and _possession.phase == PossessionContext.Phase.SCREEN \
 		and _possession.location_of(roller) == PossessionContext.Location.PAINT \
@@ -554,6 +559,20 @@ func _preview_play(play: Play, participant: Player, partner: Player, defender: P
 	stats_applied = _apply_contest_stats(context) or stats_applied
 	stats_applied = _apply_turnover_stats(context) or stats_applied
 	stats_applied = _apply_rebound_stats(context) or stats_applied
+	stats_applied = _apply_rebounder_skills(context) or stats_applied
+	if context.prevent_interception:
+		context.turnover_chance = 0.0
+	if context.skill_rebound_bonus > 0.0:
+		context.rebound_chance += context.skill_rebound_bonus
+		stats_applied = true
+	if context.skill_block_bonus > 0.0:
+		context.block_chance += context.skill_block_bonus
+		stats_applied = true
+	if context.skill_turnover_on_contested_miss > 0.0:
+		stats_applied = true
+	if not is_equal_approx(context.turnover_multiplier, 1.0):
+		context.turnover_chance *= context.turnover_multiplier
+		stats_applied = true
 	if stats_applied:
 		context.make_chance = clampf(context.make_chance, 0.0, 1.0)
 		context.turnover_chance = clampf(context.turnover_chance, 0.0, 1.0)
@@ -577,6 +596,133 @@ func _is_paint_shot(shot_stat: PlayerStats.Stat) -> bool:
 func _is_drive_play(play: Play) -> bool:
 	return &"drive" in play.tags or play.shot_stat == PlayerStats.Stat.DRIVING_LAYUP \
 		or play.motion == Play.Motion.DRIVE
+
+
+func _has_plus_skill(player: Player, skill_id: PlayerSkill.SkillId) -> bool:
+	if player == null:
+		return false
+	for skill: PlayerSkill in player.skills:
+		if skill != null and skill.skill_id == skill_id and skill.is_plus:
+			return true
+	return false
+
+
+func _apply_player_skills(context: PlayContext) -> bool:
+	var play := context.play
+	var shooter := context.shooter
+	var shot := play.resolution == Play.Resolution.SHOT
+	var catch_shoot := &"catch_and_shoot" in play.tags
+	var drive := _is_drive_play(play)
+	var post := &"post" in play.tags
+	var isolation := &"isolation" in play.tags
+	var pick_roll := &"pick_and_roll" in play.tags \
+		or (_possession.phase == PossessionContext.Phase.SCREEN and _possession.screener != null)
+	var contested_jumper := shot and not _is_paint_shot(play.shot_stat) \
+		and play.shot_stat != PlayerStats.Stat.FREE_THROW
+	var clutch := _remaining_possessions <= 2 and abs(player_score - opponent_score) <= 5
+	var applied := false
+	var players: Array[Player] = [context.actor, context.partner, context.screener,
+		context.passer, context.receiver, shooter, context.defender, _possession.screener,
+		_possession_last_passer]
+	var seen: Dictionary[Player, bool] = {}
+	for player: Player in players:
+		if player == null or seen.has(player):
+			continue
+		seen[player] = true
+		var first_through := player not in _possession_participants
+		for skill: PlayerSkill in player.skills:
+			if skill == null:
+				continue
+			var bonus := 0.20 if skill.is_plus else 0.10
+			match skill.skill_id:
+				PlayerSkill.SkillId.SNIPER:
+					if player == shooter and catch_shoot \
+						and play.shot_stat == PlayerStats.Stat.THREE_POINT_SHOT:
+						context.make_chance += bonus
+						applied = true
+						if skill.is_plus:
+							context.skill_heat_on_make += 1
+				PlayerSkill.SkillId.SLASHER:
+					if player == shooter and shot and drive \
+						and play.shot_stat == PlayerStats.Stat.DRIVING_LAYUP:
+						context.make_chance += bonus
+						applied = true
+						if skill.is_plus:
+							context.contest_multiplier = 0.0
+				PlayerSkill.SkillId.POST_TECHNICIAN:
+					if player == shooter and shot and post:
+						context.make_chance += bonus
+						applied = true
+						if skill.is_plus:
+							context.skill_half_exhaustion[player] = true
+				PlayerSkill.SkillId.BRICK_WALL:
+					if player in [context.screener, _possession.screener] and pick_roll and shot \
+						and context.shooter in [context.handler, player]:
+						if context.shooter == context.handler:
+							context.make_chance += 0.15 if skill.is_plus else 0.10
+							applied = true
+						elif skill.is_plus and context.shooter == player:
+							context.make_chance += 0.15
+							applied = true
+						if skill.is_plus:
+							context.skill_refund_on_make += 1
+				PlayerSkill.SkillId.DIMER:
+					var dime_passer := context.passer if context.passer != null else _possession_last_passer
+					if player == dime_passer and shot and context.shooter != player:
+						context.make_chance += bonus
+						applied = true
+					if skill.is_plus and player == context.passer:
+						context.prevent_interception = true
+				PlayerSkill.SkillId.ANKLE_BREAKER:
+					if player == context.actor and isolation:
+						context.make_chance += bonus
+						applied = true
+						context.turnover_multiplier *= 0.5
+						if skill.is_plus:
+							context.skill_refund_on_make += 1
+				PlayerSkill.SkillId.CLUTCH:
+					if player == shooter and shot and clutch:
+						context.make_chance += bonus
+						applied = true
+				PlayerSkill.SkillId.CLAMPS:
+					if player == context.defender and contested_jumper:
+						context.make_chance -= bonus
+						applied = true
+						if skill.is_plus:
+							context.skill_turnover_on_contested_miss = 0.20
+				PlayerSkill.SkillId.ERASER:
+					if player == context.defender and shot and _is_paint_shot(play.shot_stat):
+						context.skill_block_bonus += bonus
+						applied = true
+						if skill.is_plus:
+							context.skill_refund_on_block += 1
+				PlayerSkill.SkillId.DEADEYE:
+					if player == shooter and contested_jumper:
+						context.contest_multiplier = 0.0 if skill.is_plus else minf(
+							context.contest_multiplier, 0.5)
+						applied = true
+				PlayerSkill.SkillId.RELOCATOR:
+					if player == shooter and shot and (&"cut" in play.tags or &"spot_up" in play.tags):
+						context.make_chance += bonus
+						applied = true
+						if skill.is_plus and first_through:
+							context.skill_open_shot = true
+							context.contest_multiplier = 0.0
+		return applied
+
+
+func _apply_rebounder_skills(context: PlayContext) -> bool:
+	var rebounder := context.offensive_rebounder
+	if rebounder == null:
+		return false
+	var applied := false
+	for skill: PlayerSkill in rebounder.skills:
+		if skill != null and skill.skill_id == PlayerSkill.SkillId.BOARD_CRASHER:
+			context.skill_rebound_bonus += 0.20 if skill.is_plus else 0.10
+			applied = true
+			if skill.is_plus:
+				context.skill_refund_on_offensive_rebound += 1
+	return applied
 
 
 ## The shooting attribute prices the shot on a multiplier centered on 50. The
@@ -655,7 +801,8 @@ func _apply_contest_stats(context: PlayContext) -> bool:
 		) * JUMPER_CONTEST_WEIGHT
 	if penalty <= 0.0:
 		return false
-	context.make_chance -= penalty
+	context.make_chance -= penalty * context.contest_multiplier
+	context.block_chance *= context.contest_multiplier
 	return true
 
 
@@ -896,6 +1043,9 @@ func _resolve_context(
 	_record_participation(context.actor, context, offense_conditions.get(context.actor))
 	if context.partner != null and context.partner != context.actor:
 		_record_participation(context.partner, context, offense_conditions[context.partner])
+	if context.shooter != null and context.shooter not in [context.actor, context.partner] \
+		and context.skill_half_exhaustion.get(context.shooter, false):
+		_record_participation(context.shooter, context, offense_conditions.get(context.shooter))
 	if context.passer != null and context.passer != context.actor:
 		_record_participation(context.passer, context, offense_conditions[context.passer])
 	var defender := context.defender
@@ -907,7 +1057,7 @@ func _resolve_context(
 		_record_turnover(events, EndReason.FORCED_TURNOVER, defender, play.id)
 		return PlayResult.TURNOVER
 	if play.grants_next_possession_call:
-		_extra_call_pending[_active_side] = true
+		_extra_call_pending[_active_side] += 1
 	if play.resolution == Play.Resolution.SHOT and play.is_heat_check:
 		shooter_condition.heat = 0
 	if play.resolution == Play.Resolution.SETUP:
@@ -926,7 +1076,10 @@ func _resolve_context(
 	else:
 		opponent_score += points
 	if shooter_condition != null and points > 0:
-		shooter_condition.heat = mini(shooter_condition.heat + 1, shooter_condition.heat_cap)
+		shooter_condition.heat = mini(shooter_condition.heat + 1 + context.skill_heat_on_make,
+			shooter_condition.heat_cap)
+	if context.skill_refund_on_make > 0:
+		_extra_call_pending[_active_side] += context.skill_refund_on_make
 	var made := _add_play_event(events, EventKind.SHOT_MADE, context)
 	made.points = points
 	_finish_possession(events, EndReason.MADE_SHOT)
@@ -949,6 +1102,8 @@ func _accept_call(context: PlayContext, events: Array[PossessionEvent]) -> void:
 
 
 func _resolve_setup(context: PlayContext, events: Array[PossessionEvent]) -> void:
+	if context.passer != null:
+		_possession_last_passer = context.passer
 	if context.receiver != null:
 		_possession._ball_handler = context.receiver
 	match context.play.setup_phase:
@@ -968,8 +1123,18 @@ func _resolve_miss(
 	blocked: bool = false,
 ) -> PlayResult:
 	_add_play_event(events, EventKind.SHOT_MISSED, context).blocked = blocked
+	if blocked and context.skill_refund_on_block > 0:
+		_extra_call_pending[_other_side()] += context.skill_refund_on_block
+	if not blocked and context.skill_turnover_on_contested_miss > 0.0 \
+		and defender != null and _roll_succeeds(context.skill_turnover_on_contested_miss):
+		_record_turnover(events, EndReason.FORCED_TURNOVER, defender, context.play.id)
+		return PlayResult.TURNOVER
 	var rebounder := context.offensive_rebounder
-	if rebounder != null and context.rebound_chance > 0.0 and _roll_succeeds(context.rebound_chance):
+	var eraser_fast_break := blocked and context.skill_refund_on_block > 0
+	if not eraser_fast_break and rebounder != null and context.rebound_chance > 0.0 \
+		and _roll_succeeds(context.rebound_chance):
+		if context.skill_refund_on_offensive_rebound > 0:
+			_extra_call_pending[_active_side] += context.skill_refund_on_offensive_rebound
 		_possession._set_offense(rebounder)
 		_record_rebound(events, context.play.id, _active_side, rebounder)
 		return PlayResult.REBOUND
@@ -1023,6 +1188,10 @@ func _record_participation(
 	if player == null:
 		return
 	var play_exhaustion: int = condition.exhaustion_per_play + context.extra_exhaustion.get(player, 0)
+	if context.skill_ignore_exhaustion.has(player):
+		play_exhaustion = 0
+	elif context.skill_half_exhaustion.get(player, false):
+		play_exhaustion = floori(float(play_exhaustion) * 0.5)
 	condition.exhaustion += maxi(roundi(float(play_exhaustion) * condition.stamina_factor), 0)
 	if player not in _possession_participants:
 		_possession_participants.append(player)
@@ -1040,6 +1209,12 @@ func get_player_heat(player: Player, side: int = Side.PLAYER) -> int:
 	if condition == null and side == Side.PLAYER:
 		condition = _bench_conditions.get(player)
 	return condition.heat if condition != null else 0
+
+
+func get_pending_play_calls(side: int = Side.PLAYER) -> int:
+	if side not in [Side.PLAYER, Side.OPPONENT]:
+		return 0
+	return _extra_call_pending[side]
 
 
 func has_full_heat(player: Player, side: int = Side.PLAYER) -> bool:
@@ -1144,6 +1319,7 @@ func _finish_possession(
 	_discard_piles[_active_side].append_array(_hand)
 	_hand.clear()
 	_previous_play = null
+	_possession_last_passer = null
 	_call_revision += 1
 	_called_play_ids.clear()
 	_possession_participants.clear()
@@ -1248,8 +1424,8 @@ func _start_possession(handler: Player = null, in_transition: bool = false) -> v
 		_active_side, handler, _offense_conditions().keys(), _conditions_for(_other_side()).keys(),
 		in_transition,
 	)
-	_play_calls = CALLS_PER_POSSESSION + int(_extra_call_pending[_active_side])
-	_extra_call_pending[_active_side] = false
+	_play_calls = CALLS_PER_POSSESSION + _extra_call_pending[_active_side]
+	_extra_call_pending[_active_side] = 0
 	var draw_pile: Array = _draw_piles[_active_side]
 	var discard_pile: Array = _discard_piles[_active_side]
 	while _hand.size() < HAND_SIZE:

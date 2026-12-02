@@ -3,6 +3,7 @@ extends RefCounted
 
 const Appearances := preload("res://scripts/starter_appearances.gd")
 const Stats := preload("res://scripts/player_stats.gd")
+const Skill := preload("res://scripts/player_skill.gd")
 const AbilityTypes := [
 	preload("res://scripts/abilities/floor_general.gd"),
 	preload("res://scripts/abilities/sharpshooter.gd"),
@@ -381,7 +382,23 @@ func _candidate(position: Player.Position, rng: RandomNumberGenerator) -> Dictio
 	_candidate_index += 1
 	return {"id": "draft_%d_%d" % [seed, _candidate_index], "display_name": first + " " + last,
 		"position": position, "ability_index": position, "stats": _stats_to_data(stats),
-		"appearance": appearance}
+		"appearance": appearance, "skills": _candidate_skills(rng)}
+
+
+## Conservative draft mix: 35% no skill, 50% one, 15% two. Each skill roll has
+## a 1-in-8 Plus chance; IDs are unique within a player's skill list.
+func _candidate_skills(rng: RandomNumberGenerator) -> Array[Dictionary]:
+	var roll := rng.randf()
+	var count := 0 if roll < 0.35 else (1 if roll < 0.85 else 2)
+	var available: Array[int] = []
+	for skill_id: int in Skill.SkillId.values():
+		available.append(skill_id)
+	var result: Array[Dictionary] = []
+	for _index: int in count:
+		var selection := rng.randi_range(0, available.size() - 1)
+		var skill_id: int = available.pop_at(selection)
+		result.append({"id": skill_id, "plus": rng.randi_range(0, 7) == 0})
+	return result
 
 
 func _apply_specialty(stats: PlayerStats, specialty_index: int) -> void:
@@ -399,6 +416,7 @@ func _player_from_data(data: Dictionary) -> Player:
 	var ability_index := clampi(int(data.get("ability_index", player.position)), 0, AbilityTypes.size() - 1)
 	player.ability = AbilityTypes[ability_index].new()
 	player.stats = _stats_from_data(data.get("stats", {}))
+	player.skills = _skills_from_data(data.get("skills", []))
 	return player
 
 
@@ -406,7 +424,34 @@ func _player_to_data(player: Player) -> Dictionary:
 	var ability_index := clampi(int(player.position), 0, AbilityTypes.size() - 1)
 	return {"id": String(player.id), "display_name": player.display_name,
 		"position": int(player.position), "ability_index": ability_index,
-		"stats": _stats_to_data(player.stats)}
+		"stats": _stats_to_data(player.stats), "skills": _skills_to_data(player.skills)}
+
+
+func _skills_to_data(skills: Array[PlayerSkill]) -> Array[Dictionary]:
+	var data: Array[Dictionary] = []
+	for skill: PlayerSkill in skills:
+		if skill != null:
+			data.append({"id": int(skill.skill_id), "plus": skill.is_plus})
+	return data
+
+
+func _skills_from_data(value: Variant) -> Array[PlayerSkill]:
+	var skills: Array[PlayerSkill] = []
+	if not value is Array:
+		return skills
+	for item: Variant in value:
+		if not item is Dictionary or skills.size() >= 2:
+			continue
+		var skill_id := int(item.get("id", -1))
+		if skill_id < 0 or skill_id >= Skill.CATALOG.size():
+			continue
+		var duplicate := false
+		for existing: PlayerSkill in skills:
+			if existing.skill_id == skill_id:
+				duplicate = true
+		if not duplicate:
+			skills.append(Skill.create(skill_id, bool(item.get("plus", false))))
+	return skills
 
 
 func _stats_to_data(stats: PlayerStats) -> Dictionary:

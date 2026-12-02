@@ -1,6 +1,7 @@
 extends GutTest
 
 const Run := preload("res://scripts/campaign_run.gd")
+const Skill := preload("res://scripts/player_skill.gd")
 const DraftScreen := preload("res://scenes/campaign_draft.tscn")
 const BracketScreen := preload("res://scenes/campaign_bracket.tscn")
 const MatchScene := preload("res://scenes/full_court_match.tscn")
@@ -158,6 +159,10 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 		screen.save_directory = _save_directory
 		viewport.add_child(screen)
 		screen._start_new_slot(0)
+		screen._run.draft_candidates[0].candidates[0].skills = [
+			{"id": Skill.SkillId.SNIPER, "plus": true},
+		]
+		screen._show_pick()
 		await wait_process_frames(3)
 		for button_index: int in screen._candidate_buttons.size():
 			var button: Button = screen._candidate_buttons[button_index]
@@ -166,6 +171,14 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 				"Draft choice %s should fit in %s at %s" % [bounds, viewport_size, viewport_size])
 			assert_true(screen._candidate_card_parts[button_index].overall.visible)
 			assert_true(screen._candidate_card_parts[button_index].grid.visible)
+			var skill_box: VBoxContainer = screen._candidate_card_parts[button_index].skills
+			assert_true(button.get_global_rect().encloses(skill_box.get_global_rect()),
+				"Skills fit in the player card at %s" % viewport_size)
+			if button_index == 0:
+				assert_eq(skill_box.get_child_count(), 1)
+				var skill_label := skill_box.get_child(0) as Label
+				assert_string_contains(skill_label.text, "Sniper+")
+				assert_string_contains(skill_label.text, Skill.CATALOG[Skill.SkillId.SNIPER].copy)
 			var stat_labels: Array = screen._candidate_card_parts[button_index].stats
 			assert_eq(stat_labels.size(), 18, "Each card exposes all 18 attribute values")
 			for stat_label: Label in stat_labels:

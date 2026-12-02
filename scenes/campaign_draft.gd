@@ -304,6 +304,11 @@ func _build_candidate_card(button: Button) -> void:
 	look_label.add_theme_font_size_override("font_size", 14)
 	look_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(look_label)
+	var skills_box := VBoxContainer.new()
+	skills_box.name = "Skills"
+	skills_box.add_theme_constant_override("separation", 1)
+	skills_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(skills_box)
 	var grid := GridContainer.new()
 	grid.name = "StatGrid"
 	grid.columns = 2
@@ -337,7 +342,7 @@ func _build_candidate_card(button: Button) -> void:
 			stat_labels.append(stat_label)
 	_candidate_card_parts.append({"name": player_name_label, "details": details_label,
 		"ability": ability_label, "overall": overall_label,
-		"look": look_label, "grid": grid, "stats": stat_labels})
+		"look": look_label, "skills": skills_box, "grid": grid, "stats": stat_labels})
 
 
 func _update_candidate_card(button: Button, candidate: Dictionary) -> void:
@@ -353,6 +358,23 @@ func _update_candidate_card(button: Button, candidate: Dictionary) -> void:
 	var look: Dictionary = candidate.get("appearance", {})
 	(parts.look as Label).text = "Look  %s / %s / %s" % [look.get("skin", ""),
 		look.get("hair", ""), look.get("shoes", "")]
+	var skills_box := parts.skills as VBoxContainer
+	for child: Node in skills_box.get_children():
+		skills_box.remove_child(child)
+		child.queue_free()
+	var skill_data: Array = candidate.get("skills", [])
+	for skill_record: Variant in skill_data:
+		if not skill_record is Dictionary:
+			continue
+		var skill := PlayerSkill.create(int(skill_record.get("id", 0)),
+			bool(skill_record.get("plus", false)))
+		var skill_label := Label.new()
+		skill_label.text = "%s %s · %s" % [skill.icon(), skill.display_name(), skill.card_copy()]
+		skill_label.add_theme_font_size_override("font_size", 11)
+		skill_label.add_theme_color_override("font_color", INK)
+		skill_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		skill_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		skills_box.add_child(skill_label)
 	# Overall is the rounded arithmetic mean of these 18 displayed 0–99 attributes.
 	(parts.overall as Label).text = "OVERALL  %d" % roundi(float(overall) / STAT_LABELS.size())
 	var stat_labels: Array = parts.stats
