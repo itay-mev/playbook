@@ -1067,7 +1067,7 @@ func _resolve_context(
 		_record_turnover(events, EndReason.FORCED_TURNOVER, defender, play.id)
 		return PlayResult.TURNOVER
 	if play.grants_next_possession_call:
-		_extra_call_pending[_active_side] += 1
+		_bank_next_possession_call(_active_side, 1)
 	if play.resolution == Play.Resolution.SHOT and play.is_heat_check:
 		shooter_condition.heat = 0
 	if play.resolution == Play.Resolution.SETUP:
@@ -1089,7 +1089,7 @@ func _resolve_context(
 		shooter_condition.heat = mini(shooter_condition.heat + 1 + context.skill_heat_on_make,
 			shooter_condition.heat_cap)
 	if context.skill_refund_on_make > 0:
-		_extra_call_pending[_active_side] += context.skill_refund_on_make
+		_bank_next_possession_call(_active_side, context.skill_refund_on_make)
 	var made := _add_play_event(events, EventKind.SHOT_MADE, context)
 	made.points = points
 	_finish_possession(events, EndReason.MADE_SHOT)
@@ -1135,7 +1135,7 @@ func _resolve_miss(
 ) -> PlayResult:
 	_add_play_event(events, EventKind.SHOT_MISSED, context).blocked = blocked
 	if blocked and context.skill_refund_on_block > 0:
-		_extra_call_pending[_other_side()] += context.skill_refund_on_block
+		_bank_next_possession_call(_other_side(), context.skill_refund_on_block)
 	if not blocked and context.skill_turnover_on_contested_miss > 0.0 \
 		and defender != null and _roll_succeeds(context.skill_turnover_on_contested_miss):
 		_record_turnover(events, EndReason.FORCED_TURNOVER, defender, context.play.id)
@@ -1145,7 +1145,7 @@ func _resolve_miss(
 	if not eraser_fast_break and rebounder != null and context.rebound_chance > 0.0 \
 		and _roll_succeeds(context.rebound_chance):
 		if context.skill_refund_on_offensive_rebound > 0:
-			_extra_call_pending[_active_side] += context.skill_refund_on_offensive_rebound
+			_bank_next_possession_call(_active_side, context.skill_refund_on_offensive_rebound)
 		_possession._set_offense(rebounder)
 		_record_rebound(events, context.play.id, _active_side, rebounder)
 		return PlayResult.REBOUND
@@ -1220,6 +1220,10 @@ func get_player_heat(player: Player, side: int = Side.PLAYER) -> int:
 	if condition == null and side == Side.PLAYER:
 		condition = _bench_conditions.get(player)
 	return condition.heat if condition != null else 0
+
+
+func _bank_next_possession_call(side: int, amount: int) -> void:
+	_extra_call_pending[side] = mini(1, _extra_call_pending[side] + amount)
 
 
 func get_pending_play_calls(side: int = Side.PLAYER) -> int:
@@ -1338,6 +1342,10 @@ func _finish_possession(
 	_play_calls = 0
 	_possession._clear()
 	_remaining_possessions -= 1
+	# The quarter-break roster window already grants its own recovery.
+	var at_quarter_break := _remaining_possessions > 0 		and _remaining_possessions % (_possessions_per_side_per_quarter * 2) == 0
+	if not at_quarter_break:
+		recover_bench_exhaustion()
 	if _remaining_possessions == 0:
 		_is_final = true
 		_add_event(events, EventKind.BUZZER, _active_side).reason = reason

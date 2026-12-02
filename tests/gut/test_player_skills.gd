@@ -323,3 +323,14 @@ func test_selected_skills_persist_and_legacy_saves_load_without_them() -> void:
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_directory))
+
+
+func test_next_possession_call_bank_caps_each_side_at_one() -> void:
+	var game := _game(_player(Player.Position.PG), _shot())
+	game._bank_next_possession_call(GameState.Side.PLAYER, 2)
+	game._bank_next_possession_call(GameState.Side.PLAYER, 1)
+	assert_eq(game.get_pending_play_calls(GameState.Side.PLAYER), 1)
+	assert_eq(game.get_pending_play_calls(GameState.Side.OPPONENT), 0)
+	game._start_possession()
+	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION + 1)
+	assert_eq(game.get_pending_play_calls(GameState.Side.PLAYER), 0)
