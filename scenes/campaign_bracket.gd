@@ -12,16 +12,21 @@ const LINE := Color("#494446")
 
 var run: CampaignRun
 var _round_columns: Array[VBoxContainer] = []
+var _round_areas: Array[Control] = []
+var _round_buttons: Array[Array] = []
 var _status: Label
 var _title: Label
 var _continue: Button
 var _back: Button
+var _layout_queued := false
 
 
 func _ready() -> void:
 	anchors_preset = Control.PRESET_FULL_RECT
 	_build()
 	_refresh()
+	resized.connect(_queue_layout)
+	call_deferred("_layout_bracket")
 
 
 func _build() -> void:
@@ -49,8 +54,10 @@ func _build() -> void:
 	_title.add_theme_font_size_override("font_size", 28)
 	top.add_child(_title)
 	var rounds := HBoxContainer.new()
+	rounds.name = "BracketRounds"
 	rounds.add_theme_constant_override("separation", 10)
 	rounds.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rounds.resized.connect(_queue_layout)
 	root.add_child(rounds)
 	var labels := ["ROUND OF 16", "QUARTERFINALS", "SEMIFINALS", "CHAMPIONSHIP"]
 	var counts := [8, 4, 2, 1]
@@ -66,21 +73,25 @@ func _build() -> void:
 		heading.add_theme_font_size_override("font_size", 13)
 		heading.add_theme_color_override("font_color", ACCENT)
 		column.add_child(heading)
-		var grid := GridContainer.new()
-		grid.columns = 1
-		grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_theme_constant_override("v_separation", 5)
-		column.add_child(grid)
+		var area := Control.new()
+		area.name = "MatchArea%d" % round_index
+		area.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		area.custom_minimum_size = Vector2(180, 300)
+		area.resized.connect(_queue_layout)
+		column.add_child(area)
 		_round_columns.append(column)
+		_round_areas.append(area)
+		var round_buttons: Array[Button] = []
 		for match_index: int in counts[round_index]:
 			var button := Button.new()
 			button.name = "Round%dMatch%d" % [round_index, match_index]
-			button.custom_minimum_size = Vector2(0, 34 if round_index == 0 else 58)
-			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			button.custom_minimum_size = Vector2(0, 42 if round_index == 0 else 52)
 			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			button.pressed.connect(_select.bind(round_index))
-			grid.add_child(button)
+			area.add_child(button)
+			round_buttons.append(button)
+		_round_buttons.append(round_buttons)
 	var bottom := HBoxContainer.new()
 	root.add_child(bottom)
 	_status = Label.new()
@@ -102,10 +113,8 @@ func _refresh() -> void:
 		return
 	_title.text = "TOURNAMENT BRACKET  ·  %d of 4 wins" % run.results.size()
 	for round_index: int in 4:
-		var column := _round_columns[round_index]
-		var grid := column.get_child(1) as GridContainer
-		for match_index: int in grid.get_child_count():
-			var button := grid.get_child(match_index) as Button
+		for match_index: int in _round_buttons[round_index].size():
+			var button := _round_buttons[round_index][match_index] as Button
 			var on_path := match_index == 0
 			var result := _result_for_round(round_index)
 			var complete := not result.is_empty()
@@ -135,7 +144,7 @@ func _refresh() -> void:
 			run.encounter_opponent_name()]
 		_continue.show()
 		_continue.disabled = not run.can_launch(run.current_round)
-	queue_redraw()
+	_queue_layout()
 
 
 func _match_label(round_index: int, match_index: int, on_path: bool, complete: bool) -> String:
@@ -169,15 +178,15 @@ func _continue_match() -> void:
 
 
 func _draw() -> void:
-	if _round_columns.size() != 4:
+	if _round_buttons.size() != 4 or _round_areas.size() != 4:
 		return
 	for round_index: int in 3:
-		var source_grid := _round_columns[round_index].get_child(1) as GridContainer
-		var target_grid := _round_columns[round_index + 1].get_child(1) as GridContainer
-		for target_index: int in target_grid.get_child_count():
-			var first := source_grid.get_child(target_index * 2) as Control
-			var second := source_grid.get_child(target_index * 2 + 1) as Control
-			var target := target_grid.get_child(target_index) as Control
+		for target_index: int in _round_buttons[round_index + 1].size():
+			var first := _round_buttons[round_index][target_index * 2] as Control
+			var second := _round_buttons[round_index][target_index * 2 + 1] as Control
+			var target := _round_buttons[round_index + 1][target_index] as Control
+			if first.size == Vector2.ZERO or second.size == Vector2.ZERO or target.size == Vector2.ZERO:
+				continue
 			var first_rect := first.get_global_rect()
 			var second_rect := second.get_global_rect()
 			var target_rect := target.get_global_rect()
@@ -194,3 +203,36 @@ func _draw() -> void:
 
 func _local_point(point: Vector2) -> Vector2:
 	return get_global_transform_with_canvas().affine_inverse() * point
+
+
+func _queue_layout() -> void:
+	if _layout_queued:
+		return
+	_layout_queued = true
+	call_deferred("_layout_bracket")
+
+
+func _layout_bracket() -> void:
+	_layout_queued = false
+	if _round_areas.size() != 4:
+		return
+	for round_index: int in 4:
+		var area := _round_areas[round_index]
+		var buttons: Array = _round_buttons[round_index]
+		var count := buttons.size()
+		if area.size.x <= 0.0 or area.size.y <= 0.0 or count == 0:
+			continue
+		var button_height := 42.0 if round_index == 0 else 52.0
+		for match_index: int in count:
+			var button := buttons[match_index] as Button
+			var center_y := area.size.y * (float(match_index) + 0.5) / count
+			if round_index > 0:
+				var feeder_buttons: Array = _round_buttons[round_index - 1]
+				var first_feeder := feeder_buttons[match_index * 2] as Control
+				var second_feeder := feeder_buttons[match_index * 2 + 1] as Control
+				center_y = ((first_feeder.get_global_rect().get_center().y
+					+ second_feeder.get_global_rect().get_center().y) * 0.5
+					- area.get_global_rect().position.y)
+			button.position = Vector2(0.0, center_y - button_height * 0.5)
+			button.size = Vector2(area.size.x, button_height)
+	queue_redraw()

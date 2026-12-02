@@ -277,17 +277,45 @@ func test_bracket_screen_exposes_one_clickable_encounter_and_return_button() -> 
 	add_child_autofree(screen)
 	await wait_process_frames(2)
 	var enabled := 0
-	for column: VBoxContainer in screen._round_columns:
-		var grid := column.get_child(1) as GridContainer
-		for child: Node in grid.get_children():
-			if child is Button and not child.disabled:
+	for round_buttons: Array in screen._round_buttons:
+		for child: Button in round_buttons:
+			if not child.disabled:
 				enabled += 1
 	assert_eq(enabled, 1)
 	var first_match := screen.find_child("Round0Match0", true, false) as Button
 	assert_not_null(first_match)
 	assert_false(first_match.disabled)
+	assert_true(first_match.position.y > 0.0)
+	var first_round_second := screen.find_child("Round0Match1", true, false) as Button
+	var quarterfinal_first := screen.find_child("Round1Match0", true, false) as Button
+	var quarterfinal_last := screen.find_child("Round1Match3", true, false) as Button
+	assert_almost_eq(quarterfinal_first.get_global_rect().get_center().y,
+		(first_round_second.get_global_rect().get_center().y + first_match.get_global_rect().get_center().y) * 0.5, 2.0)
+	assert_true(quarterfinal_last.get_global_rect().get_center().y > quarterfinal_first.get_global_rect().get_center().y)
 	assert_eq(screen._continue.text, "Continue to Match")
 	assert_eq(screen._status.text, "Round 1 · Your next game: %s" % run.encounter_opponent_name())
 	var match_view = MatchScene.instantiate()
 	assert_not_null(match_view.get_node("OverlayLayer/Overlay/ResultPanel/Result/ReturnToBracket"))
 	match_view.free()
+
+
+func test_bracket_feeder_geometry_fits_both_supported_resolutions() -> void:
+	for viewport_size: Vector2i in [Vector2i(960, 540), Vector2i(1152, 648)]:
+		var viewport := SubViewport.new()
+		viewport.size = viewport_size
+		add_child_autofree(viewport)
+		var screen = BracketScreen.instantiate()
+		screen.run = Run.new(null, 777)
+		screen.run.begin_draft()
+		viewport.add_child(screen)
+		await wait_process_frames(3)
+		for round_buttons: Array in screen._round_buttons:
+			for button: Button in round_buttons:
+				assert_true(viewport.get_visible_rect().encloses(button.get_global_rect()),
+					"Match %s should fit in %s" % [button.name, viewport_size])
+		var first := screen.find_child("Round0Match0", true, false) as Button
+		var second := screen.find_child("Round0Match1", true, false) as Button
+		var feeder := screen.find_child("Round1Match0", true, false) as Button
+		assert_almost_eq(feeder.get_global_rect().get_center().y,
+			(first.get_global_rect().get_center().y + second.get_global_rect().get_center().y) * 0.5,
+			2.0, "Quarterfinal should sit halfway between its two feeders at %s" % viewport_size)
