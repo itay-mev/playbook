@@ -176,7 +176,10 @@ var _possessions_per_side_per_quarter: int
 var _remaining_possessions: int
 var _rng := RandomNumberGenerator.new()
 var _player_conditions: Dictionary[Player, PlayerCondition] = {}
+var _bench_conditions: Dictionary[Player, PlayerCondition] = {}
 var _opponent_conditions: Dictionary[Player, PlayerCondition] = {}
+var _bench_roster: Array[Player] = []
+var _bench_roster_configured: bool = false
 var _possession_participants: Array[Player] = []
 var _opponent_roster: Array[Player] = []
 var _next_opponent_shooter: int = 0
@@ -197,6 +200,7 @@ func _init(
 	starting_opponent_roster: Array[Player] = [],
 	auto_run_opponent: bool = true,
 	scheduled_quarters: int = 1,
+	starting_bench: Array[Player] = [],
 ) -> void:
 	_auto_run_opponent = auto_run_opponent
 	_pg_handoff = load("res://resources/situational/handoff_to_pg.tres") as Play
@@ -206,6 +210,7 @@ func _init(
 	for player in roster:
 		if player != null:
 			_player_conditions[player] = PlayerCondition.new(player)
+	set_bench_roster(starting_bench)
 	for player in starting_opponent_roster:
 		if player != null and not _opponent_conditions.has(player):
 			_opponent_roster.append(player)
@@ -220,6 +225,66 @@ func _init(
 	_remaining_possessions = possessions_per_side * 2
 	_rng.seed = seed
 	_start_possession()
+
+
+## Register bench players once so heat and exhaustion remain attached to the
+## same player when they move between the bench and the active lineup.
+func set_bench_roster(players: Array[Player]) -> void:
+	if _bench_roster_configured:
+		return
+	_bench_roster_configured = true
+	_bench_roster.clear()
+	for player: Player in players:
+		if player == null or player in roster or player in _bench_roster or _bench_roster.size() >= 5:
+			continue
+		_bench_roster.append(player)
+		var condition: PlayerCondition = _player_conditions.get(player)
+		if condition == null:
+			condition = PlayerCondition.new(player)
+		_player_conditions.erase(player)
+		_bench_conditions[player] = condition
+
+
+func get_bench_roster() -> Array[Player]:
+	return _bench_roster.duplicate()
+
+
+## Exchange a player in the active array with one bench player. The array is
+## mutated in place because replay and coaching systems already consume it.
+func exchange_roster_players(starter_index: int, bench_index: int) -> bool:
+	if starter_index < 0 or starter_index >= roster.size():
+		return false
+	if bench_index < 0 or bench_index >= _bench_roster.size():
+		return false
+	var outgoing := roster[starter_index]
+	var incoming := _bench_roster[bench_index]
+	roster[starter_index] = incoming
+	_bench_roster[bench_index] = outgoing
+	var outgoing_condition: PlayerCondition = _player_conditions.get(outgoing)
+	var incoming_condition: PlayerCondition = _bench_conditions.get(incoming)
+	_player_conditions.erase(outgoing)
+	_bench_conditions.erase(incoming)
+	if incoming_condition == null:
+		incoming_condition = PlayerCondition.new(incoming)
+	if outgoing_condition == null:
+		outgoing_condition = PlayerCondition.new(outgoing)
+	_player_conditions[incoming] = incoming_condition
+	_bench_conditions[outgoing] = outgoing_condition
+	return true
+
+
+func recover_bench_exhaustion(amount: int = 1) -> void:
+	for player: Player in _bench_roster:
+		var condition: PlayerCondition = _bench_conditions.get(player)
+		if condition != null:
+			condition.exhaustion = maxi(condition.exhaustion - maxi(amount, 0), 0)
+
+
+## Refresh the newly-started home possession after a quarter-break substitution.
+func refresh_player_possession_after_substitution() -> void:
+	if is_final or _active_side != Side.PLAYER:
+		return
+	_start_possession(_first_player(Side.PLAYER))
 
 
 ## Convenience wrapper for callers that only need the primary result.
@@ -937,6 +1002,8 @@ func _other_side() -> int:
 
 
 func _first_player(side: int) -> Player:
+	if side == Side.PLAYER:
+		return roster[0] if not roster.is_empty() else null
 	var players := _conditions_for(side)
 	return null if players.is_empty() else players.keys()[0]
 
@@ -961,12 +1028,16 @@ func _roll_succeeds(chance: float) -> bool:
 func get_player_heat(player: Player, side: int = Side.PLAYER) -> int:
 	var conditions := _player_conditions if side == Side.PLAYER else _opponent_conditions
 	var condition: PlayerCondition = conditions.get(player)
+	if condition == null and side == Side.PLAYER:
+		condition = _bench_conditions.get(player)
 	return condition.heat if condition != null else 0
 
 
 func get_player_exhaustion(player: Player, side: int = Side.PLAYER) -> int:
 	var conditions := _player_conditions if side == Side.PLAYER else _opponent_conditions
 	var condition: PlayerCondition = conditions.get(player)
+	if condition == null and side == Side.PLAYER:
+		condition = _bench_conditions.get(player)
 	return condition.exhaustion if condition != null else 0
 
 

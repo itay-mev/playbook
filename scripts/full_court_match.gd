@@ -7,6 +7,10 @@ const Clipboard := preload("res://scripts/presentation/coaching_clipboard.gd")
 const Arena := preload("res://scripts/full_court_arena.gd")
 const PlayerArt := preload("res://scripts/presentation/broadcast_player.gd")
 const OpponentAppearanceGenerator := preload("res://scripts/opponent_appearance_generator.gd")
+const RosterPanelScript := preload("res://scripts/presentation/roster_panel.gd")
+
+signal quarter_break_started(quarter: int)
+signal quarter_break_continued(quarter: int)
 
 const HELD_BALL_OFFSET := Vector2(-1, 44)
 const SHOT_BALL_OFFSET := Vector2(1, 42)
@@ -17,6 +21,10 @@ const ARENA_CROP_HEIGHT := 340.0
 @export var away_kit: PlayerKit = PlayerArt.AWAY_KIT
 
 var starter_appearances: Appearances
+## Optional campaign lineup and reserves, assigned before this scene enters the tree.
+var starting_roster: Array[Player] = []
+var starting_bench: Array[Player] = []
+var team_roster: TeamRoster
 ## Null keeps the default standalone lineup. This seed is independent of the gameplay seed.
 var opponent_appearance_seed: Variant = null
 ## Shared with the title screen so in-match display edits persist in one object.
@@ -29,6 +37,8 @@ var preferences: CoachPreferences
 
 var _arena: Arena
 var _shooter: PlayerArt
+var _roster_panel: RosterPanel
+var _last_presented_quarter: int = 1
 
 
 func _ready() -> void:
@@ -51,6 +61,17 @@ func _ready() -> void:
 	_pause.resumed.connect(_on_pause_resumed)
 	_pause.exit_requested.connect(_on_pause_exit)
 	_pause_button.pressed.connect(open_pause)
+	_roster_panel = RosterPanelScript.new() as RosterPanel
+	_roster_panel.name = "RosterPanel"
+	_roster_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_roster_panel.offset_left = -310.0
+	_roster_panel.offset_top = -205.0
+	_roster_panel.offset_right = 310.0
+	_roster_panel.offset_bottom = 205.0
+	_roster_panel.visible = false
+	get_node("OverlayLayer/Overlay").add_child(_roster_panel)
+	_roster_panel.substitute_requested.connect(_on_substitute_requested)
+	_roster_panel.continue_requested.connect(continue_after_quarter_break)
 
 	var home := starter_appearances if starter_appearances != null else Appearances.new()
 	var slots := Player.Position.keys()
@@ -62,6 +83,56 @@ func _ready() -> void:
 	_court.sequence_completed.connect(_clear_shooter.unbind(1))
 	super._ready()
 	_arena.update_projection()
+
+
+func _start_game(seed: int = 0) -> void:
+	_pending_events.clear()
+	_playing_event = null
+	game = AlphaMatch.start(starting_roster, seed, false, starting_bench)
+	team_roster = TeamRoster.new(game)
+	_last_presented_quarter = game.quarter
+	_bind_replay_rosters()
+	_court.reset_formation(_court_player(game.ball_handler, game.active_side))
+	_set_playback_input(false)
+	_feedback.text = ""
+	_refresh()
+	_focus_coaching_entry()
+
+
+func _advance_playback() -> void:
+	super._advance_playback()
+	if game == null or game.is_final or _playback_locked:
+		return
+	if game.quarter > _last_presented_quarter:
+		_last_presented_quarter = game.quarter
+		_enter_quarter_break()
+
+
+func _enter_quarter_break() -> void:
+	if team_roster == null or team_roster.substitution_window_open:
+		return
+	team_roster.open_between_quarters()
+	_clipboard.set_active(false)
+	_roster_panel.open_roster(team_roster, game)
+	quarter_break_started.emit(game.quarter)
+
+
+func continue_after_quarter_break() -> void:
+	if get_tree().paused or team_roster == null or not team_roster.substitution_window_open:
+		return
+	team_roster.close_window()
+	_roster_panel.close_roster()
+	quarter_break_continued.emit(game.quarter)
+	_court.reset_formation(_court_player(game.ball_handler, GameState.Side.PLAYER))
+	_refresh()
+	_focus_coaching_entry()
+
+
+func _on_substitute_requested(starter_index: int, bench_index: int) -> void:
+	if get_tree().paused or team_roster == null or not team_roster.substitute(starter_index, bench_index):
+		return
+	_bind_replay_rosters()
+	_roster_panel.open_roster(team_roster, game)
 
 
 func _fit_arena() -> void:
@@ -119,6 +190,10 @@ func _set_playback_input(locked: bool) -> void:
 	super._set_playback_input(locked)
 	if locked:
 		_clipboard.set_active(false)
+
+
+func _coach_can_act() -> bool:
+	return not get_tree().paused and super._coach_can_act()
 
 
 func _on_play_committed(offer: GameState.CallOffer) -> void:

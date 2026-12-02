@@ -1,0 +1,167 @@
+class_name RosterPanel
+extends PanelContainer
+## Small roster view shared by quarter-break and future intermission flows.
+
+signal substitute_requested(starter_index: int, bench_index: int)
+signal continue_requested
+
+var is_open: bool = false
+var _roster: TeamRoster
+var _game: GameState
+var _starter_picker: OptionButton
+var _bench_picker: OptionButton
+var _active_rows: VBoxContainer
+var _bench_rows: VBoxContainer
+var _status: Label
+var _bench_detail: Label
+var _substitute_button: Button
+var _continue_button: Button
+
+
+func _ready() -> void:
+	custom_minimum_size = Vector2(620, 410)
+	var frame := VBoxContainer.new()
+	frame.add_theme_constant_override("separation", 8)
+	add_child(frame)
+	var title := Label.new()
+	title.text = "Quarter break · Roster"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 22)
+	frame.add_child(title)
+	var active_title := Label.new()
+	active_title.text = "On court"
+	frame.add_child(active_title)
+	_active_rows = VBoxContainer.new()
+	_active_rows.add_theme_constant_override("separation", 2)
+	frame.add_child(_active_rows)
+	var bench_title := Label.new()
+	bench_title.text = "Bench · position · attributes · exhaustion"
+	frame.add_child(bench_title)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, 92)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	frame.add_child(scroll)
+	_bench_rows = VBoxContainer.new()
+	_bench_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_bench_rows)
+	var selectors := HBoxContainer.new()
+	selectors.add_theme_constant_override("separation", 8)
+	frame.add_child(selectors)
+	_starter_picker = OptionButton.new()
+	_starter_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	selectors.add_child(_starter_picker)
+	_bench_picker = OptionButton.new()
+	_bench_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bench_picker.item_selected.connect(_on_bench_selected)
+	selectors.add_child(_bench_picker)
+	_bench_detail = Label.new()
+	_bench_detail.custom_minimum_size = Vector2(0, 72)
+	_bench_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	frame.add_child(_bench_detail)
+	var actions := HBoxContainer.new()
+	actions.alignment = BoxContainer.ALIGNMENT_END
+	actions.add_theme_constant_override("separation", 8)
+	frame.add_child(actions)
+	_status = Label.new()
+	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(_status)
+	_substitute_button = Button.new()
+	_substitute_button.text = "Substitute"
+	_substitute_button.pressed.connect(_on_substitute_pressed)
+	actions.add_child(_substitute_button)
+	_continue_button = Button.new()
+	_continue_button.text = "Continue"
+	_continue_button.pressed.connect(_on_continue_pressed)
+	actions.add_child(_continue_button)
+
+
+func open_roster(roster: TeamRoster, state: GameState) -> void:
+	_roster = roster
+	_game = state
+	is_open = true
+	visible = true
+	_refresh()
+
+
+func close_roster() -> void:
+	is_open = false
+	visible = false
+
+
+func _refresh() -> void:
+	if _game == null or _roster == null:
+		return
+	_clear_rows(_active_rows)
+	_clear_rows(_bench_rows)
+	_starter_picker.clear()
+	_bench_picker.clear()
+	for index in _game.roster.size():
+		var player := _game.roster[index]
+		var row := Label.new()
+		row.text = "%s · %s · EXH %d" % [
+			Player.Position.keys()[player.position], player.display_name,
+			_game.get_player_exhaustion(player),
+		]
+		_active_rows.add_child(row)
+		_starter_picker.add_item("%s · %s" % [Player.Position.keys()[player.position], player.display_name])
+	var reserves := _roster.bench_players()
+	for index in reserves.size():
+		var player := reserves[index]
+		var row := Label.new()
+		row.text = "%s · %s · EXH %d" % [
+			Player.Position.keys()[player.position], player.display_name,
+			_game.get_player_exhaustion(player),
+		]
+		_bench_rows.add_child(row)
+		_bench_picker.add_item("%s · %s" % [Player.Position.keys()[player.position], player.display_name])
+	if reserves.is_empty():
+		var empty_row := Label.new()
+		empty_row.text = "No bench players"
+		_bench_rows.add_child(empty_row)
+		_bench_picker.add_item("No bench players")
+		_bench_picker.set_item_disabled(0, true)
+	_status.text = ""
+	_substitute_button.disabled = reserves.is_empty()
+	_update_bench_detail(_bench_picker.selected)
+
+
+func _player_summary(player: Player) -> String:
+	if player.stats == null:
+		return "Attributes not assigned"
+	var pieces: PackedStringArray = []
+	for stat: int in PlayerStats.Stat.values():
+		var label: String = PlayerStats.Stat.keys()[stat].replace("_", "")
+		pieces.append("%s %d" % [label, player.stat_value(stat)])
+	var lines := PackedStringArray()
+	for start in range(0, pieces.size(), 6):
+		lines.append("  ".join(pieces.slice(start, mini(start + 6, pieces.size()))))
+	return "\n".join(lines)
+
+
+func _on_bench_selected(index: int) -> void:
+	_update_bench_detail(index)
+
+
+func _update_bench_detail(index: int) -> void:
+	if _bench_detail == null or _roster == null:
+		return
+	var reserves := _roster.bench_players()
+	if index < 0 or index >= reserves.size():
+		_bench_detail.text = "Select a bench player to view attributes."
+		return
+	var player := reserves[index]
+	_bench_detail.text = "%s attributes\n%s" % [player.display_name, _player_summary(player)]
+
+
+func _clear_rows(container: VBoxContainer) -> void:
+	for child: Node in container.get_children():
+		container.remove_child(child)
+		child.queue_free()
+
+
+func _on_substitute_pressed() -> void:
+	substitute_requested.emit(_starter_picker.selected, _bench_picker.selected)
+
+
+func _on_continue_pressed() -> void:
+	continue_requested.emit()
