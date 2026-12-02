@@ -16,6 +16,22 @@ func test_foul_chances_and_free_throw_count_are_deterministic() -> void:
 	assert_almost_eq(FoulRules.shooting_foul_chance(defender), 0.10, 0.0001)
 	assert_eq(FoulRules.free_throw_count(2), 2)
 	assert_eq(FoulRules.free_throw_count(3), 3)
+
+
+func test_drive_foul_chance_rewards_hot_headed_and_high_aggression_defenders() -> void:
+	var ordinary := Player.new()
+	var hot_headed := Player.new()
+	var hot_trait := PlayerTrait.new()
+	hot_trait.id = &"hot_headed"
+	hot_headed.traits = [hot_trait]
+	var aggressive := Player.new()
+	var stats := PlayerStats.new()
+	stats.aggression = 99
+	aggressive.stats = stats
+	assert_almost_eq(FoulRules.drive_foul_chance(ordinary), 0.08, 0.0001)
+	assert_almost_eq(FoulRules.drive_foul_chance(hot_headed), 0.16, 0.0001)
+	assert_almost_eq(FoulRules.drive_foul_chance(aggressive), 0.129, 0.0001)
+	assert_gt(FoulRules.shooting_foul_chance(hot_headed), FoulRules.ORDINARY_SHOOTING_FOUL_CHANCE)
 	var shooter := Player.new()
 	var shooter_stats := PlayerStats.new()
 	shooter_stats.free_throw = 87

@@ -9,6 +9,9 @@ const FOUL_TROUBLE_LIMIT := 4
 const DISQUALIFICATION_LIMIT := 5
 ## Each Aggression point above/below neutral shifts defensive foul chance by 0.1 pp.
 const AGGRESSION_FOUL_WEIGHT := 0.001
+const DRIVE_FOUL_BASE_CHANCE := 0.08
+const TEAM_BONUS_FOUL_LIMIT := 4
+const HOT_HEADED_FOUL_MULTIPLIER := 2.0
 
 
 static func shooting_foul_chance(defender: Player, extra_chance: float = 0.0) -> float:
@@ -19,6 +22,8 @@ static func shooting_foul_chance(defender: Player, extra_chance: float = 0.0) ->
 		chance = ENFORCER_SHOOTING_FOUL_CHANCE
 	chance += float(defender.stat_value(PlayerStats.Stat.AGGRESSION) - PlayerStats.NEUTRAL) \
 		* AGGRESSION_FOUL_WEIGHT
+	if _has_trait(defender, &"hot_headed"):
+		chance *= HOT_HEADED_FOUL_MULTIPLIER
 	return clampf(chance + extra_chance, 0.0, 1.0)
 
 
@@ -26,6 +31,14 @@ static func offensive_foul_chance(shooter: Player, aggressive_finish: bool) -> f
 	if aggressive_finish and _has_trait(shooter, &"hot_headed"):
 		return HOT_HEADED_OFFENSIVE_FOUL_CHANCE
 	return 0.0
+
+
+static func drive_foul_chance(defender: Player) -> float:
+	if defender == null:
+		return 0.0
+	var aggression := float(defender.stat_value(PlayerStats.Stat.AGGRESSION) - PlayerStats.NEUTRAL)
+	var multiplier := HOT_HEADED_FOUL_MULTIPLIER if _has_trait(defender, &"hot_headed") else 1.0
+	return clampf((DRIVE_FOUL_BASE_CHANCE + aggression * AGGRESSION_FOUL_WEIGHT) * multiplier, 0.0, 1.0)
 
 
 static func free_throw_count(points: int) -> int:
