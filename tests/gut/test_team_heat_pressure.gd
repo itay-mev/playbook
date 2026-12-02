@@ -159,9 +159,9 @@ func _ft_player(free_throw: int) -> Player:
 
 func _enforcer() -> Player:
 	var defender := Player.new()
-	var trait := PlayerTrait.new()
-	trait.id = &"enforcer"
-	defender.traits.append(trait)
+	var enforcer_trait := PlayerTrait.new()
+	enforcer_trait.id = &"enforcer"
+	defender.traits.append(enforcer_trait)
 	return defender
 
 

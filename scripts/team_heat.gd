@@ -13,5 +13,5 @@ func add(amount: int = 1) -> int:
 
 
 func scale_attribute(value: int) -> int:
-	var scaled := floori(float(value) * (1.0 + STAGE_ATTRIBUTE_BONUSES[stage]) + 0.5)
+	var scaled := floori(float(value) * (1.0 + STAGE_ATTRIBUTE_BONUSES[stage]) + 0.500001)
 	return mini(99, scaled)

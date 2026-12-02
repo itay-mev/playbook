@@ -1598,10 +1598,13 @@ func _record_participation(
 		1.0 - float(stamina_delta) * STAMINA_EXHAUSTION_WEIGHT, 0.6, 1.4,
 	)
 	var trait_multiplier := _trait_exhaustion_multiplier(player)
-	condition.exhaustion_fraction += float(play_exhaustion) * stamina_factor * trait_multiplier
-	var whole_exhaustion := floori(condition.exhaustion_fraction)
-	condition.exhaustion_fraction -= float(whole_exhaustion)
-	condition.exhaustion += maxi(whole_exhaustion, 0)
+	if is_equal_approx(trait_multiplier, 1.0):
+		condition.exhaustion += maxi(roundi(float(play_exhaustion) * stamina_factor), 0)
+	else:
+		condition.exhaustion_fraction += float(play_exhaustion) * stamina_factor * trait_multiplier
+		var whole_exhaustion := floori(condition.exhaustion_fraction)
+		condition.exhaustion_fraction -= float(whole_exhaustion)
+		condition.exhaustion += maxi(whole_exhaustion, 0)
 	if player not in _possession_participants:
 		_possession_participants.append(player)
 
