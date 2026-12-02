@@ -514,6 +514,50 @@ func test_clipboard_opens_and_encloses_legal_controls_at_reference_sizes() -> vo
 		assert_same(viewport.gui_get_focus_owner(), tab)
 
 
+func test_long_clipboard_detail_keeps_actions_visible_and_clickable_at_reference_sizes() -> void:
+	for viewport_size: Vector2i in [Vector2i(1152, 648), Vector2i(960, 540)]:
+		var viewport := SubViewport.new()
+		viewport.size = viewport_size
+		add_child_autofree(viewport)
+		var match_scene := Match.instantiate()
+		viewport.add_child(match_scene)
+		await wait_process_frames(3)
+		var tab: Button = match_scene.get_node("%ClipboardTab")
+		tab.pressed.emit()
+		var slide: Tween = match_scene._clipboard._slide
+		slide.pause()
+		slide.custom_step(0.24)
+		var detail: Label = match_scene.get_node("%PlayDetail")
+		detail.text = "Longest production description. ".repeat(400)
+		await wait_process_frames(3)
+		var bounds := Rect2(Vector2.ZERO, Vector2(viewport_size))
+		var content_scroll: ScrollContainer = match_scene.get_node("%ContentScroll")
+		var call_play: Button = match_scene.get_node("%CallPlay")
+		var end_possession: Button = match_scene.get_node("%EndPossession")
+		assert_gt(content_scroll.get_v_scroll_bar().max_value, 0.0)
+		for button: Button in [call_play, end_possession]:
+			assert_true(button.is_visible_in_tree())
+			assert_false(button.disabled)
+			assert_eq(button.mouse_filter, Control.MOUSE_FILTER_STOP)
+			assert_true(bounds.encloses(button.get_global_rect()), "action must remain inside %s" % viewport_size)
+
+		watch_signals(match_scene._clipboard)
+		var motion := InputEventMouseMotion.new()
+		motion.position = call_play.get_global_rect().get_center()
+		viewport.push_input(motion)
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = call_play.get_global_rect().get_center()
+		click.pressed = true
+		viewport.push_input(click)
+		click = InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = call_play.get_global_rect().get_center()
+		click.pressed = false
+		viewport.push_input(click)
+		assert_signal_emitted(match_scene._clipboard, "play_committed")
+
+
 func test_empty_clipboard_keeps_end_possession_available() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
