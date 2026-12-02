@@ -10,6 +10,7 @@ description = "The ball handler attacks the rim in transition."
 call_cost = 1
 points = 2
 make_chance = 0.45
+shot_stat = 1
 tags = Array[StringName]([&"fast_break"])
 grants_next_possession_call = true
 court_roles = 1

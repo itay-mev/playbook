@@ -10,6 +10,7 @@ description = "The ball handler turns along the baseline for a reverse finish."
 call_cost = 1
 points = 2
 make_chance = 0.46
+shot_stat = 0
 tags = Array[StringName]([&"drive", &"post"])
 previous_play_tag = &"post"
 chain_make_bonus = 0.17

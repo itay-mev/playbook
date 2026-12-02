@@ -10,6 +10,7 @@ description = "A teammate sets a screen, pops out, catches the pass, and shoots.
 call_cost = 2
 points = 3
 make_chance = 0.53
+shot_stat = 3
 tags = Array[StringName]([&"screen", &"perimeter"])
 court_roles = 4
 required_phases = Array[int]([1])

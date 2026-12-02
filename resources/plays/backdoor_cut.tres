@@ -10,6 +10,7 @@ description = "A backdoor cut beats the defense for a close shot."
 call_cost = 1
 points = 2
 make_chance = 0.49
+shot_stat = 0
 tags = Array[StringName]([&"cut"])
 previous_play_tag = &"motion"
 chain_make_bonus = 0.21

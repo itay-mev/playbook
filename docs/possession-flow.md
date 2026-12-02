@@ -14,6 +14,15 @@ Each quarter starts with the player team and alternates sides for five scheduled
 
 A new possession without a specified incoming handler starts with the first player on its roster. The match-wide `possession_number` is the round shared by the two teams, so pair it with the side to identify a possession. Events also record `quarter` and `quarter_possession_number`. The HUD switches to the incoming possession at its playback handoff. There is no active handler at the buzzer. Authored `GameState` fixtures can set a shorter possession limit and use a single quarter. Generic legacy resources still work in authored fixtures through the existing participant convention.
 
+## Player attributes
+
+A player may carry an optional `PlayerStats` resource with 18 attributes on the 0-99 2K scale: Close Shot, Driving Layup, Mid-Range Shot, Three-Point Shot, Free Throw, Pass Accuracy, Ball Handle, Speed With Ball, Interior Defense, Perimeter Defense, Steal, Block, Offensive Rebound, Defensive Rebound, Speed, Strength, Vertical, and Stamina. The issue title says 19; the attribute list is the contract and has 18 entries. A player without a sheet reads 50 in every attribute, and 50 is neutral: authored make chances, Glass Cleaner's 35%, and Lockdown's 35% stay exactly as authored. `AlphaMatch` gives starters and generated opponents position defaults between 40 and 90.
+
+- A shot scales its authored `make_chance` by the play's `shot_stat` on a multiplier centered on 50. Paint shots then subtract the defender's Interior Defense, Block, and Vertical above 50; jumpers subtract Perimeter Defense above 50. Strength shifts paint finishes, Speed With Ball shifts layups, and Speed shifts transition shots.
+- Pass Accuracy protects a passer's authored and forced turnover chance; Ball Handle and Speed With Ball protect drives. A defender's Steal above 50 adds pressure, and Lockdown scales its base chance by the defender's Steal.
+- The best offensive rebounder among the shooter, partner, and screener adds Offensive Rebound above 50 and subtracts the defender's Defensive Rebound and Vertical above 50. When Glass Cleaner already named a rebounder, the same delta stacks on its 35%.
+- Stamina scales how fast a player builds exhaustion; at 50 the authored rate is unchanged. Speed also prices transition finishes, and Strength prices contact at the rim.
+
 ## Situational plays
 
 `GameState.possession_context` holds the current side, ball handler, phase, offensive locations, and defensive read. The coarse locations are perimeter, paint, and unavailable. A new possession starts in set offense. The lead and wing spots are on the perimeter, and the PF and C spots are in the paint. A non-PG lead occupies the PG spot and shifts the preceding positions over by one spot. A change of possession clears the screen, read, and lane overrides and rebuilds formation for the incoming roster. An offensive rebound sets the offense around the rebounder and keeps the possession's existing hand, calls, and previous-play tag.

@@ -9,6 +9,7 @@ display_name = "Outlet Jumper"
 description = "The kick-out receiver shoots a three from the catch."
 points = 3
 make_chance = 0.44
+shot_stat = 3
 tags = Array[StringName]([&"perimeter"])
 court_roles = 1
 required_phases = Array[int]([3])

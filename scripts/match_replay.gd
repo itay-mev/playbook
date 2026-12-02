@@ -173,7 +173,7 @@ func _on_beat_started(beat: Timeline.Beat) -> void:
 
 
 func _on_shot_landed(shot: Timeline.Beat) -> void:
-	var shooter := _replay_label(shot.actor, _playing_event.side)
+	var shooter := _starter_label(_playing_event.shooter, _playing_event.side)
 	var play_name := _playing_event.play.display_name
 	if shot.shot_result == Timeline.ShotResult.MAKE:
 		if shot.team == Timeline.Team.HOME:
@@ -182,6 +182,8 @@ func _on_shot_landed(shot: Timeline.Beat) -> void:
 			_displayed_opponent_score += shot.points
 		_update_score(_displayed_player_score, _displayed_opponent_score)
 		_feedback.text = "%s made %s for %d points." % [shooter, play_name, shot.points]
+	elif _playing_event.blocked:
+		_feedback.text = "%s's %s was blocked." % [shooter, play_name]
 	else:
 		_feedback.text = "%s missed %s." % [shooter, play_name]
 

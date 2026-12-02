@@ -20,6 +20,7 @@ static func start(
 		player.id = StringName("opponent_" + position_name.to_lower())
 		player.display_name = "Opponent " + position_name
 		player.position = position
+		player.stats = PlayerStats.for_position(position)
 		opponents.append(player)
 	return GameState.new(
 		starting_roster, starter_playbook, POSSESSIONS_PER_SIDE_PER_QUARTER, seed,
@@ -46,5 +47,6 @@ static func _make_starters() -> Array[Player]:
 		player.display_name = position_name
 		player.position = position
 		player.ability = abilities[position]
+		player.stats = PlayerStats.for_position(position)
 		starters.append(player)
 	return starters
