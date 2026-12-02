@@ -359,3 +359,15 @@ func test_opening_exchange_requires_a_replacement_and_preserves_the_hand_when_il
 	assert_false(game.swap_opening_card(0, 1))
 	assert_eq(game.hand[0], first)
 	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION)
+
+
+func test_offensive_rebound_context_is_cleared_by_the_next_accepted_call() -> void:
+	var rebounder := _player(Player.Position.PG)
+	var game := _game(rebounder, _shot())
+	game.possession_context._take_offensive_rebound(rebounder)
+	assert_same(game.possession_context.last_offensive_rebounder, rebounder)
+	var context := game.preview_call(0, rebounder)
+	assert_same(game.possession_context.last_offensive_rebounder, rebounder)
+	var events: Array[GameState.PossessionEvent] = []
+	game._accept_call(context, events)
+	assert_null(game.possession_context.last_offensive_rebounder)

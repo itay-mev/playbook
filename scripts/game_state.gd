@@ -1103,6 +1103,7 @@ func _accept_call(context: PlayContext, events: Array[PossessionEvent]) -> void:
 	_call_revision += 1
 	_called_play_ids[context.play.id] = true
 	_possession._transition_available = false
+	_possession._last_offensive_rebounder = null
 	_previous_play = context.play
 	if context.passer == null:
 		_possession._ball_handler = context.handler
@@ -1146,7 +1147,7 @@ func _resolve_miss(
 		and _roll_succeeds(context.rebound_chance):
 		if context.skill_refund_on_offensive_rebound > 0:
 			_bank_next_possession_call(_active_side, context.skill_refund_on_offensive_rebound)
-		_possession._set_offense(rebounder)
+		_possession._take_offensive_rebound(rebounder)
 		_record_rebound(events, context.play.id, _active_side, rebounder)
 		return PlayResult.REBOUND
 	var defense := _other_side()
