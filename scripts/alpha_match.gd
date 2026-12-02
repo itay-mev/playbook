@@ -8,9 +8,13 @@ const OPPONENT_TEAM_ID := "alpha_opponent"
 
 static func start(
 	starting_roster: Array[Player] = [], seed: int = 0, auto_run_opponent: bool = true,
+	starting_bench: Array[Player] = [],
 ) -> GameState:
+	var use_default_roster := starting_roster.is_empty()
 	if starting_roster.is_empty():
 		starting_roster = _make_starters()
+	if use_default_roster and starting_bench.is_empty():
+		starting_bench = _make_bench()
 	var starter_playbook := load("res://resources/decks/starter_playbook.tres") as Deck
 	var opponent_playbook := load("res://resources/decks/opponent_playbook.tres") as Deck
 	var opponents: Array[Player] = []
@@ -24,7 +28,7 @@ static func start(
 		opponents.append(player)
 	return GameState.new(
 		starting_roster, starter_playbook, POSSESSIONS_PER_SIDE_PER_QUARTER, seed,
-		opponent_playbook, opponents, auto_run_opponent, QUARTER_COUNT,
+		opponent_playbook, opponents, auto_run_opponent, QUARTER_COUNT, starting_bench,
 	)
 
 
@@ -50,3 +54,16 @@ static func _make_starters() -> Array[Player]:
 		player.stats = PlayerStats.for_position(position)
 		starters.append(player)
 	return starters
+
+
+static func _make_bench() -> Array[Player]:
+	var reserves: Array[Player] = []
+	for position: Player.Position in Player.Position.values():
+		var position_name: String = Player.Position.keys()[position]
+		var player := Player.new()
+		player.id = StringName("bench_" + position_name.to_lower())
+		player.display_name = position_name + " Reserve"
+		player.position = position
+		player.stats = PlayerStats.for_position(position)
+		reserves.append(player)
+	return reserves
