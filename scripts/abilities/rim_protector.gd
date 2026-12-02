@@ -20,6 +20,7 @@ func on_play_through(player: Player, context: PlayContext) -> void:
 				player.stat_value(PlayerStats.Stat.INTERIOR_DEFENSE) - PlayerStats.NEUTRAL, 0,
 			)
 			var block := maxi(player.stat_value(PlayerStats.Stat.BLOCK) - PlayerStats.NEUTRAL, 0)
+			context.block_chance += float(block) * BLOCK_CONTEST_BONUS
 			context.make_chance -= float(interior) * INTERIOR_CONTEST_BONUS \
 				+ float(block) * BLOCK_CONTEST_BONUS
 	elif context.role == PlayContext.Role.SHOOTER and &"post" in context.play.tags:

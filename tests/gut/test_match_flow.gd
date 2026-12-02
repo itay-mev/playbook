@@ -29,6 +29,25 @@ func before_each() -> void:
 	await wait_process_frames(3)
 
 
+func test_blocked_shot_uses_the_existing_feedback_label() -> void:
+	var play := Play.new()
+	play.display_name = "Finish Drive"
+	var event := GameState.PossessionEvent.new()
+	event.blocked = true
+	event.play = play
+	event.shooter = _main.game.roster[Player.Position.PG]
+	event.side = GameState.Side.PLAYER
+	_main._playing_event = event
+	var shot := Timeline.Beat.new(Timeline.Action.SHOT, &"", 0.2)
+	shot.shot_result = Timeline.ShotResult.MISS
+
+	_main._on_shot_landed(shot)
+
+	assert_string_contains(_feedback.text, "Finish Drive")
+	assert_string_contains(_feedback.text, "blocked")
+	assert_string_contains(_feedback.text, "PG #4")
+
+
 func test_help_read_connects_the_handler_to_a_distinct_shooter() -> void:
 	var game: GameState = _main.game # The playable alpha starts with seed 0.
 	var pg := _court.get_player(&"PG")

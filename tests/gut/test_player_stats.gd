@@ -241,20 +241,87 @@ func test_interior_and_perimeter_defense_contest_the_right_shots() -> void:
 func test_block_vertical_and_strength_shift_paint_finishes() -> void:
 	var paint := _shot(PlayerStats.Stat.CLOSE_SHOT, 0.50)
 	var shooter := _player(Player.Position.PG)
-	var base := _preview(shooter, paint, _player(Player.Position.C)).make_chance
-	var blocked := _preview(
+	var base_preview := _preview(shooter, paint, _player(Player.Position.C, PlayerStats.new()))
+	var blocked_preview := _preview(
 		shooter, paint, _player(Player.Position.C, _stats_with(PlayerStats.Stat.BLOCK, 90)),
-	).make_chance
-	var tall := _preview(
+	)
+	var tall_preview := _preview(
 		shooter, paint, _player(Player.Position.C, _stats_with(PlayerStats.Stat.VERTICAL, 90)),
-	).make_chance
+	)
 	var strong_shooter := _player(
 		Player.Position.PG, _stats_with(PlayerStats.Stat.STRENGTH, 90),
 	)
 	var strong := _preview(strong_shooter, paint, _player(Player.Position.C)).make_chance
-	assert_lt(blocked, base)
-	assert_lt(tall, base)
-	assert_gt(strong, base)
+	assert_lt(blocked_preview.make_chance, base_preview.make_chance)
+	assert_lt(tall_preview.make_chance, base_preview.make_chance)
+	assert_gt(blocked_preview.block_chance, base_preview.block_chance)
+	assert_gt(tall_preview.block_chance, base_preview.block_chance)
+	assert_gt(strong, base_preview.make_chance)
+
+
+func test_blocked_misses_keep_the_rebound_contract_and_use_no_extra_rng() -> void:
+	var shot := _shot(PlayerStats.Stat.CLOSE_SHOT, 0.50)
+	var neutral_shooter := _player(Player.Position.PG)
+	var blocked_shooter := _player(Player.Position.PG)
+	var neutral_defender := _player(Player.Position.C, PlayerStats.new())
+	var block_sheet := _stats_with(PlayerStats.Stat.BLOCK, 90)
+	block_sheet.vertical = 90
+	var blocker := _player(Player.Position.C, block_sheet)
+	var blocked_preview := _preview(blocked_shooter, shot, blocker)
+	var seed := _seed_for_roll(
+		blocked_preview.make_chance,
+		blocked_preview.make_chance + blocked_preview.block_chance,
+	)
+	var neutral_game := _game(neutral_shooter, shot, neutral_defender, seed)
+	var blocked_game := _game(blocked_shooter, shot, blocker, seed)
+	var neutral_outcome := neutral_game.resolve_call(0, neutral_shooter, null, neutral_defender)
+	var blocked_outcome := blocked_game.resolve_call(0, blocked_shooter, null, blocker)
+
+	assert_eq(neutral_outcome.result, GameState.PlayResult.MAKE)
+	assert_eq(blocked_outcome.result, GameState.PlayResult.MISS)
+	assert_eq(neutral_outcome.events[1].kind, GameState.EventKind.SHOT_MADE)
+	assert_false(neutral_outcome.events[1].blocked)
+	assert_eq(blocked_outcome.events[1].kind, GameState.EventKind.SHOT_MISSED)
+	assert_true(blocked_outcome.events[1].blocked)
+	assert_eq(blocked_outcome.events[2].kind, GameState.EventKind.REBOUND)
+	assert_eq(neutral_game._rng.state, blocked_game._rng.state)
+
+
+func test_strength_changes_shipped_screen_and_post_contact_chances() -> void:
+	var pick_and_pop := load("res://resources/plays/pick_and_pop.tres") as Play
+	var post_fadeaway := load("res://resources/plays/post_fadeaway.tres") as Play
+	var defender := _player(Player.Position.C, PlayerStats.new())
+	var handler := _player(Player.Position.PG)
+	var neutral_screener := _player(Player.Position.C, PlayerStats.new())
+	var strong_screener := _player(
+		Player.Position.C, _stats_with(PlayerStats.Stat.STRENGTH, 90),
+	)
+	var neutral_screen_game := GameState.new(
+		[handler, neutral_screener], _deck([pick_and_pop]), 1, 0, _deck([]), [defender], false,
+	)
+	var strong_screen_game := GameState.new(
+		[handler, strong_screener], _deck([pick_and_pop]), 1, 0, _deck([]), [defender], false,
+	)
+	var neutral_screen := neutral_screen_game.preview_call(
+		0, handler, neutral_screener, defender,
+	)
+	var strong_screen := strong_screen_game.preview_call(
+		0, handler, strong_screener, defender,
+	)
+	assert_eq(strong_screen.reason, PlayContext.IllegalReason.NONE)
+	assert_almost_eq(neutral_screen.make_chance, pick_and_pop.make_chance, 0.0001)
+	assert_gt(strong_screen.make_chance, neutral_screen.make_chance)
+
+	var neutral_post := _player(Player.Position.C, PlayerStats.new())
+	var strong_post := _player(Player.Position.C, _stats_with(PlayerStats.Stat.STRENGTH, 90))
+	var neutral_post_game := _game(neutral_post, post_fadeaway, defender)
+	var strong_post_game := _game(strong_post, post_fadeaway, defender)
+	neutral_post_game.possession_context._enter_post(neutral_post)
+	strong_post_game.possession_context._enter_post(strong_post)
+	var neutral_post_chance := neutral_post_game.preview_call(0, neutral_post, null, defender).make_chance
+	var strong_post_chance := strong_post_game.preview_call(0, strong_post, null, defender).make_chance
+	assert_almost_eq(neutral_post_chance, post_fadeaway.make_chance, 0.0001)
+	assert_gt(strong_post_chance, neutral_post_chance)
 
 
 func test_speed_with_ball_and_speed_boost_drive_and_transition_finishes() -> void:

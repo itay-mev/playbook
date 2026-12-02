@@ -64,6 +64,7 @@ class PossessionEvent extends RefCounted:
 	var ball_handler: Player
 	var transition_available: bool
 	var points: int = 0
+	var blocked: bool = false
 	var reason: EndReason = EndReason.NONE
 
 
@@ -483,6 +484,7 @@ func _preview_play(play: Play, participant: Player, partner: Player, defender: P
 		context.make_chance = clampf(context.make_chance, 0.0, 1.0)
 		context.turnover_chance = clampf(context.turnover_chance, 0.0, 1.0)
 		context.rebound_chance = clampf(context.rebound_chance, 0.0, 1.0)
+		context.block_chance = clampf(context.block_chance, 0.0, 1.0)
 
 	context.call_cost = maxi(context.call_cost, 0)
 	if context.call_cost > _play_calls:
@@ -518,7 +520,7 @@ func _apply_shooting_stats(context: PlayContext) -> bool:
 		context.make_chance *= clampf(1.0 + float(shooting_delta) * SHOT_STAT_WEIGHT, 0.5, 1.5)
 		applied = true
 
-	if _is_paint_shot(shot_stat):
+	if _is_paint_shot(shot_stat) or &"post" in context.play.tags:
 		var strength_delta := _stat(shooter, PlayerStats.Stat.STRENGTH) - STAT_NEUTRAL
 		var defender_strength := maxi(
 			_stat(context.defender, PlayerStats.Stat.STRENGTH) - STAT_NEUTRAL, 0,
@@ -532,6 +534,13 @@ func _apply_shooting_stats(context: PlayContext) -> bool:
 			if handle_delta != 0:
 				context.make_chance += float(handle_delta) * SPEED_WITH_BALL_FINISH_WEIGHT
 				applied = true
+	var screener := context.screener if context.screener != null else context.partner
+	if &"screen" in context.play.tags and screener != null:
+		var screen_strength := _stat(screener, PlayerStats.Stat.STRENGTH) \
+			- _stat(context.defender, PlayerStats.Stat.STRENGTH)
+		if screen_strength != 0:
+			context.make_chance += float(screen_strength) * STRENGTH_FINISH_WEIGHT
+			applied = true
 
 	if context.play.requires_transition:
 		var speed_delta := _stat(shooter, PlayerStats.Stat.SPEED) - STAT_NEUTRAL
@@ -557,12 +566,14 @@ func _apply_contest_stats(context: PlayContext) -> bool:
 			float(_stat(context.defender, PlayerStats.Stat.INTERIOR_DEFENSE) - STAT_NEUTRAL),
 			0.0,
 		) * PAINT_CONTEST_WEIGHT
-		penalty += maxf(
+		var block_penalty := maxf(
 			float(_stat(context.defender, PlayerStats.Stat.BLOCK) - STAT_NEUTRAL), 0.0,
 		) * BLOCK_CONTEST_WEIGHT
-		penalty += maxf(
+		var vertical_penalty := maxf(
 			float(_stat(context.defender, PlayerStats.Stat.VERTICAL) - STAT_NEUTRAL), 0.0,
 		) * VERTICAL_CONTEST_WEIGHT
+		context.block_chance += block_penalty + vertical_penalty
+		penalty += block_penalty + vertical_penalty
 	else:
 		penalty += maxf(
 			float(_stat(context.defender, PlayerStats.Stat.PERIMETER_DEFENSE) - STAT_NEUTRAL),
@@ -830,8 +841,10 @@ func _resolve_context(
 		return PlayResult.SETUP
 	if context.receiver != null:
 		_possession._ball_handler = context.receiver
-	if not _roll_succeeds(context.make_chance):
-		return _resolve_miss(events, context, defender)
+	var shot_roll := _rng.randf()
+	if context.make_chance < 1.0 and shot_roll >= context.make_chance:
+		var blocked := shot_roll < minf(context.make_chance + context.block_chance, 1.0)
+		return _resolve_miss(events, context, defender, blocked)
 
 	var points := maxi(context.points, 0)
 	if _active_side == Side.PLAYER:
@@ -878,8 +891,9 @@ func _resolve_setup(context: PlayContext, events: Array[PossessionEvent]) -> voi
 
 func _resolve_miss(
 	events: Array[PossessionEvent], context: PlayContext, defender: Player,
+	blocked: bool = false,
 ) -> PlayResult:
-	_add_play_event(events, EventKind.SHOT_MISSED, context)
+	_add_play_event(events, EventKind.SHOT_MISSED, context).blocked = blocked
 	var rebounder := context.offensive_rebounder
 	if rebounder != null and context.rebound_chance > 0.0 and _roll_succeeds(context.rebound_chance):
 		_possession._set_offense(rebounder)
