@@ -167,6 +167,12 @@ func test_campaign_confirmation_hands_off_all_five_edits_through_restart() -> vo
 	assert_eq(app.preferences.starter_appearances.get_id(0, "shoes"), "mint")
 
 	app._unhandled_key_input(_escape())
+	var pause_overlay: Control = match_view.get_node("%Pause")
+	assert_false(pause_overlay.visible)
+	match_view.get_node("%PauseButton").pressed.emit()
+	assert_true(pause_overlay.visible)
+	pause_overlay.get_node("%PauseExit").pressed.emit()
+	get_tree().paused = false
 	assert_true(play.has_focus())
 	assert_null(app.campaign)
 

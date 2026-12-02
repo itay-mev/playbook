@@ -52,9 +52,15 @@ func _ready() -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if _screen != Screen.HOME and event.is_action_pressed("ui_cancel"):
-		get_viewport().set_input_as_handled()
-		_go_back()
+	if not event.is_action_pressed("ui_cancel"):
+		return
+	if _screen == Screen.HOME:
+		return
+	if _screen == Screen.MATCH:
+		# The live match owns Esc so it can pause instead of dropping the possession.
+		return
+	get_viewport().set_input_as_handled()
+	_go_back()
 
 
 func _show_home(focus: Button) -> void:
@@ -105,6 +111,8 @@ func _start_match(lineup: StarterAppearances) -> void:
 	var match_view = FullCourtMatchScene.instantiate()
 	match_view.starter_appearances = campaign.starter_appearances
 	match_view.opponent_appearance_seed = campaign.seed
+	match_view.preferences = preferences
+	match_view.exit_to_lobby.connect(_show_home.bind(_play))
 	_screen = Screen.MATCH
 	_replace_content(match_view)
 	queue_redraw()
@@ -144,14 +152,7 @@ func _set_window_size(index: int) -> void:
 
 
 func _apply_display() -> void:
-	if DisplayServer.get_name() == "headless":
-		return
-	var window := get_window()
-	if preferences.fullscreen:
-		window.mode = Window.MODE_FULLSCREEN
-	else:
-		window.mode = Window.MODE_WINDOWED
-		window.size = preferences.window_size
+	preferences.apply_display(get_window())
 
 
 func _save_preferences() -> void:
