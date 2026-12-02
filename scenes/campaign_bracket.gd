@@ -9,6 +9,7 @@ const MUTED := Color("#b9aaaa")
 const ACCENT := Color("#ef987d")
 const PANEL := Color("#242528")
 const LINE := Color("#494446")
+const CARD_HEIGHT := 48.0
 
 var run: CampaignRun
 var _round_columns: Array[VBoxContainer] = []
@@ -86,8 +87,10 @@ func _build() -> void:
 		for match_index: int in counts[round_index]:
 			var button := Button.new()
 			button.name = "Round%dMatch%d" % [round_index, match_index]
-			button.custom_minimum_size = Vector2(0, 42 if round_index == 0 else 52)
-			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			button.custom_minimum_size = Vector2(0, CARD_HEIGHT)
+			button.add_theme_font_size_override("font_size", 15)
+			button.autowrap_mode = TextServer.AUTOWRAP_OFF
+			button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			button.pressed.connect(_select.bind(round_index))
 			area.add_child(button)
 			round_buttons.append(button)
@@ -111,7 +114,7 @@ func _build() -> void:
 func _refresh() -> void:
 	if run == null:
 		return
-	_title.text = "TOURNAMENT BRACKET  ·  %d of 4 wins" % run.results.size()
+	_title.text = "TOURNAMENT BRACKET  ·  %d of 4 wins" % run.current_round
 	for round_index: int in 4:
 		for match_index: int in _round_buttons[round_index].size():
 			var button := _round_buttons[round_index][match_index] as Button
@@ -133,6 +136,7 @@ func _refresh() -> void:
 				var loser_score := int(off_path.away_score) if off_path.winner == off_path.home else int(off_path.home_score)
 				button.text = "✓  %s\n%d – %d  ·  %s" % [str(off_path.winner),
 					winner_score, loser_score, str(off_path.away if off_path.winner == off_path.home else off_path.home)]
+			button.tooltip_text = button.text
 	if run.champion:
 		_status.text = "CHAMPIONS! Four wins complete."
 		_continue.hide()
@@ -222,7 +226,7 @@ func _layout_bracket() -> void:
 		var count := buttons.size()
 		if area.size.x <= 0.0 or area.size.y <= 0.0 or count == 0:
 			continue
-		var button_height := 42.0 if round_index == 0 else 52.0
+		var button_height := CARD_HEIGHT
 		for match_index: int in count:
 			var button := buttons[match_index] as Button
 			var center_y := area.size.y * (float(match_index) + 0.5) / count

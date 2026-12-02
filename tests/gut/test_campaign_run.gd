@@ -4,6 +4,7 @@ const Run := preload("res://scripts/campaign_run.gd")
 const DraftScreen := preload("res://scenes/campaign_draft.tscn")
 const BracketScreen := preload("res://scenes/campaign_bracket.tscn")
 const MatchScene := preload("res://scenes/full_court_match.tscn")
+const HomeScene := preload("res://scenes/home.tscn")
 
 var _save_directory := ""
 
@@ -228,6 +229,10 @@ func test_loss_tie_duplicate_and_locked_encounters_do_not_advance() -> void:
 	assert_true(run.eliminated)
 	assert_false(run.can_launch(0))
 	assert_eq(run.record_result(0, 80, 70), ERR_INVALID_PARAMETER)
+	var bracket = BracketScreen.instantiate()
+	bracket.run = run
+	add_child_autofree(bracket)
+	assert_true(bracket._title.text.contains("0 of 4 wins"))
 	var winner := Run.new(null, 338)
 	winner.begin_draft()
 	assert_eq(winner.record_result(0, 80, 70), OK)
@@ -304,18 +309,34 @@ func test_bracket_feeder_geometry_fits_both_supported_resolutions() -> void:
 		var viewport := SubViewport.new()
 		viewport.size = viewport_size
 		add_child_autofree(viewport)
+		var home = HomeScene.instantiate()
+		var home_theme: Theme = home._make_theme()
+		home.free()
+		var run := Run.new(null, 777)
+		run.begin_draft()
+		for round_index: int in Run.ROUND_COUNT:
+			assert_eq(run.record_result(round_index, 81 + round_index, 62), OK)
 		var screen = BracketScreen.instantiate()
-		screen.run = Run.new(null, 777)
-		screen.run.begin_draft()
+		screen.run = run
+		screen.theme = home_theme
 		viewport.add_child(screen)
 		await wait_process_frames(3)
 		for round_buttons: Array in screen._round_buttons:
+			var prior: Button
 			for button: Button in round_buttons:
 				assert_true(viewport.get_visible_rect().encloses(button.get_global_rect()),
 					"Match %s should fit in %s" % [button.name, viewport_size])
-		var first := screen.find_child("Round0Match0", true, false) as Button
-		var second := screen.find_child("Round0Match1", true, false) as Button
-		var feeder := screen.find_child("Round1Match0", true, false) as Button
-		assert_almost_eq(feeder.get_global_rect().get_center().y,
-			(first.get_global_rect().get_center().y + second.get_global_rect().get_center().y) * 0.5,
-			2.0, "Quarterfinal should sit halfway between its two feeders at %s" % viewport_size)
+				assert_true(button.size.y >= button.get_combined_minimum_size().y,
+					"Match %s has room for its two text lines at %s" % [button.name, viewport_size])
+				if prior != null:
+					assert_false(prior.get_global_rect().intersects(button.get_global_rect()),
+						"Cards %s and %s overlap at %s" % [prior.name, button.name, viewport_size])
+				prior = button
+		for round_index: int in range(1, Run.ROUND_COUNT):
+			for match_index: int in screen._round_buttons[round_index].size():
+				var feeders: Array = screen._round_buttons[round_index - 1]
+				var first := (feeders[match_index * 2] as Button).get_global_rect().get_center().y
+				var second := (feeders[match_index * 2 + 1] as Button).get_global_rect().get_center().y
+				var target := (screen._round_buttons[round_index][match_index] as Button).get_global_rect().get_center().y
+				assert_almost_eq(target, (first + second) * 0.5, 2.0,
+					"Round %d match %d is centered on its feeders at %s" % [round_index, match_index, viewport_size])
