@@ -1,5 +1,7 @@
 extends "res://scripts/match_replay.gd"
 
+signal exit_to_lobby
+
 const Appearances := preload("res://scripts/starter_appearances.gd")
 const Clipboard := preload("res://scripts/presentation/coaching_clipboard.gd")
 const Arena := preload("res://scripts/full_court_arena.gd")
@@ -17,9 +19,13 @@ const ARENA_CROP_HEIGHT := 340.0
 var starter_appearances: Appearances
 ## Null keeps the default standalone lineup. This seed is independent of the gameplay seed.
 var opponent_appearance_seed: Variant = null
+## Shared with the title screen so in-match display edits persist in one object.
+var preferences: CoachPreferences
 
 @onready var _area: Control = %CourtArea
 @onready var _clipboard: Clipboard = %Clipboard
+@onready var _pause: PauseOverlay = %Pause
+@onready var _pause_button: Button = %PauseButton
 
 var _arena: Arena
 var _shooter: PlayerArt
@@ -41,6 +47,10 @@ func _ready() -> void:
 	_area.resized.connect(_fit_arena)
 	_fit_arena()
 	_clipboard.play_committed.connect(_on_play_committed)
+	_pause.preferences = preferences
+	_pause.resumed.connect(_on_pause_resumed)
+	_pause.exit_requested.connect(_on_pause_exit)
+	_pause_button.pressed.connect(open_pause)
 
 	var home := starter_appearances if starter_appearances != null else Appearances.new()
 	var slots := Player.Position.keys()
@@ -63,6 +73,32 @@ func _fit_arena() -> void:
 		(_area.size.x - frame.x * zoom) * 0.5,
 		_area.size.y * 0.48 - Arena.CameraProjection.FRAME_CENTER.y * zoom,
 	).round()
+
+
+## Esc pauses a live match instead of dropping it. The overlay owns the resume path.
+func _unhandled_key_input(event: InputEvent) -> void:
+	if _pause.is_open():
+		return
+	if event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		open_pause()
+
+
+func open_pause() -> void:
+	if _pause.is_open():
+		return
+	_pause.open_pause()
+
+
+func _on_pause_resumed() -> void:
+	if game.is_final:
+		_restart.grab_focus()
+	elif _coach_can_act():
+		_focus_coaching_entry()
+
+
+func _on_pause_exit() -> void:
+	exit_to_lobby.emit()
 
 
 func _refresh(selection: int = 0) -> void:

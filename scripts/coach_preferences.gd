@@ -1,3 +1,4 @@
+class_name CoachPreferences
 extends RefCounted
 
 const Appearances := preload("res://scripts/starter_appearances.gd")
@@ -53,6 +54,18 @@ func save() -> Error:
 	if result != OK:
 		return result
 	return DirAccess.rename_absolute(staging_path, _path)
+
+
+## Applies the saved display choices to the window. Shared by the title screen and the
+## in-match pause settings so both write through the same preferences object.
+func apply_display(window: Window) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if fullscreen:
+		window.mode = Window.MODE_FULLSCREEN
+	else:
+		window.mode = Window.MODE_WINDOWED
+		window.size = window_size
 
 
 func _starter_section(starter: int) -> String:

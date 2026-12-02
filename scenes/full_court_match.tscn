@@ -1,8 +1,9 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/court.tscn" id="1_court"]
 [ext_resource type="Script" path="res://scripts/full_court_match.gd" id="2_broadcast"]
 [ext_resource type="Script" path="res://scripts/presentation/coaching_clipboard.gd" id="3_clipboard"]
+[ext_resource type="PackedScene" path="res://scenes/pause_overlay.tscn" id="4_pause"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_score"]
 content_margin_left = 18.0
@@ -315,3 +316,23 @@ custom_minimum_size = Vector2(124, 34)
 layout_mode = 2
 size_flags_horizontal = 4
 text = "Restart"
+
+[node name="PauseButton" type="Button" parent="OverlayLayer/Overlay"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -108.0
+offset_top = 12.0
+offset_right = -16.0
+offset_bottom = 48.0
+grow_horizontal = 0
+mouse_default_cursor_shape = 2
+text = "Pause"
+
+[node name="PauseLayer" type="CanvasLayer" parent="."]
+layer = 4
+
+[node name="Pause" parent="PauseLayer" instance=ExtResource("4_pause")]
+unique_name_in_owner = true
