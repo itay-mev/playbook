@@ -102,7 +102,9 @@ func _start_game(seed: int = 0) -> void:
 	_pending_events.clear()
 	_playing_event = null
 	var effective_seed := campaign_match_seed if campaign_mode else seed
-	game = AlphaMatch.start(starting_roster, effective_seed, false, starting_bench, campaign_mode)
+	game = AlphaMatch.start(
+		starting_roster, effective_seed, false, starting_bench, campaign_mode,
+	)
 	team_roster = TeamRoster.new(game)
 	_last_presented_quarter = game.quarter
 	_bind_replay_rosters()
@@ -212,6 +214,9 @@ func _refresh(selection: int = 0) -> void:
 	_refresh_heat_auras()
 	_score.show()
 	_calls.text = "%d Call%s" % [game.play_calls, "" if game.play_calls == 1 else "s"]
+	%TeamHeat.text = "Heat %d/3  ·  %d/3" % [
+		game.get_team_heat(GameState.Side.PLAYER), game.get_team_heat(GameState.Side.OPPONENT),
+	]
 	_clipboard.set_active(_coach_can_act())
 	if _coach_can_act():
 		_clipboard.present(game.get_legal_call_offers(), selection, _starter_label)

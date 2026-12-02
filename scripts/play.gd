@@ -27,6 +27,12 @@ enum Motion { NONE, DRIVE, CORNER, RUNOUT, TRAIL, HANDOFF, POP, POST_ENTRY, FADE
 @export var previous_play_tag: StringName
 @export_range(0.0, 1.0) var chain_make_bonus: float = 0.0
 @export var is_heat_check: bool = false
+## Deep/logo attempts still score the authored point value, normally three.
+@export var is_deep_range: bool = false
+## Future deep-shot options may require a Gunner; shipped Logo Three remains open.
+@export var requires_gunner_for_deep_range: bool = false
+## A made flashy play awards one team-heat point, capped once per event.
+@export var grants_team_heat_on_make: bool = false
 ## A resolved call queues one extra Play Call on that side's next possession.
 @export var grants_next_possession_call: bool = false
 
