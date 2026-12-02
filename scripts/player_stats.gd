@@ -12,7 +12,7 @@ enum Stat {
 	PASS_ACCURACY, BALL_HANDLE, SPEED_WITH_BALL,
 	INTERIOR_DEFENSE, PERIMETER_DEFENSE, STEAL, BLOCK,
 	OFFENSIVE_REBOUND, DEFENSIVE_REBOUND,
-	SPEED, STRENGTH, VERTICAL, STAMINA,
+	SPEED, STRENGTH, VERTICAL, STAMINA, AGGRESSION,
 }
 
 const NEUTRAL: int = 50
@@ -53,6 +53,9 @@ const NEUTRAL: int = 50
 @export_range(0, 99, 1) var block: int = NEUTRAL:
 	set(value):
 		block = clampi(value, 0, 99)
+@export_range(0, 99, 1) var aggression: int = NEUTRAL:
+	set(value):
+		aggression = clampi(value, 0, 99)
 @export_range(0, 99, 1) var offensive_rebound: int = NEUTRAL:
 	set(value):
 		offensive_rebound = clampi(value, 0, 99)
@@ -99,6 +102,8 @@ func value_of(stat: Stat) -> int:
 			return steal
 		Stat.BLOCK:
 			return block
+		Stat.AGGRESSION:
+			return aggression
 		Stat.OFFENSIVE_REBOUND:
 			return offensive_rebound
 		Stat.DEFENSIVE_REBOUND:
@@ -141,6 +146,8 @@ func set_value(stat: Stat, value: int) -> void:
 			steal = value
 		Stat.BLOCK:
 			block = value
+		Stat.AGGRESSION:
+			aggression = value
 		Stat.OFFENSIVE_REBOUND:
 			offensive_rebound = value
 		Stat.DEFENSIVE_REBOUND:
@@ -185,6 +192,7 @@ static func for_position(position: Player.Position) -> PlayerStats:
 			stats.strength = 56
 			stats.vertical = 58
 			stats.stamina = 84
+			stats.aggression = 48
 		Player.Position.SG:
 			stats.close_shot = 62
 			stats.driving_layup = 70
@@ -204,6 +212,7 @@ static func for_position(position: Player.Position) -> PlayerStats:
 			stats.strength = 58
 			stats.vertical = 62
 			stats.stamina = 82
+			stats.aggression = 54
 		Player.Position.SF:
 			stats.close_shot = 70
 			stats.driving_layup = 76
@@ -223,6 +232,7 @@ static func for_position(position: Player.Position) -> PlayerStats:
 			stats.strength = 72
 			stats.vertical = 72
 			stats.stamina = 82
+			stats.aggression = 62
 		Player.Position.PF:
 			stats.close_shot = 78
 			stats.driving_layup = 72
@@ -242,6 +252,7 @@ static func for_position(position: Player.Position) -> PlayerStats:
 			stats.strength = 84
 			stats.vertical = 78
 			stats.stamina = 78
+			stats.aggression = 70
 		Player.Position.C:
 			stats.close_shot = 86
 			stats.driving_layup = 74
@@ -261,4 +272,5 @@ static func for_position(position: Player.Position) -> PlayerStats:
 			stats.strength = 88
 			stats.vertical = 84
 			stats.stamina = 74
+			stats.aggression = 76
 	return stats

@@ -19,7 +19,9 @@ const CALLS_PER_POSSESSION: int = 3
 const DEFAULT_POSSESSIONS_PER_SIDE: int = 8
 const MAX_OPPONENT_PLAYS: int = 2
 const STAT_NEUTRAL: int = PlayerStats.NEUTRAL
-const STAMINA_EXHAUSTION_WEIGHT: float = 0.004
+## Linear from 0% at neutral (50) to 70% at 99; a 30% floor keeps elite players
+## accumulating fatigue during a game while preserving neutral legacy behavior.
+const STAMINA_AVOIDANCE_MAX: float = 0.70
 ## Attribute tuning. Every term is centered on 50, so a neutral sheet is a no-op.
 const SHOT_STAT_WEIGHT: float = 0.006
 const PAINT_CONTEST_WEIGHT: float = 0.0035
@@ -1493,7 +1495,8 @@ func _resolve_context(
 			if campaign_rules_enabled and not force_shooting_foul else 0.0
 		if offensive_chance > 0.0 and _roll_succeeds(offensive_chance):
 			return _resolve_foul_trip(events, context, true)
-		if context.special_exhaustion_after_attempt > 0 and shooter_condition != null:
+		if context.special_exhaustion_after_attempt > 0 and shooter_condition != null \
+			and _stamina_allows_exhaustion(context.shooter):
 			shooter_condition.exhaustion += context.special_exhaustion_after_attempt
 		if play.grants_next_possession_call:
 			_bank_next_possession_call(_active_side, 1)
@@ -1784,18 +1787,15 @@ func _record_participation(
 		play_exhaustion = 0
 	elif context.skill_half_exhaustion.get(player, false):
 		play_exhaustion = floori(float(play_exhaustion) * 0.5)
-	var stamina_delta := _stat(player, PlayerStats.Stat.STAMINA) - STAT_NEUTRAL
-	var stamina_factor := clampf(
-		1.0 - float(stamina_delta) * STAMINA_EXHAUSTION_WEIGHT, 0.6, 1.4,
-	)
 	var trait_multiplier := _trait_exhaustion_multiplier(player)
-	if is_equal_approx(trait_multiplier, 1.0):
-		condition.exhaustion += maxi(roundi(float(play_exhaustion) * stamina_factor), 0)
-	else:
-		condition.exhaustion_fraction += float(play_exhaustion) * stamina_factor * trait_multiplier
-		var whole_exhaustion := floori(condition.exhaustion_fraction)
-		condition.exhaustion_fraction -= float(whole_exhaustion)
-		condition.exhaustion += maxi(whole_exhaustion, 0)
+	if play_exhaustion > 0 and _stamina_allows_exhaustion(player):
+		if is_equal_approx(trait_multiplier, 1.0):
+			condition.exhaustion += play_exhaustion
+		else:
+			condition.exhaustion_fraction += float(play_exhaustion) * trait_multiplier
+			var whole_exhaustion := floori(condition.exhaustion_fraction)
+			condition.exhaustion_fraction -= float(whole_exhaustion)
+			condition.exhaustion += maxi(whole_exhaustion, 0)
 	if player not in _possession_participants:
 		_possession_participants.append(player)
 
@@ -1804,6 +1804,16 @@ func _roll_succeeds(chance: float) -> bool:
 	# Even certain shots advance the seeded sequence.
 	var roll := _rng.randf()
 	return chance >= 1.0 or roll < chance
+
+
+func _stamina_allows_exhaustion(player: Player) -> bool:
+	var stamina := _stat(player, PlayerStats.Stat.STAMINA)
+	var avoidance := clampf(float(stamina - STAT_NEUTRAL) / 49.0, 0.0, 1.0) \
+		* STAMINA_AVOIDANCE_MAX
+	# A 0% trial has a certain result; skipping it preserves legacy seeded streams.
+	if avoidance <= 0.0:
+		return true
+	return not _roll_succeeds(avoidance)
 
 
 func get_player_heat(player: Player, side: int = Side.PLAYER) -> int:

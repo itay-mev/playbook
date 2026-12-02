@@ -14,7 +14,8 @@ const AbilityTypes := [
 const POSITIONS := [Player.Position.PG, Player.Position.SG, Player.Position.SF,
 	Player.Position.PF, Player.Position.C]
 # Three attributes gain five points (+15 total), offset by one across the other
-# fifteen (-15). Clamping can leave at most 15 points of drift (<0.84 per stat).
+# fifteen (-15); Aggression stays neutral in specialty nudges. Clamping can
+# leave at most 15 points of drift (<0.79 per stat).
 const SPECIALTY_BOOST := 5
 # Specialty groups, in order: shooter, playmaker, defender, rebounder, athlete.
 const SPECIALTY_GROUPS := [
@@ -405,7 +406,9 @@ func _candidate_skills(rng: RandomNumberGenerator) -> Array[Dictionary]:
 func _apply_specialty(stats: PlayerStats, specialty_index: int) -> void:
 	var boosted: Array = SPECIALTY_GROUPS[specialty_index]
 	for stat: int in Stats.Stat.values():
-		var adjustment := SPECIALTY_BOOST if boosted.has(stat) else -1
+		var adjustment := 0 if stat == Stats.Stat.AGGRESSION else (
+			SPECIALTY_BOOST if boosted.has(stat) else -1
+		)
 		stats.set_value(stat, clampi(stats.value_of(stat) + adjustment, 35, 95))
 
 

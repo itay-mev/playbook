@@ -8,15 +8,15 @@ const POSITIONS := ["PG", "SG", "SF", "PF", "C"]
 const ABILITIES := ["Floor General", "Sharpshooter", "Lockdown", "Glass Cleaner", "Rim Protector"]
 const STAT_LABELS := ["Close shot", "Driving layup", "Mid range", "Three point", "Free throw",
 	"Pass accuracy", "Ball handle", "Speed with ball", "Interior defense", "Perimeter defense",
-	"Steal", "Block", "Offensive rebound", "Defensive rebound", "Speed", "Strength", "Vertical", "Stamina"]
+	"Steal", "Block", "Offensive rebound", "Defensive rebound", "Speed", "Strength", "Vertical", "Stamina", "Aggression"]
 const STAT_GROUPS := [
 	["Shooting", [0, 1, 2, 3, 4]], ["Playmaking", [5, 6, 7]],
-	["Defense", [8, 9, 10, 11]], ["Rebounding", [12, 13]],
+	["Defense", [8, 9, 10, 11, 18]], ["Rebounding", [12, 13]],
 	["Athleticism", [14, 15, 16]], ["Stamina", [17]],
 ]
 const STAT_SHORT_LABELS := ["Close", "Layup", "Mid", "3PT", "FT", "Pass", "Handle",
 	"Speed w/ball", "Interior", "Perimeter", "Steal", "Block", "Off. reb.", "Def. reb.",
-	"Speed", "Strength", "Vertical", "Stamina"]
+	"Speed", "Strength", "Vertical", "Stamina", "Aggression"]
 
 const BG := Color("#17191b")
 const PANEL := Color("#242528")
@@ -395,7 +395,7 @@ func _update_candidate_card(button: Button, candidate: Dictionary) -> void:
 		skill_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		skill_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		skills_box.add_child(skill_label)
-	# Overall is the rounded arithmetic mean of these 18 displayed 0–99 attributes.
+	# Overall is the rounded arithmetic mean of all displayed 0–99 attributes.
 	(parts.overall as Label).text = "OVERALL  %d" % roundi(float(overall) / STAT_LABELS.size())
 	var stat_labels: Array = parts.stats
 	var label_index := 0

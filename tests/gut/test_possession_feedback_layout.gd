@@ -130,6 +130,9 @@ func test_kick_out_feedback_wraps_and_the_opponent_runs_a_post_finish() -> void:
 	var receiver: OptionButton = main.get_node("%Participant")
 	var feedback: Label = main.get_node("%Feedback")
 	var game: GameState = main.game
+	# Keep this presentation flow's known make/miss sequence independent of fatigue tuning.
+	for player: Player in game.roster + game.opponent_roster:
+		player.stats.stamina = PlayerStats.NEUTRAL
 	# Use a player's full name to exercise wrapping in the court feedback column.
 	var receiver_name := "Alexandria Montgomery Alonzo-Hernandez"
 	assert_eq(game.hand[0].id, &"pick_and_roll")

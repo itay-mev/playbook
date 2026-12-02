@@ -7,6 +7,8 @@ const ENFORCER_SHOOTING_FOUL_CHANCE := 0.10
 const HOT_HEADED_OFFENSIVE_FOUL_CHANCE := 0.10
 const FOUL_TROUBLE_LIMIT := 4
 const DISQUALIFICATION_LIMIT := 5
+## Each Aggression point above/below neutral shifts defensive foul chance by 0.1 pp.
+const AGGRESSION_FOUL_WEIGHT := 0.001
 
 
 static func shooting_foul_chance(defender: Player, extra_chance: float = 0.0) -> float:
@@ -15,6 +17,8 @@ static func shooting_foul_chance(defender: Player, extra_chance: float = 0.0) ->
 	var chance := ORDINARY_SHOOTING_FOUL_CHANCE
 	if _has_trait(defender, &"enforcer"):
 		chance = ENFORCER_SHOOTING_FOUL_CHANCE
+	chance += float(defender.stat_value(PlayerStats.Stat.AGGRESSION) - PlayerStats.NEUTRAL) \
+		* AGGRESSION_FOUL_WEIGHT
 	return clampf(chance + extra_chance, 0.0, 1.0)
 
 
