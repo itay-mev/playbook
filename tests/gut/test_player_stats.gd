@@ -382,28 +382,15 @@ func test_offensive_and_defensive_rebound_stats_decide_the_board() -> void:
 	)
 
 
-func test_stamina_slows_exhaustion_without_changing_neutral_players() -> void:
-	var setup := _shot(PlayerStats.Stat.CLOSE_SHOT, 0.50)
-	setup.resolution = Play.Resolution.SETUP
-	var neutral := _player(Player.Position.PG)
-	var high := _player(Player.Position.PG, _stats_with(PlayerStats.Stat.STAMINA, 90))
-	var low := _player(Player.Position.PG, _stats_with(PlayerStats.Stat.STAMINA, 0))
-	var neutral_exhaustion := _run_setup_possession(neutral, setup)
-	var high_exhaustion := _run_setup_possession(high, setup)
-	var low_exhaustion := _run_setup_possession(low, setup)
-	assert_eq(neutral_exhaustion, 15)
-	assert_lt(high_exhaustion, neutral_exhaustion)
-	assert_gt(low_exhaustion, neutral_exhaustion)
-
-
-func _run_setup_possession(player: Player, setup: Play) -> int:
-	player.exhaustion_per_play = 5
-	var game := GameState.new(
-		[player], _deck([setup, setup, setup]), 1, 0, _deck([]), [], false,
-	)
-	for _call in range(3):
-		game.call_play(0, player)
-	return game.get_player_exhaustion(player)
+func test_stamina_99_avoids_about_seven_in_ten_exhaustion_rolls() -> void:
+	var player := _player(Player.Position.PG, _stats_with(PlayerStats.Stat.STAMINA, 99))
+	var game := _game(player, _shot(PlayerStats.Stat.CLOSE_SHOT, 0.0))
+	game._rng.seed = _seed_for_roll(0.0, 0.70)
+	assert_false(game._stamina_allows_exhaustion(player))
+	game._rng.seed = _seed_for_roll(0.70, 1.0)
+	assert_true(game._stamina_allows_exhaustion(player))
+	player.stats.stamina = PlayerStats.NEUTRAL
+	assert_true(game._stamina_allows_exhaustion(player))
 
 
 func test_sharpshooter_stacks_on_top_of_the_three_point_stat() -> void:

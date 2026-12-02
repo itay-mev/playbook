@@ -7,6 +7,41 @@ func _make_deck(plays: Array[Play]) -> Deck:
 	return deck
 
 
+func _seed_for_first_roll(minimum: float, maximum: float) -> int:
+	var rng := RandomNumberGenerator.new()
+	for seed in range(1000):
+		rng.seed = seed
+		var roll := rng.randf()
+		if roll >= minimum and roll < maximum:
+			return seed
+	fail_test("Could not find a seed with a roll in [%f, %f)." % [minimum, maximum])
+	return 0
+
+
+func test_stamina_avoids_each_positive_exhaustion_event_on_a_seeded_roll() -> void:
+	var player := Player.new()
+	player.exhaustion_per_play = 1
+	player.exhaustion_make_penalty = 0.0
+	player.stats = PlayerStats.new()
+	player.stats.stamina = 99
+	var game := GameState.new([player], _make_deck([]), 1, 0)
+	var context := PlayContext.new()
+	var avoided := GameState.PlayerCondition.new(player)
+	game._rng.seed = _seed_for_first_roll(0.0, 0.70)
+	game._record_participation(player, context, avoided)
+	assert_eq(avoided.exhaustion, 0, "A successful stamina roll avoids the event")
+
+	var gained := GameState.PlayerCondition.new(player)
+	game._rng.seed = _seed_for_first_roll(0.70, 1.0)
+	game._record_participation(player, context, gained)
+	assert_eq(gained.exhaustion, 1, "The remaining 30% still builds fatigue")
+
+	player.stats.stamina = PlayerStats.NEUTRAL
+	var neutral := GameState.PlayerCondition.new(player)
+	game._record_participation(player, context, neutral)
+	assert_eq(neutral.exhaustion, 1, "Neutral stamina preserves baseline fatigue")
+
+
 func test_scoring_caps_heat_and_player_condition_is_local_to_the_game() -> void:
 	var shooter := Player.new()
 	shooter.heat_cap = 2

@@ -50,6 +50,10 @@ func test_blocked_shot_uses_the_existing_feedback_label() -> void:
 
 func test_help_read_connects_the_handler_to_a_distinct_shooter() -> void:
 	var game: GameState = _main.game # The playable alpha starts with seed 0.
+	# Keep this tactical flow focused on possession wiring; neutral Stamina leaves
+	# the legacy fatigue baseline and random stream unchanged for the seeded scene.
+	for player: Player in game.roster + game.opponent_roster:
+		player.stats.stamina = PlayerStats.NEUTRAL
 	var pg := _court.get_player(&"PG")
 	var sg := _court.get_player(&"SG")
 	var roller := _court.get_player(&"PF")
@@ -472,8 +476,12 @@ func _start_opponent_fixture(away_make_chance: float, rounds: int) -> GameState:
 		Play.new(),
 		kick,
 	]
-	var game := GameState.new(_main.game.roster, home_cards, rounds, 7,
-		away_cards, _main.game.opponent_roster, false)
+	var home_roster: Array[Player] = _main.game.roster
+	var away_roster: Array[Player] = _main.game.opponent_roster
+	for player: Player in home_roster + away_roster:
+		player.stats.stamina = PlayerStats.NEUTRAL
+	var game := GameState.new(home_roster, home_cards, rounds, 7,
+		away_cards, away_roster, false)
 	_main.game = game
 	_main._refresh()
 	return game

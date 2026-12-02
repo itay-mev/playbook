@@ -1,6 +1,7 @@
 extends GutTest
 
 const Run := preload("res://scripts/campaign_run.gd")
+const DraftScript := preload("res://scenes/campaign_draft.gd")
 const Skill := preload("res://scripts/player_skill.gd")
 const DraftScreen := preload("res://scenes/campaign_draft.tscn")
 const BracketScreen := preload("res://scenes/campaign_bracket.tscn")
@@ -39,11 +40,21 @@ func test_seed_repeats_randomized_position_order_candidates_and_looks() -> void:
 	for pick: Dictionary in first_draft:
 		assert_eq(pick.candidates.size(), 2)
 		for candidate: Dictionary in pick.candidates:
-			assert_true(candidate.stats.size() == 18)
+			assert_true(candidate.stats.size() == 19)
+			assert_true(candidate.stats.has(str(PlayerStats.Stat.AGGRESSION)))
 			assert_eq(candidate.ability_index, candidate.position)
 			assert_true(candidate.appearance.has("shoes"))
 			assert_eq(candidate.traits.size(), 1)
 			assert_true(TraitRules.find_trait(StringName(candidate.traits[0])) != null)
+	assert_has(DraftScript.STAT_LABELS, "Aggression")
+	assert_has(DraftScript.STAT_GROUPS[2][1], 18)
+
+
+func test_legacy_stat_data_defaults_new_aggression_to_neutral() -> void:
+	var run := Run.new(null, 1)
+	var legacy_stats := run._stats_from_data({"17": 84})
+	assert_eq(legacy_stats.stamina, 84)
+	assert_eq(legacy_stats.aggression, PlayerStats.NEUTRAL)
 
 
 func test_specialty_nudges_related_attributes_without_material_power_gain() -> void:
@@ -56,7 +67,8 @@ func test_specialty_nudges_related_attributes_without_material_power_gain() -> v
 		assert_eq(_stat_total(stats) - before_total, 0,
 			"An unclamped specialty redistributes rather than adds sheet power")
 		for stat: int in PlayerStats.Stat.values():
-			assert_eq(stats.value_of(stat), 55 if boosted.has(stat) else 49)
+			var expected := 55 if boosted.has(stat) else (50 if stat == PlayerStats.Stat.AGGRESSION else 49)
+			assert_eq(stats.value_of(stat), expected)
 		var near_ceiling := PlayerStats.new()
 		for stat: int in PlayerStats.Stat.values():
 			near_ceiling.set_value(stat, 94)
@@ -199,7 +211,7 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 				assert_string_contains(skill_label.text, "Sniper+")
 				assert_string_contains(skill_label.text, Skill.CATALOG[Skill.SkillId.SNIPER].copy)
 			var stat_labels: Array = screen._candidate_card_parts[button_index].stats
-			assert_eq(stat_labels.size(), 18, "Each card exposes all 18 attribute values")
+			assert_eq(stat_labels.size(), 19, "Each card exposes all 19 attribute values")
 			for stat_label: Label in stat_labels:
 				assert_true(button.get_global_rect().encloses(stat_label.get_global_rect()),
 					"Stat %s rect %s should fit inside card %s at %s" % [stat_label.text,
