@@ -7,6 +7,8 @@ const KICK_OUT_PASS: Play = preload("res://resources/plays/kick_out_pass.tres")
 const RETURN_PASS: Play = preload("res://resources/plays/return_pass.tres")
 const RESET: Play = preload("res://resources/plays/reset_offense.tres")
 const CORNER_THREE: Play = preload("res://resources/plays/corner_three.tres")
+const PICK_AND_POP: Play = preload("res://resources/plays/pick_and_pop.tres")
+const STARTER_DECK: Deck = preload("res://resources/decks/starter_playbook.tres")
 
 var _point_guard: Player
 var _wing: Player
@@ -487,6 +489,8 @@ func test_legal_offers_cover_set_screen_and_outlet_after_hand_exhaustion() -> vo
 
 	var outcome := game.resolve_offer(chosen)
 	assert_eq(outcome.result, GameState.PlayResult.SETUP)
+	assert_eq(outcome.events[1].handler, chosen.preview.handler)
+	assert_eq(outcome.events[1].screener, chosen.preview.screener)
 	assert_eq(game.hand, [SCREEN, CORNER_THREE])
 	assert_eq(game.play_calls, 3)
 	assert_eq(game.resolve_offer(chosen).result, GameState.PlayResult.ILLEGAL)
@@ -520,8 +524,12 @@ func test_legal_post_offers_respect_available_receivers_and_per_possession_uses(
 	var entry := _offers_for(game, &"post_up")[0]
 	assert_eq(entry.preview.passer, _point_guard)
 	assert_eq(entry.participant, _center)
+	assert_eq(entry.role_labels, PackedStringArray(["Passer: PG", "Receiver: C"]))
 	assert_eq(entry.hand_index, -1)
-	assert_eq(game.resolve_offer(entry).result, GameState.PlayResult.SETUP)
+	var entry_outcome := game.resolve_offer(entry)
+	assert_eq(entry_outcome.result, GameState.PlayResult.SETUP)
+	assert_eq(entry_outcome.events[1].passer, entry.preview.passer)
+	assert_eq(entry_outcome.events[1].receiver, entry.preview.receiver)
 	assert_eq(game.ball_handler, _center)
 	assert_eq(court.phase, PossessionContext.Phase.POST)
 	assert_eq(_offer_ids(game), [&"baseline_reverse", &"reset_offense"])
@@ -533,6 +541,96 @@ func test_legal_post_offers_respect_available_receivers_and_per_possession_uses(
 	assert_eq(game.ball_handler, _center)
 	assert_eq(court.phase, PossessionContext.Phase.SET)
 	assert_false(&"post_up" in _offer_ids(game), "The entry cannot be reused as a situational play.")
+
+
+func test_pick_and_pop_labels_the_screener_who_catches_and_shoots() -> void:
+	var game := _make_game([PICK_AND_POP])
+	var offer: GameState.CallOffer
+	for candidate: GameState.CallOffer in _offers_for(game, &"pick_and_pop"):
+		if candidate.partner == _center:
+			offer = candidate
+			break
+	assert_not_null(offer)
+	assert_eq(offer.preview.handler, _point_guard)
+	assert_eq(offer.preview.passer, _point_guard)
+	assert_eq(offer.preview.receiver, _center)
+	assert_eq(offer.preview.screener, _center)
+	assert_eq(offer.preview.shooter, _center)
+	assert_eq(offer.role_labels, PackedStringArray([
+		"Passer: PG", "Receiver: C", "Screener: C", "Shooter: C",
+	]))
+	var outcome := game.resolve_offer(offer)
+	assert_true(outcome.result in [GameState.PlayResult.MAKE, GameState.PlayResult.MISS])
+	assert_eq(outcome.events[1].passer, offer.preview.passer)
+	assert_eq(outcome.events[1].receiver, offer.preview.receiver)
+	assert_eq(outcome.events[1].screener, offer.preview.screener)
+	assert_eq(outcome.events[1].shooter, offer.preview.shooter)
+
+
+func test_starter_deck_role_labels_follow_preview_roles_in_each_play_phase() -> void:
+	var starter_ids: Array[StringName] = []
+	for play in STARTER_DECK.plays:
+		starter_ids.append(play.id)
+	var covered_ids: Array[StringName] = []
+	var set_game := _make_game([])
+	set_game._hand = STARTER_DECK.plays.duplicate()
+	var pg_condition: GameState.PlayerCondition = set_game._player_conditions[_point_guard]
+	pg_condition.heat = pg_condition.heat_cap
+	for offer: GameState.CallOffer in set_game.get_legal_call_offers():
+		_assert_offer_roles_match_preview(offer)
+		if offer.play.id not in covered_ids:
+			covered_ids.append(offer.play.id)
+
+	var screen_game := _make_game([SCREEN])
+	assert_eq(screen_game.call_play(0, _point_guard, _center), GameState.PlayResult.SETUP)
+	screen_game._hand = STARTER_DECK.plays.duplicate()
+	for offer: GameState.CallOffer in screen_game.get_legal_call_offers():
+		_assert_offer_roles_match_preview(offer)
+		if offer.play.id not in covered_ids:
+			covered_ids.append(offer.play.id)
+
+	var transition_game := _game_after_wing_defensive_rebound([])
+	transition_game._hand = STARTER_DECK.plays.duplicate()
+	for offer: GameState.CallOffer in transition_game.get_legal_call_offers():
+		_assert_offer_roles_match_preview(offer)
+		if offer.play.id not in covered_ids:
+			covered_ids.append(offer.play.id)
+
+	var post_game := _make_game([])
+	var post_entry := _offers_for(post_game, &"post_up")[0]
+	assert_eq(post_game.resolve_offer(post_entry).result, GameState.PlayResult.SETUP)
+	post_game._hand = STARTER_DECK.plays.duplicate()
+	for offer: GameState.CallOffer in post_game.get_legal_call_offers():
+		_assert_offer_roles_match_preview(offer)
+		if offer.play.id not in covered_ids:
+			covered_ids.append(offer.play.id)
+	for play_id: StringName in starter_ids:
+		assert_true(play_id in covered_ids, "Role coverage is missing %s." % play_id)
+
+
+func _assert_offer_roles_match_preview(offer: GameState.CallOffer) -> void:
+	var preview := offer.preview
+	var expected := PackedStringArray()
+	if preview.passer != null:
+		expected.append(_role_label(preview.passer, "Passer"))
+	if preview.passer != null:
+		expected.append(_role_label(preview.receiver, "Receiver"))
+	elif preview.handler != null and preview.handler != preview.shooter:
+		expected.append(_role_label(preview.handler, "Handler"))
+	if preview.screener != null:
+		expected.append(_role_label(preview.screener, "Screener"))
+	elif preview.partner != null:
+		expected.append(_role_label(preview.partner, "Partner"))
+	if preview.shooter != null:
+		expected.append(_role_label(preview.shooter, "Shooter"))
+	assert_eq(offer.role_labels, expected, "Role labels must identify the preview's resolved actors.")
+
+
+func _role_label(player: Player, role: String) -> String:
+	var label := player.display_name
+	if label.is_empty():
+		label = Player.Position.keys()[player.position]
+	return "%s: %s" % [role, label]
 
 
 func test_transition_offers_pg_pass_with_real_playback_and_preserve_restrictions() -> void:

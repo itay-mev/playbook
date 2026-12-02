@@ -558,6 +558,66 @@ func test_long_clipboard_detail_keeps_actions_visible_and_clickable_at_reference
 		assert_signal_emitted(match_scene._clipboard, "play_committed")
 
 
+func test_clipboard_role_choices_follow_post_entry_and_pick_and_pop_assignments() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var game: GameState = match_scene.game
+	var participant: OptionButton = match_scene.get_node("%ClipboardParticipant")
+	var partner: OptionButton = match_scene.get_node("%ClipboardPartner")
+	var role_summary: Label = match_scene.get_node("%RoleSummary")
+	match_scene._clipboard.set_active(true)
+
+	var post_up: Play = load("res://resources/plays/post_up.tres")
+	game._hand = [post_up]
+	match_scene._clipboard.present(
+		game.get_legal_call_offers(), 0, match_scene._starter_label, game.hand,
+	)
+	var center := game.roster[Player.Position.C]
+	var center_index := _option_index_for_player(participant, center)
+	assert_gte(center_index, 0, "Post Up should offer the center as its receiver.")
+	assert_string_contains(participant.get_item_text(center_index), "Receiver")
+	participant.select(center_index)
+	participant.item_selected.emit(center_index)
+	var post_offer := partner.get_item_metadata(0) as GameState.CallOffer
+	assert_same(post_offer.participant, center)
+	assert_same(post_offer.preview.receiver, center)
+	assert_eq(role_summary.text.count("\n"), post_offer.role_labels.size() - 1)
+	assert_string_contains(role_summary.text, "Passer:")
+	assert_string_contains(role_summary.text, "Receiver:")
+
+	var pick_and_pop: Play = load("res://resources/plays/pick_and_pop.tres")
+	game._hand = [pick_and_pop]
+	match_scene._clipboard.present(
+		game.get_legal_call_offers(), 0, match_scene._starter_label, game.hand,
+	)
+	var center_option := -1
+	for option_index in partner.item_count:
+		var offer := partner.get_item_metadata(option_index) as GameState.CallOffer
+		if offer.partner == center:
+			center_option = option_index
+			break
+	assert_gte(center_option, 0, "Pick and Pop should offer the center as its screener.")
+	assert_string_contains(partner.get_item_text(center_option), "Screener / Receiver / Shooter")
+	partner.select(center_option)
+	partner.item_selected.emit(center_option)
+	var pop_offer := partner.get_item_metadata(center_option) as GameState.CallOffer
+	assert_same(pop_offer.partner, center)
+	assert_same(pop_offer.preview.screener, center)
+	assert_same(pop_offer.preview.receiver, center)
+	assert_same(pop_offer.preview.shooter, center)
+	assert_eq(role_summary.text.count("\n"), pop_offer.role_labels.size() - 1)
+	assert_string_contains(role_summary.text, "Passer:")
+	assert_string_contains(role_summary.text, "Screener:")
+	assert_string_contains(role_summary.text, "Shooter:")
+
+
+func _option_index_for_player(options: OptionButton, player: Player) -> int:
+	for option_index in options.item_count:
+		if options.get_item_metadata(option_index) == player:
+			return option_index
+	return -1
+
+
 func test_empty_clipboard_keeps_end_possession_available() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
