@@ -10,6 +10,7 @@ description = "The ball handler at full heat takes a deep three."
 call_cost = 3
 points = 3
 make_chance = 0.84
+shot_stat = 3
 tags = Array[StringName]([&"perimeter"])
 is_heat_check = true
 court_roles = 1

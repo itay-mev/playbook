@@ -10,6 +10,7 @@ description = "The ball handler creates space with a fadeaway from the post."
 call_cost = 2
 points = 2
 make_chance = 0.70
+shot_stat = 2
 tags = Array[StringName]([&"post"])
 previous_play_tag = &"post"
 chain_make_bonus = 0.22

@@ -10,6 +10,7 @@ description = "A cutter rises at the rim to finish a lob."
 call_cost = 2
 points = 2
 make_chance = 0.68
+shot_stat = 0
 tags = Array[StringName]([&"cut"])
 previous_play_tag = &"cut"
 chain_make_bonus = 0.22

@@ -15,6 +15,21 @@ const HAND_SIZE: int = 5
 const CALLS_PER_POSSESSION: int = 3
 const DEFAULT_POSSESSIONS_PER_SIDE: int = 8
 const MAX_OPPONENT_PLAYS: int = 2
+const STAT_NEUTRAL: int = PlayerStats.NEUTRAL
+## Attribute tuning. Every term is centered on 50, so a neutral sheet is a no-op.
+const SHOT_STAT_WEIGHT: float = 0.006
+const PAINT_CONTEST_WEIGHT: float = 0.0035
+const JUMPER_CONTEST_WEIGHT: float = 0.0035
+const BLOCK_CONTEST_WEIGHT: float = 0.0015
+const VERTICAL_CONTEST_WEIGHT: float = 0.002
+const STRENGTH_FINISH_WEIGHT: float = 0.0015
+const SPEED_WITH_BALL_FINISH_WEIGHT: float = 0.001
+const SPEED_TRANSITION_WEIGHT: float = 0.001
+const STEAL_PRESSURE_WEIGHT: float = 0.004
+const TURNOVER_PROTECTION_WEIGHT: float = 0.006
+const OFFENSIVE_REBOUND_WEIGHT: float = 0.004
+const DEFENSIVE_REBOUND_WEIGHT: float = 0.005
+const DEFENSIVE_VERTICAL_REBOUND_WEIGHT: float = 0.002
 const PG_HANDOFF_ID := &"handoff_to_pg"
 const SITUATIONAL_PLAY_PATHS: PackedStringArray = [
 	"res://resources/plays/isolation_drive.tres",
@@ -73,16 +88,26 @@ class CallOutcome extends RefCounted:
 	var events: Array[PossessionEvent] = []
 
 class PlayerCondition extends RefCounted:
+	const STAMINA_EXHAUSTION_WEIGHT: float = 0.004
+
 	var heat: int = 0
 	var exhaustion: int = 0
 	var heat_cap: int
 	var exhaustion_per_play: int
 	var exhaustion_make_penalty: float
+	## High stamina builds less exhaustion; 1.0 at the neutral 50.
+	var stamina_factor: float = 1.0
 
 	func _init(player: Player) -> void:
 		heat_cap = player.heat_cap
 		exhaustion_per_play = player.exhaustion_per_play
 		exhaustion_make_penalty = player.exhaustion_make_penalty
+		stamina_factor = clampf(
+			1.0 - float(player.stat_value(PlayerStats.Stat.STAMINA) - STAT_NEUTRAL)
+				* STAMINA_EXHAUSTION_WEIGHT,
+			0.6,
+			1.4,
+		)
 
 
 var roster: Array[Player]
@@ -426,6 +451,7 @@ func _preview_play(play: Play, participant: Player, partner: Player, defender: P
 		context.make_chance -= (
 			shooter_condition.exhaustion * shooter_condition.exhaustion_make_penalty
 		)
+	var stats_applied := _apply_shooting_stats(context)
 
 	if context.shooter != null:
 		_apply_ability(context.shooter, PlayContext.Role.SHOOTER, context)
@@ -450,10 +476,168 @@ func _preview_play(play: Play, participant: Player, partner: Player, defender: P
 		_apply_ability(roller, PlayContext.Role.REBOUNDER, context)
 	_apply_ability(context.defender, PlayContext.Role.DEFENDER, context)
 
+	stats_applied = _apply_contest_stats(context) or stats_applied
+	stats_applied = _apply_turnover_stats(context) or stats_applied
+	stats_applied = _apply_rebound_stats(context) or stats_applied
+	if stats_applied:
+		context.make_chance = clampf(context.make_chance, 0.0, 1.0)
+		context.turnover_chance = clampf(context.turnover_chance, 0.0, 1.0)
+		context.rebound_chance = clampf(context.rebound_chance, 0.0, 1.0)
+
 	context.call_cost = maxi(context.call_cost, 0)
 	if context.call_cost > _play_calls:
 		context.reason = PlayContext.IllegalReason.INSUFFICIENT_CALLS
 	return context
+
+
+func _stat(player: Player, stat: PlayerStats.Stat) -> int:
+	return player.stat_value(stat) if player != null else STAT_NEUTRAL
+
+
+func _is_paint_shot(shot_stat: PlayerStats.Stat) -> bool:
+	return shot_stat in [PlayerStats.Stat.CLOSE_SHOT, PlayerStats.Stat.DRIVING_LAYUP]
+
+
+func _is_drive_play(play: Play) -> bool:
+	return &"drive" in play.tags or play.shot_stat == PlayerStats.Stat.DRIVING_LAYUP \
+		or play.motion == Play.Motion.DRIVE
+
+
+## The shooting attribute prices the shot on a multiplier centered on 50. The
+## multiplier keeps authored zero-chance fixtures at zero and never leaves the
+## authored 0-1 band.
+func _apply_shooting_stats(context: PlayContext) -> bool:
+	if context.play.resolution != Play.Resolution.SHOT or context.shooter == null:
+		return false
+
+	var shooter := context.shooter
+	var shot_stat := context.play.shot_stat
+	var applied := false
+	var shooting_delta := _stat(shooter, shot_stat) - STAT_NEUTRAL
+	if shooting_delta != 0:
+		context.make_chance *= clampf(1.0 + float(shooting_delta) * SHOT_STAT_WEIGHT, 0.5, 1.5)
+		applied = true
+
+	if _is_paint_shot(shot_stat):
+		var strength_delta := _stat(shooter, PlayerStats.Stat.STRENGTH) - STAT_NEUTRAL
+		var defender_strength := maxi(
+			_stat(context.defender, PlayerStats.Stat.STRENGTH) - STAT_NEUTRAL, 0,
+		)
+		var contact := float(strength_delta - defender_strength) * STRENGTH_FINISH_WEIGHT
+		if not is_zero_approx(contact):
+			context.make_chance += contact
+			applied = true
+		if shot_stat == PlayerStats.Stat.DRIVING_LAYUP:
+			var handle_delta := _stat(shooter, PlayerStats.Stat.SPEED_WITH_BALL) - STAT_NEUTRAL
+			if handle_delta != 0:
+				context.make_chance += float(handle_delta) * SPEED_WITH_BALL_FINISH_WEIGHT
+				applied = true
+
+	if context.play.requires_transition:
+		var speed_delta := _stat(shooter, PlayerStats.Stat.SPEED) - STAT_NEUTRAL
+		if speed_delta != 0:
+			context.make_chance += float(speed_delta) * SPEED_TRANSITION_WEIGHT
+			applied = true
+	return applied
+
+
+## Interior defense and rim protection contest paint shots; perimeter defense
+## contests jumpers. A missed contest roll stays a normal SHOT_MISSED + REBOUND.
+func _apply_contest_stats(context: PlayContext) -> bool:
+	if context.play.resolution != Play.Resolution.SHOT or context.defender == null \
+		or context.shooter == null:
+		return false
+	var shot_stat := context.play.shot_stat
+	if shot_stat == PlayerStats.Stat.FREE_THROW:
+		return false
+
+	var penalty := 0.0
+	if _is_paint_shot(shot_stat):
+		penalty += maxf(
+			float(_stat(context.defender, PlayerStats.Stat.INTERIOR_DEFENSE) - STAT_NEUTRAL),
+			0.0,
+		) * PAINT_CONTEST_WEIGHT
+		penalty += maxf(
+			float(_stat(context.defender, PlayerStats.Stat.BLOCK) - STAT_NEUTRAL), 0.0,
+		) * BLOCK_CONTEST_WEIGHT
+		penalty += maxf(
+			float(_stat(context.defender, PlayerStats.Stat.VERTICAL) - STAT_NEUTRAL), 0.0,
+		) * VERTICAL_CONTEST_WEIGHT
+	else:
+		penalty += maxf(
+			float(_stat(context.defender, PlayerStats.Stat.PERIMETER_DEFENSE) - STAT_NEUTRAL),
+			0.0,
+		) * JUMPER_CONTEST_WEIGHT
+	if penalty <= 0.0:
+		return false
+	context.make_chance -= penalty
+	return true
+
+
+## A defender's steal creates pressure; the handler's pass accuracy or ball
+## handle protects the ball. Neutral players add no roll and change no chance.
+func _apply_turnover_stats(context: PlayContext) -> bool:
+	var applied := false
+	var steal_delta := maxi(_stat(context.defender, PlayerStats.Stat.STEAL) - STAT_NEUTRAL, 0)
+	if steal_delta > 0:
+		context.turnover_chance += float(steal_delta) * STEAL_PRESSURE_WEIGHT
+		applied = true
+	if context.turnover_chance > 0.0:
+		var protection := _turnover_protection(context)
+		if not is_equal_approx(protection, 1.0):
+			context.turnover_chance *= protection
+			applied = true
+	return applied
+
+
+func _turnover_protection(context: PlayContext) -> float:
+	var delta := 0.0
+	if context.passer != null:
+		delta = float(_stat(context.passer, PlayerStats.Stat.PASS_ACCURACY) - STAT_NEUTRAL)
+	elif _is_drive_play(context.play):
+		delta = float(_stat(context.actor, PlayerStats.Stat.BALL_HANDLE) - STAT_NEUTRAL) \
+			+ float(_stat(context.actor, PlayerStats.Stat.SPEED_WITH_BALL) - STAT_NEUTRAL) * 0.5
+	else:
+		return 1.0
+	return clampf(1.0 - delta * TURNOVER_PROTECTION_WEIGHT, 0.6, 1.4)
+
+
+## The best offensive rebounder against the defense's defensive rebound and
+## vertical. GlassCleaner already named a rebounder, so its chance stacks.
+func _apply_rebound_stats(context: PlayContext) -> bool:
+	if context.play.resolution != Play.Resolution.SHOT:
+		return false
+	if context.offensive_rebounder != null:
+		var delta := _offensive_rebound_delta(context.offensive_rebounder, context.defender)
+		if is_zero_approx(delta):
+			return false
+		context.rebound_chance = clampf(context.rebound_chance + delta, 0.0, 0.95)
+		return true
+
+	var best: Player
+	var best_chance := 0.0
+	for candidate in [context.shooter, context.partner, context.screener]:
+		if candidate == null:
+			continue
+		var chance := maxf(_offensive_rebound_delta(candidate, context.defender), 0.0)
+		if chance > best_chance:
+			best = candidate
+			best_chance = chance
+	if best == null:
+		return false
+	context.offensive_rebounder = best
+	context.rebound_chance = best_chance
+	return true
+
+
+func _offensive_rebound_delta(player: Player, defender: Player) -> float:
+	var offense := float(_stat(player, PlayerStats.Stat.OFFENSIVE_REBOUND) - STAT_NEUTRAL)
+	var defense := float(maxi(
+		_stat(defender, PlayerStats.Stat.DEFENSIVE_REBOUND) - STAT_NEUTRAL, 0,
+	))
+	var vertical := float(maxi(_stat(defender, PlayerStats.Stat.VERTICAL) - STAT_NEUTRAL, 0))
+	return offense * OFFENSIVE_REBOUND_WEIGHT - defense * DEFENSIVE_REBOUND_WEIGHT \
+		- vertical * DEFENSIVE_VERTICAL_REBOUND_WEIGHT
 
 
 ## Preview the default positional matchup of the resolved actor for either side.
@@ -748,7 +932,8 @@ func _record_participation(
 ) -> void:
 	if player == null:
 		return
-	condition.exhaustion += condition.exhaustion_per_play + context.extra_exhaustion.get(player, 0)
+	var play_exhaustion: int = condition.exhaustion_per_play + context.extra_exhaustion.get(player, 0)
+	condition.exhaustion += maxi(roundi(float(play_exhaustion) * condition.stamina_factor), 0)
 	if player not in _possession_participants:
 		_possession_participants.append(player)
 
