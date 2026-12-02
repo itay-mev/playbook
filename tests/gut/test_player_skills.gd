@@ -2,7 +2,9 @@ extends GutTest
 
 const Skills := preload("res://scripts/player_skill.gd")
 const Run := preload("res://scripts/campaign_run.gd")
+const Alpha := preload("res://scripts/alpha_match.gd")
 const ScreenPlay: Play = preload("res://resources/plays/pick_and_roll.tres")
+const KickOutThree: Play = preload("res://resources/plays/kick_out_three.tres")
 
 
 func _player(position: Player.Position = Player.Position.PG, skill_id: int = -1,
@@ -115,6 +117,7 @@ func test_post_technician_plus_reduces_exhaustion_and_normal_does_not() -> void:
 
 func test_brick_wall_bonus_is_limited_to_handler_or_roll_man_and_banks_refund() -> void:
 	var handler := _player()
+	var normal_screener := _player(Player.Position.C, Skills.SkillId.BRICK_WALL)
 	var screener := _player(Player.Position.C, Skills.SkillId.BRICK_WALL, true)
 	var play := _shot(PlayerStats.Stat.DRIVING_LAYUP, 0.50, [&"pick_and_roll"])
 	play.court_roles = Play.CourtRoles.SCREEN
@@ -127,6 +130,14 @@ func test_brick_wall_bonus_is_limited_to_handler_or_roll_man_and_banks_refund() 
 	assert_true(game._apply_player_skills(context))
 	assert_almost_eq(context.make_chance, 0.65, 0.0001)
 	assert_eq(context.skill_refund_on_make, 1)
+	var normal_context := PlayContext.new(play)
+	normal_context.handler = handler
+	normal_context.actor = handler
+	normal_context.shooter = handler
+	normal_context.screener = normal_screener
+	assert_true(game._apply_player_skills(normal_context))
+	assert_almost_eq(normal_context.make_chance, 0.60, 0.0001)
+	assert_eq(normal_context.skill_refund_on_make, 0)
 	var unrelated := PlayContext.new(play)
 	unrelated.handler = handler
 	unrelated.actor = handler
@@ -148,9 +159,13 @@ func test_brick_wall_bonus_is_limited_to_handler_or_roll_man_and_banks_refund() 
 
 
 func test_dimer_applies_to_last_passer_and_plus_stops_interceptions() -> void:
+	var normal_passer := _player(Player.Position.PG, Skills.SkillId.DIMER)
 	var passer := _player(Player.Position.PG, Skills.SkillId.DIMER, true)
 	var shooter := _player(Player.Position.SG)
 	var game := _game(shooter, _shot(), null, [passer])
+	game._possession_last_passer = normal_passer
+	game._possession_last_pass_receiver = shooter
+	assert_almost_eq(game.preview_call(0, shooter).make_chance, 0.60, 0.0001)
 	game._possession_last_passer = passer
 	game._possession_last_pass_receiver = shooter
 	var preview := game.preview_call(0, shooter)
@@ -218,9 +233,13 @@ func test_board_crasher_and_eraser_add_event_contingent_calls() -> void:
 	var rebound_stats := PlayerStats.new()
 	rebound_stats.offensive_rebound = 80
 	var board_player := _player(Player.Position.PF, Skills.SkillId.BOARD_CRASHER, true, rebound_stats)
+	var normal_board := _player(Player.Position.PF, Skills.SkillId.BOARD_CRASHER, false, rebound_stats)
 	var board_context := _preview(board_player, _shot(PlayerStats.Stat.CLOSE_SHOT))
 	assert_true(board_context.rebound_chance >= 0.20)
 	assert_eq(board_context.skill_refund_on_offensive_rebound, 1)
+	var normal_board_context := _preview(normal_board, _shot(PlayerStats.Stat.CLOSE_SHOT))
+	assert_true(normal_board_context.rebound_chance >= 0.10)
+	assert_eq(normal_board_context.skill_refund_on_offensive_rebound, 0)
 	var board_game := _game(board_player,
 		_shot(PlayerStats.Stat.CLOSE_SHOT, 0.0), null, [], _seed_for_miss_and_rebound(0.396))
 	assert_eq(board_game.resolve_call(0, board_player).result, GameState.PlayResult.REBOUND)
@@ -230,6 +249,7 @@ func test_board_crasher_and_eraser_add_event_contingent_calls() -> void:
 	eraser_stats.block = 99
 	eraser_stats.vertical = 99
 	var eraser := _player(Player.Position.C, Skills.SkillId.ERASER, true, eraser_stats)
+	var normal_eraser := _player(Player.Position.C, Skills.SkillId.ERASER, false, eraser_stats)
 	var attacker := _player(Player.Position.PF)
 	var paint := _shot(PlayerStats.Stat.CLOSE_SHOT, 0.0)
 	var defense_game := _game(attacker, paint, eraser,
@@ -237,6 +257,10 @@ func test_board_crasher_and_eraser_add_event_contingent_calls() -> void:
 	var block_preview := defense_game.preview_call(0, attacker, null, eraser)
 	assert_true(block_preview.block_chance >= 0.20)
 	assert_eq(block_preview.skill_refund_on_block, 1)
+	var normal_defense_game := _game(attacker, paint, normal_eraser)
+	var normal_block_preview := normal_defense_game.preview_call(0, attacker, null, normal_eraser)
+	assert_true(normal_block_preview.block_chance >= 0.10)
+	assert_eq(normal_block_preview.skill_refund_on_block, 0)
 	var missed := defense_game.resolve_call(0, attacker, null, eraser)
 	assert_eq(missed.result, GameState.PlayResult.MISS)
 	assert_eq(defense_game.active_side, GameState.Side.OPPONENT)
@@ -253,6 +277,12 @@ func test_clamps_deadeye_and_relocator_modify_contest_math() -> void:
 	assert_almost_eq(clamps.skill_turnover_on_contested_miss, 0.20, 0.0001)
 	var plain_defender := _player(Player.Position.SF)
 	plain_defender.stats = defender_stats
+	var normal_clamps_defender := _player(Player.Position.SF, Skills.SkillId.CLAMPS)
+	normal_clamps_defender.stats = defender_stats
+	var normal_clamps := _preview(_player(), jumper, normal_clamps_defender)
+	var plain_clamps_control := _preview(_player(), jumper, plain_defender)
+	assert_almost_eq(normal_clamps.make_chance, plain_clamps_control.make_chance - 0.10, 0.0001)
+	assert_eq(normal_clamps.skill_turnover_on_contested_miss, 0.0)
 	var deadeye := _preview(_player(Player.Position.SG, Skills.SkillId.DEADEYE), jumper,
 		plain_defender)
 	var deadeye_plus := _preview(_player(Player.Position.SG, Skills.SkillId.DEADEYE, true), jumper,
@@ -263,6 +293,84 @@ func test_clamps_deadeye_and_relocator_modify_contest_math() -> void:
 		_shot(PlayerStats.Stat.THREE_POINT_SHOT, 0.80, [&"spot_up"]), plain_defender)
 	assert_almost_eq(relocator.make_chance, 1.0, 0.0001)
 	assert_true(relocator.skill_open_shot)
+	var normal_relocator := _preview(_player(Player.Position.SG, Skills.SkillId.RELOCATOR),
+		_shot(PlayerStats.Stat.THREE_POINT_SHOT, 0.80, [&"spot_up"]), plain_defender)
+	var plain_relocator := _preview(_player(Player.Position.SG),
+		_shot(PlayerStats.Stat.THREE_POINT_SHOT, 0.80, [&"spot_up"]), plain_defender)
+	assert_almost_eq(normal_relocator.make_chance, plain_relocator.make_chance + 0.10, 0.0001)
+	assert_false(normal_relocator.skill_open_shot)
+
+
+func test_generated_dimer_candidate_enters_a_match_and_fires_on_a_live_kick_out() -> void:
+	var seed_with_pg_dimer := -1
+	var pg_pick := -1
+	var pg_candidate := -1
+	for seed in 128:
+		var generated_run := Run.new(null, seed)
+		var generated_draft := generated_run.make_draft()
+		for pick_index in 5:
+			if generated_draft[pick_index].position != Player.Position.PG:
+				continue
+			for candidate_index in 2:
+				for skill_data: Dictionary in generated_draft[pick_index].candidates[candidate_index].skills:
+					if int(skill_data.id) == Skills.SkillId.DIMER and not bool(skill_data.plus):
+						seed_with_pg_dimer = seed
+						pg_pick = pick_index
+						pg_candidate = candidate_index
+						break
+				if seed_with_pg_dimer >= 0:
+					break
+			if seed_with_pg_dimer >= 0:
+				break
+		if seed_with_pg_dimer >= 0:
+			break
+	assert_gte(seed_with_pg_dimer, 0, "A deterministic generated PG draft candidate has normal Dimer")
+	var run := Run.new(null, seed_with_pg_dimer)
+	run.begin_draft()
+	for pick_index in 5:
+		assert_eq(run.choose_draft_candidate(pg_candidate if pick_index == pg_pick else 0), OK)
+	var point_guard: Player
+	for player: Player in run.roster:
+		if player.position == Player.Position.PG:
+			point_guard = player
+	assert_not_null(point_guard)
+	var has_normal_dimer := false
+	for skill: PlayerSkill in point_guard.skills:
+		if skill.skill_id == Skills.SkillId.DIMER and not skill.is_plus:
+			has_normal_dimer = true
+	assert_true(has_normal_dimer)
+	var game := Alpha.start(run.roster, seed_with_pg_dimer, false, run.bench)
+	var roller: Player
+	for player: Player in run.roster:
+		if player.position == Player.Position.C:
+			roller = player
+			break
+	assert_eq(game.resolve_call(game.hand.find(ScreenPlay), point_guard, roller).result,
+		GameState.PlayResult.SETUP)
+	var kick_out_index := game.hand.find(KickOutThree)
+	assert_gte(kick_out_index, 0)
+	var receiver: Player = run.roster[Player.Position.SG]
+	var preview := game.preview_call(kick_out_index, receiver)
+	assert_eq(preview.reason, PlayContext.IllegalReason.NONE)
+	var control_players: Array[Player] = []
+	for player: Player in run.roster:
+		var control := player.duplicate(true) as Player
+		if control.position == Player.Position.PG:
+			control.skills.clear()
+		control_players.append(control)
+	var control_game := Alpha.start(control_players, seed_with_pg_dimer, false, [], false)
+	var control_roller: Player
+	for player: Player in control_players:
+		if player.position == Player.Position.C:
+			control_roller = player
+			break
+	assert_eq(control_game.resolve_call(control_game.hand.find(ScreenPlay), control_players[Player.Position.PG], control_roller).result,
+		GameState.PlayResult.SETUP)
+	var control_preview := control_game.preview_call(control_game.hand.find(KickOutThree), control_players[Player.Position.SG])
+	assert_almost_eq(preview.make_chance, minf(control_preview.make_chance + 0.10, 1.0), 0.0001)
+	var outcome := game.resolve_call(kick_out_index, receiver)
+	assert_true(outcome.events[1].kind in [GameState.EventKind.SHOT_MADE,
+		GameState.EventKind.SHOT_MISSED])
 
 
 func test_candidate_skills_are_seeded_unique_and_limited_to_two() -> void:
