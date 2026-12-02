@@ -127,3 +127,14 @@ func test_full_scheduled_match_reaches_buzzer_with_foul_state() -> void:
 	assert_eq(game.possession_number, game.possessions_per_side)
 	assert_eq(game.get_player_personal_fouls(away[0]), FoulRules.FOUL_TROUBLE_LIMIT)
 	assert_eq(forced_fouls, FoulRules.FOUL_TROUBLE_LIMIT)
+
+
+func test_live_campaign_mode_enables_fouls_and_standalone_preserves_alpha() -> void:
+	var match_scene := preload("res://scenes/full_court_match.tscn")
+	var campaign_match := match_scene.instantiate()
+	campaign_match.campaign_mode = true
+	add_child_autofree(campaign_match)
+	assert_true(campaign_match.game.campaign_rules_enabled)
+	var standalone_match := match_scene.instantiate()
+	add_child_autofree(standalone_match)
+	assert_false(standalone_match.game.campaign_rules_enabled)
