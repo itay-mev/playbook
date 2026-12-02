@@ -184,10 +184,8 @@ func test_exit_to_lobby_unpauses_returns_home_and_frees_the_match() -> void:
 
 	assert_false(get_tree().paused)
 	assert_false(overlay.visible)
-	assert_null(app.get("_active_content"))
-	assert_null(app.get("campaign"))
-	assert_true(app.get_node("%HomeMenu").visible)
-	assert_true(app.get_node("%Play").has_focus())
+	assert_eq(app.get("_active_content").scene_file_path, "res://scenes/campaign_bracket.tscn")
+	assert_not_null(app.get("campaign"))
 	assert_false(match_view.is_inside_tree())
 
 	await wait_process_frames(3)
@@ -288,8 +286,12 @@ func _start_home_match(app: Node) -> Node:
 	for pick: int in 7:
 		assert_eq(run.choose_draft_candidate(pick % 2), OK)
 	app._on_campaign_ready(run)
+	var bracket: Node = app.get("_active_content")
+	assert_not_null(bracket)
+	app._launch_campaign_match(0)
 	var match_view: Node = app.get("_active_content")
 	assert_not_null(match_view)
+	assert_eq(match_view.get_node("%Pause").get_node("%PauseExit").text, "Return to Bracket")
 	return match_view
 
 

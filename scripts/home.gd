@@ -4,6 +4,7 @@ const Preferences := preload("res://scripts/coach_preferences.gd")
 const LineupEditor := preload("res://scenes/previews/player_variations.gd")
 const LineupScene := preload("res://scenes/previews/player_variations.tscn")
 const CampaignDraftScene := preload("res://scenes/campaign_draft.tscn")
+const CampaignBracketScene := preload("res://scenes/campaign_bracket.tscn")
 const FullCourtMatchScene := preload("res://scenes/full_court_match.tscn")
 
 const BACKGROUND := Color("#161719")
@@ -13,11 +14,12 @@ const ACCENT := Color("#ef987d")
 const LINE := Color("#554544")
 const PANEL := Color("#252123")
 
-enum Screen { HOME, SETTINGS, SETTINGS_LINEUP, CAMPAIGN_DRAFT, MATCH }
+enum Screen { HOME, SETTINGS, SETTINGS_LINEUP, CAMPAIGN_DRAFT, CAMPAIGN_BRACKET, MATCH }
 
 var preferences := Preferences.new()
 var campaign: CampaignRun
 var campaign_save_directory := CampaignRun.SAVE_DIRECTORY
+var _campaign_slot := -1
 var _screen := Screen.HOME
 var _active_content: Node
 
@@ -116,17 +118,80 @@ func _show_campaign() -> void:
 
 func _on_campaign_ready(run: CampaignRun) -> void:
 	campaign = run
+	_campaign_slot = _find_campaign_slot(run)
+	_show_bracket()
+
+
+func _show_bracket() -> void:
+	if campaign == null:
+		return
+	var bracket := CampaignBracketScene.instantiate()
+	bracket.run = campaign
+	bracket.encounter_selected.connect(_launch_campaign_match)
+	bracket.back_requested.connect(_show_home.bind(_play))
+	_screen = Screen.CAMPAIGN_BRACKET
+	_replace_content(bracket)
+	queue_redraw()
+
+
+func _launch_campaign_match(round_index: int) -> void:
+	if campaign == null or not campaign.can_launch(round_index):
+		return
 	var match_view := FullCourtMatchScene.instantiate()
-	match_view.starting_roster = run.roster.duplicate()
-	match_view.starting_bench = run.bench.duplicate()
-	match_view.starter_appearances = run.starter_appearances
-	match_view.drafted_appearances = run.player_appearances
-	match_view.opponent_appearance_seed = run.seed
+	match_view.starting_roster = campaign.roster.duplicate()
+	match_view.starting_bench = campaign.bench.duplicate()
+	match_view.starter_appearances = campaign.starter_appearances
+	match_view.drafted_appearances = campaign.player_appearances
+	match_view.opponent_appearance_seed = campaign.encounter_seed(round_index)
+	match_view.campaign_mode = true
+	match_view.campaign_match_seed = campaign.encounter_seed(round_index)
+	match_view.campaign_opponent_name = campaign.encounter_opponent_name(round_index)
 	match_view.preferences = preferences
-	match_view.exit_to_lobby.connect(_show_home.bind(_play))
+	match_view.campaign_result.connect(_on_campaign_result.bind(round_index))
+	match_view.return_to_bracket.connect(_return_to_bracket)
+	match_view.exit_to_lobby.connect(_on_match_exit.bind(round_index))
 	_screen = Screen.MATCH
 	_replace_content(match_view)
 	queue_redraw()
+
+
+func _on_campaign_result(player_score: int, opponent_score: int, round_index: int) -> void:
+	if campaign == null or round_index != campaign.current_round:
+		return
+	if player_score != opponent_score:
+		var result := campaign.record_result(round_index, player_score, opponent_score)
+		if result != OK and result != ERR_ALREADY_EXISTS:
+			return
+	if _campaign_slot >= 0:
+		var saved := campaign.save_to_slot(_campaign_slot, true)
+		if saved != OK:
+			var active_match := _active_content as Node
+			if active_match != null:
+				active_match.call("show_campaign_save_error", saved)
+
+
+func _return_to_bracket() -> void:
+	if campaign != null and _campaign_slot >= 0:
+		var saved := campaign.save_to_slot(_campaign_slot, true)
+		if saved != OK:
+			var active_match := _active_content as Node
+			if active_match != null:
+				active_match.call("show_campaign_save_error", saved)
+			return
+	_show_bracket()
+
+
+func _on_match_exit(round_index: int) -> void:
+	var active_match := _active_content as Node
+	var active_game := active_match.get("game") as GameState if active_match != null else null
+	var result_drained := bool(active_match.get("_campaign_result_reported")) if active_match != null else false
+	if active_game != null and active_game.is_final and result_drained:
+		_on_campaign_result(active_game.player_score, active_game.opponent_score, round_index)
+	_return_to_bracket()
+
+
+func _find_campaign_slot(run: CampaignRun) -> int:
+	return run.slot_index
 
 
 func _go_back() -> void:
@@ -135,7 +200,7 @@ func _go_back() -> void:
 			_show_home(_settings_button)
 		Screen.SETTINGS_LINEUP:
 			_show_settings(_lineup)
-		Screen.CAMPAIGN_DRAFT, Screen.MATCH:
+		Screen.CAMPAIGN_DRAFT, Screen.CAMPAIGN_BRACKET, Screen.MATCH:
 			_show_home(_play)
 
 
@@ -172,7 +237,7 @@ func _save_preferences() -> void:
 
 
 func _draw() -> void:
-	if _screen in [Screen.SETTINGS_LINEUP, Screen.CAMPAIGN_DRAFT, Screen.MATCH]:
+	if _screen in [Screen.SETTINGS_LINEUP, Screen.CAMPAIGN_DRAFT, Screen.CAMPAIGN_BRACKET, Screen.MATCH]:
 		return
 	draw_rect(Rect2(Vector2.ZERO, size), BACKGROUND)
 	if _screen == Screen.HOME:

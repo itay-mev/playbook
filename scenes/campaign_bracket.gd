@@ -1,0 +1,196 @@
+extends Control
+
+signal encounter_selected(round_index: int)
+signal back_requested
+
+const BG := Color("#17191b")
+const INK := Color("#f4e8d5")
+const MUTED := Color("#b9aaaa")
+const ACCENT := Color("#ef987d")
+const PANEL := Color("#242528")
+const LINE := Color("#494446")
+
+var run: CampaignRun
+var _round_columns: Array[VBoxContainer] = []
+var _status: Label
+var _title: Label
+var _continue: Button
+var _back: Button
+
+
+func _ready() -> void:
+	anchors_preset = Control.PRESET_FULL_RECT
+	_build()
+	_refresh()
+
+
+func _build() -> void:
+	var background := ColorRect.new()
+	background.color = BG
+	background.show_behind_parent = true
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(background)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for edge: String in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + edge, 22)
+	for edge: String in ["top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + edge, 18)
+	add_child(margin)
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 10)
+	margin.add_child(root)
+	var top := HBoxContainer.new()
+	root.add_child(top)
+	_title = Label.new()
+	_title.text = "TOURNAMENT BRACKET"
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title.add_theme_font_size_override("font_size", 28)
+	top.add_child(_title)
+	var rounds := HBoxContainer.new()
+	rounds.add_theme_constant_override("separation", 10)
+	rounds.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(rounds)
+	var labels := ["ROUND OF 16", "QUARTERFINALS", "SEMIFINALS", "CHAMPIONSHIP"]
+	var counts := [8, 4, 2, 1]
+	for round_index: int in 4:
+		var column := VBoxContainer.new()
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		column.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		column.add_theme_constant_override("separation", 5)
+		rounds.add_child(column)
+		var heading := Label.new()
+		heading.text = labels[round_index]
+		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		heading.add_theme_font_size_override("font_size", 13)
+		heading.add_theme_color_override("font_color", ACCENT)
+		column.add_child(heading)
+		var grid := GridContainer.new()
+		grid.columns = 1
+		grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_theme_constant_override("v_separation", 5)
+		column.add_child(grid)
+		_round_columns.append(column)
+		for match_index: int in counts[round_index]:
+			var button := Button.new()
+			button.name = "Round%dMatch%d" % [round_index, match_index]
+			button.custom_minimum_size = Vector2(0, 34 if round_index == 0 else 58)
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			button.pressed.connect(_select.bind(round_index))
+			grid.add_child(button)
+	var bottom := HBoxContainer.new()
+	root.add_child(bottom)
+	_status = Label.new()
+	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status.add_theme_color_override("font_color", MUTED)
+	bottom.add_child(_status)
+	_continue = Button.new()
+	_continue.text = "Continue to Match"
+	_continue.pressed.connect(_continue_match)
+	bottom.add_child(_continue)
+	_back = Button.new()
+	_back.text = "Exit to Lobby"
+	_back.pressed.connect(func() -> void: back_requested.emit())
+	bottom.add_child(_back)
+
+
+func _refresh() -> void:
+	if run == null:
+		return
+	_title.text = "TOURNAMENT BRACKET  ·  %d of 4 wins" % run.results.size()
+	for round_index: int in 4:
+		var column := _round_columns[round_index]
+		var grid := column.get_child(1) as GridContainer
+		for match_index: int in grid.get_child_count():
+			var button := grid.get_child(match_index) as Button
+			var on_path := match_index == 0
+			var result := _result_for_round(round_index)
+			var complete := not result.is_empty()
+			var off_path: Dictionary = run.off_path_match(round_index, match_index)
+			button.disabled = true
+			button.text = _match_label(round_index, match_index, on_path, complete)
+			if on_path and run.can_launch(round_index) and match_index == 0:
+				button.disabled = false
+				button.text = "▶  %s\nvs %s" % ["You" if round_index == 0 else "Winner of prior round",
+					run.encounter_opponent_name(round_index)]
+			elif complete and on_path:
+				button.text = "✓  %s\n%d – %d" % [str(result.opponent),
+					int(result.player_score), int(result.opponent_score)]
+			elif not off_path.is_empty():
+				var winner_score := int(off_path.home_score) if off_path.winner == off_path.home else int(off_path.away_score)
+				var loser_score := int(off_path.away_score) if off_path.winner == off_path.home else int(off_path.home_score)
+				button.text = "✓  %s\n%d – %d  ·  %s" % [str(off_path.winner),
+					winner_score, loser_score, str(off_path.away if off_path.winner == off_path.home else off_path.home)]
+	if run.champion:
+		_status.text = "CHAMPIONS! Four wins complete."
+		_continue.hide()
+	elif run.eliminated:
+		_status.text = "Run over · eliminated in round %d." % (run.current_round + 1)
+		_continue.hide()
+	else:
+		_status.text = "Round %d · Your next game: %s" % [run.current_round + 1,
+			run.encounter_opponent_name()]
+		_continue.show()
+		_continue.disabled = not run.can_launch(run.current_round)
+	queue_redraw()
+
+
+func _match_label(round_index: int, match_index: int, on_path: bool, complete: bool) -> String:
+	if round_index == 0:
+		var team_index := match_index * 2
+		var home_name := "You" if team_index == 0 else run.bracket_teams[team_index]
+		var away_name := run.bracket_teams[team_index + 1]
+		return ("● " if on_path else "· ") + home_name + "\nvs " + away_name
+	if on_path and complete:
+		return "✓  Completed"
+	if on_path:
+		return "🔒  Awaiting prior round"
+	return "🔒  %s matchup" % ["QF" if round_index == 1 else "SF" if round_index == 2 else "Final"]
+
+
+func _result_for_round(round_index: int) -> Dictionary:
+	for result: Dictionary in run.results:
+		if int(result.get("round", -1)) == round_index:
+			return result
+	return {}
+
+
+func _select(round_index: int) -> void:
+	if run != null and run.can_launch(round_index):
+		encounter_selected.emit(round_index)
+
+
+func _continue_match() -> void:
+	if run != null and run.can_launch(run.current_round):
+		encounter_selected.emit(run.current_round)
+
+
+func _draw() -> void:
+	if _round_columns.size() != 4:
+		return
+	for round_index: int in 3:
+		var source_grid := _round_columns[round_index].get_child(1) as GridContainer
+		var target_grid := _round_columns[round_index + 1].get_child(1) as GridContainer
+		for target_index: int in target_grid.get_child_count():
+			var first := source_grid.get_child(target_index * 2) as Control
+			var second := source_grid.get_child(target_index * 2 + 1) as Control
+			var target := target_grid.get_child(target_index) as Control
+			var first_rect := first.get_global_rect()
+			var second_rect := second.get_global_rect()
+			var target_rect := target.get_global_rect()
+			var first_point: Vector2 = _local_point(Vector2(first_rect.end.x, first_rect.get_center().y))
+			var second_point: Vector2 = _local_point(Vector2(second_rect.end.x, second_rect.get_center().y))
+			var target_point: Vector2 = _local_point(Vector2(target_rect.position.x, target_rect.get_center().y))
+			var joint_x := (first_point.x + target_point.x) * 0.5
+			var color := ACCENT if target_index == 0 and run.current_round > round_index else LINE
+			draw_line(first_point, Vector2(joint_x, first_point.y), color, 2.0, true)
+			draw_line(second_point, Vector2(joint_x, second_point.y), color, 2.0, true)
+			draw_line(Vector2(joint_x, first_point.y), Vector2(joint_x, second_point.y), color, 2.0, true)
+			draw_line(Vector2(joint_x, target_point.y), target_point, color, 2.0, true)
+
+
+func _local_point(point: Vector2) -> Vector2:
+	return get_global_transform_with_canvas().affine_inverse() * point

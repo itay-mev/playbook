@@ -16,6 +16,11 @@ const HOVER := Color("#3b3031")
 
 ## Shared with the title screen so display edits made mid-match survive the return home.
 var preferences: CoachPreferences
+var exit_caption := "Exit to Lobby":
+	set(value):
+		exit_caption = value
+		if is_node_ready():
+			_exit.text = value
 
 @onready var _menu: CenterContainer = %PauseMenu
 @onready var _settings_page: CenterContainer = %PauseSettingsPage
@@ -31,6 +36,7 @@ var preferences: CoachPreferences
 
 func _ready() -> void:
 	theme = _make_theme()
+	_exit.text = exit_caption
 	_unpause.pressed.connect(close_pause)
 	_settings_button.pressed.connect(_show_settings)
 	_exit.pressed.connect(_on_exit_pressed)

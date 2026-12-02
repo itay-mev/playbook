@@ -2,6 +2,8 @@ extends GutTest
 
 const Run := preload("res://scripts/campaign_run.gd")
 const DraftScreen := preload("res://scenes/campaign_draft.tscn")
+const BracketScreen := preload("res://scenes/campaign_bracket.tscn")
+const MatchScene := preload("res://scenes/full_court_match.tscn")
 
 var _save_directory := ""
 
@@ -197,3 +199,95 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 		viewport.push_input(accept)
 		await wait_process_frames(2)
 		assert_eq(screen._run.draft_pick_index, 2, "Focused choice accepts keyboard input")
+
+
+func test_campaign_advances_four_wins_and_resolves_off_path_matchups_deterministically() -> void:
+	var run := Run.new(null, 9917)
+	run.begin_draft()
+	for round_index: int in Run.ROUND_COUNT:
+		assert_true(run.can_launch(round_index))
+		assert_eq(run.encounter_seed(round_index), run.encounter_seed(round_index))
+		assert_eq(run.record_result(round_index, 75 + round_index, 60), OK)
+		assert_eq(run.results.size(), round_index + 1)
+		if round_index < 3:
+			assert_false(run.off_path_match(round_index, 1).is_empty())
+	assert_true(run.champion)
+	assert_false(run.can_launch(3))
+	assert_eq(run.results.size(), 4)
+	assert_eq(run.results[3].round, 3)
+
+
+func test_loss_tie_duplicate_and_locked_encounters_do_not_advance() -> void:
+	var run := Run.new(null, 337)
+	run.begin_draft()
+	assert_eq(run.record_result(1, 80, 70), ERR_INVALID_PARAMETER)
+	assert_eq(run.record_result(0, 70, 70), ERR_INVALID_PARAMETER)
+	assert_eq(run.current_round, 0)
+	assert_true(run.results.is_empty())
+	assert_eq(run.record_result(0, 60, 72), OK)
+	assert_true(run.eliminated)
+	assert_false(run.can_launch(0))
+	assert_eq(run.record_result(0, 80, 70), ERR_INVALID_PARAMETER)
+	var winner := Run.new(null, 338)
+	winner.begin_draft()
+	assert_eq(winner.record_result(0, 80, 70), OK)
+	assert_eq(winner.record_result(0, 80, 70), ERR_INVALID_PARAMETER)
+	assert_eq(winner.current_round, 1)
+
+
+func test_campaign_progress_reload_and_legacy_roster_save_compatibility() -> void:
+	var run := Run.new(null, 4481)
+	run.save_directory = _save_directory
+	run.begin_draft()
+	for _pick: int in 7:
+		assert_eq(run.choose_draft_candidate(0), OK)
+	assert_eq(run.save_to_slot(0), OK)
+	assert_eq(run.record_result(0, 77, 69), OK)
+	assert_eq(run.save_to_slot(0, true), OK)
+	var restored := Run.new(null, 1)
+	restored.save_directory = _save_directory
+	assert_eq(restored.load_from_slot(0), OK)
+	assert_eq(restored.slot_index, 0)
+	assert_eq(restored.current_round, 1)
+	assert_eq(restored.results.size(), run.results.size())
+	assert_eq(restored.results[0].opponent, run.results[0].opponent)
+	assert_eq(int(restored.results[0].player_score), int(run.results[0].player_score))
+	assert_eq(restored.off_path_match(0, 1).winner, run.off_path_match(0, 1).winner)
+	assert_eq(int(restored.off_path_match(0, 1).home_score), int(run.off_path_match(0, 1).home_score))
+	assert_eq(restored.encounter_opponent_name(), run.encounter_opponent_name())
+	var legacy_data: Dictionary = restored.to_dictionary().duplicate(true)
+	legacy_data.version = 1
+	legacy_data.erase("bracket_teams")
+	legacy_data.erase("results")
+	legacy_data.erase("current_round")
+	legacy_data.erase("eliminated")
+	legacy_data.erase("champion")
+	legacy_data.erase("off_path_results")
+	var legacy := Run.new(null, 1)
+	assert_eq(legacy.from_dictionary(legacy_data), OK)
+	assert_eq(legacy.current_round, 0)
+	assert_true(legacy.can_launch(0))
+
+
+func test_bracket_screen_exposes_one_clickable_encounter_and_return_button() -> void:
+	var run := Run.new(null, 510)
+	run.begin_draft()
+	var screen = BracketScreen.instantiate()
+	screen.run = run
+	add_child_autofree(screen)
+	await wait_process_frames(2)
+	var enabled := 0
+	for column: VBoxContainer in screen._round_columns:
+		var grid := column.get_child(1) as GridContainer
+		for child: Node in grid.get_children():
+			if child is Button and not child.disabled:
+				enabled += 1
+	assert_eq(enabled, 1)
+	var first_match := screen.find_child("Round0Match0", true, false) as Button
+	assert_not_null(first_match)
+	assert_false(first_match.disabled)
+	assert_eq(screen._continue.text, "Continue to Match")
+	assert_eq(screen._status.text, "Round 1 · Your next game: %s" % run.encounter_opponent_name())
+	var match_view = MatchScene.instantiate()
+	assert_not_null(match_view.get_node("OverlayLayer/Overlay/ResultPanel/Result/ReturnToBracket"))
+	match_view.free()
