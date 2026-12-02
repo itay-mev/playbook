@@ -9,6 +9,14 @@ const ABILITIES := ["Floor General", "Sharpshooter", "Lockdown", "Glass Cleaner"
 const STAT_LABELS := ["Close shot", "Driving layup", "Mid range", "Three point", "Free throw",
 	"Pass accuracy", "Ball handle", "Speed with ball", "Interior defense", "Perimeter defense",
 	"Steal", "Block", "Offensive rebound", "Defensive rebound", "Speed", "Strength", "Vertical", "Stamina"]
+const STAT_GROUPS := [
+	["Shooting", [0, 1, 2, 3, 4]], ["Playmaking", [5, 6, 7]],
+	["Defense", [8, 9, 10, 11]], ["Rebounding", [12, 13]],
+	["Athleticism", [14, 15, 16]], ["Stamina", [17]],
+]
+const STAT_SHORT_LABELS := ["Close", "Layup", "Mid", "3PT", "FT", "Pass", "Handle",
+	"Speed w/ball", "Interior", "Perimeter", "Steal", "Block", "Off. reb.", "Def. reb.",
+	"Speed", "Strength", "Vertical", "Stamina"]
 
 const BG := Color("#17191b")
 const PANEL := Color("#242528")
@@ -25,9 +33,12 @@ var _slot_screen: VBoxContainer
 var _draft_screen: VBoxContainer
 var _status: Label
 var _back: Button
+var _campaign_heading: Label
+var _screen_title: Label
 var _pick_title: Label
 var _candidate_scroll: ScrollContainer
 var _candidate_buttons: Array[Button] = []
+var _candidate_card_parts: Array[Dictionary] = []
 var _overwrite_dialog: ConfirmationDialog
 
 
@@ -54,15 +65,15 @@ func _build_screens() -> void:
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 12)
 	margins.add_child(root)
-	var heading := Label.new()
-	heading.text = "CAMPAIGN"
-	heading.add_theme_font_size_override("font_size", 15)
-	heading.add_theme_color_override("font_color", ACCENT)
-	root.add_child(heading)
-	var title := Label.new()
-	title.text = "Choose your roster"
-	title.add_theme_font_size_override("font_size", 34)
-	root.add_child(title)
+	_campaign_heading = Label.new()
+	_campaign_heading.text = "CAMPAIGN"
+	_campaign_heading.add_theme_font_size_override("font_size", 15)
+	_campaign_heading.add_theme_color_override("font_color", ACCENT)
+	root.add_child(_campaign_heading)
+	_screen_title = Label.new()
+	_screen_title.text = "Choose your roster"
+	_screen_title.add_theme_font_size_override("font_size", 34)
+	root.add_child(_screen_title)
 	_slot_screen = VBoxContainer.new()
 	_slot_screen.add_theme_constant_override("separation", 12)
 	root.add_child(_slot_screen)
@@ -79,6 +90,8 @@ func _build_screens() -> void:
 	_draft_screen.add_child(_pick_title)
 	_candidate_scroll = ScrollContainer.new()
 	_candidate_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_candidate_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_candidate_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_draft_screen.add_child(_candidate_scroll)
 	var candidates := HBoxContainer.new()
 	candidates.add_theme_constant_override("separation", 18)
@@ -86,11 +99,11 @@ func _build_screens() -> void:
 	_candidate_scroll.add_child(candidates)
 	for index: int in 2:
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(380, 350)
+		button.custom_minimum_size = Vector2(380, 320)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.pressed.connect(_choose.bind(index))
+		_build_candidate_card(button)
 		candidates.add_child(button)
 		_candidate_buttons.append(button)
 	var cancel := Button.new()
@@ -109,6 +122,8 @@ func _build_screens() -> void:
 
 
 func _show_slots() -> void:
+	_campaign_heading.show()
+	_screen_title.show()
 	_slot_screen.show()
 	_back.show()
 	_draft_screen.hide()
@@ -180,8 +195,11 @@ func _start_new_slot(slot: int) -> void:
 	_run.begin_draft()
 	_slot_screen.hide()
 	_back.hide()
+	_campaign_heading.hide()
+	_screen_title.hide()
 	_draft_screen.show()
 	_show_pick()
+	_candidate_buttons[0].grab_focus()
 
 
 func _show_pick() -> void:
@@ -201,7 +219,7 @@ func _show_pick() -> void:
 	var candidates: Array = pick.get("candidates", [])
 	for index: int in 2:
 		var candidate: Dictionary = candidates[index]
-		_candidate_buttons[index].text = _describe_candidate(candidate)
+		_update_candidate_card(_candidate_buttons[index], candidate)
 		_candidate_buttons[index].disabled = false
 	_status.text = "Choose one player."
 
@@ -209,6 +227,8 @@ func _show_pick() -> void:
 func _show_checkpoint() -> void:
 	_slot_screen.hide()
 	_back.hide()
+	_campaign_heading.hide()
+	_screen_title.hide()
 	_draft_screen.show()
 	_pick_title.text = "Pre-match checkpoint saved  ·  Slot %d" % (_slot + 1)
 	_candidate_scroll.hide()
@@ -232,16 +252,116 @@ func _cancel_draft() -> void:
 	_show_slots()
 
 
-func _describe_candidate(candidate: Dictionary) -> String:
+func _build_candidate_card(button: Button) -> void:
+	button.add_theme_stylebox_override("hover", _box(Color("#342b2a"), ACCENT))
+	button.add_theme_stylebox_override("pressed", _box(Color("#3d302d"), ACCENT))
+	var margins := MarginContainer.new()
+	margins.name = "CardMargins"
+	margins.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margins.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(margins)
+	for side: String in ["left", "right", "top", "bottom"]:
+		margins.add_theme_constant_override("margin_" + side, 12)
+	var content := VBoxContainer.new()
+	content.name = "CardContent"
+	content.add_theme_constant_override("separation", 3)
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margins.add_child(content)
+	var identity := HBoxContainer.new()
+	identity.name = "Identity"
+	identity.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(identity)
+	var player_name_label := Label.new()
+	player_name_label.name = "PlayerName"
+	player_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	player_name_label.clip_text = true
+	player_name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	identity.add_child(player_name_label)
+	var overall_label := Label.new()
+	overall_label.name = "Overall"
+	overall_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	identity.add_child(overall_label)
+	player_name_label.add_theme_font_size_override("font_size", 21)
+	overall_label.add_theme_font_size_override("font_size", 17)
+	overall_label.add_theme_color_override("font_color", ACCENT)
+	var details_row := HBoxContainer.new()
+	details_row.name = "DetailsRow"
+	details_row.add_theme_constant_override("separation", 12)
+	details_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(details_row)
+	var details_label := Label.new()
+	details_label.name = "Details"
+	details_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	details_row.add_child(details_label)
+	var ability_label := Label.new()
+	ability_label.name = "Ability"
+	ability_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ability_label.clip_text = true
+	ability_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	details_row.add_child(ability_label)
+	var look_label := Label.new()
+	look_label.name = "Look"
+	look_label.add_theme_font_size_override("font_size", 14)
+	look_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(look_label)
+	var grid := GridContainer.new()
+	grid.name = "StatGrid"
+	grid.columns = 2
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 1)
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(grid)
+	var stat_labels: Array[Label] = []
+	for group: Array in STAT_GROUPS:
+		var heading := Label.new()
+		heading.text = str(group[0])
+		heading.custom_minimum_size.x = 90
+		heading.add_theme_font_size_override("font_size", 12)
+		heading.add_theme_color_override("font_color", INK)
+		heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		grid.add_child(heading)
+		var values := HFlowContainer.new()
+		values.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		values.add_theme_constant_override("h_separation", 8)
+		values.add_theme_constant_override("v_separation", 0)
+		values.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		grid.add_child(values)
+		for stat_index: int in group[1]:
+			var stat_label := Label.new()
+			stat_label.name = "Stat_%d" % stat_index
+			stat_label.add_theme_font_size_override("font_size", 11)
+			stat_label.add_theme_color_override("font_color", MUTED)
+			stat_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			values.add_child(stat_label)
+			stat_labels.append(stat_label)
+	_candidate_card_parts.append({"name": player_name_label, "details": details_label,
+		"ability": ability_label, "overall": overall_label,
+		"look": look_label, "grid": grid, "stats": stat_labels})
+
+
+func _update_candidate_card(button: Button, candidate: Dictionary) -> void:
 	var position := int(candidate.get("position", 0))
 	var stats: Dictionary = candidate.get("stats", {})
-	var stat_lines := PackedStringArray()
-	for index: int in STAT_LABELS.size():
-		stat_lines.append("%s %s" % [STAT_LABELS[index], stats.get(str(index), 50)])
+	var parts: Dictionary = _candidate_card_parts[_candidate_buttons.find(button)]
+	var overall := 0
+	for value: Variant in stats.values():
+		overall += int(value)
+	(parts.name as Label).text = str(candidate.get("display_name", "Player"))
+	(parts.details as Label).text = "Position  %s" % POSITIONS[position]
+	(parts.ability as Label).text = "Ability  %s" % ABILITIES[position]
 	var look: Dictionary = candidate.get("appearance", {})
-	return "%s  ·  %s\n%s\n\n%s\n\nLook: %s / %s / %s" % [
-		candidate.get("display_name", "Player"), POSITIONS[position], ABILITIES[position],
-		"  ·  ".join(stat_lines), look.get("skin", ""), look.get("hair", ""), look.get("shoes", "")]
+	(parts.look as Label).text = "Look  %s / %s / %s" % [look.get("skin", ""),
+		look.get("hair", ""), look.get("shoes", "")]
+	# Overall is the rounded arithmetic mean of these 18 displayed 0–99 attributes.
+	(parts.overall as Label).text = "OVERALL  %d" % roundi(float(overall) / STAT_LABELS.size())
+	var stat_labels: Array = parts.stats
+	var label_index := 0
+	for group_index: int in STAT_GROUPS.size():
+		var group: Array = STAT_GROUPS[group_index]
+		for stat_index: int in group[1]:
+			stat_labels[label_index].text = "%s %d" % [STAT_SHORT_LABELS[stat_index], int(stats.get(str(stat_index), 50))]
+			label_index += 1
 
 
 func _make_theme() -> Theme:
@@ -264,8 +384,8 @@ func _box(fill: Color, border: Color) -> StyleBoxFlat:
 	style.bg_color = fill
 	style.border_color = border
 	style.set_border_width_all(1)
-	style.content_margin_left = 20
-	style.content_margin_right = 20
-	style.content_margin_top = 16
-	style.content_margin_bottom = 16
+	style.content_margin_left = 14
+	style.content_margin_right = 14
+	style.content_margin_top = 10
+	style.content_margin_bottom = 10
 	return style
