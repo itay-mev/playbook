@@ -22,6 +22,8 @@ enum Motion { NONE, DRIVE, CORNER, RUNOUT, TRAIL, HANDOFF, POP, POST_ENTRY, FADE
 @export var tags: Array[StringName] = []
 ## Traits that can provide the extra authorization to call this play.
 @export var trait_unlock_ids: Array[StringName] = []
+## Role whose player must carry an unlocking trait; empty means the acting player.
+@export var trait_unlock_role: StringName = &"actor"
 @export var previous_play_tag: StringName
 @export_range(0.0, 1.0) var chain_make_bonus: float = 0.0
 @export var is_heat_check: bool = false

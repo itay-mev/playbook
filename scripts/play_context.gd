@@ -8,6 +8,7 @@ enum IllegalReason {
 	RECEIVER_NOT_SPACED, NO_HELP_READ, PASSING_LANE_CLOSED, WRONG_RETURN_TARGET,
 	INSUFFICIENT_HEAT, INSUFFICIENT_CALLS, NO_TRANSITION, RECEIVER_NOT_IN_POST,
 	PG_ALREADY_HAS_BALL, NO_AVAILABLE_PG, HANDOFF_TOO_LATE,
+	TRAIT_REQUIRED,
 }
 
 var play: Play
@@ -49,6 +50,8 @@ var skill_heat_on_make: int = 0
 var skill_ignore_exhaustion: Dictionary[Player, bool] = {}
 var skill_half_exhaustion: Dictionary[Player, bool] = {}
 var skill_open_shot: bool = false
+## Human-readable notes for trait effects that altered this safe preview.
+var trait_effect_notes: PackedStringArray = []
 
 
 func _init(called_play: Play = null) -> void:

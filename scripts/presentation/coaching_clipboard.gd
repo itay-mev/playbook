@@ -234,6 +234,8 @@ func _trait_play_annotation(offer: GameState.CallOffer) -> String:
 	if offer == null or offer.play == null or offer.participant == null:
 		return ""
 	var notes := PackedStringArray()
+	if offer.preview != null and not offer.preview.trait_effect_notes.is_empty():
+		notes.append("Active trait effects: " + "; ".join(offer.preview.trait_effect_notes))
 	for trait: PlayerTrait in offer.participant.traits:
 		if trait == null:
 			continue

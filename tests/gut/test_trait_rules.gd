@@ -86,7 +86,7 @@ func test_every_catalogued_trait_has_the_authored_upside_and_drawback_numbers() 
 			[&"team_heat_gain", 1.0, &"flashy_make"]],
 			[[&"turnover_chance_multiplier", 2.0, &"flashy_play"],
 			[&"opponent_transition", 1.0, &"flashy_miss"]]],
-		&"enforcer": [[[&"opponent_make_multiplier", 0.85, &"matched_scoring_play"]],
+		&"enforcer": [[[&"make_penalty", -0.15, &"matched_scoring_play"]],
 			[[&"foul_chance_multiplier", 2.0, &"foul_check"],
 			[&"foul_limit", 5.0, &"foul_trouble"]]],
 		&"silent_assassin": [[[&"make_bonus", 0.15, &"late_close_game_shot"]],
@@ -129,3 +129,18 @@ func test_unlock_and_effect_queries_are_additive_and_do_not_mutate_catalog() -> 
 		TraitRules.effects_for_trigger([trait], &"aggressive_finish")[0].get("value"), 0.15,
 		0.0001, "Callers cannot mutate authored trait data through query results.",
 	)
+
+
+func test_play_unlock_checks_the_required_player_role_instead_of_any_teammate() -> void:
+	var trait := TraitRules.find_trait(&"hot_headed")
+	var play := Play.new()
+	play.trait_unlock_ids = [&"hot_headed"]
+	play.trait_unlock_role = &"shooter"
+	var context := PlayContext.new(play)
+	var carrier := Player.new()
+	carrier.traits = [trait]
+	context.actor = Player.new()
+	context.shooter = carrier
+	assert_true(TraitRules.is_play_eligible_for_context(context))
+	play.trait_unlock_role = &"actor"
+	assert_false(TraitRules.is_play_eligible_for_context(context))

@@ -60,6 +60,20 @@ static func is_play_eligible_for_player(player: Player, play: Play) -> bool:
 	return player != null and is_play_eligible(player.traits, play)
 
 
+static func is_play_eligible_for_context(context: PlayContext) -> bool:
+	if context == null or context.play == null or context.play.trait_unlock_ids.is_empty():
+		return true
+	var qualifying_player: Player
+	match context.play.trait_unlock_role:
+		&"handler": qualifying_player = context.handler
+		&"shooter": qualifying_player = context.shooter
+		&"passer": qualifying_player = context.passer
+		&"receiver": qualifying_player = context.receiver
+		&"defender": qualifying_player = context.defender
+		_: qualifying_player = context.actor
+	return is_play_eligible_for_player(qualifying_player, context.play)
+
+
 static func effects_for_trigger(
 	traits: Array[PlayerTrait], trigger: StringName,
 ) -> Array[Dictionary]:
