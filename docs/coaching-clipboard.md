@@ -2,7 +2,7 @@
 
 Move the pointer onto the spring clamp at the bottom of the court, or focus it with Tab and press Enter or Space. The clipboard slides over the floor. Moving the pointer away retracts the hover preview. Click the clamp to hold the clipboard open or to close it once held.
 
-Each diagram shows an affordable play with at least one legal assignment. Select a diagram to see the play description, effective cost, eligible participants, and make chance for a shot. Pass to PG uses the same list and Call Play action. End Possession is available when the list is empty. The clipboard retracts while the court plays back an accepted call and returns for the next home decision.
+Each diagram shows an affordable play with at least one legal assignment. Select a diagram to see the play description, effective cost, eligible participants, and make chance for a shot. Pass to PG uses the same list and Call Play action. When no legal call remains, the live match automatically ends the possession and plays back the standard turnover and handoff events. The clipboard retracts while the court plays back an accepted call and returns for the next home decision.
 
 The live scoreboard uses the Home and Away labels, colored by each kit’s trim.
 

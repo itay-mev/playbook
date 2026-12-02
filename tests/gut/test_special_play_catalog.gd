@@ -22,6 +22,27 @@ func test_catalog_defines_all_fifteen_specials_and_keeps_reaction_and_passive_di
 		assert_eq(SpecialPlayCatalog.find_play(play_id).special_mode, "card", str(play_id))
 
 
+func test_audible_is_offered_only_when_it_can_discard_and_replace_a_card() -> void:
+	var coach := _player_with_trait(&"coach_on_the_floor")
+	var ordinary := load("res://resources/plays/isolation_drive.tres") as Play
+	var audible := SpecialPlayCatalog.find_play(&"audible")
+	var game := _game([coach], ordinary)
+	game._hand = [audible]
+	game._draw_piles[GameState.Side.PLAYER].clear()
+	game._draw_piles[GameState.Side.PLAYER].append(ordinary)
+
+	assert_false(game.can_use_audible(0))
+	assert_false(_offers_play(game, &"audible"))
+	assert_false(game.use_audible(0, 0))
+
+	game._hand = [audible, ordinary]
+	assert_true(game.can_use_audible(0, 1))
+	assert_true(_offers_play(game, &"audible"))
+	assert_true(game.use_audible(0, 1))
+	assert_eq(game.hand.size(), 1)
+	assert_eq(game.hand[0], ordinary)
+
+
 func test_roster_unlocks_add_one_card_per_unique_special_and_preserve_logo_three() -> void:
 	var hot_headed := Player.new()
 	hot_headed.traits = [TraitRules.find_trait(&"hot_headed")]
@@ -195,3 +216,10 @@ func _game(players: Array[Player], play: Play, opponents: Array[Player] = []) ->
 	var deck := Deck.new()
 	deck.plays = [play]
 	return GameState.new(players, deck, 2, 19, null, opponents, false, 1)
+
+
+func _offers_play(game: GameState, play_id: StringName) -> bool:
+	for offer: GameState.CallOffer in game.get_legal_call_offers():
+		if offer.play.id == play_id:
+			return true
+	return false

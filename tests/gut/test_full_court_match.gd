@@ -81,11 +81,10 @@ func test_playback_stops_at_each_quarter_break_until_the_roster_panel_continues(
 	var game: GameState = match_scene.game
 	var court: CourtView = match_scene.get_node("%Court")
 	var panel: RosterPanel = match_scene._roster_panel
-	var end_possession: Button = match_scene.get_node("%EndPossession")
 
 	for completed_quarter: int in range(1, game.quarter_count + 1):
 		for _possession: int in game.possessions_per_side_per_quarter:
-			end_possession.pressed.emit()
+			_force_no_legal_player_calls(match_scene)
 			_finish_playback(court)
 		if completed_quarter == game.quarter_count:
 			assert_true(game.is_final)
@@ -95,7 +94,7 @@ func test_playback_stops_at_each_quarter_break_until_the_roster_panel_continues(
 		assert_true(panel.is_open)
 		assert_eq(game.quarter, completed_quarter + 1)
 		var held_possession := game.possession_number
-		end_possession.pressed.emit()
+		match_scene._resolve_empty_player_possession()
 		assert_eq(game.possession_number, held_possession)
 		assert_false(court.is_playing())
 		assert_false(match_scene._coach_can_act())
@@ -285,7 +284,6 @@ func test_camera_pans_with_the_same_ten_players_and_keeps_controls_locked() -> v
 	add_child_autofree(match_scene)
 	var court: CourtView = match_scene.get_node("%Court")
 	var arena: FullCourtArena = match_scene._arena
-	var end_possession: Button = match_scene.get_node("%EndPossession")
 	var clipboard: Control = match_scene.get_node("%Clipboard")
 	var markers := match_scene._replay_markers.duplicate() as Dictionary
 	var away_pg := court.get_player(&"PG", CourtPlayer.Team.AWAY)
@@ -303,8 +301,8 @@ func test_camera_pans_with_the_same_ten_players_and_keeps_controls_locked() -> v
 	assert_null(match_scene.find_child("CompareOriginalArt", true, false))
 	assert_false(court.visible)
 
-	end_possession.pressed.emit()
-	assert_true(end_possession.disabled)
+	_force_no_legal_player_calls(match_scene)
+	assert_true(match_scene.get_node("%CallPlay").disabled)
 	assert_false(clipboard.visible)
 	assert_true(match_scene.get_node("%ClipboardTab").disabled)
 	_step(court) # Turnover to away PG.
@@ -326,13 +324,13 @@ func test_camera_pans_with_the_same_ten_players_and_keeps_controls_locked() -> v
 	for marker: CourtPlayer in markers.values():
 		transverse_positions.append(marker.position.x)
 	assert_gt(float(transverse_positions.max()) - float(transverse_positions.min()), 400.0)
-	assert_true(end_possession.disabled)
+	assert_true(match_scene.get_node("%CallPlay").disabled)
 
 	_step(court)
 	assert_eq(court.attack_direction, 1.0)
 	assert_eq(away_pg.position, destination)
 	assert_same(court.ball.handler, away_pg)
-	assert_true(end_possession.disabled)
+	assert_true(match_scene.get_node("%CallPlay").disabled)
 
 
 func test_seeded_match_lands_both_teams_at_their_rims_and_restarts() -> void:
@@ -343,7 +341,6 @@ func test_seeded_match_lands_both_teams_at_their_rims_and_restarts() -> void:
 	var arena: FullCourtArena = match_scene._arena
 	var clipboard: Control = match_scene.get_node("%Clipboard")
 	var call_play: Button = match_scene.get_node("%CallPlay")
-	var end_possession: Button = match_scene.get_node("%EndPossession")
 	var score: Label = match_scene.get_node("%Score")
 	var game: GameState = match_scene.game
 	var away_before_restart := _away_rendering(match_scene)
@@ -393,7 +390,7 @@ func test_seeded_match_lands_both_teams_at_their_rims_and_restarts() -> void:
 			match_scene._roster_panel.continue_requested.emit()
 		match_scene.get_node("%ClipboardTab").pressed.emit()
 		if call_play.disabled:
-			end_possession.pressed.emit()
+			_force_no_legal_player_calls(match_scene)
 		else:
 			call_play.pressed.emit()
 		_finish_playback(court)
@@ -442,7 +439,7 @@ func test_named_buzzer_rebounder_draws_over_people_at_the_same_spot() -> void:
 		away_deck, original.opponent_roster, false)
 	match_scene._bind_replay_rosters()
 
-	match_scene.get_node("%EndPossession").pressed.emit()
+	_force_no_legal_player_calls(match_scene)
 	_step(court) # Turnover.
 	_step(court) # Away formation.
 	_step(court) # Away miss.
@@ -507,7 +504,7 @@ func test_clipboard_opens_and_encloses_legal_controls_at_reference_sizes() -> vo
 		slide.pause()
 		slide.custom_step(0.24)
 		await wait_process_frames(2)
-		for node_name: String in ["PlayDetail", "RoleSummary", "EndPossession", "CallPlay", "Score", "Feedback"]:
+		for node_name: String in ["PlayDetail", "RoleSummary", "CallPlay", "Score", "Feedback"]:
 			var control: Control = match_scene.get_node("%" + node_name)
 			assert_true(bounds.encloses(control.get_global_rect()), node_name)
 		tab.pressed.emit()
@@ -524,6 +521,7 @@ func test_long_clipboard_detail_keeps_actions_visible_and_clickable_at_reference
 		await wait_process_frames(3)
 		var tab: Button = match_scene.get_node("%ClipboardTab")
 		tab.pressed.emit()
+		assert_true(_select_play(match_scene, "Corner Three"))
 		var slide: Tween = match_scene._clipboard._slide
 		slide.pause()
 		slide.custom_step(0.24)
@@ -533,13 +531,20 @@ func test_long_clipboard_detail_keeps_actions_visible_and_clickable_at_reference
 		var bounds := Rect2(Vector2.ZERO, Vector2(viewport_size))
 		var content_scroll: ScrollContainer = match_scene.get_node("%ContentScroll")
 		var call_play: Button = match_scene.get_node("%CallPlay")
-		var end_possession: Button = match_scene.get_node("%EndPossession")
+		var actions: HBoxContainer = match_scene.get_node("OverlayLayer/Overlay/Clipboard/Sheet/Actions")
+		var receiver: OptionButton = match_scene.get_node("%ClipboardParticipant")
 		assert_gt(content_scroll.get_v_scroll_bar().max_value, 0.0)
-		for button: Button in [call_play, end_possession]:
+		assert_eq(actions.size_flags_vertical & Control.SIZE_EXPAND, 0)
+		for button: Button in [call_play]:
 			assert_true(button.is_visible_in_tree())
 			assert_false(button.disabled)
 			assert_eq(button.mouse_filter, Control.MOUSE_FILTER_STOP)
 			assert_true(bounds.encloses(button.get_global_rect()), "action must remain inside %s" % viewport_size)
+		content_scroll.scroll_vertical = int(content_scroll.get_v_scroll_bar().max_value)
+		await wait_process_frames(2)
+		assert_true(Rect2(content_scroll.global_position, content_scroll.size).intersects(
+			receiver.get_global_rect(),
+		), "receiver assignment must remain reachable by scrolling at %s" % viewport_size)
 
 		watch_signals(match_scene._clipboard)
 		var motion := InputEventMouseMotion.new()
@@ -556,6 +561,42 @@ func test_long_clipboard_detail_keeps_actions_visible_and_clickable_at_reference
 		click.pressed = false
 		viewport.push_input(click)
 		assert_signal_emitted(match_scene._clipboard, "play_committed")
+
+
+func test_pick_and_pop_roles_and_receiver_stay_together_above_pinned_actions() -> void:
+	for viewport_size: Vector2i in [Vector2i(1152, 648), Vector2i(960, 540)]:
+		var viewport := SubViewport.new()
+		viewport.size = viewport_size
+		add_child_autofree(viewport)
+		var match_scene := Match.instantiate()
+		viewport.add_child(match_scene)
+		await wait_process_frames(3)
+		var game: GameState = match_scene.game
+		game._hand = [load("res://resources/plays/pick_and_pop.tres") as Play]
+		game._play_calls = GameState.CALLS_PER_POSSESSION
+		match_scene._refresh()
+		match_scene.get_node("%ClipboardTab").pressed.emit()
+		assert_true(_select_play(match_scene, "Pick and Pop"))
+		var partner: OptionButton = match_scene.get_node("%ClipboardPartner")
+		var roles: Label = match_scene.get_node("%RoleSummary")
+		var center: Player = game.roster[Player.Position.C]
+		var center_option := -1
+		for option_index in partner.item_count:
+			var offer := partner.get_item_metadata(option_index) as GameState.CallOffer
+			if offer.partner == center:
+				center_option = option_index
+				break
+		assert_gte(center_option, 0)
+		partner.select(center_option)
+		partner.item_selected.emit(center_option)
+		var scroll: ScrollContainer = match_scene.get_node("%ContentScroll")
+		scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+		await wait_process_frames(2)
+		var scroll_rect := Rect2(scroll.global_position, scroll.size)
+		assert_true(scroll_rect.encloses(roles.get_global_rect()), "role block clips at %s" % viewport_size)
+		assert_true(scroll_rect.encloses(partner.get_global_rect()), "screener/receiver control clips at %s" % viewport_size)
+		var call_play: Button = match_scene.get_node("%CallPlay")
+		assert_true(Rect2(Vector2.ZERO, Vector2(viewport_size)).encloses(call_play.get_global_rect()))
 
 
 func test_clipboard_role_choices_follow_post_entry_and_pick_and_pop_assignments() -> void:
@@ -618,17 +659,65 @@ func _option_index_for_player(options: OptionButton, player: Player) -> int:
 	return -1
 
 
-func test_empty_clipboard_keeps_end_possession_available() -> void:
+func test_empty_clipboard_auto_hands_off_without_a_manual_action() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
-	var empty_offers: Array[GameState.CallOffer] = []
-	match_scene._clipboard.present(empty_offers, 0, match_scene._starter_label)
-	match_scene.get_node("%ClipboardTab").pressed.emit()
+	var court: CourtView = match_scene.get_node("%Court")
+	var game: GameState = match_scene.game
+	game._hand.clear()
+	game._situational_plays.clear()
+	game._play_calls = 0
+	match_scene._refresh()
 	assert_string_contains(match_scene.get_node("%PlayDetail").text, "No legal calls")
 	assert_eq(match_scene.get_node("%PlayTiles").get_child_count(), 0)
 	assert_true(match_scene.get_node("%CallPlay").disabled)
-	assert_false(match_scene.get_node("%EndPossession").disabled)
-	assert_true(match_scene.get_node("%EndPossession").is_visible_in_tree())
+	match_scene._resolve_empty_player_possession()
+	assert_null(match_scene.get_node_or_null("%SheetTitle"))
+	assert_null(match_scene.get_node_or_null("%EndPossession"))
+	assert_eq(match_scene._playing_event.kind, GameState.EventKind.TURNOVER)
+	assert_eq(match_scene._playing_event.reason, GameState.EndReason.NO_LEGAL_CALL)
+	_finish_playback(court)
+	assert_eq(game.possession_number, 2)
+	assert_eq(game.active_side, GameState.Side.PLAYER)
+
+
+func test_last_legal_setup_auto_hands_off_once_after_replay() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var court: CourtView = match_scene.get_node("%Court")
+	var game: GameState = match_scene.game
+	var setup := (load("res://resources/plays/pick_and_roll.tres") as Play).duplicate() as Play
+	setup.call_cost = 2
+	game._hand = [setup]
+	game._situational_plays.clear()
+	game._play_calls = 1
+	match_scene._refresh()
+	assert_true(_select_play(match_scene, "Pick and Roll"))
+	var replayed_events: Array[Array] = []
+	court.beat_started.connect(func(beat: Timeline.Beat) -> void:
+		var event: GameState.PossessionEvent = match_scene._playing_event
+		replayed_events.append([beat.action, event.kind, event.side, event.reason])
+	)
+	match_scene.get_node("%CallPlay").pressed.emit()
+	assert_eq(game.play_calls, 0)
+	_finish_playback(court)
+
+	var automatic_turnovers := 0
+	for replayed: Array in replayed_events:
+		if replayed[1] != GameState.EventKind.TURNOVER:
+			continue
+		if replayed[2] != GameState.Side.OPPONENT:
+			continue
+		if replayed[3] == GameState.EndReason.NO_LEGAL_CALL:
+			automatic_turnovers += 1
+	assert_eq(automatic_turnovers, 1)
+	var replayed_setup := false
+	for replayed: Array in replayed_events:
+		if replayed[0] == Timeline.Action.SCREEN:
+			replayed_setup = true
+	assert_true(replayed_setup)
+	assert_eq(game.possession_number, 2)
+	assert_eq(game.active_side, GameState.Side.PLAYER)
 
 
 func test_heat_aura_appears_on_the_scoring_player_and_clears_on_heat_check() -> void:
@@ -740,15 +829,23 @@ func _away_rendering(match_scene: Node) -> Dictionary:
 
 func _play_away_possession(match_scene: Node) -> Array:
 	var court: CourtView = match_scene.get_node("%Court")
-	var end_possession: Button = match_scene.get_node("%EndPossession")
 	var replay_beats: Array = []
 	court.beat_started.connect(func(beat: Timeline.Beat) -> void:
 		replay_beats.append([beat.action, beat.team, beat.actor, beat.receiver, beat.shot_result, beat.points])
 	)
-	end_possession.pressed.emit()
+	_force_no_legal_player_calls(match_scene)
 	_finish_playback(court)
 	assert_false(replay_beats.is_empty())
 	return [match_scene.game.opponent_score, match_scene.game.possession_number, replay_beats]
+
+
+func _force_no_legal_player_calls(match_scene: Node) -> void:
+	var game: GameState = match_scene.game
+	game._hand.clear()
+	game._possession_participants.assign(game.roster)
+	game._play_calls = 0
+	match_scene._refresh()
+	match_scene._resolve_empty_player_possession()
 
 
 func _step(court: CourtView, seconds: float = 5.0) -> void:
