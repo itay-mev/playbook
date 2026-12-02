@@ -2,6 +2,8 @@ extends Control
 ## Owns the drawer and the coach's selection from GameState's legal assignments.
 
 signal play_committed(offer: GameState.CallOffer)
+signal audible_requested(audible_hand_index: int, discard_hand_index: int)
+signal hard_foul_toggle_requested
 
 const Diagram := preload("res://scripts/presentation/play_diagram.gd")
 const BOARD_WIDTH := 720.0
@@ -26,6 +28,8 @@ const GOLD := Color("#c08a4b")
 @onready var _partner: OptionButton = %ClipboardPartner
 @onready var _submit: Button = %CallPlay
 @onready var _end: Button = %EndPossession
+@onready var _audible_discard: OptionButton = %AudibleDiscard
+@onready var _hard_foul: Button = %HardFoulToggle
 
 var _groups: Array[Array] = []
 var _buttons: Array[Button] = []
@@ -48,6 +52,9 @@ func _ready() -> void:
 	_participant.item_selected.connect(_select_participant)
 	_partner.item_selected.connect(_select_partner)
 	_submit.pressed.connect(_commit)
+	_audible_discard.hide()
+	_hard_foul.pressed.connect(func() -> void: hard_foul_toggle_requested.emit())
+	_hard_foul.hide()
 	(get_parent() as Control).resized.connect(_fit)
 	_sheet.hide()
 	hide()
@@ -85,8 +92,17 @@ func focus_entry() -> void:
 		_tab.grab_focus()
 
 
-func present(offers: Array[GameState.CallOffer], selection: int, player_label: Callable) -> void:
+func present(
+	offers: Array[GameState.CallOffer], selection: int, player_label: Callable,
+	hand: Array[Play] = [],
+) -> void:
 	_player_label = player_label
+	_audible_discard.clear()
+	for hand_index: int in hand.size():
+		if hand[hand_index] == null or hand[hand_index].special_effect == &"audible":
+			continue
+		_audible_discard.add_item("Discard %s" % hand[hand_index].display_name)
+		_audible_discard.set_item_metadata(_audible_discard.item_count - 1, hand_index)
 	for child in _tiles.get_children():
 		_tiles.remove_child(child)
 		child.queue_free()
@@ -128,6 +144,12 @@ func present(offers: Array[GameState.CallOffer], selection: int, player_label: C
 			break
 	_buttons[group_index].set_pressed_no_signal(true)
 	_select_group(group_index)
+
+
+func set_hard_foul_option(available: bool, armed: bool) -> void:
+	_hard_foul.visible = available
+	_hard_foul.disabled = not _active or not available
+	_hard_foul.text = "Disarm Hard Foul" if armed else "Arm Hard Foul"
 
 
 func _make_tile(offer: GameState.CallOffer, group: ButtonGroup) -> Button:
@@ -188,7 +210,15 @@ func _select_participant(index: int) -> void:
 	_partner.clear()
 	for offer: GameState.CallOffer in _groups[_selected_group]:
 		if offer.participant == player:
-			_partner.add_item(_choice_label("Screener", offer.partner))
+			var role := "Receiver" if offer.special_variant == &"no_look" else "Shooter"
+			var label := _choice_label(role, offer.participant)
+			if offer.special_variant == &"no_look":
+				label += " · No-look pass"
+			elif offer.special_variant == &"alley_oop":
+				label += " · Alley-oop"
+			elif offer.special_variant == &"three":
+				label += " · Three-pointer"
+			_partner.add_item(label)
 			_partner.set_item_metadata(_partner.item_count - 1, offer)
 	_partner.visible = _partner.item_count > 1
 	_partner.select(0)
@@ -201,14 +231,19 @@ func _select_partner(index: int) -> void:
 	_offer = _partner.get_item_metadata(index) as GameState.CallOffer
 	if _offer == null:
 		return
+	var audible := _offer.play.special_effect == &"audible"
+	_audible_discard.visible = audible and _audible_discard.item_count > 0
+	_submit.text = "Use Audible" if audible else "Call Play"
+	_submit.disabled = not _active or (audible and _audible_discard.item_count == 0)
 	_detail.text = _offer.description + _trait_play_annotation(_offer)
+	_detail.tooltip_text = _trait_play_details(_offer)
 	_cost.text = "%d Play Call%s" % [_offer.cost, "" if _offer.cost == 1 else "s"]
 	if _offer.make_percentage >= 0:
 		_cost.text += "  ·  %d%% make chance" % _offer.make_percentage
 	if _offer.play.grants_next_possession_call:
 		_cost.text += "  ·  +1 next possession"
 	_role_summary.text = "  ·  ".join(_offer.role_labels)
-	_submit.disabled = not _active
+	_submit.disabled = not _active or (audible and _audible_discard.item_count == 0)
 
 
 func _participant_role(offer: GameState.CallOffer) -> String:
@@ -216,6 +251,8 @@ func _participant_role(offer: GameState.CallOffer) -> String:
 		return "New handler"
 	if offer.play.court_roles == Play.CourtRoles.PASS:
 		return "Receiver"
+	if offer.play.special_effect == &"captains_huddle":
+		return "Leader"
 	if offer.participant == offer.preview.handler and offer.play.supports_partner():
 		return "Handler"
 	return "Shooter"
@@ -231,6 +268,24 @@ func _choice_label(role: String, player: Player) -> String:
 
 
 func _trait_play_annotation(offer: GameState.CallOffer) -> String:
+	if offer == null or offer.participant == null:
+		return ""
+	var trait_names := PackedStringArray()
+	var unlocked := false
+	for player_trait: PlayerTrait in offer.participant.traits:
+		if player_trait == null:
+			continue
+		trait_names.append(player_trait.display_name)
+		unlocked = unlocked or offer.play.id in player_trait.unlocked_play_ids
+	if trait_names.is_empty():
+		return ""
+	var annotation := "\nTraits: " + ", ".join(trait_names)
+	if unlocked:
+		annotation += " · Special unlocked"
+	return annotation
+
+
+func _trait_play_details(offer: GameState.CallOffer) -> String:
 	if offer == null or offer.play == null or offer.participant == null:
 		return ""
 	var notes := PackedStringArray()
@@ -239,20 +294,39 @@ func _trait_play_annotation(offer: GameState.CallOffer) -> String:
 	for player_trait: PlayerTrait in offer.participant.traits:
 		if player_trait == null:
 			continue
-		var unlocked_names: PackedStringArray = player_trait.unlocked_play_names
+		var unlocked_names: PackedStringArray = []
+		var reactions: PackedStringArray = []
+		var passives: PackedStringArray = []
+		for play_id: StringName in player_trait.unlocked_play_ids:
+			var special := SpecialPlayCatalog.find_play(play_id)
+			if special == null and play_id == SpecialPlayCatalog.LOGO_THREE_UNLOCK:
+				special = load("res://resources/plays/logo_three.tres") as Play
+			if special == null:
+				continue
+			match special.special_mode:
+				"reaction": reactions.append(special.display_name)
+				"passive": passives.append(special.display_name)
+				_: unlocked_names.append(special.display_name)
 		var locked_names: PackedStringArray = []
 		for special_name: String in TraitRules.all_special_play_names():
-			if special_name not in unlocked_names:
+			if special_name not in unlocked_names and special_name not in reactions \
+				and special_name not in passives:
 				locked_names.append(special_name)
 		notes.append("%s: %s" % [player_trait.display_name, player_trait.draft_copy])
-		notes.append("Planned special plays (not available yet): %s" % ", ".join(unlocked_names))
-		notes.append("Other planned specials (not available yet): %s" % ", ".join(locked_names))
+		if not unlocked_names.is_empty():
+			notes.append("Unlocked special cards: %s" % ", ".join(unlocked_names))
+		if not reactions.is_empty():
+			notes.append("Defensive reactions: %s" % ", ".join(reactions))
+		if not passives.is_empty():
+			notes.append("Active passives: %s" % ", ".join(passives))
+		if not locked_names.is_empty():
+			notes.append("Other locked specials: %s" % ", ".join(locked_names))
 		if offer.play.id in player_trait.unlocked_play_ids:
 			notes.append("This planned special belongs to %s." % player_trait.display_name)
 		elif not offer.play.trait_unlock_ids.is_empty() and player_trait.id not in offer.play.trait_unlock_ids:
 			var required := TraitRules.find_trait(offer.play.trait_unlock_ids[0])
 			if required != null:
-				notes.append("Planned for %s players; this special is not implemented yet." % required.display_name)
+				notes.append("Requires an active %s player." % required.display_name)
 		for tag: StringName in offer.play.tags:
 			for effect: Dictionary in player_trait.drawback_effects:
 				if effect.get("trigger", &"") == tag:
@@ -262,6 +336,14 @@ func _trait_play_annotation(offer: GameState.CallOffer) -> String:
 
 func _commit() -> void:
 	if _active and _open and _offer != null:
+		if _offer.play.special_effect == &"audible":
+			if _audible_discard.item_count == 0:
+				return
+			audible_requested.emit(
+				_offer.hand_index,
+				int(_audible_discard.get_item_metadata(_audible_discard.selected)),
+			)
+			return
 		play_committed.emit(_offer)
 
 

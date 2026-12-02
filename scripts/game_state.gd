@@ -88,6 +88,7 @@ class CallOffer extends RefCounted:
 	var role_labels: PackedStringArray = []
 	var cost: int
 	var make_percentage: int = -1
+	var special_variant: StringName = &""
 	var _owner_id: int
 	var _revision: int
 
@@ -199,6 +200,10 @@ var _pg_handoff: Play
 var _situational_plays: Array[Play] = []
 var _call_revision: int = 0
 var _called_play_ids: Dictionary[StringName, bool] = {}
+var _captains_huddle_used: Dictionary[Player, bool] = {}
+var _instant_offense_available: Dictionary[Player, bool] = {}
+var _armed_hard_foul: Player
+var _highlight_reel_pending := false
 
 
 func _init(
@@ -228,10 +233,17 @@ func _init(
 			_opponent_roster.append(player)
 			_opponent_conditions[player] = PlayerCondition.new(player)
 	deck = starting_deck.plays.duplicate()
+	var player_team := roster.duplicate()
+	player_team.append_array(_bench_roster)
+	for special: Play in SpecialPlayCatalog.plays_unlocked_by(player_team, deck):
+		deck.append(special)
 	_draw_piles.append(deck.duplicate())
 	if opponent_deck == null:
 		opponent_deck = starting_deck
-	_draw_piles.append(opponent_deck.plays.duplicate())
+	var opponent_plays := opponent_deck.plays.duplicate()
+	for special: Play in SpecialPlayCatalog.plays_unlocked_by(_opponent_roster, opponent_plays):
+		opponent_plays.append(special)
+	_draw_piles.append(opponent_plays)
 	_quarter_count = maxi(scheduled_quarters, 1)
 	_possessions_per_side_per_quarter = maxi(possession_limit, 1)
 	_remaining_possessions = possessions_per_side * 2
@@ -284,6 +296,8 @@ func exchange_roster_players(starter_index: int, bench_index: int) -> bool:
 		outgoing_condition = PlayerCondition.new(outgoing)
 	outgoing_condition.spark_plug_bonus_pending = false
 	incoming_condition.spark_plug_bonus_pending = incoming.has_trait(&"spark_plug")
+	_instant_offense_available[incoming] = incoming.has_trait(&"spark_plug")
+	_instant_offense_available.erase(outgoing)
 	_player_conditions[incoming] = incoming_condition
 	_bench_conditions[outgoing] = outgoing_condition
 	return true
@@ -401,7 +415,9 @@ func resolve_offer(offer: CallOffer) -> CallOutcome:
 	if offer.hand_index >= 0:
 		if offer.hand_index >= _hand.size() or _hand[offer.hand_index] != offer.play:
 			return outcome
-		context = _preview_play_matchup(offer.play, offer.participant, offer.partner)
+		context = _preview_play_matchup(
+			offer.play, offer.participant, offer.partner, offer.special_variant,
+		)
 	elif offer.play == _pg_handoff:
 		context = preview_pg_handoff()
 		if context.receiver != offer.participant:
@@ -445,8 +461,18 @@ func _append_play_offers(
 		participants = [ball_handler]
 	for participant in participants:
 		if play.court_roles not in [Play.CourtRoles.SCREEN, Play.CourtRoles.SCREEN_TO_SHOOTER]:
-			var preview := _preview_play_matchup(play, participant, null)
+			var variant: StringName = &"alley_oop" if play.special_effect == &"highlight_reel" else &""
+			var preview := _preview_play_matchup(play, participant, null, variant)
 			_append_offer(offers, hand_index, participant, null, preview)
+			if play.special_effect == &"highlight_reel":
+				var pass_preview := _preview_play_matchup(play, participant, null, &"no_look")
+				_append_offer(offers, hand_index, participant, null, pass_preview)
+			elif play.special_effect == &"instant_offense":
+				var three_preview := _preview_play_matchup(play, participant, null, &"three")
+				_append_offer(offers, hand_index, participant, null, three_preview)
+		elif play.special_effect == &"bully_ball":
+			var unassisted := _preview_play_matchup(play, participant, null)
+			_append_offer(offers, hand_index, participant, null, unassisted)
 		if play.supports_partner():
 			for partner in available:
 				var preview := _preview_play_matchup(play, participant, partner)
@@ -466,10 +492,15 @@ func _append_offer(
 	offer.partner = partner
 	offer.preview = context
 	offer.description = context.play.description
+	offer.special_variant = context.special_variant
 	if offer.description.is_empty():
 		offer.description = "Run this play with the selected players."
 	if hand_index < 0:
 		offer.description += " Available once this possession."
+	if context.special_variant == &"alley_oop":
+		offer.description += " Mode: alley-oop."
+	elif context.special_variant == &"no_look":
+		offer.description += " Mode: no-look pass."
 	offer.cost = context.effective_cost
 	if context.shooter != null:
 		offer.make_percentage = roundi(clampf(context.make_chance, 0.0, 1.0) * 100.0)
@@ -547,14 +578,48 @@ func preview_call(
 	return _preview_play(_hand[hand_index], participant, partner, defender)
 
 
-func _preview_play(play: Play, participant: Player, partner: Player, defender: Player) -> PlayContext:
+func _preview_play(
+	play: Play, participant: Player, partner: Player, defender: Player,
+	special_variant: StringName = &"",
+) -> PlayContext:
 	var context := PlayContext.new(play)
+	if play.special_effect == &"highlight_reel" and special_variant == &"":
+		special_variant = &"alley_oop"
+	context.special_variant = special_variant
 	context.reason = _resolve_roles(context, participant, partner, defender)
 	if context.reason != PlayContext.IllegalReason.NONE:
 		context.call_cost = -1
 		return context
-	if not TraitRules.is_play_eligible_for_context(context):
+	if special_variant == &"no_look":
+		if participant == null or participant == ball_handler:
+			context.reason = PlayContext.IllegalReason.SELF_PASS
+			context.call_cost = -1
+			return context
+		var pass_reason := _pass_illegal_reason(Play.PassLane.NONE, participant)
+		if pass_reason != PlayContext.IllegalReason.NONE:
+			context.reason = pass_reason
+			context.call_cost = -1
+			return context
+		context.handler = ball_handler
+		context.passer = ball_handler
+		context.receiver = participant
+		context.actor = participant
+		context.shooter = null
+	if special_variant == &"three":
+		context.points = 3
+		context.shot_stat = PlayerStats.Stat.THREE_POINT_SHOT
+	var unlock_context_player := context.passer if special_variant == &"no_look" \
+		else context.shooter if play.special_effect == &"highlight_reel" else null
+	var trait_eligible := TraitRules.is_play_eligible_for_context(context)
+	if play.special_effect == &"highlight_reel" and unlock_context_player != null:
+		trait_eligible = TraitRules.is_play_eligible_for_player(unlock_context_player, play)
+	if not trait_eligible:
 		context.reason = PlayContext.IllegalReason.TRAIT_REQUIRED
+		context.call_cost = -1
+		return context
+	var special_reason := _validate_special_play(context)
+	if special_reason != PlayContext.IllegalReason.NONE:
+		context.reason = special_reason
 		context.call_cost = -1
 		return context
 
@@ -610,6 +675,7 @@ func _preview_play(play: Play, participant: Player, partner: Player, defender: P
 	stats_applied = _apply_turnover_stats(context) or stats_applied
 	stats_applied = _apply_rebound_stats(context) or stats_applied
 	stats_applied = _apply_rebounder_skills(context) or stats_applied
+	stats_applied = _apply_special_play_preview(context) or stats_applied
 	if context.prevent_interception:
 		context.turnover_chance = 0.0
 	if context.skill_rebound_bonus > 0.0:
@@ -635,11 +701,89 @@ func _preview_play(play: Play, participant: Player, partner: Player, defender: P
 		context.turnover_chance = clampf(context.turnover_chance, 0.0, 1.0)
 		context.rebound_chance = clampf(context.rebound_chance, 0.0, 1.0)
 		context.block_chance = clampf(context.block_chance, 0.0, 1.0)
+	if play.special_effect == &"workhorse":
+		context.make_chance = 1.0
 
 	context.call_cost = maxi(context.call_cost, 0)
 	if context.call_cost > _play_calls:
 		context.reason = PlayContext.IllegalReason.INSUFFICIENT_CALLS
 	return context
+
+
+func _validate_special_play(context: PlayContext) -> PlayContext.IllegalReason:
+	match context.play.special_effect:
+		&"audible":
+			if not _called_play_ids.is_empty():
+				return PlayContext.IllegalReason.TRAIT_REQUIRED
+		&"captains_huddle":
+			if _captains_huddle_used.get(context.handler, false):
+				return PlayContext.IllegalReason.TRAIT_REQUIRED
+		&"hero_ball":
+			if context.handler != ball_handler or context.actor != ball_handler or context.partner != null:
+				return PlayContext.IllegalReason.WRONG_HANDLER
+		&"second_chance":
+			if _possession.last_offensive_rebounder == null:
+				return PlayContext.IllegalReason.WRONG_PHASE
+			if context.shooter != _possession.last_offensive_rebounder \
+				and _possession.location_of(context.shooter) != PossessionContext.Location.PAINT:
+				return PlayContext.IllegalReason.WRONG_HANDLER
+		&"ice_in_his_veins", &"dagger":
+			if not _is_late_close_game():
+				return PlayContext.IllegalReason.WRONG_PHASE
+		&"instant_offense":
+			var condition: PlayerCondition = _offense_conditions().get(context.shooter)
+			if condition == null or not _instant_offense_available.get(context.shooter, false):
+				return PlayContext.IllegalReason.TRAIT_REQUIRED
+		&"bully_ball":
+			if context.shooter != ball_handler:
+				return PlayContext.IllegalReason.WRONG_HANDLER
+	return PlayContext.IllegalReason.NONE
+
+
+func _apply_special_play_preview(context: PlayContext) -> bool:
+	var applied := false
+	match context.play.special_effect:
+		&"bully_ball":
+			context.make_chance += 0.15
+			context.shooting_foul_chance_bonus = 0.05
+			applied = true
+		&"poster_attempt":
+			context.make_chance += 0.10
+			context.shooting_foul_chance_bonus = 0.10
+			applied = true
+		&"hero_ball":
+			context.make_chance += 0.20
+			context.special_exhaustion_after_attempt = 10
+			applied = true
+		&"second_chance":
+			context.make_chance += 0.15
+			applied = true
+		&"highlight_reel":
+			context.turnover_chance *= 2.0
+			if context.special_variant == &"alley_oop":
+				context.special_heat_on_make += 1
+				context.special_team_heat_on_make = 1
+			applied = true
+		&"dagger":
+			context.special_drain_hottest_opponent = true
+			applied = true
+		&"instant_offense":
+			context.make_chance += 0.20
+			if context.special_variant == &"three":
+				context.points = 3
+				context.shot_stat = PlayerStats.Stat.THREE_POINT_SHOT
+			applied = true
+		&"workhorse":
+			context.make_chance = 1.0
+			applied = true
+	if _highlight_reel_pending and context.play.resolution == Play.Resolution.SHOT \
+		and context.special_variant != &"no_look":
+		context.special_heat_on_make += 1
+		context.special_team_heat_on_make = 1
+		applied = true
+	if applied:
+		context.trait_effect_notes.append(context.play.display_name + " special effect")
+	return applied
 
 
 func _stat(player: Player, stat: PlayerStats.Stat) -> int:
@@ -681,8 +825,8 @@ func _apply_player_skills(context: PlayContext) -> bool:
 	var isolation := &"isolation" in play.tags
 	var pick_roll := &"pick_and_roll" in play.tags \
 		or (_possession.phase == PossessionContext.Phase.SCREEN and _possession.screener != null)
-	var contested_jumper := shot and not _is_paint_shot(play.shot_stat) \
-		and play.shot_stat != PlayerStats.Stat.FREE_THROW
+	var contested_jumper := shot and not _is_paint_shot(context.shot_stat) \
+		and context.shot_stat != PlayerStats.Stat.FREE_THROW
 	var clutch: bool = _remaining_possessions <= 2 and abs(player_score - opponent_score) <= 5
 	var applied := false
 	var players: Array[Player] = [context.actor, context.partner, context.screener,
@@ -701,14 +845,14 @@ func _apply_player_skills(context: PlayContext) -> bool:
 			match skill.skill_id:
 				PlayerSkill.SkillId.SNIPER:
 					if player == shooter and catch_shoot \
-						and play.shot_stat == PlayerStats.Stat.THREE_POINT_SHOT:
+						and context.shot_stat == PlayerStats.Stat.THREE_POINT_SHOT:
 						context.make_chance += bonus
 						applied = true
 						if skill.is_plus:
 							context.skill_heat_on_make += 1
 				PlayerSkill.SkillId.SLASHER:
 					if player == shooter and shot and drive \
-						and play.shot_stat == PlayerStats.Stat.DRIVING_LAYUP:
+					and context.shot_stat == PlayerStats.Stat.DRIVING_LAYUP:
 						context.make_chance += bonus
 						applied = true
 						if skill.is_plus:
@@ -764,7 +908,7 @@ func _apply_player_skills(context: PlayContext) -> bool:
 						if skill.is_plus:
 							context.skill_turnover_on_contested_miss = 0.20
 				PlayerSkill.SkillId.ERASER:
-					if player == context.defender and shot and _is_paint_shot(play.shot_stat):
+					if player == context.defender and shot and _is_paint_shot(context.shot_stat):
 						context.skill_block_bonus += bonus
 						applied = true
 						if skill.is_plus:
@@ -810,7 +954,7 @@ func _apply_player_traits(context: PlayContext) -> bool:
 			)
 			context.trait_effect_notes.append("Ball Hog: +15 percentage points on isolation")
 			applied = true
-		if play.shot_stat == PlayerStats.Stat.THREE_POINT_SHOT and TraitRules.has_effect(
+		if context.shot_stat == PlayerStats.Stat.THREE_POINT_SHOT and TraitRules.has_effect(
 			shooter_traits, &"make_bonus", &"three_point_shot",
 		):
 			context.make_chance += TraitRules.total_effect_value(
@@ -947,6 +1091,26 @@ func _record_heat_gain(
 		condition.heat_fraction = 0.0
 
 
+func _roster_for_side(side: int) -> Array[Player]:
+	return roster if side == Side.PLAYER else _opponent_roster
+
+
+func _drain_hottest_opponent_heat() -> void:
+	var side := _other_side()
+	var target: Player
+	var highest_heat := 0
+	for player: Player in _roster_for_side(side):
+		var candidate: PlayerCondition = _conditions_for(side).get(player)
+		if candidate != null and candidate.heat > highest_heat:
+			highest_heat = candidate.heat
+			target = player
+	if target != null:
+		var condition: PlayerCondition = _conditions_for(side)[target]
+		condition.heat -= 1
+		if condition.heat == 0:
+			condition.heat_fraction = 0.0
+
+
 func _trait_exhaustion_multiplier(player: Player) -> float:
 	var multiplier := TraitRules.effect_multiplier(
 		player.traits, &"exhaustion_multiplier", &"exhaustion_gain",
@@ -980,7 +1144,7 @@ func _apply_shooting_stats(context: PlayContext) -> bool:
 		return false
 
 	var shooter := context.shooter
-	var shot_stat := context.play.shot_stat
+	var shot_stat := context.shot_stat
 	var applied := false
 	var shooting_delta := _stat(shooter, shot_stat) - STAT_NEUTRAL
 	if shooting_delta != 0:
@@ -1023,7 +1187,7 @@ func _apply_contest_stats(context: PlayContext) -> bool:
 	if context.play.resolution != Play.Resolution.SHOT or context.defender == null \
 		or context.shooter == null:
 		return false
-	var shot_stat := context.play.shot_stat
+	var shot_stat := context.shot_stat
 	if shot_stat == PlayerStats.Stat.FREE_THROW:
 		return false
 
@@ -1126,12 +1290,15 @@ func preview_matchup(hand_index: int, participant: Player = null, partner: Playe
 	return _preview_play_matchup(_hand[hand_index], participant, partner)
 
 
-func _preview_play_matchup(play: Play, participant: Player, partner: Player) -> PlayContext:
-	var preview := _preview_play(play, participant, partner, null)
+func _preview_play_matchup(
+	play: Play, participant: Player, partner: Player, special_variant: StringName = &"",
+) -> PlayContext:
+	var preview := _preview_play(play, participant, partner, null, special_variant)
 	if preview.reason != PlayContext.IllegalReason.NONE or play.court_roles == Play.CourtRoles.RESET:
 		return preview
 	var defender := _matchup_defender(preview.actor)
-	return _preview_play(play, participant, partner, defender) if defender != null else preview
+	return _preview_play(play, participant, partner, defender, special_variant) \
+		if defender != null else preview
 
 
 func _resolve_roles(
@@ -1183,6 +1350,8 @@ func _resolve_roles(
 			return PlayContext.IllegalReason.INELIGIBLE_PARTNER
 		context.actor = participant
 		context.partner = partner
+		if play.special_effect == &"bully_ball":
+			context.screener = partner
 		context.handler = participant if participant != null else ball_handler
 	else:
 		context.handler = ball_handler
@@ -1196,11 +1365,11 @@ func _resolve_roles(
 		else:
 			context.actor = participant
 			if play.court_roles in [Play.CourtRoles.SCREEN, Play.CourtRoles.SCREEN_TO_SHOOTER]:
-				if partner == null:
+				if partner == null and play.special_effect != &"bully_ball":
 					partner = _default_screener(ball_handler)
-				if partner == null:
+				if partner == null and play.special_effect != &"bully_ball":
 					return PlayContext.IllegalReason.NO_SCREENER
-				if partner == ball_handler or not _available_offensive_player(partner):
+				if partner != null and (partner == ball_handler or not _available_offensive_player(partner)):
 					return PlayContext.IllegalReason.INELIGIBLE_PARTNER
 				context.screener = partner
 				context.partner = partner
@@ -1303,11 +1472,15 @@ func _resolve_context(
 	if defender != null:
 		_record_participation(defender, context, _conditions_for(_other_side())[defender])
 	_accept_call(context, events)
+	if play.special_effect == &"captains_huddle":
+		_captains_huddle_used[context.handler] = true
+	if play.special_effect == &"instant_offense":
+		_instant_offense_available[context.shooter] = false
 
 	if defender != null and context.turnover_chance > 0.0 and _roll_succeeds(context.turnover_chance):
 		_record_turnover(events, EndReason.FORCED_TURNOVER, defender, play.id)
 		return PlayResult.TURNOVER
-	if play.resolution == Play.Resolution.SETUP:
+	if play.resolution == Play.Resolution.SETUP or context.special_variant == &"no_look":
 		if play.grants_next_possession_call:
 			_bank_next_possession_call(_active_side, 1)
 		_resolve_setup(context, events)
@@ -1320,6 +1493,8 @@ func _resolve_context(
 			if campaign_rules_enabled and not force_shooting_foul else 0.0
 		if offensive_chance > 0.0 and _roll_succeeds(offensive_chance):
 			return _resolve_foul_trip(events, context, true)
+		if context.special_exhaustion_after_attempt > 0 and shooter_condition != null:
+			shooter_condition.exhaustion += context.special_exhaustion_after_attempt
 		if play.grants_next_possession_call:
 			_bank_next_possession_call(_active_side, 1)
 		if play.is_heat_check:
@@ -1330,7 +1505,9 @@ func _resolve_context(
 		) if campaign_rules_enabled else 0.0
 		if force_shooting_foul or (defensive_chance > 0.0 and _roll_succeeds(defensive_chance)):
 			return _resolve_foul_trip(events, context, false)
-	var shot_roll := _rng.randf()
+	var shot_roll := 0.0
+	if play.special_effect != &"workhorse":
+		shot_roll = _rng.randf()
 	if context.make_chance < 1.0 and shot_roll >= context.make_chance:
 		var blocked := shot_roll < minf(context.make_chance + context.block_chance, 1.0)
 		return _resolve_miss(events, context, defender, blocked)
@@ -1347,14 +1524,18 @@ func _resolve_context(
 			and not context.shooter.has_trait(&"iron_man")
 		)
 		_record_heat_gain(
-			context.shooter, shooter_condition, play, 1 + context.skill_heat_on_make,
+			context.shooter, shooter_condition, play,
+			1 + context.skill_heat_on_make + context.special_heat_on_make,
 			half_heat_rate,
 		)
-	# A flashy tag and an explicit Showman/special trigger are one make event.
+	# A made flashy play and its explicit special trigger share one event point.
 	if campaign_rules_enabled and (
 		play.grants_team_heat_on_make or &"flashy" in play.tags
+		or context.special_team_heat_on_make > 0
 	):
 		add_team_heat(_active_side)
+	if context.special_drain_hottest_opponent:
+		_drain_hottest_opponent_heat()
 	if context.skill_refund_on_make > 0:
 		_bank_next_possession_call(_active_side, context.skill_refund_on_make)
 	var made := _add_play_event(events, EventKind.SHOT_MADE, context)
@@ -1480,6 +1661,8 @@ func _accept_call(context: PlayContext, events: Array[PossessionEvent]) -> void:
 	_play_calls -= context.call_cost
 	_call_revision += 1
 	_called_play_ids[context.play.id] = true
+	if _highlight_reel_pending:
+		_highlight_reel_pending = false
 	_possession._transition_available = false
 	_possession._last_offensive_rebounder = null
 	_previous_play = context.play
@@ -1492,11 +1675,18 @@ func _accept_call(context: PlayContext, events: Array[PossessionEvent]) -> void:
 
 
 func _resolve_setup(context: PlayContext, events: Array[PossessionEvent]) -> void:
+	if context.play.special_effect == &"captains_huddle":
+		_captains_huddle_used[context.handler] = true
+		use_captains_huddle(context.handler, _active_side)
+	if context.special_variant == &"no_look":
+		_highlight_reel_pending = true
 	if context.passer != null:
 		_possession_last_passer = context.passer
 		_possession_last_pass_receiver = context.receiver
 	if context.receiver != null:
 		_possession._ball_handler = context.receiver
+	if context.special_variant == &"no_look":
+		_possession._set_offense(context.receiver)
 	match context.play.setup_phase:
 		PossessionContext.Phase.SET:
 			_possession._set_offense(ball_handler, context.play.court_roles == Play.CourtRoles.RESET)
@@ -1761,6 +1951,49 @@ func _award_player_heat(condition: PlayerCondition, amount: int, half_rate: bool
 		condition.heat_fraction = 0.0
 
 
+## Audible is an active Coach on the Floor special. Its card is discarded along
+## with the chosen card, then one replacement is drawn for the next decision.
+func use_audible(audible_hand_index: int, discard_hand_index: int) -> bool:
+	if is_final or not _called_play_ids.is_empty() or audible_hand_index == discard_hand_index:
+		return false
+	if audible_hand_index < 0 or audible_hand_index >= _hand.size() \
+		or discard_hand_index < 0 or discard_hand_index >= _hand.size():
+		return false
+	var preview := preview_call(audible_hand_index, ball_handler)
+	if preview.reason != PlayContext.IllegalReason.NONE \
+		or preview.play.special_effect != &"audible":
+		return false
+	var draw_pile: Array = _draw_piles[_active_side]
+	var discard_pile: Array = _discard_piles[_active_side]
+	if draw_pile.is_empty() and discard_pile.is_empty():
+		return false
+	if draw_pile.is_empty():
+		_shuffle_discard_into_draw(draw_pile, discard_pile)
+	var audible := _hand[audible_hand_index]
+	var chosen := _hand[discard_hand_index]
+	var replacement := draw_pile.pop_front() as Play
+	var insert_index := discard_hand_index - (1 if audible_hand_index < discard_hand_index else 0)
+	_hand.remove_at(maxi(audible_hand_index, discard_hand_index))
+	_hand.remove_at(mini(audible_hand_index, discard_hand_index))
+	_hand.insert(clampi(insert_index, 0, _hand.size()), replacement)
+	discard_pile.append(audible)
+	discard_pile.append(chosen)
+	_play_calls -= preview.call_cost
+	_called_play_ids[&"audible"] = true
+	_call_revision += 1
+	return true
+
+
+func _shuffle_discard_into_draw(draw_pile: Array, discard_pile: Array) -> void:
+	draw_pile.append_array(discard_pile)
+	discard_pile.clear()
+	for index: int in range(draw_pile.size() - 1, 0, -1):
+		var other := _rng.randi_range(0, index)
+		var card: Play = draw_pile[index]
+		draw_pile[index] = draw_pile[other]
+		draw_pile[other] = card
+
+
 func get_pending_play_calls(side: int = Side.PLAYER) -> int:
 	if side not in [Side.PLAYER, Side.OPPONENT]:
 		return 0
@@ -1770,6 +2003,28 @@ func get_pending_play_calls(side: int = Side.PLAYER) -> int:
 func has_full_heat(player: Player, side: int = Side.PLAYER) -> bool:
 	var condition: PlayerCondition = _conditions_for(side).get(player)
 	return condition != null and condition.heat >= condition.heat_cap
+
+
+func get_armed_hard_foul() -> Player:
+	return _armed_hard_foul
+
+
+func get_armable_hard_foul_player() -> Player:
+	for player: Player in roster:
+		if player.has_trait(&"enforcer") and _player_conditions.has(player) \
+			and _can_enter_game(player):
+			return player
+	return null
+
+
+func arm_hard_foul(defender: Player) -> bool:
+	if defender == null:
+		_armed_hard_foul = null
+		return true
+	if is_final or _active_side != Side.PLAYER or defender != get_armable_hard_foul_player():
+		return false
+	_armed_hard_foul = defender
+	return true
 
 
 func get_player_exhaustion(player: Player, side: int = Side.PLAYER) -> int:
@@ -1864,6 +2119,9 @@ func _add_play_event(
 func _finish_possession(
 	events: Array[PossessionEvent], reason: EndReason, next_handler: Player = null,
 ) -> void:
+	_highlight_reel_pending = false
+	if _active_side == Side.OPPONENT:
+		_armed_hard_foul = null
 	_clear_spark_plug_bonus_for_side(_active_side)
 	_add_event(events, EventKind.POSSESSION_ENDED, _active_side).reason = reason
 
@@ -1934,7 +2192,7 @@ func _call_first_legal_opponent_play(
 ) -> bool:
 	for hand_index in range(_hand.size()):
 		var play := _hand[hand_index]
-		if play == null:
+		if play == null or play.special_effect == &"audible":
 			continue
 		if prioritize_read:
 			var matches_read := play.requires_transition if _possession.transition_available \
@@ -1948,9 +2206,20 @@ func _call_first_legal_opponent_play(
 			var preview := _preview_opponent_call(hand_index, play, participant)
 			if preview.reason != PlayContext.IllegalReason.NONE:
 				continue
+			var use_armed_foul := play.resolution == Play.Resolution.SHOT \
+				and preview.defender == _armed_hard_foul and _armed_hard_foul != null \
+				and _can_enter_game(_armed_hard_foul)
 			_opponent_calls += 1
 			_next_opponent_shooter = (participant_index + 1) % roster_size
-			_resolve_play(hand_index, participant, preview.partner, preview.defender, events)
+			if use_armed_foul:
+				var outcome := resolve_forced_shooting_foul(
+					hand_index, participant, preview.partner, _armed_hard_foul,
+				)
+				if outcome.result != PlayResult.ILLEGAL:
+					_armed_hard_foul = null
+					events.append_array(outcome.events)
+			else:
+				_resolve_play(hand_index, participant, preview.partner, preview.defender, events)
 			return true
 	return false
 

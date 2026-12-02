@@ -54,6 +54,13 @@ var half_heat_gain: bool = false
 var skill_ignore_exhaustion: Dictionary[Player, bool] = {}
 var skill_half_exhaustion: Dictionary[Player, bool] = {}
 var skill_open_shot: bool = false
+## Special-play effects are previewed here, then consumed exactly once at resolution.
+var special_exhaustion_after_attempt: int = 0
+var special_team_heat_on_make: int = 0
+var special_heat_on_make: int = 0
+var special_drain_hottest_opponent: bool = false
+var special_variant: StringName = &""
+var shot_stat: PlayerStats.Stat = PlayerStats.Stat.CLOSE_SHOT
 ## Human-readable notes for trait effects that altered this safe preview.
 var trait_effect_notes: PackedStringArray = []
 
@@ -64,3 +71,4 @@ func _init(called_play: Play = null) -> void:
 		call_cost = play.call_cost
 		make_chance = play.make_chance
 		points = play.points
+		shot_stat = play.shot_stat

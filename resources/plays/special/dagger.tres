@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/play.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = &"dagger"
+display_name = "Dagger"
+description = "Close late three; on a make drain one heat from the hottest opponent."
+call_cost = 2
+points = 3
+make_chance = 0.62
+shot_stat = 3
+tags = Array[StringName]([&"perimeter"])
+trait_unlock_ids = Array[StringName]([&"silent_assassin"])
+trait_unlock_role = &"shooter"
+special_effect = &"dagger"
+court_roles = 0
+required_phases = Array[int]([1])
+

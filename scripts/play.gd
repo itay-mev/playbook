@@ -35,6 +35,10 @@ enum Motion { NONE, DRIVE, CORNER, RUNOUT, TRAIL, HANDOFF, POP, POST_ENTRY, FADE
 @export var grants_team_heat_on_make: bool = false
 ## A resolved call queues one extra Play Call on that side's next possession.
 @export var grants_next_possession_call: bool = false
+## Named trait special whose preview and resolution include bespoke rules.
+@export var special_effect: StringName = &""
+## `card`, `reaction`, and `passive` have different availability surfaces.
+@export_enum("card", "reaction", "passive") var special_mode: String = "card"
 
 @export var court_roles: CourtRoles = CourtRoles.LEGACY
 @export var required_phases: Array[PossessionContext.Phase] = []

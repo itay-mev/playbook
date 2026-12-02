@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/play.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = &"quarterback"
+display_name = "Quarterback"
+description = "Outlet setup that keeps one transition finish call open."
+resolution = 1
+call_cost = 1
+points = 1
+make_chance = 1.0
+trait_unlock_ids = Array[StringName]([&"coach_on_the_floor"])
+trait_unlock_role = &"passer"
+special_effect = &"quarterback"
+court_roles = 3
+requires_transition = true
+grants_transition_after_setup = true
+pass_lane = 0
+setup_phase = 3
+required_phases = Array[int]([1, 2, 3, 4])
+

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/play.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = &"second_chance"
+display_name = "Second Chance"
+description = "After an offensive rebound, put it back for two with +15 percentage points."
+call_cost = 1
+points = 2
+make_chance = 0.65
+trait_unlock_ids = Array[StringName]([&"hustler"])
+trait_unlock_role = &"shooter"
+special_effect = &"second_chance"
+court_roles = 0
+required_phases = Array[int]([1])
+
