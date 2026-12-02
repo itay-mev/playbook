@@ -113,6 +113,7 @@ func test_huddle_once_gate_and_quarterback_transition_are_previewed() -> void:
 	var game := _game([leader, teammate], huddle)
 	assert_eq(game.preview_call(0, leader).reason, PlayContext.IllegalReason.NONE)
 	assert_eq(game.resolve_call(0, leader).result, GameState.PlayResult.SETUP)
+	game._hand.append(huddle)
 	assert_eq(game.preview_call(0, leader).reason, PlayContext.IllegalReason.TRAIT_REQUIRED)
 
 	var coach := _player_with_trait(&"coach_on_the_floor")

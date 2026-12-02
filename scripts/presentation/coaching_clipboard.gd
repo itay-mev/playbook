@@ -3,6 +3,7 @@ extends Control
 
 signal play_committed(offer: GameState.CallOffer)
 signal audible_requested(audible_hand_index: int, discard_hand_index: int)
+signal hard_foul_toggle_requested
 
 const Diagram := preload("res://scripts/presentation/play_diagram.gd")
 const BOARD_WIDTH := 720.0
@@ -28,6 +29,7 @@ const GOLD := Color("#c08a4b")
 @onready var _submit: Button = %CallPlay
 @onready var _end: Button = %EndPossession
 @onready var _audible_discard: OptionButton = %AudibleDiscard
+@onready var _hard_foul: Button = %HardFoulToggle
 
 var _groups: Array[Array] = []
 var _buttons: Array[Button] = []
@@ -51,6 +53,8 @@ func _ready() -> void:
 	_partner.item_selected.connect(_select_partner)
 	_submit.pressed.connect(_commit)
 	_audible_discard.hide()
+	_hard_foul.pressed.connect(func() -> void: hard_foul_toggle_requested.emit())
+	_hard_foul.hide()
 	(get_parent() as Control).resized.connect(_fit)
 	_sheet.hide()
 	hide()
@@ -142,6 +146,12 @@ func present(
 	_select_group(group_index)
 
 
+func set_hard_foul_option(available: bool, armed: bool) -> void:
+	_hard_foul.visible = available
+	_hard_foul.disabled = not _active or not available
+	_hard_foul.text = "Disarm Hard Foul" if armed else "Arm Hard Foul"
+
+
 func _make_tile(offer: GameState.CallOffer, group: ButtonGroup) -> Button:
 	var button := Button.new()
 	button.text = offer.play.display_name
@@ -200,7 +210,15 @@ func _select_participant(index: int) -> void:
 	_partner.clear()
 	for offer: GameState.CallOffer in _groups[_selected_group]:
 		if offer.participant == player:
-			_partner.add_item(_choice_label("Screener", offer.partner))
+			var role := "Receiver" if offer.special_variant == &"no_look" else "Shooter"
+			var label := _choice_label(role, offer.participant)
+			if offer.special_variant == &"no_look":
+				label += " · No-look pass"
+			elif offer.special_variant == &"alley_oop":
+				label += " · Alley-oop"
+			elif offer.special_variant == &"three":
+				label += " · Three-pointer"
+			_partner.add_item(label)
 			_partner.set_item_metadata(_partner.item_count - 1, offer)
 	_partner.visible = _partner.item_count > 1
 	_partner.select(0)

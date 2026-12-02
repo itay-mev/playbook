@@ -9,10 +9,10 @@ call_cost = 2
 points = 2
 make_chance = 0.62
 shot_stat = 0
-tags = Array[StringName]([&"post", &"aggressive_finish"])
+tags = Array[StringName]([&"post", &"aggressive_finish", &"pick_and_roll"])
 trait_unlock_ids = Array[StringName]([&"hot_headed"])
 trait_unlock_role = &"shooter"
 special_effect = &"bully_ball"
-court_roles = 0
-required_phases = Array[int]([1, 4])
+court_roles = 2
+required_phases = Array[int]([1, 2, 4])
 

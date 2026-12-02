@@ -10,8 +10,8 @@ call_cost = 1
 points = 1
 make_chance = 1.0
 trait_unlock_ids = Array[StringName]([&"leader"])
-trait_unlock_role = &"handler"
+trait_unlock_role = &"actor"
 special_effect = &"captains_huddle"
-court_roles = 1
+court_roles = 0
 required_phases = Array[int]([1, 2, 3, 4])
 

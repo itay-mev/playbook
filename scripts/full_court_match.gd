@@ -66,6 +66,7 @@ func _ready() -> void:
 	_fit_arena()
 	_clipboard.play_committed.connect(_on_play_committed)
 	_clipboard.audible_requested.connect(_on_audible_requested)
+	_clipboard.hard_foul_toggle_requested.connect(_on_hard_foul_toggle_requested)
 	_pause.preferences = preferences
 	if campaign_mode:
 		_pause.exit_caption = "Return to Bracket"
@@ -220,6 +221,10 @@ func _refresh(selection: int = 0) -> void:
 		game.get_team_heat(GameState.Side.PLAYER), game.get_team_heat(GameState.Side.OPPONENT),
 	]
 	_clipboard.set_active(_coach_can_act())
+	_clipboard.set_hard_foul_option(
+		game.get_armable_hard_foul_player() != null,
+		game.get_armed_hard_foul() != null,
+	)
 	if _coach_can_act():
 		_clipboard.present(game.get_legal_call_offers(), selection, _starter_label, game.hand)
 	if campaign_mode and game.is_final and not _playback_locked and not _campaign_result_reported:
@@ -262,6 +267,17 @@ func _on_play_committed(offer: GameState.CallOffer) -> void:
 func _on_audible_requested(audible_hand_index: int, discard_hand_index: int) -> void:
 	if game.use_audible(audible_hand_index, discard_hand_index):
 		_feedback.text = "Audible: card discarded and a replacement drawn."
+		_refresh()
+
+
+func _on_hard_foul_toggle_requested() -> void:
+	var armed := game.get_armed_hard_foul()
+	var success := game.arm_hard_foul(null) if armed != null else game.arm_hard_foul(
+		game.get_armable_hard_foul_player(),
+	)
+	if success:
+		_feedback.text = "Hard Foul armed for the next opponent possession." \
+			if armed == null else "Hard Foul disarmed."
 		_refresh()
 
 
