@@ -18,6 +18,7 @@ const TRANSITION_START := Vector2(390.0, 510.0)
 const MIDCOURT := Vector2(390.0, 580.0)
 const CROSSING_PACES := [0.0, 0.13, -0.12, 0.10, -0.10]
 const MISSED_SHOT_BOUNCE := Vector2(458.0, 130.0)
+const FREE_THROW_LINE := Vector2(390.0, 190.0)
 
 @export var catalog_sequences: Array[PlayAnimationSequence] = []
 
@@ -302,6 +303,28 @@ func _append_shot(
 	beat: Timeline.Beat, shooter: CourtPlayer, defender: CourtPlayer, play: Play,
 ) -> void:
 	var preparation := beat.duration * (0.35 / 0.85)
+	if beat.free_throw:
+		if shooter != null:
+			_append_move(shooter, FREE_THROW_LINE, preparation)
+		else:
+			_sequence_tween.tween_interval(preparation)
+		_sequence_tween.tween_callback(ball.begin_flight.bind(self))
+		_sequence_tween.tween_method(ball.advance_shot.bind(to_global(_at_attack_end(HOOP))),
+			0.0, 1.0, beat.duration - preparation)
+		if beat.free_throw_rebound:
+			var bounce := to_global(_at_attack_end(MISSED_SHOT_BOUNCE))
+			if full_court:
+				_sequence_tween.tween_callback(ball.begin_flight.bind(self))
+				_sequence_tween.tween_method(ball.advance_miss.bind(bounce), 0.0, 1.0, 0.18)
+			else:
+				_sequence_tween.tween_property(ball, "global_position", bounce, 0.18)
+		_sequence_tween.tween_callback(shot_landed.emit.bind(beat))
+		if full_court and beat.shot_result == Timeline.ShotResult.MAKE:
+			_sequence_tween.tween_method(ball.drop_through_rim, 0.0, 1.0, 0.36)
+			_sequence_tween.tween_interval(0.19)
+		else:
+			_sequence_tween.tween_interval(0.55)
+		return
 	var motion := play.motion if shooter != null and play != null else Play.Motion.NONE
 	if motion in [Play.Motion.DRIVE, Play.Motion.RUNOUT, Play.Motion.FADEAWAY,
 		Play.Motion.REVERSE, Play.Motion.LOGO]:

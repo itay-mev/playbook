@@ -51,6 +51,9 @@ func build_beats(
 				var shooter := event.shooter if event.shooter != null else event.actor
 				var shot := _beat(event, Action.SHOT, player_id(event.side, shooter), destinations_for)
 				shot.landing = shot_landing_for.call(event)
+				shot.free_throw = event.kind in [EventKind.FREE_THROW_MADE, EventKind.FREE_THROW_MISSED]
+				shot.free_throw_rebound = event.kind == EventKind.FREE_THROW_MISSED \
+					and event.attempt_number == event.attempt_count
 				if event.kind in [EventKind.SHOT_MADE, EventKind.FREE_THROW_MADE]:
 					shot.shot_result = Timeline.ShotResult.MAKE
 					shot.points = event.points

@@ -31,7 +31,9 @@ func test_foul_precedes_free_throws_and_playback_scores_before_next_possession()
 	assert_eq(beats[0].action, Action.FOUL)
 	assert_gt(beats[0].duration, 0.0)
 	assert_eq(beats[1].action, Action.SHOT)
+	assert_true(beats[1].free_throw)
 	assert_eq(beats[2].action, Action.SHOT)
+	assert_true(beats[2].free_throw)
 	assert_eq(beats[3].action, Action.HANDOFF)
 
 	var starts: Dictionary[StringName, Vector2] = {

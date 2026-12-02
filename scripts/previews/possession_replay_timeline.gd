@@ -23,6 +23,8 @@ class Beat:
 	var points: int
 	var team := Team.UNSPECIFIED
 	var shot_result: ShotResult
+	var free_throw := false
+	var free_throw_rebound := false
 	var retains_holder := false
 	var transition_available := false
 	var keep_rebounder_in_front := false

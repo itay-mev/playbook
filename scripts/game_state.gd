@@ -185,6 +185,7 @@ var _player_conditions: Dictionary[Player, PlayerCondition] = {}
 var _bench_conditions: Dictionary[Player, PlayerCondition] = {}
 var _opponent_conditions: Dictionary[Player, PlayerCondition] = {}
 var _personal_fouls: Dictionary[Player, int] = {}
+var _team_fouls: Array[int] = [0, 0]
 var _foul_trouble_until_quarter: Dictionary[Player, int] = {}
 var _disqualified_players: Dictionary[Player, bool] = {}
 var _team_heat: Array[TeamHeat] = [TeamHeat.new(), TeamHeat.new()]
@@ -1489,12 +1490,26 @@ func _resolve_context(
 		return PlayResult.SETUP
 	if context.receiver != null:
 		_possession._ball_handler = context.receiver
+	var shot_roll := 0.0
 	if play.resolution == Play.Resolution.SHOT:
 		var aggressive_finish := &"aggressive_finish" in play.tags
 		var offensive_chance := FoulRules.offensive_foul_chance(context.shooter, aggressive_finish) \
 			if campaign_rules_enabled and not force_shooting_foul else 0.0
 		if offensive_chance > 0.0 and _roll_succeeds(offensive_chance):
 			return _resolve_foul_trip(events, context, true)
+		if campaign_rules_enabled and not force_shooting_foul and _is_drive_play(play) and defender != null \
+			and _roll_succeeds(FoulRules.drive_foul_chance(defender)):
+			_charge_team_foul(_other_side())
+			var drive_foul := _add_play_event(events, EventKind.FOUL, context)
+			drive_foul.side = _other_side()
+			drive_foul.actor = defender
+			drive_foul.personal_fouls = _charge_personal_foul(defender)
+			if get_team_fouls(_other_side()) >= FoulRules.TEAM_BONUS_FOUL_LIMIT:
+				return _resolve_free_throws(events, context, 2)
+			if _active_side == Side.PLAYER and not _has_legal_call():
+				_record_turnover(events, EndReason.NO_LEGAL_CALL, null, play.id)
+				return PlayResult.TURNOVER
+			return PlayResult.SETUP
 		if context.special_exhaustion_after_attempt > 0 and shooter_condition != null \
 			and _stamina_allows_exhaustion(context.shooter):
 			shooter_condition.exhaustion += context.special_exhaustion_after_attempt
@@ -1503,19 +1518,30 @@ func _resolve_context(
 		if play.is_heat_check:
 			shooter_condition.heat = 0
 			shooter_condition.heat_fraction = 0.0
+		if force_shooting_foul:
+			return _resolve_foul_trip(events, context, false, false)
+		if play.special_effect != &"workhorse":
+			shot_roll = _rng.randf()
+		var shot_made := context.make_chance >= 1.0 or shot_roll < context.make_chance
 		var defensive_chance := FoulRules.shooting_foul_chance(
 			defender, context.shooting_foul_chance_bonus,
 		) if campaign_rules_enabled else 0.0
-		if force_shooting_foul or (defensive_chance > 0.0 and _roll_succeeds(defensive_chance)):
-			return _resolve_foul_trip(events, context, false)
-	var shot_roll := 0.0
-	if play.special_effect != &"workhorse":
-		shot_roll = _rng.randf()
+		if defensive_chance > 0.0 and _roll_succeeds(defensive_chance):
+			return _resolve_foul_trip(events, context, false, shot_made)
 	if context.make_chance < 1.0 and shot_roll >= context.make_chance:
 		var blocked := shot_roll < minf(context.make_chance + context.block_chance, 1.0)
 		return _resolve_miss(events, context, defender, blocked)
 
 	var points := maxi(context.points, 0)
+	_apply_made_shot(events, context, shooter_condition, points)
+	_finish_possession(events, EndReason.MADE_SHOT)
+	return PlayResult.MAKE
+
+
+func _apply_made_shot(
+	events: Array[PossessionEvent], context: PlayContext, shooter_condition: PlayerCondition,
+	points: int,
+) -> void:
 	if _active_side == Side.PLAYER:
 		player_score += points
 	else:
@@ -1527,13 +1553,12 @@ func _resolve_context(
 			and not context.shooter.has_trait(&"iron_man")
 		)
 		_record_heat_gain(
-			context.shooter, shooter_condition, play,
+			context.shooter, shooter_condition, context.play,
 			1 + context.skill_heat_on_make + context.special_heat_on_make,
 			half_heat_rate,
 		)
-	# A made flashy play and its explicit special trigger share one event point.
 	if campaign_rules_enabled and (
-		play.grants_team_heat_on_make or &"flashy" in play.tags
+		context.play.grants_team_heat_on_make or &"flashy" in context.play.tags
 		or context.special_team_heat_on_make > 0
 	):
 		add_team_heat(_active_side)
@@ -1543,24 +1568,32 @@ func _resolve_context(
 		_bank_next_possession_call(_active_side, context.skill_refund_on_make)
 	var made := _add_play_event(events, EventKind.SHOT_MADE, context)
 	made.points = points
-	_finish_possession(events, EndReason.MADE_SHOT)
-	return PlayResult.MAKE
 
 
 func _resolve_foul_trip(
 	events: Array[PossessionEvent], context: PlayContext, offensive_foul: bool,
+	made_shot: bool = false,
 ) -> PlayResult:
 	var fouled_player := context.shooter if offensive_foul else context.defender
+	if not offensive_foul and made_shot:
+		_apply_made_shot(events, context, _offense_conditions().get(context.shooter), maxi(context.points, 0))
 	var foul := _add_play_event(events, EventKind.FOUL, context)
 	foul.side = _active_side if offensive_foul else _other_side()
 	foul.actor = fouled_player
 	foul.personal_fouls = _charge_personal_foul(fouled_player)
+	if not offensive_foul:
+		_charge_team_foul(_other_side())
 	if offensive_foul:
 		_record_turnover(events, EndReason.FORCED_TURNOVER, null, context.play.id)
 		return PlayResult.TURNOVER
 
 	var attempt_points := 3 if context.special_variant == &"three" else context.play.points
-	var attempts := FoulRules.free_throw_count(attempt_points)
+	return _resolve_free_throws(events, context, 1 if made_shot else FoulRules.free_throw_count(attempt_points))
+
+
+func _resolve_free_throws(
+	events: Array[PossessionEvent], context: PlayContext, attempts: int,
+) -> PlayResult:
 	var free_throw_stat := _stat(context.shooter, PlayerStats.Stat.FREE_THROW)
 	var make_chance := clampf(
 		float(free_throw_stat) / 100.0 - get_pressure_penalty(context.shooter, _active_side),
@@ -1606,6 +1639,15 @@ func _resolve_final_free_throw_miss(
 
 func get_player_personal_fouls(player: Player) -> int:
 	return int(_personal_fouls.get(player, 0)) if player != null else 0
+
+
+func get_team_fouls(side: int) -> int:
+	return _team_fouls[side] if side >= Side.PLAYER and side <= Side.OPPONENT else 0
+
+
+func _charge_team_foul(side: int) -> int:
+	_team_fouls[side] += 1
+	return _team_fouls[side]
 
 
 func is_player_disqualified(player: Player) -> bool:
@@ -2146,7 +2188,10 @@ func _finish_possession(
 	_possession_participants.clear()
 	_play_calls = 0
 	_possession._clear()
+	var previous_quarter := quarter
 	_remaining_possessions -= 1
+	if quarter != previous_quarter:
+		_team_fouls = [0, 0]
 	# The quarter-break roster window already grants its own recovery.
 	var at_quarter_break := _remaining_possessions > 0 		and _remaining_possessions % (_possessions_per_side_per_quarter * 2) == 0
 	if not at_quarter_break:
