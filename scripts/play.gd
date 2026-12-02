@@ -30,6 +30,8 @@ enum Motion { NONE, DRIVE, CORNER, RUNOUT, TRAIL, HANDOFF, POP, POST_ENTRY, FADE
 @export var required_phases: Array[PossessionContext.Phase] = []
 @export var pass_lane: PassLane = PassLane.NONE
 @export var requires_transition: bool = false
+## A successful outlet setup lets its receiver make the transition call.
+@export var grants_transition_after_setup: bool = false
 @export var motion: Motion = Motion.NONE
 ## INACTIVE leaves the court phase as it is. Only resolved setups change the phase.
 @export var setup_phase: PossessionContext.Phase = PossessionContext.Phase.INACTIVE

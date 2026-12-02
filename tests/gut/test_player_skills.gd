@@ -371,3 +371,20 @@ func test_offensive_rebound_context_is_cleared_by_the_next_accepted_call() -> vo
 	var events: Array[GameState.PossessionEvent] = []
 	game._accept_call(context, events)
 	assert_null(game.possession_context.last_offensive_rebounder)
+
+
+func test_outlet_setup_carries_transition_to_the_new_handler() -> void:
+	var passer := _player(Player.Position.PG)
+	var receiver := _player(Player.Position.SG)
+	var game := _game(passer, _shot(), null, [receiver])
+	var outlet := Play.new()
+	outlet.resolution = Play.Resolution.SETUP
+	outlet.grants_transition_after_setup = true
+	var context := PlayContext.new(outlet)
+	context.passer = passer
+	context.receiver = receiver
+	var events: Array[GameState.PossessionEvent] = []
+	game._resolve_setup(context, events)
+	assert_same(game.ball_handler, receiver)
+	assert_true(game.possession_context.transition_available)
+	assert_true(events[0].transition_available)

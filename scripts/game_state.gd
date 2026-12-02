@@ -1127,6 +1127,8 @@ func _resolve_setup(context: PlayContext, events: Array[PossessionEvent]) -> voi
 			_possession._receive_outlet(context.receiver)
 		PossessionContext.Phase.POST:
 			_possession._enter_post(context.receiver)
+	if context.play.grants_transition_after_setup and context.receiver != null:
+		_possession._transition_available = true
 	_add_play_event(events, EventKind.SETUP_RESOLVED, context)
 
 
