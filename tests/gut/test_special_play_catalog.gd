@@ -50,3 +50,86 @@ func test_unlocked_card_requires_the_named_trait_to_be_present_on_resolved_role(
 	assert_true(TraitRules.is_play_eligible_for_context(context))
 	context.shooter = ordinary
 	assert_false(TraitRules.is_play_eligible_for_context(context))
+
+
+func test_aggressive_special_bonuses_and_foul_chances_are_in_preview() -> void:
+	var hot_headed := _player_with_trait(&"hot_headed")
+	var defender := Player.new()
+	var teammate := Player.new()
+	var bully := SpecialPlayCatalog.find_play(&"bully_ball")
+	var bully_game := _game([hot_headed, teammate], bully, [defender])
+	var bully_preview := bully_game.preview_call(0, hot_headed, null, defender)
+	assert_eq(bully_preview.reason, PlayContext.IllegalReason.NONE)
+	assert_almost_eq(bully_preview.make_chance, 0.92, 0.0001)
+	assert_almost_eq(bully_preview.shooting_foul_chance_bonus, 0.05, 0.0001)
+
+	var poster := SpecialPlayCatalog.find_play(&"poster_attempt")
+	var poster_game := _game([hot_headed, teammate], poster, [defender])
+	var poster_preview := poster_game.preview_call(0, hot_headed, null, defender)
+	assert_eq(poster_preview.reason, PlayContext.IllegalReason.NONE)
+	assert_almost_eq(poster_preview.make_chance, 0.83, 0.0001)
+	assert_almost_eq(poster_preview.shooting_foul_chance_bonus, 0.10, 0.0001)
+
+
+func test_hero_ball_and_workhorse_apply_their_distinct_resolution_rules() -> void:
+	var ball_hog := _player_with_trait(&"ball_hog")
+	var teammate := Player.new()
+	var hero := SpecialPlayCatalog.find_play(&"hero_ball")
+	var hero_preview := _game([ball_hog, teammate], hero).preview_call(0, ball_hog)
+	assert_eq(hero_preview.reason, PlayContext.IllegalReason.NONE)
+	assert_almost_eq(hero_preview.make_chance, 0.97, 0.0001)
+	assert_eq(hero_preview.special_exhaustion_after_attempt, 10)
+
+	var iron_man := _player_with_trait(&"iron_man")
+	var horse := SpecialPlayCatalog.find_play(&"workhorse")
+	var horse_preview := _game([iron_man, teammate], horse).preview_call(0, iron_man)
+	assert_eq(horse_preview.reason, PlayContext.IllegalReason.NONE)
+	assert_almost_eq(horse_preview.make_chance, 1.0, 0.0001)
+
+
+func test_second_chance_and_close_late_specials_require_their_trigger() -> void:
+	var hustler := _player_with_trait(&"hustler")
+	var teammate := Player.new()
+	var rebounder := SpecialPlayCatalog.find_play(&"second_chance")
+	var game := _game([hustler, teammate], rebounder)
+	assert_eq(game.preview_call(0, hustler).reason, PlayContext.IllegalReason.WRONG_PHASE)
+	game.possession_context._take_offensive_rebound(hustler)
+	var putback := game.preview_call(0, hustler)
+	assert_eq(putback.reason, PlayContext.IllegalReason.NONE)
+	assert_almost_eq(putback.make_chance, 0.80, 0.0001)
+
+	var stoic := _player_with_trait(&"stoic")
+	var ice := SpecialPlayCatalog.find_play(&"ice_in_his_veins")
+	var ice_game := _game([stoic, teammate], ice)
+	assert_eq(ice_game.preview_call(0, stoic).reason, PlayContext.IllegalReason.WRONG_PHASE)
+	ice_game._remaining_possessions = 2
+	assert_eq(ice_game.preview_call(0, stoic).reason, PlayContext.IllegalReason.NONE)
+
+
+func test_huddle_once_gate_and_quarterback_transition_are_previewed() -> void:
+	var leader := _player_with_trait(&"leader")
+	var teammate := Player.new()
+	var huddle := SpecialPlayCatalog.find_play(&"captains_huddle")
+	var game := _game([leader, teammate], huddle)
+	assert_eq(game.preview_call(0, leader).reason, PlayContext.IllegalReason.NONE)
+	assert_eq(game.resolve_call(0, leader).result, GameState.PlayResult.SETUP)
+	assert_eq(game.preview_call(0, leader).reason, PlayContext.IllegalReason.TRAIT_REQUIRED)
+
+	var coach := _player_with_trait(&"coach_on_the_floor")
+	var outlet := SpecialPlayCatalog.find_play(&"quarterback")
+	var outlet_game := _game([coach, teammate], outlet)
+	outlet_game.possession_context._transition_available = true
+	var outlet_preview := outlet_game.preview_call(0, teammate)
+	assert_eq(outlet_preview.reason, PlayContext.IllegalReason.NONE)
+
+
+func _player_with_trait(trait_id: StringName) -> Player:
+	var player := Player.new()
+	player.traits = [TraitRules.find_trait(trait_id)]
+	return player
+
+
+func _game(players: Array[Player], play: Play, opponents: Array[Player] = []) -> GameState:
+	var deck := Deck.new()
+	deck.plays = [play]
+	return GameState.new(players, deck, 2, 19, null, opponents, false, 1)

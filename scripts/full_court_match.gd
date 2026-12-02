@@ -65,6 +65,7 @@ func _ready() -> void:
 	_area.resized.connect(_fit_arena)
 	_fit_arena()
 	_clipboard.play_committed.connect(_on_play_committed)
+	_clipboard.audible_requested.connect(_on_audible_requested)
 	_pause.preferences = preferences
 	if campaign_mode:
 		_pause.exit_caption = "Return to Bracket"
@@ -220,7 +221,7 @@ func _refresh(selection: int = 0) -> void:
 	]
 	_clipboard.set_active(_coach_can_act())
 	if _coach_can_act():
-		_clipboard.present(game.get_legal_call_offers(), selection, _starter_label)
+		_clipboard.present(game.get_legal_call_offers(), selection, _starter_label, game.hand)
 	if campaign_mode and game.is_final and not _playback_locked and not _campaign_result_reported:
 		_campaign_result_reported = true
 		campaign_result.emit(game.player_score, game.opponent_score)
@@ -256,6 +257,12 @@ func _on_play_committed(offer: GameState.CallOffer) -> void:
 		return
 	_bind_replay_rosters()
 	_start_playback(outcome.events, maxi(offer.hand_index, 0))
+
+
+func _on_audible_requested(audible_hand_index: int, discard_hand_index: int) -> void:
+	if game.use_audible(audible_hand_index, discard_hand_index):
+		_feedback.text = "Audible: card discarded and a replacement drawn."
+		_refresh()
 
 
 func _show_possession(quarter: int, quarter_possession_number: int, side: int) -> void:

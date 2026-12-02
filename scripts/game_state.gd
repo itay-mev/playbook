@@ -663,6 +663,9 @@ func _preview_play(play: Play, participant: Player, partner: Player, defender: P
 
 func _validate_special_play(context: PlayContext) -> PlayContext.IllegalReason:
 	match context.play.special_effect:
+		&"audible":
+			if not _called_play_ids.is_empty():
+				return PlayContext.IllegalReason.TRAIT_REQUIRED
 		&"captains_huddle":
 			if _captains_huddle_used.get(context.handler, false):
 				return PlayContext.IllegalReason.TRAIT_REQUIRED
@@ -1875,6 +1878,49 @@ func _award_player_heat(condition: PlayerCondition, amount: int, half_rate: bool
 		condition.heat_fraction = 0.0
 
 
+## Audible is an active Coach on the Floor special. Its card is discarded along
+## with the chosen card, then one replacement is drawn for the next decision.
+func use_audible(audible_hand_index: int, discard_hand_index: int) -> bool:
+	if is_final or not _called_play_ids.is_empty() or audible_hand_index == discard_hand_index:
+		return false
+	if audible_hand_index < 0 or audible_hand_index >= _hand.size() \
+		or discard_hand_index < 0 or discard_hand_index >= _hand.size():
+		return false
+	var preview := preview_call(audible_hand_index, ball_handler)
+	if preview.reason != PlayContext.IllegalReason.NONE \
+		or preview.play.special_effect != &"audible":
+		return false
+	var draw_pile: Array = _draw_piles[_active_side]
+	var discard_pile: Array = _discard_piles[_active_side]
+	if draw_pile.is_empty() and discard_pile.is_empty():
+		return false
+	if draw_pile.is_empty():
+		_shuffle_discard_into_draw(draw_pile, discard_pile)
+	var audible := _hand[audible_hand_index]
+	var chosen := _hand[discard_hand_index]
+	var replacement := draw_pile.pop_front() as Play
+	var insert_index := discard_hand_index - (1 if audible_hand_index < discard_hand_index else 0)
+	_hand.remove_at(maxi(audible_hand_index, discard_hand_index))
+	_hand.remove_at(mini(audible_hand_index, discard_hand_index))
+	_hand.insert(clampi(insert_index, 0, _hand.size()), replacement)
+	discard_pile.append(audible)
+	discard_pile.append(chosen)
+	_play_calls -= preview.call_cost
+	_called_play_ids[&"audible"] = true
+	_call_revision += 1
+	return true
+
+
+func _shuffle_discard_into_draw(draw_pile: Array, discard_pile: Array) -> void:
+	draw_pile.append_array(discard_pile)
+	discard_pile.clear()
+	for index: int in range(draw_pile.size() - 1, 0, -1):
+		var other := _rng.randi_range(0, index)
+		var card: Play = draw_pile[index]
+		draw_pile[index] = draw_pile[other]
+		draw_pile[other] = card
+
+
 func get_pending_play_calls(side: int = Side.PLAYER) -> int:
 	if side not in [Side.PLAYER, Side.OPPONENT]:
 		return 0
@@ -2072,7 +2118,7 @@ func _call_first_legal_opponent_play(
 ) -> bool:
 	for hand_index in range(_hand.size()):
 		var play := _hand[hand_index]
-		if play == null:
+		if play == null or play.special_effect == &"audible":
 			continue
 		if prioritize_read:
 			var matches_read := play.requires_transition if _possession.transition_available \

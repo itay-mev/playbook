@@ -281,6 +281,12 @@ custom_minimum_size = Vector2(116, 34)
 layout_mode = 2
 text = "Call Play"
 
+[node name="AudibleDiscard" type="OptionButton" parent="OverlayLayer/Overlay/Clipboard/Sheet/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(176, 34)
+layout_mode = 2
+text = "Choose discard"
+
 [node name="EndPossession" type="Button" parent="OverlayLayer/Overlay/Clipboard/Sheet/Actions"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(138, 34)

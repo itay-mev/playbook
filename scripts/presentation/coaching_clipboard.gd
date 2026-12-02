@@ -2,6 +2,7 @@ extends Control
 ## Owns the drawer and the coach's selection from GameState's legal assignments.
 
 signal play_committed(offer: GameState.CallOffer)
+signal audible_requested(audible_hand_index: int, discard_hand_index: int)
 
 const Diagram := preload("res://scripts/presentation/play_diagram.gd")
 const BOARD_WIDTH := 720.0
@@ -26,6 +27,7 @@ const GOLD := Color("#c08a4b")
 @onready var _partner: OptionButton = %ClipboardPartner
 @onready var _submit: Button = %CallPlay
 @onready var _end: Button = %EndPossession
+@onready var _audible_discard: OptionButton = %AudibleDiscard
 
 var _groups: Array[Array] = []
 var _buttons: Array[Button] = []
@@ -48,6 +50,7 @@ func _ready() -> void:
 	_participant.item_selected.connect(_select_participant)
 	_partner.item_selected.connect(_select_partner)
 	_submit.pressed.connect(_commit)
+	_audible_discard.hide()
 	(get_parent() as Control).resized.connect(_fit)
 	_sheet.hide()
 	hide()
@@ -85,8 +88,17 @@ func focus_entry() -> void:
 		_tab.grab_focus()
 
 
-func present(offers: Array[GameState.CallOffer], selection: int, player_label: Callable) -> void:
+func present(
+	offers: Array[GameState.CallOffer], selection: int, player_label: Callable,
+	hand: Array[Play] = [],
+) -> void:
 	_player_label = player_label
+	_audible_discard.clear()
+	for hand_index: int in hand.size():
+		if hand[hand_index] == null or hand[hand_index].special_effect == &"audible":
+			continue
+		_audible_discard.add_item("Discard %s" % hand[hand_index].display_name)
+		_audible_discard.set_item_metadata(_audible_discard.item_count - 1, hand_index)
 	for child in _tiles.get_children():
 		_tiles.remove_child(child)
 		child.queue_free()
@@ -201,6 +213,10 @@ func _select_partner(index: int) -> void:
 	_offer = _partner.get_item_metadata(index) as GameState.CallOffer
 	if _offer == null:
 		return
+	var audible := _offer.play.special_effect == &"audible"
+	_audible_discard.visible = audible and _audible_discard.item_count > 0
+	_submit.text = "Use Audible" if audible else "Call Play"
+	_submit.disabled = not _active or (audible and _audible_discard.item_count == 0)
 	_detail.text = _offer.description + _trait_play_annotation(_offer)
 	_cost.text = "%d Play Call%s" % [_offer.cost, "" if _offer.cost == 1 else "s"]
 	if _offer.make_percentage >= 0:
@@ -208,7 +224,7 @@ func _select_partner(index: int) -> void:
 	if _offer.play.grants_next_possession_call:
 		_cost.text += "  ·  +1 next possession"
 	_role_summary.text = "  ·  ".join(_offer.role_labels)
-	_submit.disabled = not _active
+	_submit.disabled = not _active or (audible and _audible_discard.item_count == 0)
 
 
 func _participant_role(offer: GameState.CallOffer) -> String:
@@ -281,6 +297,14 @@ func _trait_play_annotation(offer: GameState.CallOffer) -> String:
 
 func _commit() -> void:
 	if _active and _open and _offer != null:
+		if _offer.play.special_effect == &"audible":
+			if _audible_discard.item_count == 0:
+				return
+			audible_requested.emit(
+				_offer.hand_index,
+				int(_audible_discard.get_item_metadata(_audible_discard.selected)),
+			)
+			return
 		play_committed.emit(_offer)
 
 
