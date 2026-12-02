@@ -334,3 +334,28 @@ func test_next_possession_call_bank_caps_each_side_at_one() -> void:
 	game._start_possession()
 	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION + 1)
 	assert_eq(game.get_pending_play_calls(GameState.Side.PLAYER), 0)
+
+
+func test_opening_exchange_costs_one_call_and_updates_only_the_selected_slot() -> void:
+	var first := _shot()
+	var stock := _shot()
+	var game := _game(_player(Player.Position.PG), first)
+	game._draw_piles[GameState.Side.PLAYER].append(stock)
+	var before := game._rng.state
+	assert_true(game.can_swap_opening_card(0, 1))
+	assert_eq(game._rng.state, before)
+	assert_eq(game.hand[0], first)
+	assert_true(game.swap_opening_card(0, 1))
+	assert_eq(game.hand[0], stock)
+	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION - 1)
+	assert_has(game._discard_piles[GameState.Side.PLAYER], first)
+	assert_false(game.swap_opening_card(0, 1))
+
+
+func test_opening_exchange_requires_a_replacement_and_preserves_the_hand_when_illegal() -> void:
+	var first := _shot()
+	var game := _game(_player(Player.Position.PG), first)
+	assert_false(game.can_swap_opening_card(0, 1))
+	assert_false(game.swap_opening_card(0, 1))
+	assert_eq(game.hand[0], first)
+	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION)

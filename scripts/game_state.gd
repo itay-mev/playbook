@@ -1226,6 +1226,38 @@ func _bank_next_possession_call(side: int, amount: int) -> void:
 	_extra_call_pending[side] = mini(1, _extra_call_pending[side] + amount)
 
 
+## The caller handles role eligibility and any positional discount before asking
+## the match to exchange a card. Preview leaves both decks and RNG untouched.
+func can_swap_opening_card(hand_index: int, cost: int) -> bool:
+	if is_final or not _called_play_ids.is_empty() or cost < 0 or cost > _play_calls:
+		return false
+	if hand_index < 0 or hand_index >= _hand.size():
+		return false
+	return not (_draw_piles[_active_side].is_empty() and _discard_piles[_active_side].is_empty())
+
+
+func swap_opening_card(hand_index: int, cost: int) -> bool:
+	if not can_swap_opening_card(hand_index, cost):
+		return false
+	var draw_pile: Array = _draw_piles[_active_side]
+	var discard_pile: Array = _discard_piles[_active_side]
+	if draw_pile.is_empty():
+		draw_pile.append_array(discard_pile)
+		discard_pile.clear()
+		for index: int in range(draw_pile.size() - 1, 0, -1):
+			var other := _rng.randi_range(0, index)
+			var card: Play = draw_pile[index]
+			draw_pile[index] = draw_pile[other]
+			draw_pile[other] = card
+	var replaced := _hand[hand_index]
+	_hand[hand_index] = draw_pile.pop_front()
+	discard_pile.append(replaced)
+	_play_calls -= cost
+	_called_play_ids[&"audible"] = true
+	_call_revision += 1
+	return true
+
+
 func get_pending_play_calls(side: int = Side.PLAYER) -> int:
 	if side not in [Side.PLAYER, Side.OPPONENT]:
 		return 0
