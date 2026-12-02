@@ -152,13 +152,24 @@ func test_dimer_applies_to_last_passer_and_plus_stops_interceptions() -> void:
 	var shooter := _player(Player.Position.SG)
 	var game := _game(shooter, _shot(), null, [passer])
 	game._possession_last_passer = passer
+	game._possession_last_pass_receiver = shooter
 	var preview := game.preview_call(0, shooter)
 	assert_almost_eq(preview.make_chance, 0.70, 0.0001)
-	var pass_context := PlayContext.new(_shot())
+	game._possession_last_pass_receiver = passer
+	assert_almost_eq(game.preview_call(0, shooter).make_chance, 0.50, 0.0001)
+	var kick_out := preload("res://resources/plays/kick_out_pass.tres")
+	var pass_context := PlayContext.new(kick_out)
 	pass_context.actor = passer
 	pass_context.passer = passer
+	pass_context.receiver = shooter
 	assert_true(game._apply_player_skills(pass_context))
 	assert_true(pass_context.prevent_interception)
+	var return_pass := preload("res://resources/plays/return_pass.tres")
+	var return_context := PlayContext.new(return_pass)
+	return_context.passer = passer
+	return_context.receiver = shooter
+	assert_false(game._apply_player_skills(return_context))
+	assert_false(return_context.prevent_interception)
 	var before := game._rng.state
 	game.preview_call(0, shooter)
 	assert_eq(game._rng.state, before, "Skill preview does not advance resolution RNG")

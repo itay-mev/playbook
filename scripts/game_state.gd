@@ -172,6 +172,7 @@ var _draw_piles: Array[Array] = []
 var _discard_piles: Array[Array] = [[], []]
 var _previous_play: Play
 var _possession_last_passer: Player
+var _possession_last_pass_receiver: Player
 var _quarter_count: int
 var _possessions_per_side_per_quarter: int
 var _remaining_possessions: int
@@ -667,12 +668,21 @@ func _apply_player_skills(context: PlayContext) -> bool:
 						if skill.is_plus:
 							context.skill_refund_on_make += 1
 				PlayerSkill.SkillId.DIMER:
-					var dime_passer := context.passer if context.passer != null else _possession_last_passer
-					if player == dime_passer and shot and context.shooter != player:
+					var shooting_pass := context.receiver != null and (
+						(shot and context.receiver == shooter)
+						or play.pass_lane in [Play.PassLane.HELP_OUTLET, Play.PassLane.PERIMETER]
+					)
+					var assisted_shot := shot and (
+						(player == context.passer and shooting_pass)
+						or (context.passer == null and player == _possession_last_passer
+							and shooter == _possession_last_pass_receiver)
+					)
+					if assisted_shot and shooter != player:
 						context.make_chance += bonus
 						applied = true
-					if skill.is_plus and player == context.passer:
+					if skill.is_plus and player == context.passer and shooting_pass:
 						context.prevent_interception = true
+						applied = true
 				PlayerSkill.SkillId.ANKLE_BREAKER:
 					if player == context.actor and isolation:
 						context.make_chance += bonus
@@ -1104,6 +1114,7 @@ func _accept_call(context: PlayContext, events: Array[PossessionEvent]) -> void:
 func _resolve_setup(context: PlayContext, events: Array[PossessionEvent]) -> void:
 	if context.passer != null:
 		_possession_last_passer = context.passer
+		_possession_last_pass_receiver = context.receiver
 	if context.receiver != null:
 		_possession._ball_handler = context.receiver
 	match context.play.setup_phase:
@@ -1320,6 +1331,7 @@ func _finish_possession(
 	_hand.clear()
 	_previous_play = null
 	_possession_last_passer = null
+	_possession_last_pass_receiver = null
 	_call_revision += 1
 	_called_play_ids.clear()
 	_possession_participants.clear()
