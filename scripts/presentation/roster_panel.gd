@@ -169,8 +169,8 @@ func _update_bench_detail(index: int) -> void:
 func _trait_summary(player: Player) -> String:
 	if player == null or player.traits.is_empty() or player.traits[0] == null:
 		return "\nNo playstyle trait"
-	var trait := player.traits[0]
-	return "\n%s\n%s" % [trait.display_name, trait.draft_copy]
+	var player_trait := player.traits[0]
+	return "\n%s\n%s" % [player_trait.display_name, player_trait.draft_copy]
 
 
 func _clear_rows(container: VBoxContainer) -> void:

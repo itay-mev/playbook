@@ -21,16 +21,16 @@ const TRAIT_PATHS: PackedStringArray = [
 static func all_traits() -> Array[PlayerTrait]:
 	var result: Array[PlayerTrait] = []
 	for path: String in TRAIT_PATHS:
-		var trait := load(path) as PlayerTrait
-		if trait != null:
-			result.append(trait)
+		var player_trait := load(path) as PlayerTrait
+		if player_trait != null:
+			result.append(player_trait)
 	return result
 
 
 static func find_trait(trait_id: StringName) -> PlayerTrait:
-	for trait: PlayerTrait in all_traits():
-		if trait.id == trait_id:
-			return trait
+	for player_trait: PlayerTrait in all_traits():
+		if player_trait.id == trait_id:
+			return player_trait
 	return null
 
 
@@ -41,15 +41,15 @@ static func default_trait_id(candidate_id: String) -> StringName:
 	return catalog[posmod(candidate_id.hash(), catalog.size())].id
 
 
-static func unlocks_play(trait: PlayerTrait, play: Play) -> bool:
-	return trait != null and play != null and play.id in trait.unlocked_play_ids
+static func unlocks_play(player_trait: PlayerTrait, play: Play) -> bool:
+	return player_trait != null and play != null and play.id in player_trait.unlocked_play_ids
 
 
 static func is_play_eligible(traits: Array[PlayerTrait], play: Play) -> bool:
 	if play == null or play.trait_unlock_ids.is_empty():
 		return true
-	for trait: PlayerTrait in traits:
-		if trait != null and trait.id in play.trait_unlock_ids:
+	for player_trait: PlayerTrait in traits:
+		if player_trait != null and player_trait.id in play.trait_unlock_ids:
 			return true
 	return false
 
@@ -78,10 +78,10 @@ static func effects_for_trigger(
 	traits: Array[PlayerTrait], trigger: StringName,
 ) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	for trait: PlayerTrait in traits:
-		if trait == null:
+	for player_trait: PlayerTrait in traits:
+		if player_trait == null:
 			continue
-		for effect: Dictionary in trait.upside_effects + trait.drawback_effects:
+		for effect: Dictionary in player_trait.upside_effects + player_trait.drawback_effects:
 			if effect.get("trigger", &"") == trigger:
 				result.append(effect.duplicate(true))
 	return result
@@ -118,8 +118,8 @@ static func has_effect(
 
 static func all_special_play_names() -> PackedStringArray:
 	var result := PackedStringArray()
-	for trait: PlayerTrait in all_traits():
-		for play_name: String in trait.unlocked_play_names:
+	for player_trait: PlayerTrait in all_traits():
+		for play_name: String in player_trait.unlocked_play_names:
 			if play_name not in result:
 				result.append(play_name)
 	return result

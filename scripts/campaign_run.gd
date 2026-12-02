@@ -420,9 +420,9 @@ func _player_from_data(data: Dictionary) -> Player:
 	player.skills = _skills_from_data(data.get("skills", []))
 	player.traits.clear()
 	for trait_id: Variant in data.get("traits", []):
-		var trait := TraitRules.find_trait(StringName(str(trait_id)))
-		if trait != null and trait not in player.traits:
-			player.traits.append(trait)
+		var player_trait := TraitRules.find_trait(StringName(str(trait_id)))
+		if player_trait != null and player_trait not in player.traits:
+			player.traits.append(player_trait)
 	return player
 
 
@@ -431,8 +431,8 @@ func _player_to_data(player: Player) -> Dictionary:
 	return {"id": String(player.id), "display_name": player.display_name,
 		"position": int(player.position), "ability_index": ability_index,
 		"stats": _stats_to_data(player.stats), "skills": _skills_to_data(player.skills),
-		"traits": player.traits.filter(func(trait: PlayerTrait) -> bool: return trait != null).map(
-			func(trait: PlayerTrait) -> String: return String(trait.id),
+		"traits": player.traits.filter(func(player_trait: PlayerTrait) -> bool: return player_trait != null).map(
+			func(player_trait: PlayerTrait) -> String: return String(player_trait.id),
 		)}
 
 

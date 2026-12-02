@@ -833,7 +833,7 @@ func _apply_player_traits(context: PlayContext) -> bool:
 
 	var rebounder := context.offensive_rebounder
 	if rebounder == null:
-		for candidate: Player in [context.shooter, context.partner, context.screener]:
+		for candidate: Player in _offense_conditions():
 			if candidate != null and TraitRules.has_effect(
 				candidate.traits, &"rebound_bonus", &"rebound_chance",
 			):
@@ -1379,13 +1379,16 @@ func _record_participation(
 		return
 	if condition == null:
 		return
-	var play_exhaustion := float(condition.exhaustion_per_play + context.extra_exhaustion.get(player, 0))
+	var play_exhaustion: int = condition.exhaustion_per_play + context.extra_exhaustion.get(player, 0)
 	if context.skill_ignore_exhaustion.has(player):
-		play_exhaustion = 0.0
+		play_exhaustion = 0
 	elif context.skill_half_exhaustion.get(player, false):
-		play_exhaustion *= 0.5
-	condition.exhaustion_fraction += play_exhaustion * condition.stamina_factor \
-		* _trait_exhaustion_multiplier(player)
+		play_exhaustion = floori(float(play_exhaustion) * 0.5)
+	var trait_multiplier := _trait_exhaustion_multiplier(player)
+	if is_equal_approx(trait_multiplier, 1.0):
+		condition.exhaustion += maxi(roundi(play_exhaustion * condition.stamina_factor), 0)
+	else:
+		condition.exhaustion_fraction += float(play_exhaustion) * condition.stamina_factor * trait_multiplier
 	var whole_exhaustion := floori(condition.exhaustion_fraction)
 	condition.exhaustion_fraction -= float(whole_exhaustion)
 	condition.exhaustion += maxi(whole_exhaustion, 0)
@@ -1535,7 +1538,7 @@ func _finish_possession(
 	_add_event(events, EventKind.POSSESSION_STARTED, _active_side).reason = reason
 
 
-func _clear_spark_plug_bonus_for_side(side: Side) -> void:
+func _clear_spark_plug_bonus_for_side(side: int) -> void:
 	for condition: PlayerCondition in _conditions_for(side).values():
 		condition.spark_plug_bonus_pending = false
 

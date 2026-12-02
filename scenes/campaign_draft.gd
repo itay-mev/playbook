@@ -366,10 +366,10 @@ func _update_candidate_card(button: Button, candidate: Dictionary) -> void:
 	var trait_ids: Array = candidate.get("traits", [])
 	var trait_label := parts.trait as Label
 	if not trait_ids.is_empty():
-		var trait := TraitRules.find_trait(StringName(str(trait_ids[0])))
-		if trait != null:
-			var special_names: PackedStringArray = trait.unlocked_play_names
-			trait_label.text = "%s  ·  %s\nPlanned specials (not available yet): %s" % [trait.display_name, trait.draft_copy,
+		var player_trait := TraitRules.find_trait(StringName(str(trait_ids[0])))
+		if player_trait != null:
+			var special_names: PackedStringArray = player_trait.unlocked_play_names
+			trait_label.text = "%s  ·  %s\nPlanned specials (not available yet): %s" % [player_trait.display_name, player_trait.draft_copy,
 				", ".join(special_names)]
 		else:
 			trait_label.text = "No trait assigned"

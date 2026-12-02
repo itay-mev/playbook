@@ -31,14 +31,14 @@ func stat_value(stat: PlayerStats.Stat) -> int:
 
 
 func has_trait(trait_id: StringName) -> bool:
-	for trait: PlayerTrait in traits:
-		if trait != null and trait.id == trait_id:
+	for player_trait: PlayerTrait in traits:
+		if player_trait != null and player_trait.id == trait_id:
 			return true
 	return false
 
 
 func trait_copy() -> String:
-	for trait: PlayerTrait in traits:
-		if trait != null:
-			return trait.draft_copy
+	for player_trait: PlayerTrait in traits:
+		if player_trait != null:
+			return player_trait.draft_copy
 	return ""

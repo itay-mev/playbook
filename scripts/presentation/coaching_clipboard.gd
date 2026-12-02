@@ -236,27 +236,27 @@ func _trait_play_annotation(offer: GameState.CallOffer) -> String:
 	var notes := PackedStringArray()
 	if offer.preview != null and not offer.preview.trait_effect_notes.is_empty():
 		notes.append("Active trait effects: " + "; ".join(offer.preview.trait_effect_notes))
-	for trait: PlayerTrait in offer.participant.traits:
-		if trait == null:
+	for player_trait: PlayerTrait in offer.participant.traits:
+		if player_trait == null:
 			continue
-		var unlocked_names: PackedStringArray = trait.unlocked_play_names
+		var unlocked_names: PackedStringArray = player_trait.unlocked_play_names
 		var locked_names: PackedStringArray = []
 		for special_name: String in TraitRules.all_special_play_names():
 			if special_name not in unlocked_names:
 				locked_names.append(special_name)
-		notes.append("%s: %s" % [trait.display_name, trait.draft_copy])
+		notes.append("%s: %s" % [player_trait.display_name, player_trait.draft_copy])
 		notes.append("Planned special plays (not available yet): %s" % ", ".join(unlocked_names))
 		notes.append("Other planned specials (not available yet): %s" % ", ".join(locked_names))
-		if offer.play.id in trait.unlocked_play_ids:
-			notes.append("This planned special belongs to %s." % trait.display_name)
-		elif not offer.play.trait_unlock_ids.is_empty() and trait.id not in offer.play.trait_unlock_ids:
+		if offer.play.id in player_trait.unlocked_play_ids:
+			notes.append("This planned special belongs to %s." % player_trait.display_name)
+		elif not offer.play.trait_unlock_ids.is_empty() and player_trait.id not in offer.play.trait_unlock_ids:
 			var required := TraitRules.find_trait(offer.play.trait_unlock_ids[0])
 			if required != null:
 				notes.append("Planned for %s players; this special is not implemented yet." % required.display_name)
 		for tag: StringName in offer.play.tags:
-			for effect: Dictionary in trait.drawback_effects:
+			for effect: Dictionary in player_trait.drawback_effects:
 				if effect.get("trigger", &"") == tag:
-					notes.append("%s drawback: %s" % [trait.display_name, trait.drawback_description])
+					notes.append("%s drawback: %s" % [player_trait.display_name, player_trait.drawback_description])
 	return "\n" + "\n".join(notes) if not notes.is_empty() else ""
 
 
