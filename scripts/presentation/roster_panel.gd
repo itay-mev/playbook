@@ -5,6 +5,10 @@ extends PanelContainer
 signal substitute_requested(starter_index: int, bench_index: int)
 signal continue_requested
 
+# Three uses cost 15 percentage points at the default shot penalty.
+const EXHAUSTED_AT := 3
+const EXHAUSTION_WARNING := Color("#ffbb70")
+
 var is_open: bool = false
 var _roster: TeamRoster
 var _game: GameState
@@ -95,16 +99,19 @@ func _refresh() -> void:
 	_clear_rows(_bench_rows)
 	_starter_picker.clear()
 	_bench_picker.clear()
+	var reserves := _roster.bench_players()
 	for index in _game.roster.size():
 		var player := _game.roster[index]
+		var fatigue := _game.get_player_exhaustion(player)
 		var row := Label.new()
 		row.text = "%s · %s · EXH %d" % [
-			Player.Position.keys()[player.position], player.display_name,
-			_game.get_player_exhaustion(player),
+			Player.Position.keys()[player.position], player.display_name, fatigue,
 		]
+		if fatigue >= EXHAUSTED_AT:
+			row.text += " · Exhausted" if reserves.is_empty() else " · Exhausted, consider a swap"
+			row.add_theme_color_override("font_color", EXHAUSTION_WARNING)
 		_active_rows.add_child(row)
 		_starter_picker.add_item("%s · %s" % [Player.Position.keys()[player.position], player.display_name])
-	var reserves := _roster.bench_players()
 	for index in reserves.size():
 		var player := reserves[index]
 		var row := Label.new()

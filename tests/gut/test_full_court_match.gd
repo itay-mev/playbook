@@ -424,6 +424,24 @@ func test_heat_aura_appears_on_the_scoring_player_and_clears_on_heat_check() -> 
 	assert_false(shooter_art.has_heat_aura)
 
 
+func test_roster_break_flags_an_exhausted_starter_and_clears_the_flag_after_a_swap() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var game: GameState = match_scene.game
+	game._player_conditions[game.roster[0]].exhaustion = RosterPanel.EXHAUSTED_AT + 1
+	match_scene._enter_quarter_break()
+	var panel: RosterPanel = match_scene._roster_panel
+	assert_true(panel.is_open)
+	var row: Label = panel._active_rows.get_child(0)
+	assert_string_contains(row.text, "Exhausted, consider a swap")
+
+	panel.substitute_requested.emit(0, 0)
+	row = panel._active_rows.get_child(0)
+	assert_false(row.text.contains("Exhausted"))
+	var bench_row: Label = panel._bench_rows.get_child(0)
+	assert_string_contains(bench_row.text, "EXH ")
+
+
 func test_pass_to_pg_uses_the_same_clipboard_submit_as_any_other_play() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)

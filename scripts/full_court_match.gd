@@ -132,6 +132,7 @@ func _on_substitute_requested(starter_index: int, bench_index: int) -> void:
 	if get_tree().paused or team_roster == null or not team_roster.substitute(starter_index, bench_index):
 		return
 	_bind_replay_rosters()
+	_refresh_heat_auras()
 	_roster_panel.open_roster(team_roster, game)
 
 
@@ -175,10 +176,7 @@ func _on_pause_exit() -> void:
 func _refresh(selection: int = 0) -> void:
 	%ResultPanel.visible = game.is_final
 	super._refresh(selection)
-	for player: Player in game.roster:
-		_update_heat_aura(player, GameState.Side.PLAYER)
-	for player: Player in game.opponent_roster:
-		_update_heat_aura(player, GameState.Side.OPPONENT)
+	_refresh_heat_auras()
 	_score.show()
 	_calls.text = "%d Call%s" % [game.play_calls, "" if game.play_calls == 1 else "s"]
 	_clipboard.set_active(_coach_can_act())
@@ -299,6 +297,13 @@ func _on_art_beat_started(beat: Timeline.Beat) -> void:
 func _on_art_shot_landed(_shot: Timeline.Beat) -> void:
 	_update_heat_aura(_playing_event.shooter, _playing_event.side)
 	_clear_shooter()
+
+
+func _refresh_heat_auras() -> void:
+	for player: Player in game.roster:
+		_update_heat_aura(player, GameState.Side.PLAYER)
+	for player: Player in game.opponent_roster:
+		_update_heat_aura(player, GameState.Side.OPPONENT)
 
 
 func _update_heat_aura(player: Player, side: int) -> void:
