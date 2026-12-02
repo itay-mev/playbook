@@ -208,7 +208,11 @@ func _set_playback_input(locked: bool) -> void:
 
 
 func _coach_can_act() -> bool:
-	return not get_tree().paused and super._coach_can_act()
+	return (
+		not get_tree().paused
+		and (team_roster == null or not team_roster.substitution_window_open)
+		and super._coach_can_act()
+	)
 
 
 func _on_play_committed(offer: GameState.CallOffer) -> void:
