@@ -194,16 +194,16 @@ func _show_pick() -> void:
 		return
 	var pick: Dictionary = _run.draft_candidates[_run.draft_pick_index]
 	var is_starter: bool = pick.get("role", "starter") == "starter"
-	var chosen_position: String = POSITIONS[int(pick.get("position", 0))]
+	var position_label: String = POSITIONS[int(pick.position)] if is_starter else "Any position"
 	var pick_number := _run.draft_pick_index + 1
 	_pick_title.text = "%s pick %d of %d  ·  %s" % ["Starter" if is_starter else "Bench", pick_number,
-		_run.draft_candidates.size(), chosen_position]
+		_run.draft_candidates.size(), position_label]
 	var candidates: Array = pick.get("candidates", [])
 	for index: int in 2:
 		var candidate: Dictionary = candidates[index]
 		_candidate_buttons[index].text = _describe_candidate(candidate)
 		_candidate_buttons[index].disabled = false
-	_status.text = "Choose one player. Each candidate has an assigned position, ability, and approved look."
+	_status.text = "Choose one player."
 
 
 func _show_checkpoint() -> void:

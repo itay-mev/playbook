@@ -55,9 +55,11 @@ func make_draft() -> Array[Dictionary]:
 		draft.append({"role": "starter", "position": position,
 			"candidates": [_candidate(position, rng), _candidate(position, rng)]})
 	for _pick: int in 2:
-		var position: Player.Position = POSITIONS[rng.randi_range(0, POSITIONS.size() - 1)]
-		draft.append({"role": "bench", "position": position,
-			"candidates": [_candidate(position, rng), _candidate(position, rng)]})
+		var candidates: Array[Dictionary] = []
+		for _option: int in 2:
+			var position: Player.Position = POSITIONS[rng.randi_range(0, POSITIONS.size() - 1)]
+			candidates.append(_candidate(position, rng))
+		draft.append({"role": "bench", "candidates": candidates})
 	return draft
 
 
