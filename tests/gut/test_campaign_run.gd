@@ -115,6 +115,15 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 				"Draft choice %s should fit in %s at %s" % [bounds, viewport_size, viewport_size])
 			assert_true(screen._candidate_card_parts[button_index].overall.visible)
 			assert_true(screen._candidate_card_parts[button_index].grid.visible)
+			var stat_labels: Array = screen._candidate_card_parts[button_index].stats
+			assert_eq(stat_labels.size(), 18, "Each card exposes all 18 attribute values")
+			for stat_label: Label in stat_labels:
+				assert_true(button.get_global_rect().encloses(stat_label.get_global_rect()),
+					"Stat %s rect %s should fit inside card %s at %s" % [stat_label.text,
+					stat_label.get_global_rect(), button.get_global_rect(), viewport_size])
+				assert_true(stat_label.visible and stat_label.text.get_slice(" ",
+					stat_label.text.get_slice_count(" ") - 1).is_valid_int(),
+					"Stat value should be displayed as an integer: %s" % stat_label.text)
 		var chosen: Button = screen._candidate_buttons[1]
 		var point := chosen.get_global_rect().get_center()
 		var click := InputEventMouseButton.new()
