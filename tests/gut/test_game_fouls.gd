@@ -94,6 +94,32 @@ func test_forced_foul_hook_does_not_change_preview_or_call_accounting() -> void:
 	assert_eq(outcome.events[1].kind, GameState.EventKind.FOUL)
 
 
+func test_instant_offense_three_point_variant_foul_awards_three_throws() -> void:
+	var shooter := Player.new()
+	var spark_plug := PlayerTrait.new()
+	spark_plug.id = &"spark_plug"
+	shooter.traits = [spark_plug]
+	var defender := Player.new()
+	_make_enforcer(defender)
+	var instant_offense := load("res://resources/plays/special/instant_offense.tres") as Play
+	var game := GameState.new([shooter], _deck([instant_offense]), 2, 12, null, [defender], false)
+	game._instant_offense_available[shooter] = true
+	var selected_offer: GameState.CallOffer
+	for offer: GameState.CallOffer in game.get_legal_call_offers():
+		if offer.special_variant == &"three":
+			selected_offer = offer
+	assert_ne(selected_offer, null)
+	var outcome := GameState.CallOutcome.new()
+	outcome.result = game._resolve_context(selected_offer.preview, selected_offer.hand_index, outcome.events, true)
+	var throws: Array[GameState.PossessionEvent] = []
+	for event: GameState.PossessionEvent in outcome.events:
+		if event.kind in [GameState.EventKind.FREE_THROW_MADE, GameState.EventKind.FREE_THROW_MISSED]:
+			throws.append(event)
+	assert_eq(throws.size(), 3)
+	assert_eq(throws[-1].attempt_count, 3)
+	assert_eq(throws[-1].attempt_number, 3)
+
+
 func test_full_scheduled_match_reaches_buzzer_with_foul_state() -> void:
 	var home: Array[Player] = []
 	var away: Array[Player] = []

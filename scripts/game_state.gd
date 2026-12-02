@@ -1556,7 +1556,8 @@ func _resolve_foul_trip(
 		_record_turnover(events, EndReason.FORCED_TURNOVER, null, context.play.id)
 		return PlayResult.TURNOVER
 
-	var attempts := FoulRules.free_throw_count(context.play.points)
+	var attempt_points := 3 if context.special_variant == &"three" else context.play.points
+	var attempts := FoulRules.free_throw_count(attempt_points)
 	var free_throw_stat := _stat(context.shooter, PlayerStats.Stat.FREE_THROW)
 	var make_chance := clampf(
 		float(free_throw_stat) / 100.0 - get_pressure_penalty(context.shooter, _active_side),

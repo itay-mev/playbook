@@ -9,7 +9,7 @@ const DURATIONS := {
 	Action.DRIBBLE: 0.45, Action.SCREEN: 0.65, Action.ROLL: 0.70,
 	Action.PASS: 0.50, Action.CATCH: 0.25, Action.SHOT: 0.85,
 	Action.REBOUND: 0.55, Action.HANDOFF: 0.55, Action.TURNOVER: 0.55,
-	Action.BUZZER: 0.15, Action.RESET: 0.35, Action.EXCHANGE: 0.45,
+	Action.BUZZER: 0.15, Action.RESET: 0.35, Action.EXCHANGE: 0.45, Action.FOUL: 0.55,
 }
 
 var teams: Dictionary[StringName, Timeline.Team]:
