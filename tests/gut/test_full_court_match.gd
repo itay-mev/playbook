@@ -37,6 +37,31 @@ func test_intermission_walk_and_crowd_do_not_advance_match_playback() -> void:
 	assert_eq(arena._crowd_frame, 0)
 
 
+func test_quarter_break_starts_huddle_and_recovers_active_exhaustion_once() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var game: GameState = match_scene.game
+	var court: CourtView = match_scene.get_node("%Court")
+	var arena: FullCourtArena = match_scene._arena
+	var starter: Player = game.roster[0]
+	game._player_conditions[starter].exhaustion = 2
+
+	match_scene._enter_quarter_break()
+	var movement: Tween = match_scene._intermission_tween
+	assert_eq(game.get_player_exhaustion(starter), 1)
+	assert_true(arena._crowd_reacting)
+	assert_true(movement.is_running())
+	match_scene._enter_quarter_break()
+	assert_eq(game.get_player_exhaustion(starter), 1)
+
+	match_scene.continue_after_quarter_break()
+	assert_false(arena._crowd_reacting)
+	assert_false(movement.is_running())
+	assert_null(match_scene._intermission_tween)
+	assert_false(match_scene.team_roster.substitution_window_open)
+	assert_eq(court.get_player(&"PG").position, court.formation_positions()[court.get_player(&"PG")])
+
+
 func test_campaign_appearance_seeds_change_away_art_and_leave_playback_and_kit_intact() -> void:
 	var first := Match.instantiate()
 	first.opponent_appearance_seed = 42

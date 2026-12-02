@@ -39,6 +39,7 @@ var _arena: Arena
 var _shooter: PlayerArt
 var _roster_panel: RosterPanel
 var _last_presented_quarter: int = 1
+var _intermission_tween: Tween
 
 
 func _ready() -> void:
@@ -72,6 +73,7 @@ func _ready() -> void:
 	get_node("OverlayLayer/Overlay").add_child(_roster_panel)
 	_roster_panel.substitute_requested.connect(_on_substitute_requested)
 	_roster_panel.continue_requested.connect(continue_after_quarter_break)
+	quarter_break_continued.connect(_on_quarter_break_continued)
 
 	var home := starter_appearances if starter_appearances != null else Appearances.new()
 	var slots := Player.Position.keys()
@@ -111,9 +113,13 @@ func _advance_playback() -> void:
 func _enter_quarter_break() -> void:
 	if team_roster == null or team_roster.substitution_window_open:
 		return
+	# Both active players and reserves recover one exhaustion point per break.
+	game.recover_active_exhaustion()
 	team_roster.open_between_quarters()
 	_clipboard.set_active(false)
 	_roster_panel.open_roster(team_roster, game)
+	_intermission_tween = _court.move_to_bench_huddles()
+	_arena.set_crowd_reacting(true)
 	quarter_break_started.emit(game.quarter)
 
 
@@ -134,6 +140,13 @@ func _on_substitute_requested(starter_index: int, bench_index: int) -> void:
 	_bind_replay_rosters()
 	_refresh_heat_auras()
 	_roster_panel.open_roster(team_roster, game)
+
+
+func _on_quarter_break_continued(_quarter: int) -> void:
+	if _intermission_tween != null and _intermission_tween.is_running():
+		_intermission_tween.kill()
+	_intermission_tween = null
+	_arena.set_crowd_reacting(false)
 
 
 func _fit_arena() -> void:
