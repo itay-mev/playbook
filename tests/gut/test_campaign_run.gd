@@ -40,6 +40,47 @@ func test_seed_repeats_randomized_position_order_candidates_and_looks() -> void:
 			assert_true(candidate.appearance.has("shoes"))
 
 
+func test_specialty_nudges_related_attributes_without_material_power_gain() -> void:
+	for specialty_index: int in Run.SPECIALTY_GROUPS.size():
+		var stats := PlayerStats.new()
+		var before_total := _stat_total(stats)
+		var boosted: Array = Run.SPECIALTY_GROUPS[specialty_index]
+		var run := Run.new(null, specialty_index + 1)
+		run._apply_specialty(stats, specialty_index)
+		assert_eq(_stat_total(stats) - before_total, 0,
+			"An unclamped specialty redistributes rather than adds sheet power")
+		for stat: int in PlayerStats.Stat.values():
+			assert_eq(stats.value_of(stat), 55 if boosted.has(stat) else 49)
+		var near_ceiling := PlayerStats.new()
+		for stat: int in PlayerStats.Stat.values():
+			near_ceiling.set_value(stat, 94)
+		var total_before_ceiling_roll := _stat_total(near_ceiling)
+		run._apply_specialty(near_ceiling, specialty_index)
+		assert_lte(abs(_stat_total(near_ceiling) - total_before_ceiling_roll), 15,
+			"Clamping caps specialty power drift at the total three-stat boost")
+
+
+func test_generation_is_seeded_and_independent_of_previous_selections() -> void:
+	var run := Run.new(null, 29514)
+	var original := run.make_draft()
+	run.begin_draft()
+	for _pick: int in 3:
+		assert_eq(run.choose_draft_candidate(0), OK)
+	assert_eq(run.make_draft(), original,
+		"Selection history cannot bias a fresh deterministic pair of rolls")
+	var repeated := Run.new(null, 29514).make_draft()
+	assert_eq(repeated, original)
+	var starter_positions: Array[int] = []
+	for pick: int in 5:
+		starter_positions.append(original[pick].position)
+	starter_positions.sort()
+	assert_eq(starter_positions, [0, 1, 2, 3, 4])
+	for pick: int in range(5, 7):
+		for candidate: Dictionary in original[pick].candidates:
+			assert_true(candidate.position in Run.POSITIONS,
+				"Each bench position is independently rolled from the full position pool")
+
+
 func test_draft_saves_full_roster_bench_appearances_and_seed_for_reload() -> void:
 	var run := Run.new(null, 4371)
 	run.save_directory = _save_directory
@@ -69,6 +110,13 @@ func test_draft_saves_full_roster_bench_appearances_and_seed_for_reload() -> voi
 	assert_eq(overwritten.load_from_slot(0), OK)
 	assert_eq(overwritten.roster[0].display_name, "Replacement Draft")
 	assert_ne(overwritten.roster[0].display_name, previous_name)
+
+
+func _stat_total(stats: PlayerStats) -> int:
+	var total := 0
+	for stat: int in PlayerStats.Stat.values():
+		total += stats.value_of(stat)
+	return total
 
 
 func test_campaign_slot_screen_has_three_independent_slots_and_draft_choices() -> void:

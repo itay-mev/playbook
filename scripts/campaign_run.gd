@@ -12,6 +12,17 @@ const AbilityTypes := [
 ]
 const POSITIONS := [Player.Position.PG, Player.Position.SG, Player.Position.SF,
 	Player.Position.PF, Player.Position.C]
+# Three attributes gain five points (+15 total), offset by one across the other
+# fifteen (-15). Clamping can leave at most 15 points of drift (<0.84 per stat).
+const SPECIALTY_BOOST := 5
+# Specialty groups, in order: shooter, playmaker, defender, rebounder, athlete.
+const SPECIALTY_GROUPS := [
+	[Stats.Stat.MID_RANGE_SHOT, Stats.Stat.THREE_POINT_SHOT, Stats.Stat.FREE_THROW],
+	[Stats.Stat.PASS_ACCURACY, Stats.Stat.BALL_HANDLE, Stats.Stat.SPEED_WITH_BALL],
+	[Stats.Stat.INTERIOR_DEFENSE, Stats.Stat.PERIMETER_DEFENSE, Stats.Stat.STEAL],
+	[Stats.Stat.OFFENSIVE_REBOUND, Stats.Stat.DEFENSIVE_REBOUND, Stats.Stat.STRENGTH],
+	[Stats.Stat.DRIVING_LAYUP, Stats.Stat.SPEED, Stats.Stat.VERTICAL],
+]
 const FIRST_NAMES := ["Jordan", "Casey", "Riley", "Morgan", "Avery", "Devin", "Kai", "Sam"]
 const LAST_NAMES := ["Carter", "Brooks", "Hayes", "Price", "Bennett", "Reed", "Foster", "Cole"]
 const SAVE_DIRECTORY := "user://campaign_slots"
@@ -218,6 +229,7 @@ func _candidate(position: Player.Position, rng: RandomNumberGenerator) -> Dictio
 	var stats := Stats.for_position(position)
 	for stat: int in Stats.Stat.values():
 		stats.set_value(stat, clampi(stats.value_of(stat) + rng.randi_range(-12, 12), 35, 95))
+	_apply_specialty(stats, rng.randi_range(0, SPECIALTY_GROUPS.size() - 1))
 	var first: String = FIRST_NAMES[rng.randi_range(0, FIRST_NAMES.size() - 1)]
 	var last: String = LAST_NAMES[rng.randi_range(0, LAST_NAMES.size() - 1)]
 	var appearance: Dictionary = {}
@@ -228,6 +240,13 @@ func _candidate(position: Player.Position, rng: RandomNumberGenerator) -> Dictio
 	return {"id": "draft_%d_%d" % [seed, _candidate_index], "display_name": first + " " + last,
 		"position": position, "ability_index": position, "stats": _stats_to_data(stats),
 		"appearance": appearance}
+
+
+func _apply_specialty(stats: PlayerStats, specialty_index: int) -> void:
+	var boosted: Array = SPECIALTY_GROUPS[specialty_index]
+	for stat: int in Stats.Stat.values():
+		var adjustment := SPECIALTY_BOOST if boosted.has(stat) else -1
+		stats.set_value(stat, clampi(stats.value_of(stat) + adjustment, 35, 95))
 
 
 func _player_from_data(data: Dictionary) -> Player:
