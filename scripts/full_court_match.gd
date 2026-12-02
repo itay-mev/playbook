@@ -25,6 +25,7 @@ var starter_appearances: Appearances
 var starting_roster: Array[Player] = []
 var starting_bench: Array[Player] = []
 var team_roster: TeamRoster
+var drafted_appearances: Dictionary = {}
 ## Null keeps the default standalone lineup. This seed is independent of the gameplay seed.
 var opponent_appearance_seed: Variant = null
 ## Shared with the title screen so in-match display edits persist in one object.
@@ -241,6 +242,7 @@ func _show_final_result() -> void:
 
 func _bind_replay_rosters() -> void:
 	super._bind_replay_rosters()
+	_bind_drafted_appearances()
 	var away := Appearances.new()
 	var players_at_markers: Dictionary[CourtPlayer, Player] = {}
 	for player: Player in game.opponent_roster:
@@ -256,6 +258,22 @@ func _bind_replay_rosters() -> void:
 		if opponent_appearance_seed is int and player != null:
 			_apply_opponent_appearance(away, appearance_index, player)
 		_add_player_art(marker, away, appearance_index)
+
+
+func _bind_drafted_appearances() -> void:
+	if drafted_appearances.is_empty():
+		return
+	var appearance := Appearances.new()
+	for player: Player in game.roster:
+		var profile: Dictionary = drafted_appearances.get(String(player.id), {})
+		var marker := _court_player(player, GameState.Side.PLAYER)
+		if profile.is_empty() or marker == null:
+			continue
+		var index := int(player.position)
+		appearance.reset(index)
+		for field: String in profile:
+			appearance.set_id(index, field, profile[field])
+		_add_player_art(marker, appearance, index)
 
 
 func _apply_opponent_appearance(away: Appearances, appearance_index: int, player: Player) -> void:

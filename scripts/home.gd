@@ -120,6 +120,7 @@ func _on_campaign_ready(run: CampaignRun) -> void:
 	match_view.starting_roster = run.roster.duplicate()
 	match_view.starting_bench = run.bench.duplicate()
 	match_view.starter_appearances = run.starter_appearances
+	match_view.drafted_appearances = run.player_appearances
 	match_view.opponent_appearance_seed = run.seed
 	match_view.preferences = preferences
 	match_view.exit_to_lobby.connect(_show_home.bind(_play))
