@@ -381,6 +381,49 @@ func test_empty_clipboard_keeps_end_possession_available() -> void:
 	assert_true(match_scene.get_node("%EndPossession").is_visible_in_tree())
 
 
+func test_heat_aura_appears_on_the_scoring_player_and_clears_on_heat_check() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var court: CourtView = match_scene.get_node("%Court")
+	var game: GameState = match_scene.game
+	var shooter := game.roster[Player.Position.PG]
+	var teammate := game.roster[Player.Position.SG]
+	var condition: GameState.PlayerCondition = game._player_conditions[shooter]
+	condition.heat_cap = 2
+	condition.exhaustion_make_penalty = 0.0
+	var shooter_art = match_scene._arena.players[match_scene._court_player(
+		shooter, GameState.Side.PLAYER,
+	)]
+	var teammate_art = match_scene._arena.players[match_scene._court_player(
+		teammate, GameState.Side.PLAYER,
+	)]
+	var shot := Play.new()
+	shot.id = &"gut_heat_shot"
+	shot.make_chance = 1.0
+	var heat_check := Play.new()
+	heat_check.id = &"gut_heat_check"
+	heat_check.is_heat_check = true
+	heat_check.make_chance = 0.0
+
+	for score_count: int in [1, 2]:
+		game._hand.assign([shot])
+		var outcome := game.resolve_call(0, shooter)
+		assert_eq(outcome.result, GameState.PlayResult.MAKE)
+		match_scene._start_playback(outcome.events, 0)
+		_finish_playback(court)
+		assert_eq(game.get_player_heat(shooter), score_count)
+		assert_eq(shooter_art.has_heat_aura, score_count == 2)
+		assert_false(teammate_art.has_heat_aura)
+
+	game._hand.assign([heat_check])
+	var attempt := game.resolve_call(0, shooter)
+	assert_eq(attempt.result, GameState.PlayResult.MISS)
+	match_scene._start_playback(attempt.events, 0)
+	_finish_playback(court)
+	assert_eq(game.get_player_heat(shooter), 0)
+	assert_false(shooter_art.has_heat_aura)
+
+
 func test_pass_to_pg_uses_the_same_clipboard_submit_as_any_other_play() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
