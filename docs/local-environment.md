@@ -76,12 +76,8 @@ the **console** executable on Windows to capture stderr.
 ## Repository state at onboarding
 
 - Branch `main`, tracking `origin/main`.
-- Uncommitted user work: modified `AGENTS.md` and `README.md`, untracked
-  `docs/onboarding.md`. Treat these as the user's in-progress doc changes;
-  preserve them and do not commit or revert them without asking.
-- This onboarding session added `opencode.json` and
-  `docs/local-environment.md` (new, untracked) plus a three-line pointer in
-  `AGENTS.md`. Nothing is committed yet.
+- `main` is clean; the onboarding docs, Godot MCP tooling, and orchestrator skill
+  landed in commit `2631ca8`.
 - Validation is green on `main`; no ticket branch or worktree exists yet.
 - `build/` holds prior CI output, Windows exports
   (`build/windows/basketball-playbook.exe`), packaged demo zips, and UI review
