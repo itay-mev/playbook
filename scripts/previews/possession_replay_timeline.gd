@@ -2,14 +2,14 @@ extends RefCounted
 ## Samples a visual timeline. Its roster, movements, and outcomes are supplied by the caller.
 
 enum Action {
-	DRIBBLE, SCREEN, ROLL, PASS, CATCH, SHOT, REBOUND, HANDOFF, TURNOVER, BUZZER, RESET, EXCHANGE,
+	DRIBBLE, SCREEN, ROLL, PASS, CATCH, SHOT, REBOUND, HANDOFF, TURNOVER, BUZZER, RESET, EXCHANGE, FOUL,
 }
 enum Team { HOME, AWAY, UNSPECIFIED }
 enum ShotResult { MISS, MAKE }
 
 const ACTION_NAMES := [
 	"Dribble", "Screen", "Roll", "Pass", "Catch", "Shot", "Rebound", "Handoff", "Turnover", "Buzzer",
-	"Reset", "Exchange",
+	"Reset", "Exchange", "Foul",
 ]
 const HAND_OFFSET := Vector2(19.0, -15.0)
 

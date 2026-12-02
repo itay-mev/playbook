@@ -104,8 +104,9 @@ func _refresh() -> void:
 		var player := _game.roster[index]
 		var fatigue := _game.get_player_exhaustion(player)
 		var row := Label.new()
-		row.text = "%s · %s · EXH %d" % [
-			Player.Position.keys()[player.position], player.display_name, fatigue,
+		row.text = "%s · %s · PF %d · EXH %d" % [
+			Player.Position.keys()[player.position], player.display_name,
+			_game.get_player_personal_fouls(player), fatigue,
 		]
 		if not player.traits.is_empty() and player.traits[0] != null:
 			row.text += " · " + player.traits[0].display_name
@@ -117,12 +118,14 @@ func _refresh() -> void:
 	for index in reserves.size():
 		var player := reserves[index]
 		var row := Label.new()
-		row.text = "%s · %s · EXH %d" % [
+		row.text = "%s · %s · PF %d · EXH %d" % [
 			Player.Position.keys()[player.position], player.display_name,
-			_game.get_player_exhaustion(player),
+			_game.get_player_personal_fouls(player), _game.get_player_exhaustion(player),
 		]
 		if not player.traits.is_empty() and player.traits[0] != null:
 			row.text += " · " + player.traits[0].display_name
+		if not _game.can_player_enter(player):
+			row.text += " · Unavailable this quarter" if not _game.is_player_disqualified(player) else " · Disqualified"
 		_bench_rows.add_child(row)
 		_bench_picker.add_item("%s · %s" % [Player.Position.keys()[player.position], player.display_name])
 	if reserves.is_empty():
@@ -132,7 +135,10 @@ func _refresh() -> void:
 		_bench_picker.add_item("No bench players")
 		_bench_picker.set_item_disabled(0, true)
 	_status.text = ""
-	_substitute_button.disabled = reserves.is_empty()
+	var selected_reserve: Player
+	if _bench_picker.selected >= 0 and _bench_picker.selected < reserves.size():
+		selected_reserve = reserves[_bench_picker.selected]
+	_substitute_button.disabled = reserves.is_empty() or not _game.can_player_enter(selected_reserve)
 	_update_bench_detail(_bench_picker.selected)
 
 

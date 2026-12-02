@@ -102,7 +102,7 @@ func _start_game(seed: int = 0) -> void:
 	_pending_events.clear()
 	_playing_event = null
 	var effective_seed := campaign_match_seed if campaign_mode else seed
-	game = AlphaMatch.start(starting_roster, effective_seed, false, starting_bench)
+	game = AlphaMatch.start(starting_roster, effective_seed, false, starting_bench, campaign_mode)
 	team_roster = TeamRoster.new(game)
 	_last_presented_quarter = game.quarter
 	_bind_replay_rosters()
@@ -248,6 +248,7 @@ func _on_play_committed(offer: GameState.CallOffer) -> void:
 	if outcome.result == GameState.PlayResult.ILLEGAL:
 		_refresh(offer.hand_index)
 		return
+	_bind_replay_rosters()
 	_start_playback(outcome.events, maxi(offer.hand_index, 0))
 
 

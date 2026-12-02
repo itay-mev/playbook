@@ -1,0 +1,50 @@
+class_name FoulRules
+extends RefCounted
+## Small deterministic rule helpers for foul chances and free-throw trips.
+
+const ORDINARY_SHOOTING_FOUL_CHANCE := 0.05
+const ENFORCER_SHOOTING_FOUL_CHANCE := 0.10
+const HOT_HEADED_OFFENSIVE_FOUL_CHANCE := 0.10
+const FOUL_TROUBLE_LIMIT := 4
+const DISQUALIFICATION_LIMIT := 5
+
+
+static func shooting_foul_chance(defender: Player, extra_chance: float = 0.0) -> float:
+	if defender == null:
+		return clampf(extra_chance, 0.0, 1.0)
+	var chance := ORDINARY_SHOOTING_FOUL_CHANCE
+	if _has_trait(defender, &"enforcer"):
+		chance = ENFORCER_SHOOTING_FOUL_CHANCE
+	return clampf(chance + extra_chance, 0.0, 1.0)
+
+
+static func offensive_foul_chance(shooter: Player, aggressive_finish: bool) -> float:
+	if aggressive_finish and _has_trait(shooter, &"hot_headed"):
+		return HOT_HEADED_OFFENSIVE_FOUL_CHANCE
+	return 0.0
+
+
+static func free_throw_count(points: int) -> int:
+	return 3 if points >= 3 else 2
+
+
+static func is_enforcer(player: Player) -> bool:
+	return _has_trait(player, &"enforcer")
+
+
+static func free_throw_make_chance(shooter: Player) -> float:
+	if shooter == null:
+		return 0.5
+	return float(shooter.stat_value(PlayerStats.Stat.FREE_THROW)) / 100.0
+
+
+static func can_enter(player: Player, personal_fouls: int, current_quarter: int,
+	quarter_sat_out: int, disqualified: bool) -> bool:
+	if player == null or disqualified or personal_fouls >= DISQUALIFICATION_LIMIT:
+		return false
+	return personal_fouls < FOUL_TROUBLE_LIMIT or quarter_sat_out < current_quarter
+
+
+static func _has_trait(player: Player, trait_id: StringName) -> bool:
+	return player != null and player.has_method("has_trait") \
+		and bool(player.call("has_trait", trait_id))

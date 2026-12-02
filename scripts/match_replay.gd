@@ -136,7 +136,8 @@ func _advance_playback() -> void:
 
 
 func _shot_target(event: GameState.PossessionEvent) -> Vector2:
-	return CourtView.HOOP if event.kind == GameState.EventKind.SHOT_MADE else CourtView.HOOP + Vector2(22, -10)
+	return CourtView.HOOP if event.kind in [GameState.EventKind.SHOT_MADE, GameState.EventKind.FREE_THROW_MADE] \
+		else CourtView.HOOP + Vector2(22, -10)
 
 
 func _on_beat_started(beat: Timeline.Beat) -> void:
@@ -157,7 +158,11 @@ func _on_beat_started(beat: Timeline.Beat) -> void:
 			var shooting := event.play.resolution == Play.Resolution.SHOT
 			_feedback.text = "%s catches and shoots." % actor if shooting else "%s catches the pass." % actor
 		Action.SHOT:
-			if event.passer == null:
+			if event.kind in [GameState.EventKind.FREE_THROW_MADE, GameState.EventKind.FREE_THROW_MISSED]:
+				_feedback.text = "%s shoots free throw %d of %d." % [
+					_starter_label(event.shooter, event.side), event.attempt_number, event.attempt_count,
+				]
+			elif event.passer == null:
 				_feedback.text = "%s runs %s." % [actor, event.play.display_name]
 		Action.REBOUND:
 			if not beat.actor.is_empty():
@@ -170,10 +175,21 @@ func _on_beat_started(beat: Timeline.Beat) -> void:
 		Action.RESET:
 			if event.kind == GameState.EventKind.SETUP_RESOLVED and event.play.motion != Play.Motion.HANDOFF:
 				_feedback.text = "%s resets the offense." % actor
+		Action.FOUL:
+			_feedback.text = "%s committed a foul (%d total)." % [
+				_starter_label(event.actor, event.side), event.personal_fouls,
+			]
 
 
 func _on_shot_landed(shot: Timeline.Beat) -> void:
 	var shooter := _starter_label(_playing_event.shooter, _playing_event.side)
+	if _playing_event.kind in [GameState.EventKind.FREE_THROW_MADE, GameState.EventKind.FREE_THROW_MISSED]:
+		_feedback.text = "%s %s free throw %d of %d." % [
+			shooter,
+			"made" if shot.shot_result == Timeline.ShotResult.MAKE else "missed",
+			_playing_event.attempt_number, _playing_event.attempt_count,
+		]
+		return
 	var play_name := _playing_event.play.display_name
 	if shot.shot_result == Timeline.ShotResult.MAKE:
 		if shot.team == Timeline.Team.HOME:
@@ -201,15 +217,18 @@ func _on_sequence_completed(_play_id: StringName) -> void:
 
 
 func _bind_replay_rosters() -> void:
-	_replay_adapter = PossessionReplayAdapter.new(game.roster, game.opponent_roster)
+	var home_players := game.roster.duplicate()
+	home_players.append_array(game.get_bench_roster())
+	_replay_adapter = PossessionReplayAdapter.new(home_players, game.opponent_roster)
 	_replay_markers.clear()
 	_replay_players.clear()
 	_replay_ids.clear()
 	_bind_replay_team(game.roster, GameState.Side.PLAYER)
+	_bind_replay_team(game.get_bench_roster(), GameState.Side.PLAYER, true)
 	_bind_replay_team(game.opponent_roster, GameState.Side.OPPONENT)
 
 
-func _bind_replay_team(roster: Array[Player], side: GameState.Side) -> void:
+func _bind_replay_team(roster: Array[Player], side: GameState.Side, display_only: bool = false) -> void:
 	var team := CourtPlayer.Team.AWAY if side == GameState.Side.OPPONENT else CourtPlayer.Team.HOME
 	var slots := Player.Position.keys()
 	for player in roster:
@@ -217,6 +236,8 @@ func _bind_replay_team(roster: Array[Player], side: GameState.Side) -> void:
 		if id.is_empty() or _replay_players.has(id):
 			continue
 		_replay_players[id] = player
+		if display_only:
+			continue
 		var marker := _court.get_player(slots[player.position], team)
 		if _replay_ids.has(marker):
 			for slot in slots:
