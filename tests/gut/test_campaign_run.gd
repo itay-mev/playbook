@@ -96,3 +96,47 @@ func test_campaign_slot_screen_has_three_independent_slots_and_draft_choices() -
 	saved_after.save_directory = _save_directory
 	assert_eq(saved_after.load_from_slot(0), OK)
 	assert_eq(saved_after.to_dictionary(), saved_before.to_dictionary())
+
+
+func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_sizes() -> void:
+	for viewport_size: Vector2i in [Vector2i(960, 540), Vector2i(1152, 648)]:
+		var viewport := SubViewport.new()
+		viewport.size = viewport_size
+		add_child_autofree(viewport)
+		var screen = DraftScreen.instantiate()
+		screen.save_directory = _save_directory
+		viewport.add_child(screen)
+		screen._start_new_slot(0)
+		await wait_process_frames(3)
+		for button_index: int in screen._candidate_buttons.size():
+			var button: Button = screen._candidate_buttons[button_index]
+			var bounds := button.get_global_rect()
+			assert_true(viewport.get_visible_rect().encloses(bounds),
+				"Draft choice %s should fit in %s at %s" % [bounds, viewport_size, viewport_size])
+			assert_true(screen._candidate_card_parts[button_index].overall.visible)
+			assert_true(screen._candidate_card_parts[button_index].grid.visible)
+		var chosen: Button = screen._candidate_buttons[1]
+		var point := chosen.get_global_rect().get_center()
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = true
+		click.position = point
+		viewport.push_input(click)
+		click = InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = false
+		click.position = point
+		viewport.push_input(click)
+		await wait_process_frames(2)
+		assert_eq(screen._run.draft_pick_index, 1, "A pointer click advances one pick")
+		var keyboard_choice: Button = screen._candidate_buttons[0]
+		keyboard_choice.grab_focus()
+		var accept := InputEventKey.new()
+		accept.keycode = KEY_ENTER
+		accept.pressed = true
+		viewport.push_input(accept)
+		accept = InputEventKey.new()
+		accept.keycode = KEY_ENTER
+		viewport.push_input(accept)
+		await wait_process_frames(2)
+		assert_eq(screen._run.draft_pick_index, 2, "Focused choice accepts keyboard input")
