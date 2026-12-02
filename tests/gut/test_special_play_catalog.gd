@@ -69,6 +69,21 @@ func test_aggressive_special_bonuses_and_foul_chances_are_in_preview() -> void:
 	assert_eq(poster_preview.reason, PlayContext.IllegalReason.NONE)
 	assert_almost_eq(poster_preview.make_chance, 0.83, 0.0001)
 	assert_almost_eq(poster_preview.shooting_foul_chance_bonus, 0.10, 0.0001)
+	assert_eq(poster_preview.defender, defender, "Poster Attempt keeps the named defender matchup.")
+
+	var unrelated_hot_head := _player_with_trait(&"hot_headed")
+	var ordinary_handler := Player.new()
+	var unrelated_bully_game := _game([ordinary_handler, unrelated_hot_head], bully, [defender])
+	unrelated_bully_game.possession_context.set_location(
+		unrelated_hot_head, PossessionContext.Location.PAINT,
+	)
+	var unrelated_preview := unrelated_bully_game.preview_call(0, ordinary_handler, null, defender)
+	assert_eq(unrelated_preview.reason, PlayContext.IllegalReason.TRAIT_REQUIRED)
+	var distinct_screener := Player.new()
+	var screener_game := _game([hot_headed, distinct_screener], bully, [defender])
+	var screened_bully := screener_game.preview_call(0, hot_headed, distinct_screener, defender)
+	assert_eq(screened_bully.reason, PlayContext.IllegalReason.NONE)
+	assert_eq(screened_bully.screener, distinct_screener)
 
 
 func test_hero_ball_and_workhorse_apply_their_distinct_resolution_rules() -> void:
@@ -122,6 +137,52 @@ func test_huddle_once_gate_and_quarterback_transition_are_previewed() -> void:
 	outlet_game.possession_context._transition_available = true
 	var outlet_preview := outlet_game.preview_call(0, teammate)
 	assert_eq(outlet_preview.reason, PlayContext.IllegalReason.NONE)
+
+
+func test_instant_offense_stays_available_after_first_possession_bonus_expires() -> void:
+	var spark_plug := _player_with_trait(&"spark_plug")
+	var teammate := Player.new()
+	var instant := SpecialPlayCatalog.find_play(&"instant_offense")
+	var game := _game([spark_plug, teammate], instant)
+	game._instant_offense_available[spark_plug] = true
+	var condition: GameState.PlayerCondition = game._offense_conditions()[spark_plug]
+	condition.spark_plug_bonus_pending = false
+	assert_eq(game.preview_call(0, spark_plug).reason, PlayContext.IllegalReason.NONE)
+	var three_point_offer: GameState.CallOffer
+	for offer: GameState.CallOffer in game.get_legal_call_offers():
+		if offer.special_variant == &"three":
+			three_point_offer = offer
+	assert_ne(three_point_offer, null)
+	assert_eq(three_point_offer.preview.points, 3)
+	assert_eq(three_point_offer.preview.shot_stat, PlayerStats.Stat.THREE_POINT_SHOT)
+	var forced_turnover := game.preview_call(0, spark_plug)
+	forced_turnover.turnover_chance = 1.0
+	var events: Array[GameState.PossessionEvent] = []
+	game._resolve_context(forced_turnover, 0, events)
+	assert_false(game._instant_offense_available[spark_plug])
+
+
+func test_workhorse_guaranteed_make_does_not_consume_shot_rng() -> void:
+	var iron_man := _player_with_trait(&"iron_man")
+	var workhorse := SpecialPlayCatalog.find_play(&"workhorse")
+	var game := _game([iron_man, Player.new()], workhorse)
+	game._remaining_possessions = 1
+	var before_state: int = game._rng.state
+	assert_eq(game.call_play(0, iron_man), GameState.PlayResult.MAKE)
+	assert_eq(game._rng.state, before_state)
+
+
+func test_clipboard_special_annotation_is_compact_and_huddle_uses_leader_role() -> void:
+	var leader := _player_with_trait(&"leader")
+	var huddle := SpecialPlayCatalog.find_play(&"captains_huddle")
+	var offer := GameState.CallOffer.new()
+	offer.play = huddle
+	offer.participant = leader
+	var clipboard_script := load("res://scripts/presentation/coaching_clipboard.gd")
+	var clipboard: Variant = clipboard_script.new()
+	assert_true(clipboard._trait_play_annotation(offer).length() < 100)
+	assert_eq(clipboard._participant_role(offer), "Leader")
+	clipboard.free()
 
 
 func _player_with_trait(trait_id: StringName) -> Player:

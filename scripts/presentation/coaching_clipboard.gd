@@ -236,6 +236,7 @@ func _select_partner(index: int) -> void:
 	_submit.text = "Use Audible" if audible else "Call Play"
 	_submit.disabled = not _active or (audible and _audible_discard.item_count == 0)
 	_detail.text = _offer.description + _trait_play_annotation(_offer)
+	_detail.tooltip_text = _trait_play_details(_offer)
 	_cost.text = "%d Play Call%s" % [_offer.cost, "" if _offer.cost == 1 else "s"]
 	if _offer.make_percentage >= 0:
 		_cost.text += "  ·  %d%% make chance" % _offer.make_percentage
@@ -250,6 +251,8 @@ func _participant_role(offer: GameState.CallOffer) -> String:
 		return "New handler"
 	if offer.play.court_roles == Play.CourtRoles.PASS:
 		return "Receiver"
+	if offer.play.special_effect == &"captains_huddle":
+		return "Leader"
 	if offer.participant == offer.preview.handler and offer.play.supports_partner():
 		return "Handler"
 	return "Shooter"
@@ -265,6 +268,24 @@ func _choice_label(role: String, player: Player) -> String:
 
 
 func _trait_play_annotation(offer: GameState.CallOffer) -> String:
+	if offer == null or offer.participant == null:
+		return ""
+	var trait_names := PackedStringArray()
+	var unlocked := false
+	for player_trait: PlayerTrait in offer.participant.traits:
+		if player_trait == null:
+			continue
+		trait_names.append(player_trait.display_name)
+		unlocked = unlocked or offer.play.id in player_trait.unlocked_play_ids
+	if trait_names.is_empty():
+		return ""
+	var annotation := "\nTraits: " + ", ".join(trait_names)
+	if unlocked:
+		annotation += " · Special unlocked"
+	return annotation
+
+
+func _trait_play_details(offer: GameState.CallOffer) -> String:
 	if offer == null or offer.play == null or offer.participant == null:
 		return ""
 	var notes := PackedStringArray()

@@ -732,8 +732,7 @@ func _validate_special_play(context: PlayContext) -> PlayContext.IllegalReason:
 				return PlayContext.IllegalReason.WRONG_PHASE
 		&"instant_offense":
 			var condition: PlayerCondition = _offense_conditions().get(context.shooter)
-			if condition == null or not condition.spark_plug_bonus_pending \
-				or not _instant_offense_available.get(context.shooter, false):
+			if condition == null or not _instant_offense_available.get(context.shooter, false):
 				return PlayContext.IllegalReason.TRAIT_REQUIRED
 		&"bully_ball":
 			if context.shooter != ball_handler:
@@ -1351,6 +1350,8 @@ func _resolve_roles(
 			return PlayContext.IllegalReason.INELIGIBLE_PARTNER
 		context.actor = participant
 		context.partner = partner
+		if play.special_effect == &"bully_ball":
+			context.screener = partner
 		context.handler = participant if participant != null else ball_handler
 	else:
 		context.handler = ball_handler
@@ -1473,6 +1474,8 @@ func _resolve_context(
 	_accept_call(context, events)
 	if play.special_effect == &"captains_huddle":
 		_captains_huddle_used[context.handler] = true
+	if play.special_effect == &"instant_offense":
+		_instant_offense_available[context.shooter] = false
 
 	if defender != null and context.turnover_chance > 0.0 and _roll_succeeds(context.turnover_chance):
 		_record_turnover(events, EndReason.FORCED_TURNOVER, defender, play.id)
@@ -1492,8 +1495,6 @@ func _resolve_context(
 			return _resolve_foul_trip(events, context, true)
 		if context.special_exhaustion_after_attempt > 0 and shooter_condition != null:
 			shooter_condition.exhaustion += context.special_exhaustion_after_attempt
-		if play.special_effect == &"instant_offense":
-			_instant_offense_available[context.shooter] = false
 		if play.grants_next_possession_call:
 			_bank_next_possession_call(_active_side, 1)
 		if play.is_heat_check:
@@ -1504,7 +1505,9 @@ func _resolve_context(
 		) if campaign_rules_enabled else 0.0
 		if force_shooting_foul or (defensive_chance > 0.0 and _roll_succeeds(defensive_chance)):
 			return _resolve_foul_trip(events, context, false)
-	var shot_roll := _rng.randf()
+	var shot_roll := 0.0
+	if play.special_effect != &"workhorse":
+		shot_roll = _rng.randf()
 	if context.make_chance < 1.0 and shot_roll >= context.make_chance:
 		var blocked := shot_roll < minf(context.make_chance + context.block_chance, 1.0)
 		return _resolve_miss(events, context, defender, blocked)
