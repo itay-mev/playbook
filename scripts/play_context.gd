@@ -35,6 +35,20 @@ var rebound_chance: float = 0.0
 ## Chance band carved from a missed shot by Block and Vertical contests.
 var block_chance: float = 0.0
 var offensive_rebounder: Player
+## Pending skill effects are preview scratch data; resolution consumes them once.
+var prevent_interception: bool = false
+var contest_multiplier: float = 1.0
+var turnover_multiplier: float = 1.0
+var skill_rebound_bonus: float = 0.0
+var skill_block_bonus: float = 0.0
+var skill_turnover_on_contested_miss: float = 0.0
+var skill_refund_on_make: int = 0
+var skill_refund_on_block: int = 0
+var skill_refund_on_offensive_rebound: int = 0
+var skill_heat_on_make: int = 0
+var skill_ignore_exhaustion: Dictionary[Player, bool] = {}
+var skill_half_exhaustion: Dictionary[Player, bool] = {}
+var skill_open_shot: bool = false
 
 
 func _init(called_play: Play = null) -> void:

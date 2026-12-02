@@ -7,6 +7,8 @@ enum Position { PG, SG, SF, PF, C }
 @export var display_name: String
 @export var position: Position = Position.PG
 @export var ability: Ability
+## Optional skills are distinct from the player's positional ability.
+@export var skills: Array[PlayerSkill] = []
 ## Leave empty for legacy fixtures: a missing sheet reads as 50 in every attribute.
 @export var stats: PlayerStats
 @export_range(1, 20, 1, "or_greater") var heat_cap: int = 3:
