@@ -282,8 +282,11 @@ func _match() -> Node:
 
 
 func _start_home_match(app: Node) -> Node:
-	app.get_node("%Play").pressed.emit()
-	app.get_node("PlayerVariations").get_node("StartGame").pressed.emit()
+	var run := CampaignRun.new(null, 417)
+	run.begin_draft()
+	for pick: int in 7:
+		assert_eq(run.choose_draft_candidate(pick % 2), OK)
+	app._on_campaign_ready(run)
 	var match_view: Node = app.get("_active_content")
 	assert_not_null(match_view)
 	return match_view

@@ -106,6 +106,7 @@ func _show_campaign() -> void:
 	var draft := CampaignDraftScene.instantiate()
 	draft.save_directory = campaign_save_directory
 	draft.campaign_ready.connect(_on_campaign_ready)
+	draft.back_requested.connect(_go_back)
 	_screen = Screen.CAMPAIGN_DRAFT
 	_home.hide()
 	_settings.hide()

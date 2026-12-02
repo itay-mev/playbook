@@ -1,6 +1,7 @@
 extends Control
 
 signal campaign_ready(run: CampaignRun)
+signal back_requested
 
 const Run := preload("res://scripts/campaign_run.gd")
 const POSITIONS := ["PG", "SG", "SF", "PF", "C"]
@@ -23,6 +24,7 @@ var save_directory := Run.SAVE_DIRECTORY
 var _slot_screen: VBoxContainer
 var _draft_screen: VBoxContainer
 var _status: Label
+var _back: Button
 var _pick_title: Label
 var _candidate_scroll: ScrollContainer
 var _candidate_buttons: Array[Button] = []
@@ -64,6 +66,10 @@ func _build_screens() -> void:
 	_slot_screen = VBoxContainer.new()
 	_slot_screen.add_theme_constant_override("separation", 12)
 	root.add_child(_slot_screen)
+	_back = Button.new()
+	_back.text = "Back"
+	_back.pressed.connect(func() -> void: back_requested.emit())
+	root.add_child(_back)
 	_draft_screen = VBoxContainer.new()
 	_draft_screen.add_theme_constant_override("separation", 12)
 	_draft_screen.visible = false
@@ -104,9 +110,11 @@ func _build_screens() -> void:
 
 func _show_slots() -> void:
 	_slot_screen.show()
+	_back.show()
 	_draft_screen.hide()
 	_status.text = "Pick a saved roster to continue, or start a new draft."
 	for child: Node in _slot_screen.get_children():
+		_slot_screen.remove_child(child)
 		child.queue_free()
 	for slot: int in Run.SLOT_COUNT:
 		var row := HBoxContainer.new()
@@ -171,6 +179,7 @@ func _start_new_slot(slot: int) -> void:
 	_run.save_directory = save_directory
 	_run.begin_draft()
 	_slot_screen.hide()
+	_back.hide()
 	_draft_screen.show()
 	_show_pick()
 
@@ -199,6 +208,7 @@ func _show_pick() -> void:
 
 func _show_checkpoint() -> void:
 	_slot_screen.hide()
+	_back.hide()
 	_draft_screen.show()
 	_pick_title.text = "Pre-match checkpoint saved  ·  Slot %d" % (_slot + 1)
 	_candidate_scroll.hide()
