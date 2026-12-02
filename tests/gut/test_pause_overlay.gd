@@ -282,6 +282,7 @@ func _match() -> Node:
 
 
 func _start_home_match(app: Node) -> Node:
+	app.get_node("%Play").pressed.emit()
 	var run := CampaignRun.new(null, 417)
 	run.begin_draft()
 	for pick: int in 7:
