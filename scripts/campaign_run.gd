@@ -27,6 +27,9 @@ const FIRST_NAMES := ["Jordan", "Casey", "Riley", "Morgan", "Avery", "Devin", "K
 const LAST_NAMES := ["Carter", "Brooks", "Hayes", "Price", "Bennett", "Reed", "Foster", "Cole"]
 const SAVE_DIRECTORY := "user://campaign_slots"
 const SLOT_COUNT := 3
+const ROUND_COUNT := 4
+const BRACKET_TEAMS := 16
+const TEAM_NAMES := ["North Harbor", "Redwood", "Copper State", "Lake City", "Blue Ridge", "Iron Valley", "Desert Tech", "Pine Coast", "Capital U", "Summit College", "Westfield", "Cedar Point", "Metro A&M", "Golden Plains", "Stonebridge", "Southport"]
 
 var seed: int
 var save_directory := SAVE_DIRECTORY
@@ -38,6 +41,13 @@ var player_appearances: Dictionary = {}
 var draft_candidates: Array[Dictionary] = []
 var draft_pick_index := 0
 var _candidate_index := 0
+var bracket_teams: Array[String] = []
+var results: Array[Dictionary] = []
+var current_round := 0
+var eliminated := false
+var champion := false
+var slot_index := -1
+var off_path_results: Dictionary = {}
 
 
 func _init(lineup: StarterAppearances = null, run_seed: int = 0) -> void:
@@ -79,6 +89,7 @@ func begin_draft() -> void:
 	bench.clear()
 	draft_candidates = make_draft()
 	draft_pick_index = 0
+	_initialize_bracket()
 
 
 func choose_draft_candidate(candidate_index: int) -> Error:
@@ -148,6 +159,8 @@ func save_to_slot(slot: int, overwrite := false) -> Error:
 		return save_error
 	if had_previous_save:
 		DirAccess.remove_absolute(backup_path)
+	if save_error == OK:
+		slot_index = slot
 	return save_error
 
 
@@ -160,7 +173,10 @@ func load_from_slot(slot: int) -> Error:
 	var parsed: Variant = JSON.parse_string(file.get_as_text())
 	if not parsed is Dictionary:
 		return ERR_PARSE_ERROR
-	return from_dictionary(parsed)
+	var result := from_dictionary(parsed)
+	if result == OK:
+		slot_index = slot
+	return result
 
 
 func to_dictionary() -> Dictionary:
@@ -170,13 +186,18 @@ func to_dictionary() -> Dictionary:
 	var reserves: Array[Dictionary] = []
 	for player: Player in bench:
 		reserves.append(_player_to_data(player))
-	return {"version": 1, "seed": seed, "roster": players, "bench": reserves,
+	if bracket_teams.size() != BRACKET_TEAMS:
+		_initialize_bracket()
+	return {"version": 2, "seed": seed, "roster": players, "bench": reserves,
 		"appearances": appearance_overrides.duplicate(true),
-		"player_appearances": player_appearances.duplicate(true)}
+		"player_appearances": player_appearances.duplicate(true),
+		"bracket_teams": bracket_teams.duplicate(), "results": results.duplicate(true),
+		"current_round": current_round, "eliminated": eliminated, "champion": champion,
+		"off_path_results": off_path_results.duplicate(true)}
 
 
 func from_dictionary(data: Dictionary) -> Error:
-	if int(data.get("version", 0)) != 1:
+	if int(data.get("version", 0)) not in [1, 2]:
 		return ERR_PARSE_ERROR
 	var loaded_roster: Array[Player] = []
 	var loaded_bench: Array[Player] = []
@@ -218,11 +239,132 @@ func from_dictionary(data: Dictionary) -> Error:
 	bench = loaded_bench
 	appearance_overrides = loaded_appearances
 	player_appearances = raw_player_appearances.duplicate(true)
+	_initialize_bracket()
+	if int(data.get("version", 1)) >= 2:
+		var raw_teams: Variant = data.get("bracket_teams", [])
+		var raw_results: Variant = data.get("results", [])
+		var loaded_round := int(data.get("current_round", -1))
+		if not raw_teams is Array or raw_teams.size() != BRACKET_TEAMS or not raw_results is Array \
+			or loaded_round < 0 or loaded_round > ROUND_COUNT or raw_results.size() > ROUND_COUNT:
+			return ERR_PARSE_ERROR
+		bracket_teams.clear()
+		for team: Variant in raw_teams:
+			bracket_teams.append(str(team))
+		results.clear()
+		for item: Variant in raw_results:
+			if not item is Dictionary or int(item.get("round", -1)) < 0 or int(item.get("round", -1)) >= ROUND_COUNT:
+				return ERR_PARSE_ERROR
+			results.append(item.duplicate(true))
+		current_round = loaded_round
+		eliminated = bool(data.get("eliminated", false))
+		champion = bool(data.get("champion", false))
+		var raw_off_path: Variant = data.get("off_path_results", {})
+		if not raw_off_path is Dictionary:
+			return ERR_PARSE_ERROR
+		off_path_results = raw_off_path.duplicate(true)
 	for starter: int in Appearances.STARTER_COUNT:
 		starter_appearances.reset(starter)
 		for field: String in appearance_overrides[starter]:
 			starter_appearances.set_id(starter, field, appearance_overrides[starter][field])
 	return OK
+
+
+func encounter_opponent_name(round_index: int = current_round) -> String:
+	if round_index < 0 or round_index >= ROUND_COUNT or bracket_teams.size() != BRACKET_TEAMS:
+		return ""
+	if round_index == 0:
+		return bracket_teams[1]
+	var previous: Array = off_path_results.get(str(round_index - 1), [])
+	if previous.size() <= 1:
+		return "TBD"
+	return str(previous[1].winner)
+
+
+func encounter_seed(round_index: int = current_round) -> int:
+	return int(abs(seed * 7919 + (round_index + 1) * 104729) % 2147483646) + 1
+
+
+func can_launch(round_index: int) -> bool:
+	return not eliminated and not champion and round_index == current_round and round_index < ROUND_COUNT
+
+
+func record_result(round_index: int, player_score: int, opponent_score: int) -> Error:
+	if not can_launch(round_index) or player_score == opponent_score:
+		return ERR_INVALID_PARAMETER
+	for recorded: Dictionary in results:
+		if int(recorded.get("round", -1)) == round_index:
+			return ERR_ALREADY_EXISTS
+	var opponent := encounter_opponent_name(round_index)
+	results.append({"round": round_index, "opponent": opponent,
+		"player_score": player_score, "opponent_score": opponent_score,
+		"seed": encounter_seed(round_index)})
+	if player_score < opponent_score:
+		eliminated = true
+	else:
+		_resolve_off_path(round_index)
+		current_round += 1
+		if current_round == ROUND_COUNT:
+			champion = true
+	return OK
+
+
+func off_path_match(round_index: int, match_index: int) -> Dictionary:
+	var matches: Array = off_path_results.get(str(round_index), [])
+	if match_index < 1 or match_index >= (8 >> round_index) or matches.size() <= match_index:
+		return {}
+	return matches[match_index].duplicate(true)
+
+
+func _initialize_bracket() -> void:
+	if bracket_teams.size() == BRACKET_TEAMS:
+		return
+	var names := TEAM_NAMES.duplicate()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed ^ 0x5A17C3
+	for index: int in range(names.size() - 1, 0, -1):
+		var swap_index := rng.randi_range(0, index)
+		var name: String = names[index]
+		names[index] = names[swap_index]
+		names[swap_index] = name
+	bracket_teams.clear()
+	for name: String in names:
+		bracket_teams.append(name)
+	off_path_results.clear()
+	current_round = 0
+	results.clear()
+	eliminated = false
+	champion = false
+
+
+func _resolve_off_path(round_index: int) -> void:
+	var count := 8 >> round_index
+	var matches: Array[Dictionary] = []
+	for match_index: int in count:
+		if match_index == 0:
+			matches.append({"round": round_index, "match": match_index, "winner": "You"})
+			continue
+		var home_name: String
+		var away_name: String
+		if round_index == 0:
+			home_name = bracket_teams[match_index * 2]
+			away_name = bracket_teams[match_index * 2 + 1]
+		else:
+			var previous: Array = off_path_results.get(str(round_index - 1), [])
+			var left: Dictionary = previous[match_index * 2]
+			var right: Dictionary = previous[match_index * 2 + 1]
+			home_name = str(left.winner)
+			away_name = str(right.winner)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = int(abs(seed * 7919 + (round_index + 1) * 104729 + match_index * 13007) % 2147483646) + 1
+		var home_score := rng.randi_range(55, 88)
+		var away_score := rng.randi_range(55, 88)
+		if home_score == away_score:
+			away_score += 1
+		var home_won := home_score > away_score
+		matches.append({"round": round_index, "match": match_index, "home": home_name,
+			"away": away_name, "home_score": home_score, "away_score": away_score,
+			"winner": home_name if home_won else away_name})
+	off_path_results[str(round_index)] = matches
 
 
 func _candidate(position: Player.Position, rng: RandomNumberGenerator) -> Dictionary:

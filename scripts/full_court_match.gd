@@ -1,6 +1,8 @@
 extends "res://scripts/match_replay.gd"
 
 signal exit_to_lobby
+signal campaign_result(player_score: int, opponent_score: int)
+signal return_to_bracket
 
 const Appearances := preload("res://scripts/starter_appearances.gd")
 const Clipboard := preload("res://scripts/presentation/coaching_clipboard.gd")
@@ -28,6 +30,9 @@ var team_roster: TeamRoster
 var drafted_appearances: Dictionary = {}
 ## Null keeps the default standalone lineup. This seed is independent of the gameplay seed.
 var opponent_appearance_seed: Variant = null
+var campaign_mode := false
+var campaign_match_seed := 0
+var campaign_opponent_name := ""
 ## Shared with the title screen so in-match display edits persist in one object.
 var preferences: CoachPreferences
 
@@ -41,6 +46,7 @@ var _shooter: PlayerArt
 var _roster_panel: RosterPanel
 var _last_presented_quarter: int = 1
 var _intermission_tween: Tween
+var _campaign_result_reported := false
 
 
 func _ready() -> void:
@@ -60,9 +66,13 @@ func _ready() -> void:
 	_fit_arena()
 	_clipboard.play_committed.connect(_on_play_committed)
 	_pause.preferences = preferences
+	if campaign_mode:
+		_pause.exit_caption = "Return to Bracket"
 	_pause.resumed.connect(_on_pause_resumed)
 	_pause.exit_requested.connect(_on_pause_exit)
 	_pause_button.pressed.connect(open_pause)
+	%ReturnToBracket.pressed.connect(func() -> void: return_to_bracket.emit())
+	%ReturnToBracket.visible = campaign_mode
 	_roster_panel = RosterPanelScript.new() as RosterPanel
 	_roster_panel.name = "RosterPanel"
 	_roster_panel.set_anchors_preset(Control.PRESET_CENTER)
@@ -91,7 +101,8 @@ func _ready() -> void:
 func _start_game(seed: int = 0) -> void:
 	_pending_events.clear()
 	_playing_event = null
-	game = AlphaMatch.start(starting_roster, seed, false, starting_bench)
+	var effective_seed := campaign_match_seed if campaign_mode else seed
+	game = AlphaMatch.start(starting_roster, effective_seed, false, starting_bench)
 	team_roster = TeamRoster.new(game)
 	_last_presented_quarter = game.quarter
 	_bind_replay_rosters()
@@ -187,8 +198,16 @@ func _on_pause_exit() -> void:
 	exit_to_lobby.emit()
 
 
+func show_campaign_save_error(error_code: int) -> void:
+	%CampaignSaveStatus.text = "Checkpoint save failed (error %d). Return to Bracket retries the save." % error_code
+	%CampaignSaveStatus.show()
+	%ReturnToBracket.text = "Retry Save & Return"
+
+
 func _refresh(selection: int = 0) -> void:
 	%ResultPanel.visible = game.is_final
+	%ReturnToBracket.visible = campaign_mode and game.is_final and not _playback_locked
+	_restart.visible = not campaign_mode
 	super._refresh(selection)
 	_refresh_heat_auras()
 	_score.show()
@@ -196,6 +215,11 @@ func _refresh(selection: int = 0) -> void:
 	_clipboard.set_active(_coach_can_act())
 	if _coach_can_act():
 		_clipboard.present(game.get_legal_call_offers(), selection, _starter_label)
+	if campaign_mode and game.is_final and not _playback_locked and not _campaign_result_reported:
+		_campaign_result_reported = true
+		campaign_result.emit(game.player_score, game.opponent_score)
+	if campaign_mode and not campaign_opponent_name.is_empty():
+		%AwayLegend.text = campaign_opponent_name
 
 
 func _focus_coaching_entry() -> void:
