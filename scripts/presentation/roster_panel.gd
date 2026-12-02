@@ -25,6 +25,7 @@ var _continue_button: Button
 func _ready() -> void:
 	custom_minimum_size = Vector2(620, 410)
 	var frame := VBoxContainer.new()
+	frame.name = "Frame"
 	frame.add_theme_constant_override("separation", 8)
 	add_child(frame)
 	var title := Label.new()
@@ -32,37 +33,51 @@ func _ready() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 22)
 	frame.add_child(title)
+	var content_scroll := ScrollContainer.new()
+	content_scroll.name = "ContentScroll"
+	content_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	frame.add_child(content_scroll)
+	var content := VBoxContainer.new()
+	content.name = "Content"
+	content.add_theme_constant_override("separation", 8)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content_scroll.add_child(content)
 	var active_title := Label.new()
 	active_title.text = "On court"
-	frame.add_child(active_title)
+	content.add_child(active_title)
 	_active_rows = VBoxContainer.new()
 	_active_rows.add_theme_constant_override("separation", 2)
-	frame.add_child(_active_rows)
+	content.add_child(_active_rows)
 	var bench_title := Label.new()
 	bench_title.text = "Bench · position · attributes · exhaustion"
-	frame.add_child(bench_title)
+	content.add_child(bench_title)
 	var scroll := ScrollContainer.new()
+	scroll.name = "BenchScroll"
 	scroll.custom_minimum_size = Vector2(0, 92)
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	frame.add_child(scroll)
+	content.add_child(scroll)
 	_bench_rows = VBoxContainer.new()
 	_bench_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_bench_rows)
 	var selectors := HBoxContainer.new()
+	selectors.name = "Selectors"
 	selectors.add_theme_constant_override("separation", 8)
-	frame.add_child(selectors)
+	content.add_child(selectors)
 	_starter_picker = OptionButton.new()
+	_starter_picker.name = "StarterPicker"
 	_starter_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	selectors.add_child(_starter_picker)
 	_bench_picker = OptionButton.new()
+	_bench_picker.name = "BenchPicker"
 	_bench_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bench_picker.item_selected.connect(_on_bench_selected)
 	selectors.add_child(_bench_picker)
 	_bench_detail = Label.new()
 	_bench_detail.custom_minimum_size = Vector2(0, 72)
 	_bench_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	frame.add_child(_bench_detail)
+	content.add_child(_bench_detail)
 	var actions := HBoxContainer.new()
+	actions.name = "ActionRow"
 	actions.alignment = BoxContainer.ALIGNMENT_END
 	actions.add_theme_constant_override("separation", 8)
 	frame.add_child(actions)
@@ -70,13 +85,18 @@ func _ready() -> void:
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_child(_status)
 	_substitute_button = Button.new()
+	_substitute_button.name = "SubstituteButton"
 	_substitute_button.text = "Substitute"
 	_substitute_button.pressed.connect(_on_substitute_pressed)
 	actions.add_child(_substitute_button)
 	_continue_button = Button.new()
+	_continue_button.name = "ContinueButton"
 	_continue_button.text = "Continue"
 	_continue_button.pressed.connect(_on_continue_pressed)
 	actions.add_child(_continue_button)
+	_starter_picker.focus_next = _starter_picker.get_path_to(_bench_picker)
+	_bench_picker.focus_next = _bench_picker.get_path_to(_substitute_button)
+	_substitute_button.focus_next = _substitute_button.get_path_to(_continue_button)
 
 
 func open_roster(roster: TeamRoster, state: GameState) -> void:
