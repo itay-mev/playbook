@@ -115,6 +115,44 @@ func test_playback_stops_at_each_quarter_break_until_the_roster_panel_continues(
 		assert_true(match_scene._coach_can_act())
 
 
+func test_quarter_break_actions_stay_outside_scrolling_content_and_tab_reaches_continue() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var panel: RosterPanel = match_scene._roster_panel
+	var content_scroll: ScrollContainer = panel.get_node("Frame/ContentScroll")
+	var action_row: HBoxContainer = panel.get_node("Frame/ActionRow")
+	var substitute: Button = panel.get_node("Frame/ActionRow/SubstituteButton")
+	var continue_button: Button = panel.get_node("Frame/ActionRow/ContinueButton")
+	var starter_picker: OptionButton = panel.get_node("Frame/ContentScroll/Content/Selectors/StarterPicker")
+	var bench_picker: OptionButton = panel.get_node("Frame/ContentScroll/Content/Selectors/BenchPicker")
+
+	assert_same(action_row.get_parent(), panel.get_node("Frame"))
+	assert_ne(action_row.get_parent(), content_scroll)
+	assert_eq(starter_picker.focus_next, starter_picker.get_path_to(bench_picker))
+	assert_eq(bench_picker.focus_next, bench_picker.get_path_to(substitute))
+	assert_eq(substitute.focus_next, substitute.get_path_to(continue_button))
+	assert_eq(continue_button.focus_mode, Control.FOCUS_ALL)
+	substitute.disabled = true
+	panel._update_action_focus_path()
+	assert_eq(bench_picker.focus_next, bench_picker.get_path_to(continue_button))
+
+
+func test_quarter_break_takes_focus_on_first_open_without_stealing_it_after_a_substitution() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var panel: RosterPanel = match_scene._roster_panel
+	var starter_picker: OptionButton = panel.get_node("Frame/ContentScroll/Content/Selectors/StarterPicker")
+	var continue_button: Button = panel.get_node("Frame/ActionRow/ContinueButton")
+
+	match_scene._enter_quarter_break()
+	await get_tree().process_frame
+	assert_same(get_viewport().gui_get_focus_owner(), starter_picker)
+	continue_button.grab_focus()
+	panel.substitute_requested.emit(0, 0)
+	await get_tree().process_frame
+	assert_same(get_viewport().gui_get_focus_owner(), continue_button)
+
+
 func test_campaign_appearance_seeds_change_away_art_and_leave_playback_and_kit_intact() -> void:
 	var first := Match.instantiate()
 	first.opponent_appearance_seed = 42
