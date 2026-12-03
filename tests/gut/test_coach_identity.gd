@@ -345,20 +345,20 @@ func test_coach_pick_cards_use_the_cream_card_language() -> void:
 		var card: PanelContainer = coach_cards.get_child(index)
 		var box := card.get_theme_stylebox("panel") as StyleBoxFlat
 		assert_not_null(box, "Coach card %d needs a card stylebox." % index)
-		assert_eq(box.bg_color, DraftScript.PAPER, "Coach card %d must be cream paper." % index)
-		assert_eq(box.border_color, DraftScript.INK, "Coach card %d must have an ink outline." % index)
+		assert_eq(box.bg_color, PlaybookTheme.PAPER, "Coach card %d must be cream paper." % index)
+		assert_eq(box.border_color, PlaybookTheme.INK, "Coach card %d must have an ink outline." % index)
 		assert_eq(box.border_width_left, 3, "Coach card %d must have a thick outline." % index)
 		var details: VBoxContainer = card.get_child(0)
 		var name_label: Label = details.get_child(0)
 		var effect_label: Label = details.get_child(1)
 		var description_label: Label = details.get_child(2)
-		assert_eq(name_label.get_theme_color("font_color"), DraftScript.INK)
-		assert_eq(effect_label.get_theme_color("font_color"), DraftScript.ACCENT)
-		assert_eq(description_label.get_theme_color("font_color"), DraftScript.INK)
+		assert_eq(name_label.get_theme_color("font_color"), PlaybookTheme.INK)
+		assert_eq(effect_label.get_theme_color("font_color"), PlaybookTheme.ACCENT)
+		assert_eq(description_label.get_theme_color("font_color"), PlaybookTheme.INK)
 		var button: Button = details.get_child(3)
 		var button_box := button.get_theme_stylebox("normal") as StyleBoxFlat
 		assert_not_null(button_box, "Choose Coach needs an accent stylebox.")
-		assert_eq(button_box.bg_color, DraftScript.ACCENT, "Choose Coach must be the accent fill.")
+		assert_eq(button_box.bg_color, PlaybookTheme.ACCENT, "Choose Coach must be the accent fill.")
 
 
 func test_coach_economy_buffs_stay_low_key_across_seeded_matches() -> void:
