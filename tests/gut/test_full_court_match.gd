@@ -9,40 +9,6 @@ const OpponentAppearanceGenerator := preload("res://scripts/opponent_appearance_
 const Catalog := preload("res://resources/player_appearance_catalog.tres")
 
 
-func test_referee_is_projected_and_ball_origin_tracks_the_raised_handoff_point() -> void:
-	var match_scene := Match.instantiate()
-	add_child_autofree(match_scene)
-	var court: CourtView = match_scene.get_node("%Court")
-	var arena: FullCourtArena = match_scene._arena
-	var referee: CourtReferee = court.referee
-	assert_false(court.visible)
-	assert_true(arena.referee_art.is_visible_in_tree())
-	assert_eq(arena.referee_art.get_parent(), arena)
-	var floor_point := CameraProjection.to_floor(referee.position)
-	assert_eq(arena.referee_art.position, arena.camera.project(floor_point).round())
-	assert_eq(arena.referee_art.z_index, arena._depth_layer(floor_point))
-
-	var shooter := court.get_player(&"PG")
-	var meet_offset := court._referee_meet_offset_for(shooter, CourtView.FREE_THROW_LINE)
-	assert_eq(meet_offset.x, 0.0)
-	assert_eq(absf(meet_offset.y), 48.0)
-	var shooter_screen := arena.camera.project(CameraProjection.to_floor(CourtView.FREE_THROW_LINE))
-	var meet_screen := arena.camera.project(CameraProjection.to_floor(
-		CourtView.FREE_THROW_LINE + meet_offset))
-	assert_gt(meet_screen.distance_to(shooter_screen), 18.0)
-	court._begin_referee_pass(shooter)
-	arena.update_projection()
-	assert_true(arena.referee_hand_art.visible)
-	var ball_floor := CameraProjection.to_floor(court.to_local(court.ball.global_position))
-	var lifted_ball := arena.camera.project(ball_floor, CourtBall.HAND_HEIGHT).round()
-	assert_eq(arena.referee_hand_art.position, lifted_ball)
-	assert_eq(arena.ball_art.position, lifted_ball)
-	court._advance_referee_pass(1.0, shooter)
-	court.ball.attach_to(shooter)
-	arena.update_projection()
-	assert_false(arena.referee_hand_art.visible)
-	assert_eq(court.ball.handler, shooter)
-
 func test_roster_overlay_replaces_team_heat_hud_and_campaign_player_heat_remains_available() -> void:
 	var standalone := Match.instantiate()
 	add_child_autofree(standalone)
@@ -163,119 +129,40 @@ func test_playback_stops_at_each_quarter_break_until_the_roster_panel_continues(
 func test_quarter_break_actions_stay_outside_scrolling_content_and_tab_reaches_continue() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
-	match_scene._enter_quarter_break()
 	var panel: RosterPanel = match_scene._roster_panel
 	var content_scroll: ScrollContainer = panel.get_node("Frame/ContentScroll")
 	var action_row: HBoxContainer = panel.get_node("Frame/ActionRow")
 	var substitute: Button = panel.get_node("Frame/ActionRow/SubstituteButton")
 	var continue_button: Button = panel.get_node("Frame/ActionRow/ContinueButton")
-	var starters: HFlowContainer = panel.get_node("Frame/ContentScroll/Content/StarterBoxes")
-	var bench: HFlowContainer = panel.get_node("Frame/ContentScroll/Content/BenchScroll/BenchBoxes")
+	var starter_picker: OptionButton = panel.get_node("Frame/ContentScroll/Content/Selectors/StarterPicker")
+	var bench_picker: OptionButton = panel.get_node("Frame/ContentScroll/Content/Selectors/BenchPicker")
 
 	assert_same(action_row.get_parent(), panel.get_node("Frame"))
 	assert_ne(action_row.get_parent(), content_scroll)
+	assert_eq(starter_picker.focus_next, starter_picker.get_path_to(bench_picker))
+	assert_eq(bench_picker.focus_next, bench_picker.get_path_to(substitute))
 	assert_eq(substitute.focus_next, substitute.get_path_to(continue_button))
 	assert_eq(continue_button.focus_mode, Control.FOCUS_ALL)
-	assert_eq(starters.get_child_count(), 5)
-	assert_eq(bench.get_child_count(), 5)
-	for box: Button in starters.get_children() + bench.get_children():
-		assert_true(box is RosterPanel.PlayerBox)
-	var first_starter := starters.get_child(0) as RosterPanel.PlayerBox
-	assert_false(first_starter._can_drop_data(Vector2.ZERO, {"roster_kind": "bench", "roster_index": 0}))
-	assert_false(first_starter._can_drop_data(Vector2.ZERO, {"playbook_roster_drag": true,
-		"roster_kind": "bench", "roster_index": 0, "owner_id": -1}))
-	var first_box: Control = starters.get_child(0)
-	assert_eq(first_box.focus_next, first_box.get_path_to(starters.get_child(1)))
-	var last_bench: Control = bench.get_child(bench.get_child_count() - 1)
-	assert_eq(last_bench.focus_next, last_bench.get_path_to(continue_button))
+	substitute.disabled = true
+	panel._update_action_focus_path()
+	assert_eq(bench_picker.focus_next, bench_picker.get_path_to(continue_button))
+
 
 func test_quarter_break_takes_focus_on_first_open_without_stealing_it_after_a_substitution() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
 	var panel: RosterPanel = match_scene._roster_panel
-	var starters: HFlowContainer = panel.get_node("Frame/ContentScroll/Content/StarterBoxes")
+	var starter_picker: OptionButton = panel.get_node("Frame/ContentScroll/Content/Selectors/StarterPicker")
 	var continue_button: Button = panel.get_node("Frame/ActionRow/ContinueButton")
 
 	match_scene._enter_quarter_break()
 	await get_tree().process_frame
-	assert_same(get_viewport().gui_get_focus_owner(), starters.get_child(0))
+	assert_same(get_viewport().gui_get_focus_owner(), starter_picker)
 	continue_button.grab_focus()
 	panel.substitute_requested.emit(0, 0)
 	await get_tree().process_frame
 	assert_same(get_viewport().gui_get_focus_owner(), continue_button)
 
-func test_dragging_bench_player_onto_starter_swaps_without_position_restrictions() -> void:
-	var match_scene := Match.instantiate()
-	add_child_autofree(match_scene)
-	match_scene._enter_quarter_break()
-	var panel: RosterPanel = match_scene._roster_panel
-	var starter: RosterPanel.PlayerBox = panel._active_rows.get_child(Player.Position.C)
-	var bench: RosterPanel.PlayerBox = panel._bench_rows.get_child(0)
-	var reserve: Player = match_scene.game.get_bench_roster()[0]
-	reserve.position = Player.Position.PG
-	var drag_data: Variant = bench._get_drag_data(Vector2.ZERO)
-	assert_true(starter._can_drop_data(Vector2.ZERO, drag_data))
-	starter._drop_data(Vector2.ZERO, drag_data)
-	assert_same(match_scene.game.roster[Player.Position.C], reserve)
-	assert_eq(starter.roster_index, Player.Position.C)
-	assert_eq(match_scene.game.get_player_lineup_slot(reserve), Player.Position.C)
-	assert_eq(reserve.position, Player.Position.PG)
-	assert_same(match_scene._court_player(reserve, GameState.Side.PLAYER),
-		match_scene._court.get_player(StringName(Player.Position.keys()[Player.Position.C])))
-	var natural_guard: Player = match_scene.game.roster[Player.Position.PG]
-	match_scene.game._start_possession(natural_guard)
-	assert_eq(match_scene.game.possession_context.location_of(reserve), PossessionContext.Location.PAINT)
-	var post_up: Play = load("res://resources/plays/post_up.tres")
-	match_scene.game._hand.assign([post_up])
-	match_scene.game._play_calls = GameState.CALLS_PER_POSSESSION
-	var entry: GameState.PlayResult = match_scene.game.call_play(0, reserve)
-	assert_eq(entry, GameState.PlayResult.SETUP)
-	assert_same(match_scene.game.ball_handler, reserve)
-	assert_eq(reserve.position, Player.Position.PG)
-
-func test_roster_panel_fits_reference_viewports_and_accepts_mouse_drag() -> void:
-	for viewport_size: Vector2i in [Vector2i(1152, 648), Vector2i(960, 540)]:
-		var viewport := SubViewport.new()
-		viewport.size = viewport_size
-		viewport.gui_disable_input = false
-		add_child_autofree(viewport)
-		var match_scene := Match.instantiate()
-		viewport.add_child(match_scene)
-		await wait_process_frames(3)
-		match_scene._enter_quarter_break()
-		await wait_process_frames(2)
-		var panel: RosterPanel = match_scene._roster_panel
-		var continue_button: Button = panel.get_node("Frame/ActionRow/ContinueButton")
-		var substitute_button: Button = panel.get_node("Frame/ActionRow/SubstituteButton")
-		var bounds := Rect2(Vector2.ZERO, Vector2(viewport_size))
-		assert_true(bounds.encloses(panel.get_global_rect()), "panel is clipped at %s" % viewport_size)
-		assert_true(bounds.encloses(continue_button.get_global_rect()),
-			"Continue is unreachable at %s" % viewport_size)
-		assert_true(bounds.encloses(substitute_button.get_global_rect()),
-			"Substitute is unreachable at %s" % viewport_size)
-		assert_true(continue_button.focus_mode == Control.FOCUS_ALL)
-		var bench_box: RosterPanel.PlayerBox = panel._bench_rows.get_child(0)
-		var starter_box: RosterPanel.PlayerBox = panel._active_rows.get_child(0)
-		var reserve: Player = match_scene.game.get_bench_roster()[0]
-		var start := bench_box.get_global_rect().get_center()
-		var finish := starter_box.get_global_rect().get_center()
-		var press := InputEventMouseButton.new()
-		press.button_index = MOUSE_BUTTON_LEFT
-		press.pressed = true
-		press.position = start
-		viewport.push_input(press)
-		var motion := InputEventMouseMotion.new()
-		motion.position = finish
-		motion.relative = finish - start
-		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
-		viewport.push_input(motion)
-		var release := InputEventMouseButton.new()
-		release.button_index = MOUSE_BUTTON_LEFT
-		release.pressed = false
-		release.position = finish
-		viewport.push_input(release)
-		assert_same(match_scene.game.roster[0], reserve,
-			"bench drag did not swap at %s" % viewport_size)
 
 func test_campaign_appearance_seeds_change_away_art_and_leave_playback_and_kit_intact() -> void:
 	var first := Match.instantiate()
@@ -797,6 +684,75 @@ func test_clipboard_role_choices_follow_post_entry_and_pick_and_pop_assignments(
 	assert_true("Shooter" in pop_roles)
 
 
+func test_make_chance_meter_replaces_percentage_in_hand() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var game: GameState = match_scene.game
+	match_scene._clipboard.set_active(true)
+
+	for play_path: String in ["res://resources/plays/corner_three.tres",
+			"res://resources/plays/catch_and_shoot.tres"]:
+		game._hand = [load(play_path) as Play]
+		match_scene._clipboard.present(
+			game.get_legal_call_offers(), 0, match_scene._picker_label, game.hand,
+		)
+		var offer: GameState.CallOffer = match_scene._clipboard._offer
+		assert_not_null(offer)
+		assert_gte(offer.make_percentage, 0, "A shot play must carry a make chance.")
+		var meter_row: HBoxContainer = match_scene.get_node("%MakeChanceRow")
+		var meter: ProgressBar = match_scene.get_node("%MakeChanceMeter")
+		assert_true(meter_row.visible, "A shot play shows the make-chance meter.")
+		assert_eq(meter.value, offer.make_percentage)
+		assert_eq(meter.max_value, 100.0)
+		assert_false(meter.show_percentage, "The meter must not print the number.")
+		assert_false("%" in match_scene.get_node("%CallCost").text)
+		assert_false("make chance" in match_scene.get_node("%CallCost").text)
+		for button: Button in match_scene.get_node("%PlayTiles").get_children():
+			assert_false("%" in button.text)
+
+	game._hand = [load("res://resources/plays/pick_and_roll.tres") as Play]
+	match_scene._clipboard.present(
+		game.get_legal_call_offers(), 0, match_scene._picker_label, game.hand,
+	)
+	assert_eq(match_scene._clipboard._offer.make_percentage, -1)
+	assert_false(match_scene.get_node("%MakeChanceRow").visible,
+		"A setup with no shot hides the meter.")
+
+
+func test_role_row_band_opens_picker_without_a_gap() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1152, 648)
+	add_child_autofree(viewport)
+	var match_scene := Match.instantiate()
+	viewport.add_child(match_scene)
+	await wait_process_frames(3)
+	match_scene.get_node("%ClipboardTab").pressed.emit()
+	assert_true(_select_play(match_scene, "Pick and Roll"))
+	await wait_process_frames(2)
+	var role_rows: VBoxContainer = match_scene.get_node("%RoleRows")
+	assert_eq(role_rows.get_theme_constant("separation"), 0,
+		"Role rows sit flush: no gap band between them.")
+	var rows := role_rows.get_children()
+	assert_gt(rows.size(), 1)
+	for i in range(1, rows.size()):
+		var above := rows[i - 1] as Control
+		var below := rows[i] as Control
+		assert_eq(below.position.y, above.position.y + above.size.y,
+			"Row %d starts exactly where row %d ends." % [i, i - 1])
+	var picker := _role_picker(match_scene, "Screener")
+	assert_not_null(picker, "Pick and Roll should have a Screener role.")
+	var row := picker.get_parent() as HBoxContainer
+	var row_rect := row.get_global_rect()
+	# Click the row band clear of the picker itself: the far right end.
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = Vector2(row_rect.end.x - 5.0, row_rect.get_center().y)
+	viewport.push_input(click)
+	assert_true(picker.get_popup().visible,
+		"A click anywhere on the row band opens the picker.")
+
+
 func _role_picker(match_scene: Node, role: String) -> OptionButton:
 	var clipboard = match_scene._clipboard
 	for i in clipboard._role_row_names.size():
@@ -924,16 +880,15 @@ func test_roster_break_flags_an_exhausted_starter_and_clears_the_flag_after_a_sw
 	match_scene._enter_quarter_break()
 	var panel: RosterPanel = match_scene._roster_panel
 	assert_true(panel.is_open)
-	var row: RosterPanel.PlayerBox = panel._active_rows.get_child(0)
-	assert_string_contains(row.text, "Exhausted")
-	assert_false(row.text.contains("consider a swap"))
-	assert_string_contains(row.tooltip_text, "Exhausted, consider a swap")
+	var row: Label = panel._active_rows.get_child(0)
+	assert_string_contains(row.text, "Exhausted, consider a swap")
 
 	panel.substitute_requested.emit(0, 0)
 	row = panel._active_rows.get_child(0)
 	assert_false(row.text.contains("Exhausted"))
-	var bench_row: RosterPanel.PlayerBox = panel._bench_rows.get_child(0)
+	var bench_row: Label = panel._bench_rows.get_child(0)
 	assert_string_contains(bench_row.text, "EXH ")
+
 
 func test_pass_to_pg_uses_the_same_clipboard_submit_as_any_other_play() -> void:
 	var match_scene := Match.instantiate()

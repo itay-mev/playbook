@@ -21,6 +21,8 @@ const GOLD := Color("#c08a4b")
 @onready var _tiles: HBoxContainer = %PlayTiles
 @onready var _detail: Label = %PlayDetail
 @onready var _cost: Label = %CallCost
+@onready var _meter_row: HBoxContainer = %MakeChanceRow
+@onready var _meter: ProgressBar = %MakeChanceMeter
 @onready var _role_rows: VBoxContainer = %RoleRows
 @onready var _variant: OptionButton = %VariantPicker
 @onready var _submit: Button = %CallPlay
@@ -134,6 +136,7 @@ func present(
 	if _groups.is_empty():
 		_detail.text = "No legal calls"
 		_cost.text = ""
+		_meter_row.hide()
 		_offer = null
 		_rebuild_role_rows()
 		_variant.hide()
@@ -214,6 +217,7 @@ func _rebuild_role_rows() -> void:
 		_role_rows.add_child(row)
 		var label := Label.new()
 		label.text = role + ":"
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.add_theme_font_size_override("font_size", 15)
 		row.add_child(label)
 		var picker := OptionButton.new()
@@ -232,8 +236,19 @@ func _rebuild_role_rows() -> void:
 		picker.select(selected)
 		picker.item_selected.connect(_on_role_row_selected.bind(role))
 		row.add_child(picker)
+		# The whole row band is the picker's click target: a click on the
+		# label or the empty space beside the picker opens the popup, so
+		# there is no dead strip between rows.
+		row.gui_input.connect(_on_role_row_gui_input.bind(picker))
 		_role_row_controls.append(picker)
 		_role_row_names.append(role)
+
+
+func _on_role_row_gui_input(event: InputEvent, picker: OptionButton) -> void:
+	if event is InputEventMouseButton:
+		var click := event as InputEventMouseButton
+		if click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
+			picker.show_popup()
 
 
 func _rebuild_variant_picker() -> void:
@@ -300,8 +315,10 @@ func _select_offer(offer: GameState.CallOffer) -> void:
 	_detail.text = _offer.description
 	_detail.tooltip_text = _trait_play_details(_offer)
 	_cost.text = "%d Play Call%s" % [_offer.cost, "" if _offer.cost == 1 else "s"]
-	if _offer.make_percentage >= 0:
-		_cost.text += "  ·  %d%% make chance" % _offer.make_percentage
+	# The make chance reads as a meter, not a number: the bar fills to the
+	# real percentage but never prints it. Setups with no shot hide it.
+	_meter_row.visible = _offer.make_percentage >= 0
+	_meter.value = clampf(_offer.make_percentage, 0.0, 100.0)
 	if _offer.play.grants_next_possession_call:
 		_cost.text += "  ·  +1 next possession"
 	_rebuild_role_rows()
@@ -625,6 +642,8 @@ func _make_theme() -> Theme:
 	result.set_stylebox("scroll", "HScrollBar", _box(Color("#dfc398"), Color("#c9aa7b"), 1, 2))
 	result.set_stylebox("grabber", "HScrollBar", _box(GOLD, RED, 1, 2))
 	result.set_stylebox("grabber_highlight", "HScrollBar", _box(GOLD.lightened(0.15), RED, 1, 2))
+	result.set_stylebox("background", "ProgressBar", _box(Color("#ddc89d"), Color("#a5805e"), 1, 3))
+	result.set_stylebox("fill", "ProgressBar", _box(GOLD, Color("#8e6237"), 1, 3))
 	_cost.add_theme_color_override("font_color", INK)
 	return result
 
