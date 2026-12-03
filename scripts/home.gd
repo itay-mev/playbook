@@ -144,6 +144,7 @@ func _launch_campaign_match(round_index: int) -> void:
 	match_view.drafted_appearances = campaign.player_appearances
 	match_view.opponent_appearance_seed = campaign.encounter_seed(round_index)
 	match_view.campaign_mode = true
+	match_view.campaign_coach_id = StringName(campaign.coach_id)
 	match_view.campaign_match_seed = campaign.encounter_seed(round_index)
 	match_view.campaign_opponent_name = campaign.encounter_opponent_name(round_index)
 	match_view.preferences = preferences

@@ -139,6 +139,13 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.96, 0.75, 0.48, 1)
 theme_override_font_sizes/font_size = 14
 
+[node name="CoachInfo" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/Meta"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.72, 0.48, 1)
+theme_override_font_sizes/font_size = 14
+
 [node name="LiveRead" type="VBoxContainer" parent="OverlayLayer/Overlay"]
 layout_mode = 1
 anchors_preset = 5
