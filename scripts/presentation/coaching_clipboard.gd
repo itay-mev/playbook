@@ -27,7 +27,6 @@ const GOLD := Color("#c08a4b")
 @onready var _participant: OptionButton = %ClipboardParticipant
 @onready var _partner: OptionButton = %ClipboardPartner
 @onready var _submit: Button = %CallPlay
-@onready var _end: Button = %EndPossession
 @onready var _audible_discard: OptionButton = %AudibleDiscard
 @onready var _hard_foul: Button = %HardFoulToggle
 
@@ -407,7 +406,7 @@ func _toggle_pin() -> void:
 		if not _buttons.is_empty():
 			_buttons[maxi(0, _selected_group)].grab_focus()
 		else:
-			_end.grab_focus()
+			_tab.grab_focus()
 
 
 func _set_open(open: bool, animate := true) -> void:
@@ -528,13 +527,31 @@ func _make_theme() -> Theme:
 				"font_pressed_color", "font_hover_pressed_color"]:
 			result.set_color(color_state, control, INK)
 		result.set_color("font_disabled_color", control, Color("#806958"))
-	for button: Button in [_submit, _end]:
-		var hue := BLUE if button == _submit else RED
-		for state: String in ["normal", "hover", "pressed"]:
-			var fill := hue.lightened(0.12) if state == "hover" else hue
-			button.add_theme_stylebox_override(state, _box(fill, hue.darkened(0.32), 2, 4))
+	_submit.add_theme_font_size_override("font_size", 17)
+	_submit.add_theme_stylebox_override("normal", _box(BLUE, Color("#213e57"), 2, 4))
+	_submit.add_theme_stylebox_override("hover", _box(Color("#406e90"), GOLD, 2, 4))
+	_submit.add_theme_stylebox_override("pressed", _box(GOLD, Color("#8e6237"), 2, 4))
+	_submit.add_theme_stylebox_override("disabled", _box(Color("#9b927f"), Color("#786f60"), 2, 4))
+	_submit.add_theme_stylebox_override("focus", _box(Color.TRANSPARENT, GOLD, 2, 4))
+	for color_state: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+		_submit.add_theme_color_override(color_state, Color("#fff4db"))
+	_submit.add_theme_color_override("font_disabled_color", Color("#dfd1b6"))
+
+	for selector: OptionButton in [_participant, _partner, _audible_discard]:
+		selector.add_theme_stylebox_override("normal", _box(BLUE, Color("#213e57"), 2, 4))
+		selector.add_theme_stylebox_override("hover", _box(Color("#406e90"), GOLD, 2, 4))
+		selector.add_theme_stylebox_override("pressed", _box(Color("#274763"), GOLD, 2, 4))
+		selector.add_theme_stylebox_override("disabled", _box(Color("#777f82"), Color("#5e6567"), 2, 4))
+		selector.add_theme_stylebox_override("focus", _box(Color.TRANSPARENT, GOLD, 2, 4))
 		for color_state: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
-			button.add_theme_color_override(color_state, Color("#fff4db"))
+			selector.add_theme_color_override(color_state, Color("#fff4db"))
+		selector.add_theme_color_override("font_disabled_color", Color("#d4cbb9"))
+
+	_hard_foul.add_theme_stylebox_override("normal", _box(RED, Color("#653c36"), 2, 4))
+	_hard_foul.add_theme_stylebox_override("hover", _box(RED.lightened(0.16), GOLD, 2, 4))
+	_hard_foul.add_theme_stylebox_override("pressed", _box(Color("#653c36"), GOLD, 2, 4))
+	for color_state: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+		_hard_foul.add_theme_color_override(color_state, Color("#fff4db"))
 
 	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		_tab.add_theme_stylebox_override(state, StyleBoxEmpty.new())

@@ -116,6 +116,7 @@ func _start_game(seed: int = 0) -> void:
 	_feedback.text = ""
 	_refresh()
 	_focus_coaching_entry()
+	_resolve_empty_player_possession()
 
 
 func _advance_playback() -> void:
@@ -125,6 +126,8 @@ func _advance_playback() -> void:
 	if game.quarter > _last_presented_quarter:
 		_last_presented_quarter = game.quarter
 		_enter_quarter_break()
+		return
+	_resolve_empty_player_possession()
 
 
 func _enter_quarter_break() -> void:
@@ -149,6 +152,20 @@ func continue_after_quarter_break() -> void:
 	_court.reset_formation(_court_player(game.ball_handler, GameState.Side.PLAYER))
 	_refresh()
 	_focus_coaching_entry()
+	_resolve_empty_player_possession()
+
+
+func _resolve_empty_player_possession() -> void:
+	if not _coach_can_act() or game.quarter != _last_presented_quarter:
+		return
+	if _has_actionable_call_offer():
+		return
+	_capture_score()
+	_start_playback(game.resolve_end_possession(), 0)
+
+
+func _has_actionable_call_offer() -> bool:
+	return not game.get_legal_call_offers().is_empty()
 
 
 func _on_substitute_requested(starter_index: int, bench_index: int) -> void:
@@ -270,6 +287,7 @@ func _on_audible_requested(audible_hand_index: int, discard_hand_index: int) -> 
 	if game.use_audible(audible_hand_index, discard_hand_index):
 		_feedback.text = "Audible: card discarded and a replacement drawn."
 		_refresh()
+		_resolve_empty_player_possession()
 
 
 func _on_hard_foul_toggle_requested() -> void:
