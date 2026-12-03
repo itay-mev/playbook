@@ -3,6 +3,7 @@ extends GutTest
 const Coaches := preload("res://scripts/coach_catalog.gd")
 const MatchScene := preload("res://scenes/full_court_match.tscn")
 const Alpha := preload("res://scripts/alpha_match.gd")
+const SpecialPlays := preload("res://scripts/special_play_catalog.gd")
 
 
 func _deck(plays: Array[Play]) -> Deck:
@@ -45,12 +46,28 @@ func _play_seeded_match(coach_id: StringName) -> GameState:
 func test_math_guy_reduces_three_point_call_cost_for_the_home_team() -> void:
 	var three := Play.new()
 	three.id = &"coach_test_three"
-	three.points = 3
+	three.shot_stat = PlayerStats.Stat.THREE_POINT_SHOT
 	three.call_cost = 2
 	var standard := _game_with_coach(&"", [three])
 	var math_guy := _game_with_coach(StringName(Coaches.MATH_GUY), [three])
 	assert_eq(standard.preview_call(0, standard.roster[0]).effective_cost, 2)
 	assert_eq(math_guy.preview_call(0, math_guy.roster[0]).effective_cost, 1)
+
+
+func test_math_guy_discounts_the_three_point_instant_offense_variant() -> void:
+	var instant := SpecialPlays.find_play(&"instant_offense")
+	var game := _game_with_coach(StringName(Coaches.MATH_GUY), [instant])
+	var spark_plug := game.roster[0]
+	spark_plug.traits = [TraitRules.find_trait(&"spark_plug")]
+	game._instant_offense_available[spark_plug] = true
+	var three_offer: GameState.CallOffer
+	for offer: GameState.CallOffer in game.get_legal_call_offers():
+		if offer.special_variant == &"three":
+			three_offer = offer
+	assert_not_null(three_offer)
+	assert_eq(three_offer.preview.points, 3)
+	assert_eq(three_offer.preview.shot_stat, PlayerStats.Stat.THREE_POINT_SHOT)
+	assert_eq(three_offer.cost, maxi(instant.call_cost - 1, 0))
 
 
 func test_film_room_draws_one_extra_home_card_but_default_hand_stays_five() -> void:

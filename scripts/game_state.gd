@@ -814,7 +814,8 @@ func _preview_play(
 		context.make_chance = 1.0
 
 	if _active_side == Side.PLAYER and String(coach_id) == CoachCatalog.MATH_GUY \
-		and context.shooter != null and play.points == 3:
+		and play.resolution == Play.Resolution.SHOT and context.shooter != null \
+		and context.shot_stat == PlayerStats.Stat.THREE_POINT_SHOT:
 		context.call_cost -= 1
 	context.call_cost = maxi(context.call_cost, 0)
 	if context.call_cost > _play_calls:
