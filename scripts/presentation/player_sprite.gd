@@ -80,9 +80,18 @@ func draw(
 	for arm: Array in ARMS[pose]:
 		_draw_layer(canvas, origin, arm[0], arm[1], west, pixel)
 	_draw_kit(canvas, origin, pixel)
+	_draw_head_layers(canvas, origin, west, pixel)
+	_draw_number(canvas, origin, number, pixel)
+
+
+func draw_headshot(canvas: CanvasItem, center: Vector2, pixel: float = 3.0) -> void:
+	var origin := center - Vector2(16.0, 6.0) * pixel
+	_draw_head_layers(canvas, origin, false, pixel)
+
+
+func _draw_head_layers(canvas: CanvasItem, origin: Vector2, west: bool, pixel: float) -> void:
 	_draw_layer(canvas, origin, HEAD_OFFSET, HEAD, false, pixel)
 	_draw_layer(canvas, origin, HAIR_OFFSET, _hair, west, pixel)
-	_draw_number(canvas, origin, number, pixel)
 
 
 func _draw_ground(canvas: CanvasItem, anchor: Vector2, scale: float, carries: bool) -> void:

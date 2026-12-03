@@ -57,7 +57,4 @@ func _draw() -> void:
 
 
 func _draw_player(center: Vector2) -> void:
-	_sprite.draw(
-		self, center + Vector2(0, 16), int(_player.position) + 1,
-		Sprite.Pose.READY, false, false, 1.0,
-	)
+	_sprite.draw_headshot(self, center, 3.0)
