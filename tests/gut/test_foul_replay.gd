@@ -23,6 +23,59 @@ func test_court_owns_a_persistent_official_outside_the_playing_floor() -> void:
 	court.queue_free()
 
 
+func test_free_throw_positions_put_five_on_the_key_and_shooter_at_the_line() -> void:
+	var court := COURT.instantiate()
+	add_child(court)
+	await get_tree().process_frame
+	var shooter: CourtPlayer = court.get_player(&"PG")
+	var spots: Dictionary[CourtPlayer, Vector2] = court.free_throw_positions(shooter)
+	assert_eq(spots.size(), 10)
+	assert_eq(spots[shooter], CourtView.FREE_THROW_LINE)
+	var key_defense := 0
+	var key_offense := 0
+	var behind_arc := 0
+	var seen: Dictionary[Vector2, bool] = {}
+	for player in spots:
+		var spot: Vector2 = spots[player]
+		assert_true(Rect2(40, 40, 700, 540).has_point(spot))
+		assert_false(seen.has(spot))
+		seen[spot] = true
+		if player == shooter:
+			continue
+		if (spot.x < 280.0 or spot.x > 500.0) and spot.y < 260.0:
+			if player.team == shooter.team:
+				key_offense += 1
+			else:
+				key_defense += 1
+		elif spot.y > 300.0:
+			behind_arc += 1
+	assert_eq(key_defense, 3)
+	assert_eq(key_offense, 2)
+	assert_eq(behind_arc, 4)
+	court.queue_free()
+
+
+func test_referee_handoff_resets_all_players_into_free_throw_spots() -> void:
+	var court := COURT.instantiate()
+	add_child(court)
+	await get_tree().process_frame
+	var shooter: CourtPlayer = court.get_player(&"PG")
+	var markers: Dictionary[StringName, CourtPlayer] = {}
+	for slot in Player.Position.keys():
+		var index: int = Player.Position[slot]
+		markers[&"home_%d" % index] = court.get_player(StringName(slot))
+		markers[&"away_%d" % index] = court.get_player(StringName(slot), CourtPlayer.Team.AWAY)
+	var beats: Array[Timeline.Beat] = [
+		Timeline.Beat.new(Action.REFEREE_HANDOFF, &"home_0", 0.95),
+	]
+	court.play_replay(beats, &"free_throw", markers, null, null)
+	await get_tree().create_timer(1.05).timeout
+	var spots: Dictionary[CourtPlayer, Vector2] = court.free_throw_positions(shooter)
+	for player in spots:
+		assert_lt(player.position.distance_to(spots[player]), 2.0)
+	court.queue_free()
+
+
 func test_referee_walks_in_passes_ball_and_returns_to_sideline() -> void:
 	var court := COURT.instantiate()
 	add_child(court)
@@ -79,10 +132,14 @@ func test_foul_precedes_free_throws_and_playback_scores_before_next_possession()
 	assert_gt(beats[0].duration, 0.0)
 	assert_eq(beats[1].action, Action.REFEREE_HANDOFF)
 	assert_eq(beats[1].actor, shooter_id)
+	# The handoff beat carries the free-throw reset, so it runs long enough
+	# for five players to take their spots on the key.
+	assert_true(beats[1].duration >= 0.9)
 	assert_eq(beats[1].destinations[shooter_id], Vector2(365.0, 190.0))
 	assert_eq(beats[2].action, Action.SHOT)
 	assert_true(beats[2].free_throw)
 	assert_eq(beats[3].action, Action.REFEREE_HANDOFF)
+	assert_true(beats[3].duration >= 0.9)
 	assert_eq(beats[4].action, Action.SHOT)
 	assert_true(beats[4].free_throw)
 	assert_eq(beats[5].action, Action.HANDOFF)

@@ -10,7 +10,9 @@ const DURATIONS := {
 	Action.PASS: 0.50, Action.CATCH: 0.25, Action.SHOT: 0.85,
 	Action.REBOUND: 0.55, Action.HANDOFF: 0.55, Action.TURNOVER: 0.55,
 	Action.BUZZER: 0.15, Action.RESET: 0.35, Action.EXCHANGE: 0.45, Action.FOUL: 0.55,
-	Action.REFEREE_HANDOFF: 0.55,
+	# The handoff beat also carries the free-throw reset (five on the key,
+	# shooter to the line), so it runs long enough for the reset to read.
+	Action.REFEREE_HANDOFF: 0.95,
 }
 
 var teams: Dictionary[StringName, Timeline.Team]:
