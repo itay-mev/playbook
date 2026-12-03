@@ -251,6 +251,7 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 			assert_true((screen._candidate_stats_toggles[button_index] as Button).text.begins_with("Hide"))
 			screen._candidate_stats_toggles[button_index].pressed.emit()
 			assert_false(parts.grid.visible)
+		await wait_process_frames(2)
 		var chosen: Button = screen._candidate_buttons[1]
 		var point := chosen.get_global_rect().get_center()
 		var click := InputEventMouseButton.new()

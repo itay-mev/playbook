@@ -107,7 +107,7 @@ func _build_screens() -> void:
 	_candidate_scroll = ScrollContainer.new()
 	_candidate_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_candidate_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_candidate_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_candidate_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_draft_screen.add_child(_candidate_scroll)
 	var candidates := HBoxContainer.new()
 	candidates.add_theme_constant_override("separation", 18)
@@ -381,7 +381,6 @@ func _update_candidate_card(button: Button, candidate: Dictionary) -> void:
 		overall += int(value)
 	(parts.name as Label).text = str(candidate.get("display_name", "Player"))
 	(parts.details as Label).text = "%s  ·  %s" % [POSITIONS[position], ABILITIES[position]]
-	(parts.ability as Label).text = ""
 	var trait_ids: Array = candidate.get("traits", [])
 	var trait_label := parts.trait as Label
 	if not trait_ids.is_empty():
@@ -434,6 +433,8 @@ func _toggle_candidate_stats(index: int) -> void:
 	var parts: Dictionary = _candidate_card_parts[index]
 	var grid := parts.grid as GridContainer
 	grid.visible = not grid.visible
+	_candidate_scroll.vertical_scroll_mode = (
+		ScrollContainer.SCROLL_MODE_AUTO if grid.visible else ScrollContainer.SCROLL_MODE_DISABLED)
 	_candidate_stats_toggles[index].text = "Hide all 19 attributes" if grid.visible else "Show all 19 attributes"
 
 
