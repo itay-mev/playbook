@@ -40,11 +40,13 @@ var preferences: CoachPreferences
 @onready var _clipboard: Clipboard = %Clipboard
 @onready var _pause: PauseOverlay = %Pause
 @onready var _pause_button: Button = %PauseButton
+@onready var _timeout_button: Button = %TimeoutButton
 @onready var _roster_recovery: RosterRecoveryOverlay = $OverlayLayer/Overlay/Clipboard/RosterRecoveryOverlay
 
 var _arena: Arena
 var _shooter: PlayerArt
 var _roster_panel: RosterPanel
+var _timeout_open: bool = false
 var _last_presented_quarter: int = 1
 var _intermission_tween: Tween
 var _campaign_result_reported := false
@@ -74,6 +76,7 @@ func _ready() -> void:
 	_pause.resumed.connect(_on_pause_resumed)
 	_pause.exit_requested.connect(_on_pause_exit)
 	_pause_button.pressed.connect(open_pause)
+	_timeout_button.pressed.connect(_on_timeout_pressed)
 	%ReturnToBracket.pressed.connect(func() -> void: return_to_bracket.emit())
 	%ReturnToBracket.visible = campaign_mode
 	_roster_panel = RosterPanelScript.new() as RosterPanel
@@ -86,7 +89,7 @@ func _ready() -> void:
 	_roster_panel.visible = false
 	get_node("OverlayLayer/Overlay").add_child(_roster_panel)
 	_roster_panel.substitute_requested.connect(_on_substitute_requested)
-	_roster_panel.continue_requested.connect(continue_after_quarter_break)
+	_roster_panel.continue_requested.connect(_on_roster_continue_requested)
 	quarter_break_continued.connect(_on_quarter_break_continued)
 
 	var home := starter_appearances if starter_appearances != null else Appearances.new()
@@ -155,6 +158,39 @@ func continue_after_quarter_break() -> void:
 	_resolve_empty_player_possession()
 
 
+## One timeout per quarter: mark it used (which rests the team), then open the
+## roster panel for substitutions. The open substitution window locks the
+## clipboard out through _coach_can_act, so play is paused until Continue.
+func _on_timeout_pressed() -> void:
+	if not _coach_can_act() or game == null or not game.call_timeout():
+		return
+	_timeout_open = true
+	team_roster.open_for_timeout()
+	_clipboard.set_active(false)
+	_roster_panel.open_roster(team_roster, game, "Timeout · Roster")
+	_feedback.text = "Timeout called. Rest up and make your substitutions."
+	_refresh()
+
+
+func _on_roster_continue_requested() -> void:
+	if _timeout_open:
+		continue_after_timeout()
+	else:
+		continue_after_quarter_break()
+
+
+func continue_after_timeout() -> void:
+	if get_tree().paused or team_roster == null or not team_roster.substitution_window_open:
+		return
+	_timeout_open = false
+	team_roster.close_window()
+	_roster_panel.close_roster()
+	_court.reset_formation(_court_player(game.ball_handler, GameState.Side.PLAYER))
+	_refresh()
+	_focus_coaching_entry()
+	_resolve_empty_player_possession()
+
+
 func _resolve_empty_player_possession() -> void:
 	if not _coach_can_act() or game.quarter != _last_presented_quarter:
 		return
@@ -173,7 +209,7 @@ func _on_substitute_requested(starter_index: int, bench_index: int) -> void:
 		return
 	_bind_replay_rosters()
 	_refresh_heat_auras()
-	_roster_panel.open_roster(team_roster, game)
+	_roster_panel.open_roster(team_roster, game, "Timeout · Roster" if _timeout_open else "Quarter break · Roster")
 
 
 func _on_quarter_break_continued(_quarter: int) -> void:
@@ -234,6 +270,9 @@ func _refresh(selection: int = 0) -> void:
 	_refresh_heat_auras()
 	_score.show()
 	_calls.text = "%d Call%s" % [game.play_calls, "" if game.play_calls == 1 else "s"]
+	_timeout_button.visible = not game.is_final
+	_timeout_button.text = "Timeout (%d left)" % game.timeouts_remaining()
+	_timeout_button.disabled = not _coach_can_act() or not game.can_call_timeout()
 	_roster_recovery.set_roster(
 		game, starter_appearances if starter_appearances != null else Appearances.new(),
 		drafted_appearances,

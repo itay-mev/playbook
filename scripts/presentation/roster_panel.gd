@@ -38,6 +38,7 @@ const EXHAUSTION_WARNING := Color("#ffbb70")
 var is_open: bool = false
 var _roster: TeamRoster
 var _game: GameState
+var _title_label: Label
 var _active_rows: HFlowContainer
 var _bench_rows: HFlowContainer
 var _status: Label
@@ -55,10 +56,12 @@ func _ready() -> void:
 	frame.add_theme_constant_override("separation", 8)
 	add_child(frame)
 	var title := Label.new()
+	title.name = "Title"
 	title.text = "Quarter break · Roster"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 22)
 	frame.add_child(title)
+	_title_label = title
 	var content_scroll := ScrollContainer.new()
 	content_scroll.name = "ContentScroll"
 	content_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -114,10 +117,12 @@ func _ready() -> void:
 	_update_action_focus_path()
 
 
-func open_roster(roster: TeamRoster, state: GameState) -> void:
+func open_roster(roster: TeamRoster, state: GameState, title: String = "Quarter break · Roster") -> void:
 	var newly_opened := not is_open
 	_roster = roster
 	_game = state
+	if _title_label != null:
+		_title_label.text = title
 	is_open = true
 	visible = true
 	_refresh()

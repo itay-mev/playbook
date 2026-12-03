@@ -22,6 +22,14 @@ func open_between_quarters() -> void:
 	substitution_window_open = true
 
 
+## Open the substitution window for a called timeout. Exhaustion rest is
+## already applied by GameState.call_timeout, so this only opens the window.
+func open_for_timeout() -> void:
+	if game == null or game.is_final or substitution_window_open:
+		return
+	substitution_window_open = true
+
+
 func close_window() -> void:
 	if substitution_window_open and _lineup_changed and game != null:
 		game.refresh_player_possession_after_substitution()
