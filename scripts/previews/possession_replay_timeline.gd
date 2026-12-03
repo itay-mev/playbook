@@ -4,13 +4,15 @@ extends RefCounted
 enum Action {
 	DRIBBLE, SCREEN, ROLL, PASS, CATCH, SHOT, REBOUND, HANDOFF, TURNOVER, BUZZER, RESET, EXCHANGE, FOUL,
 	REFEREE_HANDOFF,
+	## A special play's setup beat: the owner comes to the ball and takes it (#114).
+	SPECIAL_SETUP,
 }
 enum Team { HOME, AWAY, UNSPECIFIED }
 enum ShotResult { MISS, MAKE }
 
 const ACTION_NAMES := [
 	"Dribble", "Screen", "Roll", "Pass", "Catch", "Shot", "Rebound", "Handoff", "Turnover", "Buzzer",
-	"Reset", "Exchange", "Foul", "Referee handoff",
+	"Reset", "Exchange", "Foul", "Referee handoff", "Special setup",
 ]
 const HAND_OFFSET := Vector2(19.0, -15.0)
 
@@ -29,6 +31,9 @@ class Beat:
 	var retains_holder := false
 	var transition_available := false
 	var keep_rebounder_in_front := false
+	## Which special-play setup scenario this beat plays (#114): the play's
+	## special_effect id (e.g. "poster_attempt", "hard_foul"). Empty otherwise.
+	var setup_scenario: StringName = &""
 
 	func _init(
 		kind: Action,
@@ -138,7 +143,7 @@ func _begin_beat(beat: Beat) -> void:
 	_ball_origin = ball_floor
 	_beat_started = true
 	match beat.action:
-		Action.DRIBBLE, Action.RESET, Action.EXCHANGE:
+		Action.DRIBBLE, Action.RESET, Action.EXCHANGE, Action.SPECIAL_SETUP:
 			holder = beat.actor
 		Action.PASS, Action.SHOT:
 			if not beat.actor.is_empty():
@@ -181,7 +186,7 @@ func _sample(beat: Beat, fraction: float) -> void:
 func _finish_beat(beat: Beat) -> void:
 	ball_height = 0.0
 	match beat.action:
-		Action.CATCH, Action.REBOUND, Action.HANDOFF, Action.TURNOVER:
+		Action.CATCH, Action.REBOUND, Action.HANDOFF, Action.TURNOVER, Action.SPECIAL_SETUP:
 			holder = beat.actor
 		Action.EXCHANGE:
 			holder = beat.receiver

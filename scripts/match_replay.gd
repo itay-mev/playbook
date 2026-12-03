@@ -181,6 +181,8 @@ func _on_beat_started(beat: Timeline.Beat) -> void:
 			_feedback.text = "%s committed a foul (%d total)." % [
 				_starter_label(event.actor, event.side), event.personal_fouls,
 			]
+		Action.SPECIAL_SETUP:
+			_feedback.text = _special_setup_feedback(event)
 
 
 func _on_shot_landed(shot: Timeline.Beat) -> void:
@@ -204,6 +206,43 @@ func _on_shot_landed(shot: Timeline.Beat) -> void:
 		_feedback.text = "%s's %s was blocked." % [shooter, play_name]
 	else:
 		_feedback.text = "%s missed %s." % [shooter, play_name]
+
+
+## The setup beat names the special's owner and the moment (#114). Each
+## special gets its own line; anything unlisted falls back to the generic one.
+func _special_setup_feedback(event: GameState.PossessionEvent) -> String:
+	var owner := _starter_label(event.actor, event.side)
+	var effect := event.play.special_effect if event.play != null else &""
+	match effect:
+		&"poster_attempt":
+			return "%s sizes up the rim for the Poster Attempt." % owner
+		&"ice_in_his_veins":
+			return "%s walks to the line, ice in his veins." % owner
+		&"logo_three":
+			return "%s pulls up from the logo." % owner
+		&"captains_huddle":
+			return "%s calls the huddle." % owner
+		&"hero_ball":
+			return "%s waves everyone off for Hero Ball." % owner
+		&"hard_foul":
+			return "%s steps in to take the foul." % owner
+		&"bully_ball":
+			return "%s backs his man down for Bully Ball." % owner
+		&"second_chance":
+			return "%s crashes the glass for the Second Chance." % owner
+		&"highlight_reel":
+			return "%s calls for the lob — Highlight Reel." % owner
+		&"dagger":
+			return "%s sets up for the Dagger." % owner
+		&"instant_offense":
+			return "%s checks in hot for Instant Offense." % owner
+		&"quarterback":
+			return "%s looks deep for the Quarterback outlet." % owner
+		&"workhorse":
+			return "%s takes the ball and goes to work." % owner
+	if event.play != null:
+		return "%s steps up for %s." % [owner, event.play.display_name]
+	return "%s steps up." % owner
 
 
 func _show_handoff(event: GameState.PossessionEvent) -> void:
