@@ -26,10 +26,9 @@ values for playtesting, not balance commitments.
   for the shipped alpha contract. New rules below are future proposals unless
   explicitly marked as existing.
 - An offensive rebound retains the current possession, hand, calls, and prior
-  play tag. The live alpha does not yet have foul/free-throw resolution, team
-  heat, trait/skill rules, or shot-range categories beyond two- and three-point
-  outcomes. A “chain” currently means a prior-play tag and authored make bonus.
-- Players have 18 attributes on the 0–99 scale from #81 (50 is neutral).
+  play tag. The live alpha has foul/free-throw resolution (#126, #139, #140), team
+  heat, trait/skill rules, and shot-range categories (close, mid-range, three-point). A “chain” currently means a prior-play tag and authored make bonus.
+- Players have 19 attributes on the 0–99 scale from #81 plus #127 (Aggression as the 19th); 50 is neutral.
   Five starters plus up to five bench players, quarter-break substitutions, and
   one exhaustion recovery for active and benched players at each break come
   from #83/#84. Recovery is 1 exhaustion point per quarter break.
