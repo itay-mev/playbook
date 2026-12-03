@@ -60,6 +60,29 @@ func test_alley_oop_and_backdoor_cut_shot_beats_drive_shooter_to_the_rim() -> vo
 			"%s must finish at the rim, not shoot from the perimeter." % play.id)
 
 
+func test_alley_oop_uses_two_hand_dunk_and_backdoor_cut_remains_a_drive_finish() -> void:
+	var alley_court: CourtView = await _court()
+	var alley_shooter := alley_court.get_player(&"SG")
+	alley_court.play_replay([_shot_beat(ALLEY_OOP)], ALLEY_OOP.id,
+		_markers(alley_court), ALLEY_OOP, null)
+	alley_court._sequence_tween.custom_step(0.60)
+	assert_eq(alley_shooter.dunk_pose, &"two_hand",
+		"The regular Alley-Oop is the natural two-hand finish context.")
+	assert_gt(alley_shooter.presentation_height, 0.0)
+	assert_eq(alley_court.ball.global_position, alley_court.to_global(CourtView.HOOP),
+		"The ball should be at the rim during the Alley-Oop hang.")
+	assert_eq(alley_court.ball.presentation_height, CourtBall.RIM_HEIGHT)
+
+	var backdoor_court: CourtView = await _court()
+	var backdoor_shooter := backdoor_court.get_player(&"SG")
+	backdoor_court.play_replay([_shot_beat(BACKDOOR_CUT)], BACKDOOR_CUT.id,
+		_markers(backdoor_court), BACKDOOR_CUT, null)
+	backdoor_court._sequence_tween.custom_step(0.60)
+	assert_eq(backdoor_shooter.dunk_pose, &"",
+		"Backdoor Cut's presentation-only shot motion should not become a dunk.")
+	assert_eq(backdoor_shooter.presentation_height, 0.0)
+
+
 func test_alley_oop_and_backdoor_cut_still_award_two_points() -> void:
 	for play: Play in [ALLEY_OOP, BACKDOOR_CUT]:
 		var attempt := play.duplicate() as Play

@@ -426,6 +426,8 @@ func _append_shot(
 		finish_style = &"poster"
 	elif finish_style == &"highlight_reel" and beat.shot_variant == &"alley_oop":
 		finish_style = &"two_hand"
+	elif finish_style.is_empty() and play != null and play.id == &"alley_oop":
+		finish_style = &"two_hand"
 	elif finish_style == &"bully_ball":
 		finish_style = &"bully"
 	elif finish_style.is_empty() and play != null and play.id in [&"finish_drive", &"fast_break"]:
@@ -461,8 +463,6 @@ func _append_shot(
 			_append_signature_dunk(beat, shooter, defender, &"bully")
 		elif finish_style == &"two_hand":
 			_append_signature_dunk(beat, shooter, defender, &"two_hand")
-		elif motion in [Play.Motion.DRIVE, Play.Motion.RUNOUT]:
-			_append_signature_dunk(beat, shooter, defender, &"standard")
 		else:
 			_append_standard_shot_flight(beat, preparation)
 	else:
