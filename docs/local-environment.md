@@ -170,9 +170,12 @@ Supporting briefs and the report template live in its `references/` folder.
   git -c safe.directory=D:/Playbook rev-parse origin/stable origin/main
   ```
 
-  The last two must match. Pushing `stable` also triggers `ci.yml`, so the
-  synced pointer is a tested snapshot. Tagging the release and publishing it is
-  the human's call; the workflow does not tag.
+  The last two must match. A push made with `GITHUB_TOKEN` does not start other
+  workflows, so the job does not rely on `ci.yml` running after the move: it
+  waits up to ten minutes for the source commit's checks to be green and refuses
+  to move otherwise. A sync that succeeds therefore points `stable` at a
+  verified commit. Tagging and publishing the release is the human's call; the
+  workflow does not tag.
 
 ## Workflow reminders
 

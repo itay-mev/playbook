@@ -154,8 +154,10 @@ git rev-parse origin/stable origin/main
 
 The two revisions must match. The job is fast-forward only: if it fails because
 `stable` holds commits `main` lacks, stop and ask the user before re-running
-with `-f force=true`. The push also runs `ci.yml`; report that run's result, and
-leave tagging the release to the human — the workflow never tags.
+with `-f force=true`. It waits up to ten minutes for the source commit's checks
+to be green and fails rather than moving `stable` onto an unverified commit, so
+a red sync usually means CI is still running — re-run it, do not force it.
+Leave tagging the release to the human; the workflow never tags.
 
 ## Failure handling
 
