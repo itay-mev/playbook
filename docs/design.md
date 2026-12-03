@@ -64,6 +64,7 @@ Theme decision: Itay rejected both the salmon (`#ef987d`, menu) and gold (`#c08a
 #### Theme
 - "Arena at night": a dark arena with crowd silhouettes and court glow behind every screen. A scene, never a void. Menus, bracket, and results all sit in the arena; the court is the third surface (warm wood + maroon).
 - The clipboard language extends everywhere: all UI cards/panels are cream paper with a thick ink outline. The clipboard is no longer the only paper object — it is the template for every panel.
+- **Decision Dec 3 (Itay): A — cream everything, confirmed.** The cream-vs-night question was assessed with three mocks (cream everything / dark panels / hybrid); A won.
 
 #### Construction (the rules, not the look)
 - Thick ink outlines on every panel, card, and button. Flat fills, no gradients, no thin 1px borders on a void.
@@ -76,7 +77,7 @@ Theme decision: Itay rejected both the salmon (`#ef987d`, menu) and gold (`#c08a
 - Paper: cream — all cards/panels.
 - Wood + maroon: the court.
 - Arena: deep charcoal/navy — backgrounds, crowd, glow.
-- Primary accent: ONE hot accent for primary actions (Call Play, Continue, the battle-equivalent). Warm ember orange-red, arena-lights family. NOT salmon `#ef987d`, NOT gold `#c08a4b` as they stood — new swatch to be shown before locking.
+- Primary accent: LOCKED at `#D9481C` (Deep Ember) for primary actions (Call Play, Continue, the battle-equivalent). Warm ember orange-red, arena-lights family. Decided by Itay Dec 3 (questionnaire Q1, swatch B). Salmon `#ef987d` and gold `#c08a4b` are retired as UI chrome.
 - Heat: amber-orange glow, kept from #82 (maxed heat = glowing orange-yellow aura). Heat is a game signal, not UI chrome — it keeps its own color.
 - No blue in UI chrome. Blue stays a jersey color only (it leaked into dropdowns and buttons; killed in the clipboard fixes).
 
