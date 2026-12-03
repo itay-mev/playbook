@@ -34,6 +34,10 @@ class Beat:
 	## Which special-play setup scenario this beat plays (#114): the play's
 	## special_effect id (e.g. "poster_attempt", "hard_foul"). Empty otherwise.
 	var setup_scenario: StringName = &""
+	## Which special variant this shot beat resolves (e.g. "three" for
+	## Instant Offense). Empty for non-variant shots; the court uses it to
+	## pick the shot movement (#125).
+	var shot_variant: StringName = &""
 
 	func _init(
 		kind: Action,

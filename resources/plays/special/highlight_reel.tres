@@ -11,6 +11,7 @@ make_chance = 0.60
 tags = Array[StringName]([&"flashy"])
 trait_unlock_ids = Array[StringName]([&"showman"])
 special_effect = &"highlight_reel"
+shot_motion = 1
 court_roles = 0
 required_phases = Array[int]([1])
 

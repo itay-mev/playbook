@@ -11,6 +11,7 @@ make_chance = 1.0
 trait_unlock_ids = Array[StringName]([&"iron_man"])
 trait_unlock_role = &"shooter"
 special_effect = &"workhorse"
+shot_motion = 1
 court_roles = 0
 required_phases = Array[int]([1, 2, 4])
 

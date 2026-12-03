@@ -11,5 +11,6 @@ make_chance = 0.65
 trait_unlock_ids = Array[StringName]([&"spark_plug"])
 trait_unlock_role = &"shooter"
 special_effect = &"instant_offense"
+shot_motion = 1
 court_roles = 0
 required_phases = Array[int]([1])
