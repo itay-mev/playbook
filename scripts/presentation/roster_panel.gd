@@ -5,6 +5,32 @@ extends PanelContainer
 signal substitute_requested(starter_index: int, bench_index: int)
 signal continue_requested
 
+class PlayerBox extends Button:
+	signal drop_requested(source_kind: String, source_index: int, target_kind: String, target_index: int)
+	var roster_kind := ""
+	var roster_index := -1
+	var roster_owner_id := 0
+
+	func _get_drag_data(_at_position: Vector2) -> Variant:
+		if get_viewport().gui_is_dragging():
+			var preview := Label.new()
+			preview.text = text
+			set_drag_preview(preview)
+		return {
+			"playbook_roster_drag": true,
+			"roster_kind": roster_kind,
+			"roster_index": roster_index,
+			"owner_id": roster_owner_id,
+		}
+
+	func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+		return data is Dictionary and data.get("playbook_roster_drag", false) \
+			and int(data.get("owner_id", 0)) == roster_owner_id \
+			and data.get("roster_kind", "") != roster_kind
+
+	func _drop_data(_at_position: Vector2, data: Variant) -> void:
+		drop_requested.emit(str(data.roster_kind), int(data.roster_index), roster_kind, roster_index)
+
 # Three uses cost 15 percentage points at the default shot penalty.
 const EXHAUSTED_AT := 3
 const EXHAUSTION_WARNING := Color("#ffbb70")
@@ -12,14 +38,14 @@ const EXHAUSTION_WARNING := Color("#ffbb70")
 var is_open: bool = false
 var _roster: TeamRoster
 var _game: GameState
-var _starter_picker: OptionButton
-var _bench_picker: OptionButton
-var _active_rows: VBoxContainer
-var _bench_rows: VBoxContainer
+var _active_rows: HFlowContainer
+var _bench_rows: HFlowContainer
 var _status: Label
 var _bench_detail: Label
 var _substitute_button: Button
 var _continue_button: Button
+var _selected_starter := -1
+var _selected_bench := -1
 
 
 func _ready() -> void:
@@ -47,32 +73,21 @@ func _ready() -> void:
 	var active_title := Label.new()
 	active_title.text = "On court"
 	content.add_child(active_title)
-	_active_rows = VBoxContainer.new()
+	_active_rows = HFlowContainer.new()
+	_active_rows.name = "StarterBoxes"
 	_active_rows.add_theme_constant_override("separation", 2)
 	content.add_child(_active_rows)
 	var bench_title := Label.new()
-	bench_title.text = "Bench · position · attributes · exhaustion"
+	bench_title.text = "Bench · drag onto a starter to swap"
 	content.add_child(bench_title)
 	var scroll := ScrollContainer.new()
 	scroll.name = "BenchScroll"
 	scroll.custom_minimum_size = Vector2(0, 92)
 	content.add_child(scroll)
-	_bench_rows = VBoxContainer.new()
+	_bench_rows = HFlowContainer.new()
+	_bench_rows.name = "BenchBoxes"
 	_bench_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_bench_rows)
-	var selectors := HBoxContainer.new()
-	selectors.name = "Selectors"
-	selectors.add_theme_constant_override("separation", 8)
-	content.add_child(selectors)
-	_starter_picker = OptionButton.new()
-	_starter_picker.name = "StarterPicker"
-	_starter_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	selectors.add_child(_starter_picker)
-	_bench_picker = OptionButton.new()
-	_bench_picker.name = "BenchPicker"
-	_bench_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_bench_picker.item_selected.connect(_on_bench_selected)
-	selectors.add_child(_bench_picker)
 	_bench_detail = Label.new()
 	_bench_detail.custom_minimum_size = Vector2(0, 72)
 	_bench_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -95,8 +110,6 @@ func _ready() -> void:
 	_continue_button.text = "Continue"
 	_continue_button.pressed.connect(_on_continue_pressed)
 	actions.add_child(_continue_button)
-	_starter_picker.focus_next = _starter_picker.get_path_to(_bench_picker)
-	_bench_picker.focus_next = _bench_picker.get_path_to(_substitute_button)
 	_substitute_button.focus_next = _substitute_button.get_path_to(_continue_button)
 	_update_action_focus_path()
 
@@ -122,66 +135,107 @@ func _refresh() -> void:
 		return
 	_clear_rows(_active_rows)
 	_clear_rows(_bench_rows)
-	_starter_picker.clear()
-	_bench_picker.clear()
+	_selected_starter = -1
+	_selected_bench = -1
 	var reserves := _roster.bench_players()
 	for index in _game.roster.size():
 		var player := _game.roster[index]
 		var fatigue := _game.get_player_exhaustion(player)
-		var row := Label.new()
-		row.text = "%s · %s · PF %d · EXH %d" % [
-			Player.Position.keys()[player.position], player.display_name,
+		var row := _make_player_box("starter", index, "%s slot · %s\n%s\nPF %d · EXH %d%s" % [
+			Player.Position.keys()[_game.get_player_lineup_slot(player)], Player.Position.keys()[player.position], player.display_name,
 			_game.get_player_personal_fouls(player), fatigue,
-		]
+			" !" if fatigue >= EXHAUSTED_AT else "",
+		])
 		if not player.traits.is_empty() and player.traits[0] != null:
 			row.text += " · " + player.traits[0].display_name
+		row.tooltip_text = row.text
 		if fatigue >= EXHAUSTED_AT:
-			row.text += " · Exhausted" if reserves.is_empty() else " · Exhausted, consider a swap"
+			row.text += "\nExhausted"
 			row.add_theme_color_override("font_color", EXHAUSTION_WARNING)
+			row.tooltip_text += "\nExhausted, consider a swap" if not reserves.is_empty() else "\nExhausted"
 		_active_rows.add_child(row)
-		_starter_picker.add_item("%s · %s" % [Player.Position.keys()[player.position], player.display_name])
 	for index in reserves.size():
 		var player := reserves[index]
-		var row := Label.new()
-		row.text = "%s · %s · PF %d · EXH %d" % [
+		var row := _make_player_box("bench", index, "%s\n%s\nPF %d · EXH %d" % [
 			Player.Position.keys()[player.position], player.display_name,
 			_game.get_player_personal_fouls(player), _game.get_player_exhaustion(player),
-		]
+		])
 		if not player.traits.is_empty() and player.traits[0] != null:
 			row.text += " · " + player.traits[0].display_name
+		row.tooltip_text = row.text
 		if not _game.can_player_enter(player):
-			row.text += " · Unavailable this quarter" if not _game.is_player_disqualified(player) else " · Disqualified"
+			row.disabled = true
+			row.focus_mode = Control.FOCUS_NONE
+			row.tooltip_text += "\nDisqualified" if _game.is_player_disqualified(player) else "\nUnavailable this quarter"
 		_bench_rows.add_child(row)
-		_bench_picker.add_item("%s · %s" % [Player.Position.keys()[player.position], player.display_name])
 	if reserves.is_empty():
 		var empty_row := Label.new()
 		empty_row.text = "No bench players"
 		_bench_rows.add_child(empty_row)
-		_bench_picker.add_item("No bench players")
-		_bench_picker.set_item_disabled(0, true)
 	_status.text = ""
-	_update_substitute_availability(reserves)
-	_update_bench_detail(_bench_picker.selected)
+	_substitute_button.disabled = true
+	_bench_detail.text = "Select players, then Substitute, or drag a bench player onto a starter."
+	_update_action_focus_path()
 
 
-func _update_substitute_availability(reserves: Array[Player]) -> void:
-	var selected_reserve: Player
-	if _bench_picker.selected >= 0 and _bench_picker.selected < reserves.size():
-		selected_reserve = reserves[_bench_picker.selected]
-	_substitute_button.disabled = reserves.is_empty() or not _game.can_player_enter(selected_reserve)
+func _make_player_box(kind: String, index: int, label_text: String) -> PlayerBox:
+	var box := PlayerBox.new()
+	box.custom_minimum_size = Vector2(108, 72)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.text = label_text
+	box.add_theme_font_size_override("font_size", 11)
+	box.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.clip_text = true
+	box.roster_kind = kind
+	box.roster_index = index
+	box.roster_owner_id = get_instance_id()
+	box.focus_mode = Control.FOCUS_ALL
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#273344") if kind == "starter" else Color("#354252")
+	style.set_corner_radius_all(10)
+	style.set_border_width_all(1)
+	style.border_color = Color("#77869a")
+	box.add_theme_stylebox_override("normal", style)
+	box.add_theme_stylebox_override("hover", style.duplicate())
+	box.add_theme_stylebox_override("pressed", style.duplicate())
+	box.drop_requested.connect(_on_player_box_drop)
+	box.pressed.connect(_on_player_box_selected.bind(kind, index))
+	return box
+
+
+func _on_player_box_selected(kind: String, index: int) -> void:
+	if kind == "starter":
+		_selected_starter = index
+	else:
+		_selected_bench = index
+		_update_bench_detail(index)
+	var reserves := _roster.bench_players()
+	var reserve_available := _selected_bench >= 0 and _selected_bench < reserves.size() \
+		and _game.can_player_enter(reserves[_selected_bench])
+	_substitute_button.disabled = _selected_starter < 0 or not reserve_available
 	_update_action_focus_path()
 
 
 func _update_action_focus_path() -> void:
-	if _bench_picker == null or _substitute_button == null or _continue_button == null:
+	if _active_rows == null or _bench_rows == null or _substitute_button == null or _continue_button == null:
 		return
-	var next_control := _substitute_button if not _substitute_button.disabled else _continue_button
-	_bench_picker.focus_next = _bench_picker.get_path_to(next_control)
+	var player_boxes: Array[Control] = []
+	for row: Node in _active_rows.get_children() + _bench_rows.get_children():
+		if row is PlayerBox and (row as PlayerBox).focus_mode != Control.FOCUS_NONE:
+			player_boxes.append(row)
+	for index in player_boxes.size() - 1:
+		player_boxes[index].focus_next = player_boxes[index].get_path_to(player_boxes[index + 1])
+	if not player_boxes.is_empty():
+		var last := player_boxes[-1]
+		var next_control := _substitute_button if not _substitute_button.disabled else _continue_button
+		last.focus_next = last.get_path_to(next_control)
+	if not _substitute_button.disabled:
+		_substitute_button.focus_next = _substitute_button.get_path_to(_continue_button)
 
 
 func _focus_roster() -> void:
-	if is_open and _starter_picker != null and _starter_picker.is_visible_in_tree():
-		_starter_picker.grab_focus()
+	if is_open and _active_rows != null and _active_rows.get_child_count() > 0:
+		(_active_rows.get_child(0) as Control).grab_focus()
 
 
 func _player_summary(player: Player) -> String:
@@ -195,11 +249,6 @@ func _player_summary(player: Player) -> String:
 	for start in range(0, pieces.size(), 6):
 		lines.append("  ".join(pieces.slice(start, mini(start + 6, pieces.size()))))
 	return "\n".join(lines)
-
-
-func _on_bench_selected(index: int) -> void:
-	_update_substitute_availability(_roster.bench_players())
-	_update_bench_detail(index)
 
 
 func _update_bench_detail(index: int) -> void:
@@ -222,14 +271,26 @@ func _trait_summary(player: Player) -> String:
 	return "\n%s\n%s" % [player_trait.display_name, player_trait.draft_copy]
 
 
-func _clear_rows(container: VBoxContainer) -> void:
+func _clear_rows(container: Container) -> void:
 	for child: Node in container.get_children():
 		container.remove_child(child)
 		child.queue_free()
 
 
 func _on_substitute_pressed() -> void:
-	substitute_requested.emit(_starter_picker.selected, _bench_picker.selected)
+	if _selected_starter >= 0 and _selected_bench >= 0:
+		substitute_requested.emit(_selected_starter, _selected_bench)
+
+
+func _on_player_box_drop(source_kind: String, source_index: int, target_kind: String, target_index: int) -> void:
+	if source_kind == "bench" and target_kind == "starter":
+		if source_index >= 0 and source_index < _roster.bench_players().size() \
+			and _game.can_player_enter(_roster.bench_players()[source_index]):
+			substitute_requested.emit(target_index, source_index)
+	elif source_kind == "starter" and target_kind == "bench":
+		if target_index >= 0 and target_index < _roster.bench_players().size() \
+			and _game.can_player_enter(_roster.bench_players()[target_index]):
+			substitute_requested.emit(source_index, target_index)
 
 
 func _on_continue_pressed() -> void:

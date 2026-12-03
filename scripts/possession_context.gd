@@ -36,6 +36,7 @@ var open_teammate: Player:
 var _side: int
 var _ball_handler: Player
 var _formation_lead := Player.Position.PG
+var _lineup_slots: Dictionary[Player, Player.Position] = {}
 var _phase: Phase = Phase.INACTIVE
 var _transition_available := false
 var _last_offensive_rebounder: Player
@@ -88,11 +89,15 @@ func set_defensive_read(helper: Player = null, teammate: Player = null) -> bool:
 
 func _start(
 	side_value: int, handler: Player, offense: Array[Player], defense: Array[Player],
-	in_transition: bool,
+	in_transition: bool, lineup_slots: Dictionary[Player, Player.Position] = {},
 ) -> void:
 	_side = side_value
 	_defenders = defense
-	_formation_lead = handler.position if handler != null else Player.Position.PG
+	_lineup_slots.clear()
+	for player: Player in lineup_slots:
+		_lineup_slots[player] = lineup_slots[player]
+	_locations.clear()
+	_formation_lead = lineup_slot_for(handler) if handler != null else Player.Position.PG
 	for player in offense:
 		_locations[player] = _starting_location(player)
 	_set_offense(handler)
@@ -108,7 +113,7 @@ func _clear() -> void:
 
 func _set_offense(handler: Player, reassign_lead: bool = false) -> void:
 	if reassign_lead and handler != null:
-		_formation_lead = handler.position
+		_formation_lead = lineup_slot_for(handler)
 	_phase = Phase.SET
 	_transition_available = false
 	_last_offensive_rebounder = null
@@ -162,7 +167,11 @@ func _enter_post(receiver: Player) -> void:
 
 
 func _starting_location(player: Player) -> Location:
-	var spot := LineupFormation.spot_for(player.position, _formation_lead)
+	var spot := LineupFormation.spot_for(lineup_slot_for(player), _formation_lead)
 	if spot in [Player.Position.PF, Player.Position.C]:
 		return Location.PAINT
 	return Location.PERIMETER
+
+
+func lineup_slot_for(player: Player) -> Player.Position:
+	return _lineup_slots.get(player, player.position) if player != null else Player.Position.PG

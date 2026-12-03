@@ -198,6 +198,7 @@ var _disqualified_players: Dictionary[Player, bool] = {}
 var _team_heat: Array[TeamHeat] = [TeamHeat.new(), TeamHeat.new()]
 var _captains_huddle_used_by_leader: Dictionary[Player, bool] = {}
 var _bench_roster: Array[Player] = []
+var _lineup_slots: Dictionary[Player, Player.Position] = {}
 var _bench_roster_configured: bool = false
 var _possession_participants: Array[Player] = []
 var _opponent_roster: Array[Player] = []
@@ -237,6 +238,7 @@ func _init(
 	for player in roster:
 		if player != null:
 			_player_conditions[player] = PlayerCondition.new(player)
+			_lineup_slots[player] = player.position
 	set_bench_roster(starting_bench)
 	for player in starting_opponent_roster:
 		if player != null and not _opponent_conditions.has(player):
@@ -283,6 +285,10 @@ func get_bench_roster() -> Array[Player]:
 	return _bench_roster.duplicate()
 
 
+func get_player_lineup_slot(player: Player) -> Player.Position:
+	return _lineup_slots.get(player, player.position) if player != null else Player.Position.PG
+
+
 ## Exchange a player in the active array with one bench player. The array is
 ## mutated in place because replay and coaching systems already consume it.
 func exchange_roster_players(starter_index: int, bench_index: int) -> bool:
@@ -294,8 +300,11 @@ func exchange_roster_players(starter_index: int, bench_index: int) -> bool:
 	var incoming := _bench_roster[bench_index]
 	if not _can_enter_game(incoming):
 		return false
+	var slot: Player.Position = _lineup_slots.get(outgoing, outgoing.position)
 	roster[starter_index] = incoming
 	_bench_roster[bench_index] = outgoing
+	_lineup_slots.erase(outgoing)
+	_lineup_slots[incoming] = slot
 	var outgoing_condition: PlayerCondition = _player_conditions.get(outgoing)
 	var incoming_condition: PlayerCondition = _bench_conditions.get(incoming)
 	_player_conditions.erase(outgoing)
@@ -1468,7 +1477,7 @@ func _resolve_context(
 		_discard_piles[_active_side].append(play)
 	elif play == _pg_handoff:
 		_accept_call(context, events)
-		_possession._formation_lead = context.receiver.position
+		_possession._formation_lead = _possession.lineup_slot_for(context.receiver)
 		_resolve_setup(context, events)
 		return PlayResult.SETUP
 
@@ -2380,9 +2389,14 @@ func _start_possession(handler: Player = null, in_transition: bool = false) -> v
 		_opponent_calls = 0
 	if handler == null:
 		handler = _first_player(_active_side)
+	var lineup_slots: Dictionary[Player, Player.Position] = {}
+	if _active_side == Side.PLAYER:
+		for player: Player in roster:
+			if _lineup_slots.has(player):
+				lineup_slots[player] = _lineup_slots[player]
 	_possession._start(
 		_active_side, handler, _eligible_players(_active_side), _eligible_players(_other_side()),
-		in_transition,
+		in_transition, lineup_slots,
 	)
 	_play_calls = CALLS_PER_POSSESSION + _extra_call_pending[_active_side]
 	_extra_call_pending[_active_side] = 0
