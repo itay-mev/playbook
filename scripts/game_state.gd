@@ -70,6 +70,9 @@ class PossessionEvent extends RefCounted:
 	var quarter_possession_number: int
 	var play_id: StringName
 	var play: Play
+	## Which special variant this event resolves (e.g. "three" for Instant
+	## Offense, "alley_oop"/"no_look" for Highlight Reel). Empty otherwise.
+	var special_variant: StringName = &""
 	var previous_handler: Player
 	var actor: Player
 	var partner: Player
@@ -2351,6 +2354,7 @@ func _add_play_event(
 	var event := _add_event(events, kind, _active_side)
 	event.play_id = context.play.id
 	event.play = context.play
+	event.special_variant = context.special_variant
 	event.actor = context.actor
 	event.partner = context.partner
 	event.defender = context.defender

@@ -417,6 +417,15 @@ func _append_shot(
 			_sequence_tween.tween_interval(0.55)
 		return
 	var motion := play.motion if shooter != null and play != null else Play.Motion.NONE
+	if play != null and play.shot_motion != Play.Motion.NONE:
+		# Presentation-only shot movement (#125): the play reads as a drive
+		# finish without becoming a drive for the rules (drive fouls, drive
+		# skills, turnover protection all key off `motion`/`tags`).
+		motion = play.shot_motion
+	if play != null and play.special_effect == &"instant_offense" and beat.shot_variant == &"three":
+		# The three-point variant is a perimeter shot; only the default
+		# two-point attempt drives to the rim.
+		motion = Play.Motion.NONE
 	if motion in [Play.Motion.DRIVE, Play.Motion.RUNOUT, Play.Motion.FADEAWAY,
 		Play.Motion.REVERSE, Play.Motion.LOGO]:
 		_append_call_movement(motion, shooter)

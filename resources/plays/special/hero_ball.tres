@@ -12,6 +12,7 @@ tags = Array[StringName]([&"iso"])
 trait_unlock_ids = Array[StringName]([&"ball_hog"])
 trait_unlock_role = &"handler"
 special_effect = &"hero_ball"
+shot_motion = 1
 court_roles = 1
 required_phases = Array[int]([1])
 

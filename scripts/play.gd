@@ -47,6 +47,12 @@ enum Motion { NONE, DRIVE, CORNER, RUNOUT, TRAIL, HANDOFF, POP, POST_ENTRY, FADE
 ## A successful outlet setup lets its receiver make the transition call.
 @export var grants_transition_after_setup: bool = false
 @export var motion: Motion = Motion.NONE
+## Presentation-only shot movement for the resolution animation. When set,
+## the court plays this motion for the shot instead of `motion` (which also
+## feeds gameplay rules like drive fouls, drive skills, and turnover
+## protection). Lets a special play read as a drive finish without becoming
+## a drive for the rules.
+@export var shot_motion: Motion = Motion.NONE
 ## INACTIVE leaves the court phase as it is. Only resolved setups change the phase.
 @export var setup_phase: PossessionContext.Phase = PossessionContext.Phase.INACTIVE
 
