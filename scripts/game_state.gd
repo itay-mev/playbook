@@ -18,6 +18,7 @@ enum EndReason {
 const MatchSituation := preload("res://scripts/match_context.gd")
 
 const HAND_SIZE: int = 5
+const CoachCatalog := preload("res://scripts/coach_catalog.gd")
 const CALLS_PER_POSSESSION: int = 3
 const DEFAULT_POSSESSIONS_PER_SIDE: int = 8
 ## Overtime quarters are shortened: 3 possessions per side, repeated until
@@ -243,6 +244,9 @@ var _team_heat: Array[TeamHeat] = [TeamHeat.new(), TeamHeat.new()]
 var _captains_huddle_used_by_leader: Dictionary[Player, bool] = {}
 var _bench_roster: Array[Player] = []
 var _lineup_slots: Dictionary[Player, Player.Position] = {}
+var coach_id: StringName = &""
+var _quarter_played_players: Dictionary[Player, bool] = {}
+var _quarter_break_roster_window := false
 var _bench_roster_configured: bool = false
 var _possession_participants: Array[Player] = []
 var _opponent_roster: Array[Player] = []
@@ -275,9 +279,11 @@ func _init(
 	scheduled_quarters: int = 1,
 	starting_bench: Array[Player] = [],
 	campaign_rules_enabled: bool = false,
+	starting_coach_id: StringName = &"",
 ) -> void:
 	_auto_run_opponent = auto_run_opponent
 	self.campaign_rules_enabled = campaign_rules_enabled
+	coach_id = starting_coach_id
 	_pg_handoff = load("res://resources/situational/handoff_to_pg.tres") as Play
 	for path in SITUATIONAL_PLAY_PATHS:
 		_situational_plays.append(load(path) as Play)
@@ -348,6 +354,8 @@ func exchange_roster_players(starter_index: int, bench_index: int) -> bool:
 	if not _can_enter_game(incoming):
 		return false
 	var slot: Player.Position = _lineup_slots.get(outgoing, outgoing.position)
+	if not _quarter_break_roster_window:
+		_quarter_played_players[incoming] = true
 	roster[starter_index] = incoming
 	_bench_roster[bench_index] = outgoing
 	_lineup_slots.erase(outgoing)
@@ -371,11 +379,18 @@ func exchange_roster_players(starter_index: int, bench_index: int) -> bool:
 	return true
 
 
+func set_quarter_break_roster_window(is_open: bool) -> void:
+	_quarter_break_roster_window = is_open
+
+
 func recover_bench_exhaustion(amount: int = 1) -> void:
+	var recovery := maxi(amount, 0)
+	if String(coach_id) == CoachCatalog.NEXT_MAN_UP:
+		recovery *= 2
 	for player: Player in _bench_roster:
 		var condition: PlayerCondition = _bench_conditions.get(player)
 		if condition != null:
-			condition.exhaustion = maxi(condition.exhaustion - maxi(amount, 0), 0)
+			condition.exhaustion = maxi(condition.exhaustion - recovery, 0)
 
 
 ## Active players regain one point at quarter breaks, matching bench recovery.
@@ -798,6 +813,10 @@ func _preview_play(
 	if play.special_effect == &"workhorse":
 		context.make_chance = 1.0
 
+	if _active_side == Side.PLAYER and String(coach_id) == CoachCatalog.MATH_GUY \
+		and play.resolution == Play.Resolution.SHOT and context.shooter != null \
+		and context.shot_stat == PlayerStats.Stat.THREE_POINT_SHOT:
+		context.call_cost -= 1
 	context.call_cost = maxi(context.call_cost, 0)
 	if context.call_cost > _play_calls:
 		context.reason = PlayContext.IllegalReason.INSUFFICIENT_CALLS
@@ -2395,25 +2414,39 @@ func _finish_possession(
 	_play_calls = 0
 	_possession._clear()
 	var previous_quarter := quarter
+	for player: Player in roster:
+		_quarter_played_players[player] = true
 	_remaining_possessions -= 1
+	var reached_buzzer := _remaining_possessions == 0
+	if reached_buzzer and player_score == opponent_score:
+		_start_overtime()
 	if quarter != previous_quarter:
 		_team_fouls = [0, 0]
+		_apply_coach_period_rest()
+		_quarter_played_players.clear()
 	# The quarter-break roster window already grants its own recovery.
 	var at_quarter_break := _remaining_possessions > 0 		and _remaining_possessions % (_possessions_per_side_per_quarter * 2) == 0
 	if not at_quarter_break:
 		recover_bench_exhaustion()
-	if _remaining_possessions == 0:
-		if player_score == opponent_score:
-			_start_overtime()
-		else:
-			_is_final = true
-			_add_event(events, EventKind.BUZZER, _active_side).reason = reason
-			return
+	if reached_buzzer and player_score != opponent_score:
+		_is_final = true
+		_add_event(events, EventKind.BUZZER, _active_side).reason = reason
+		return
 
 	_active_side = _other_side()
 	var in_transition := reason in [EndReason.DEFENSIVE_REBOUND, EndReason.FORCED_TURNOVER]
 	_start_possession(next_handler, in_transition and next_handler != null)
 	_add_event(events, EventKind.POSSESSION_STARTED, _active_side).reason = reason
+
+
+func _apply_coach_period_rest() -> void:
+	if String(coach_id) != CoachCatalog.NEXT_MAN_UP:
+		return
+	for player: Player in _bench_roster:
+		if not _quarter_played_players.get(player, false):
+			var condition: PlayerCondition = _bench_conditions.get(player)
+			if condition != null:
+				condition.exhaustion = 0
 
 
 func _clear_spark_plug_bonus_for_side(side: int) -> void:
@@ -2529,7 +2562,10 @@ func _start_possession(handler: Player = null, in_transition: bool = false) -> v
 	_extra_call_pending[_active_side] = 0
 	var draw_pile: Array = _draw_piles[_active_side]
 	var discard_pile: Array = _discard_piles[_active_side]
-	while _hand.size() < HAND_SIZE:
+	var hand_size := HAND_SIZE
+	if _active_side == Side.PLAYER and String(coach_id) == CoachCatalog.FILM_ROOM:
+		hand_size += 1
+	while _hand.size() < hand_size:
 		if draw_pile.is_empty():
 			if discard_pile.is_empty():
 				break

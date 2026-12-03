@@ -5,6 +5,7 @@ signal back_requested
 
 const Run := preload("res://scripts/campaign_run.gd")
 const Appearances := preload("res://scripts/starter_appearances.gd")
+const Coaches := preload("res://scripts/coach_catalog.gd")
 const POSITIONS := ["PG", "SG", "SF", "PF", "C"]
 const ABILITIES := ["Floor General", "Sharpshooter", "Lockdown", "Glass Cleaner", "Rim Protector"]
 const STAT_LABELS := ["Close shot", "Driving layup", "Mid range", "Three point", "Free throw",
@@ -48,6 +49,7 @@ var _slot := -1
 var _pending_overwrite := -1
 var save_directory := Run.SAVE_DIRECTORY
 var _slot_screen: VBoxContainer
+var _coach_screen: VBoxContainer
 var _draft_screen: VBoxContainer
 var _status: Label
 var _back: Button
@@ -103,6 +105,10 @@ func _build_screens() -> void:
 	_slot_screen = VBoxContainer.new()
 	_slot_screen.add_theme_constant_override("separation", 12)
 	root.add_child(_slot_screen)
+	_coach_screen = VBoxContainer.new()
+	_coach_screen.add_theme_constant_override("separation", 12)
+	_coach_screen.visible = false
+	root.add_child(_coach_screen)
 	_back = Button.new()
 	_back.text = "Back"
 	_back.pressed.connect(func() -> void: back_requested.emit())
@@ -124,12 +130,12 @@ func _build_screens() -> void:
 	candidates.add_theme_constant_override("separation", 18)
 	candidates.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_candidate_scroll.add_child(candidates)
-	for index: int in 2:
+	for index: int in 3:
 		var card := VBoxContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		candidates.add_child(card)
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(380, 245)
+		button.custom_minimum_size = Vector2(260, 245)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(_choose.bind(index))
@@ -221,6 +227,7 @@ func _show_slots() -> void:
 	_campaign_heading.show()
 	_screen_title.show()
 	_slot_screen.show()
+	_coach_screen.hide()
 	_back.show()
 	_draft_screen.hide()
 	_status.text = "Pick a saved roster to continue, or start a new draft."
@@ -288,11 +295,74 @@ func _start_new_slot(slot: int) -> void:
 	_slot = slot
 	_run = Run.new()
 	_run.save_directory = save_directory
-	_run.begin_draft()
+	_show_coach_pick()
+
+
+func _show_coach_pick() -> void:
 	_slot_screen.hide()
+	_draft_screen.hide()
+	_coach_screen.show()
 	_back.hide()
 	_campaign_heading.hide()
 	_screen_title.hide()
+	_status.text = ""
+	for child: Node in _coach_screen.get_children():
+		_coach_screen.remove_child(child)
+		child.queue_free()
+	var title := Label.new()
+	title.text = "Choose your coach"
+	title.add_theme_font_size_override("font_size", 34)
+	_coach_screen.add_child(title)
+	var intro := Label.new()
+	intro.text = "Pick one system-level edge for the whole run."
+	_coach_screen.add_child(intro)
+	var cards := HBoxContainer.new()
+	cards.add_theme_constant_override("separation", 16)
+	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_coach_screen.add_child(cards)
+	var first_choice: Button
+	for coach: Dictionary in Coaches.offers(_run.seed):
+		var card := PanelContainer.new()
+		card.custom_minimum_size = Vector2(260, 210)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		cards.add_child(card)
+		var details := VBoxContainer.new()
+		details.add_theme_constant_override("separation", 10)
+		card.add_child(details)
+		var name_label := Label.new()
+		name_label.text = coach.name
+		name_label.add_theme_font_size_override("font_size", 22)
+		details.add_child(name_label)
+		var effect_label := Label.new()
+		effect_label.text = coach.effect
+		effect_label.add_theme_font_size_override("font_size", 17)
+		details.add_child(effect_label)
+		var description_label := Label.new()
+		description_label.text = coach.description
+		description_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		description_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		details.add_child(description_label)
+		var button := Button.new()
+		button.text = "Choose Coach"
+		button.pressed.connect(_choose_coach.bind(str(coach.id)))
+		details.add_child(button)
+		if first_choice == null:
+			first_choice = button
+	var cancel := Button.new()
+	cancel.text = "Cancel"
+	cancel.pressed.connect(_cancel_draft)
+	_coach_screen.add_child(cancel)
+	if first_choice != null:
+		first_choice.grab_focus()
+
+
+func _choose_coach(selected_id: String) -> void:
+	if not Coaches.has_id(selected_id) or _run == null:
+		return
+	_run.coach_id = selected_id
+	_coach_screen.hide()
+	_run.begin_draft()
 	_draft_screen.show()
 	_show_pick()
 	_candidate_buttons[0].grab_focus()
@@ -313,7 +383,12 @@ func _show_pick() -> void:
 	_pick_title.text = "%s pick %d of %d  ·  %s" % ["Starter" if is_starter else "Bench", pick_number,
 		_run.draft_candidates.size(), position_label]
 	var candidates: Array = pick.get("candidates", [])
-	for index: int in 2:
+	for index: int in _candidate_buttons.size():
+		var available := index < candidates.size()
+		_candidate_buttons[index].visible = available
+		_candidate_stats_toggles[index].visible = available
+		if not available:
+			continue
 		var candidate: Dictionary = candidates[index]
 		_update_candidate_card(_candidate_buttons[index], candidate)
 		_candidate_buttons[index].disabled = false

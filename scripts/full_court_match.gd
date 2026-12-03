@@ -10,6 +10,7 @@ const Arena := preload("res://scripts/full_court_arena.gd")
 const PlayerArt := preload("res://scripts/presentation/broadcast_player.gd")
 const OpponentAppearanceGenerator := preload("res://scripts/opponent_appearance_generator.gd")
 const RosterPanelScript := preload("res://scripts/presentation/roster_panel.gd")
+const CoachCatalog := preload("res://scripts/coach_catalog.gd")
 
 signal quarter_break_started(quarter: int)
 signal quarter_break_continued(quarter: int)
@@ -33,6 +34,7 @@ var opponent_appearance_seed: Variant = null
 var campaign_mode := false
 var campaign_match_seed := 0
 var campaign_opponent_name := ""
+var campaign_coach_id: StringName = &""
 ## Shared with the title screen so in-match display edits persist in one object.
 var preferences: CoachPreferences
 
@@ -110,6 +112,7 @@ func _start_game(seed: int = 0) -> void:
 	var effective_seed := campaign_match_seed if campaign_mode else seed
 	game = AlphaMatch.start(
 		starting_roster, effective_seed, false, starting_bench, campaign_mode,
+		campaign_coach_id,
 	)
 	team_roster = TeamRoster.new(game)
 	_last_presented_quarter = game.quarter
@@ -270,6 +273,11 @@ func _refresh(selection: int = 0) -> void:
 	_refresh_heat_auras()
 	_score.show()
 	_calls.text = "%d Call%s" % [game.play_calls, "" if game.play_calls == 1 else "s"]
+	var coach := CoachCatalog.find(String(campaign_coach_id))
+	%CoachInfo.visible = campaign_mode and not coach.is_empty()
+	if %CoachInfo.visible:
+		%CoachInfo.text = "%s · %s" % [coach.name, coach.effect]
+		%CoachInfo.tooltip_text = "%s — %s" % [coach.effect, coach.description]
 	_timeout_button.visible = not game.is_final
 	_timeout_button.text = "Timeout (%d left)" % game.timeouts_remaining()
 	_timeout_button.disabled = not _coach_can_act() or not game.can_call_timeout()

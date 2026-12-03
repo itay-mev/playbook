@@ -3,6 +3,7 @@ extends GutTest
 const Run := preload("res://scripts/campaign_run.gd")
 const DraftScript := preload("res://scenes/campaign_draft.gd")
 const Skill := preload("res://scripts/player_skill.gd")
+const Coaches := preload("res://scripts/coach_catalog.gd")
 const DraftScreen := preload("res://scenes/campaign_draft.tscn")
 const BracketScreen := preload("res://scenes/campaign_bracket.tscn")
 const MatchScene := preload("res://scenes/full_court_match.tscn")
@@ -48,6 +49,28 @@ func test_seed_repeats_randomized_position_order_candidates_and_looks() -> void:
 			assert_true(TraitRules.find_trait(StringName(candidate.traits[0])) != null)
 	assert_has(DraftScript.STAT_LABELS, "Aggression")
 	assert_has(DraftScript.STAT_GROUPS[2][1], 18)
+
+
+func test_coach_offers_are_three_seeded_distinct_choices_and_developer_expands_bench_draft() -> void:
+	var first := Coaches.offers(9321)
+	var second := Coaches.offers(9321)
+	assert_eq(first, second)
+	assert_eq(first.size(), 3)
+	var ids: Dictionary = {}
+	for coach: Dictionary in first:
+		ids[coach.id] = true
+		assert_false(coach.description.is_empty())
+	assert_eq(ids.size(), 3)
+	assert_eq(Coaches.all_coaches().size(), 4)
+
+	var run := Run.new(null, 9321)
+	run.coach_id = Coaches.DEVELOPER
+	run.begin_draft()
+	assert_eq(run.draft_candidates[0].candidates.size(), 3)
+	for pick: int in 5:
+		assert_eq(run.choose_draft_candidate(0), OK)
+	assert_eq(run.draft_candidates[5].candidates.size(), 3)
+	assert_eq(run.choose_draft_candidate(2), OK)
 
 
 func test_seeded_draft_offers_unique_first_and_full_names() -> void:
@@ -120,6 +143,7 @@ func test_generation_is_seeded_and_independent_of_previous_selections() -> void:
 
 func test_draft_saves_full_roster_bench_appearances_and_seed_for_reload() -> void:
 	var run := Run.new(null, 4371)
+	run.coach_id = Coaches.FILM_ROOM
 	run.save_directory = _save_directory
 	run.begin_draft()
 	for _pick: int in 7:
@@ -133,6 +157,7 @@ func test_draft_saves_full_roster_bench_appearances_and_seed_for_reload() -> voi
 	restored.save_directory = _save_directory
 	assert_eq(restored.load_from_slot(0), OK)
 	assert_eq(restored.seed, run.seed)
+	assert_eq(restored.coach_id, Coaches.FILM_ROOM)
 	assert_eq(restored.roster.size(), 5)
 	assert_eq(restored.bench.size(), 2)
 	assert_eq(restored.to_dictionary(), run.to_dictionary())
@@ -158,12 +183,15 @@ func test_legacy_campaign_save_without_trait_ids_loads_players_without_traits() 
 	for _pick: int in 7:
 		assert_eq(run.choose_draft_candidate(0), OK)
 	var legacy_data := run.to_dictionary()
+	legacy_data.erase("coach_id")
+	legacy_data.version = 2
 	for player_data: Dictionary in legacy_data.roster + legacy_data.bench:
 		player_data.erase("traits")
 	var restored := Run.new(null, 1)
 	assert_eq(restored.from_dictionary(legacy_data), OK)
 	for player: Player in restored.roster + restored.bench:
 		assert_true(player.traits.is_empty())
+	assert_eq(restored.coach_id, Coaches.NONE)
 
 
 func _stat_total(stats: PlayerStats) -> int:
@@ -179,11 +207,26 @@ func test_campaign_slot_screen_has_three_independent_slots_and_draft_choices() -
 	add_child_autofree(screen)
 	assert_eq(screen._slot_screen.get_child_count(), Run.SLOT_COUNT)
 	screen._request_new_slot(0)
+	assert_true(screen._coach_screen.visible)
+	var coach_cards: HBoxContainer = screen._coach_screen.get_child(2)
+	assert_eq(coach_cards.get_child_count(), 3)
+	var selected_coach_id := str(Coaches.offers(screen._run.seed)[0].id)
+	var selected_card: PanelContainer = coach_cards.get_child(0)
+	var choose: Button = selected_card.get_child(0).get_child(3)
+	choose.pressed.emit()
+	assert_eq(screen._run.coach_id, selected_coach_id)
 	assert_true(screen._draft_screen.visible)
 	assert_eq(screen._run.draft_candidates.size(), 7)
-	assert_eq(screen._candidate_buttons.size(), 2)
-	for _pick: int in 7:
+	assert_eq(screen._candidate_buttons.size(), 3)
+	var option_count := 3 if selected_coach_id == Coaches.DEVELOPER else 2
+	assert_eq(screen._run.draft_candidates[0].candidates.size(), option_count)
+	assert_eq(screen._candidate_buttons[2].visible, option_count == 3)
+	for _pick: int in 5:
 		screen._choose(0)
+	assert_eq(screen._run.draft_candidates[5].candidates.size(), option_count)
+	assert_eq(screen._candidate_buttons[2].visible, option_count == 3)
+	screen._choose(option_count - 1)
+	screen._choose(0)
 	assert_true(FileAccess.file_exists(ProjectSettings.globalize_path("%s/slot_1.json" % _save_directory)))
 	assert_eq(screen._run.roster.size(), 5)
 	assert_eq(screen._run.bench.size(), 2)
@@ -209,6 +252,13 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 		screen.save_directory = _save_directory
 		viewport.add_child(screen)
 		screen._start_new_slot(0)
+		await wait_process_frames(3)
+		var coach_cards: HBoxContainer = screen._coach_screen.get_child(2)
+		assert_eq(coach_cards.get_child_count(), 3)
+		for card: PanelContainer in coach_cards.get_children():
+			assert_true(viewport.get_visible_rect().encloses(card.get_global_rect()),
+				"Coach offer should fit at %s" % viewport_size)
+		screen._choose_coach(Coaches.DEVELOPER)
 		screen._run.draft_candidates[0].candidates[0].skills = [
 			{"id": Skill.SkillId.SNIPER, "plus": true},
 		]
