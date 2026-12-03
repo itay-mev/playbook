@@ -542,9 +542,11 @@ func test_long_clipboard_detail_keeps_actions_visible_and_clickable_at_reference
 			assert_true(bounds.encloses(button.get_global_rect()), "action must remain inside %s" % viewport_size)
 		content_scroll.scroll_vertical = int(content_scroll.get_v_scroll_bar().max_value)
 		await wait_process_frames(2)
-		assert_true(Rect2(content_scroll.global_position, content_scroll.size).intersects(
-			receiver.get_global_rect(),
-		), "receiver assignment must remain reachable by scrolling at %s" % viewport_size)
+		var scroll_rect := Rect2(content_scroll.global_position, content_scroll.size)
+		var receiver_rect := receiver.get_global_rect()
+		assert_true(receiver.visible, "receiver assignment should be shown at %s" % viewport_size)
+		assert_true(scroll_rect.intersects(receiver_rect),
+			"receiver %s is outside scroll %s at %s" % [receiver_rect, scroll_rect, viewport_size])
 
 		watch_signals(match_scene._clipboard)
 		var motion := InputEventMouseMotion.new()
@@ -593,10 +595,17 @@ func test_pick_and_pop_roles_and_receiver_stay_together_above_pinned_actions() -
 		scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
 		await wait_process_frames(2)
 		var scroll_rect := Rect2(scroll.global_position, scroll.size)
-		assert_true(scroll_rect.encloses(roles.get_global_rect()), "role block clips at %s" % viewport_size)
-		assert_true(scroll_rect.encloses(partner.get_global_rect()), "screener/receiver control clips at %s" % viewport_size)
+		var roles_rect := roles.get_global_rect()
+		var partner_rect := partner.get_global_rect()
+		assert_true(scroll_rect.encloses(roles_rect),
+			"role block %s clips in %s at %s" % [roles_rect, scroll_rect, viewport_size])
+		assert_true(scroll_rect.encloses(partner_rect),
+			"partner control %s clips in %s at %s" % [partner_rect, scroll_rect, viewport_size])
 		var call_play: Button = match_scene.get_node("%CallPlay")
-		assert_true(Rect2(Vector2.ZERO, Vector2(viewport_size)).encloses(call_play.get_global_rect()))
+		var clipboard: Control = match_scene.get_node("%Clipboard")
+		var bounds := clipboard.get_global_rect()
+		assert_true(bounds.encloses(call_play.get_global_rect()),
+			"call action %s is outside %s at %s" % [call_play.get_global_rect(), bounds, viewport_size])
 
 
 func test_clipboard_role_choices_follow_post_entry_and_pick_and_pop_assignments() -> void:

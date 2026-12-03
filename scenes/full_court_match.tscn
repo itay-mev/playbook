@@ -257,18 +257,18 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 16
 autowrap_mode = 2
 
-[node name="Assignments" type="VBoxContainer" parent="OverlayLayer/Overlay/Clipboard/Sheet/ContentScroll/Content/Notes"]
+[node name="Assignments" type="VBoxContainer" parent="OverlayLayer/Overlay/Clipboard/Sheet/ContentScroll/Content/Notes/Read"]
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="ClipboardParticipant" type="OptionButton" parent="OverlayLayer/Overlay/Clipboard/Sheet/ContentScroll/Content/Notes/Assignments"]
+[node name="ClipboardParticipant" type="OptionButton" parent="OverlayLayer/Overlay/Clipboard/Sheet/ContentScroll/Content/Notes/Read/Assignments"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(212, 34)
 layout_mode = 2
 fit_to_longest_item = false
 text_overrun_behavior = 3
 
-[node name="ClipboardPartner" type="OptionButton" parent="OverlayLayer/Overlay/Clipboard/Sheet/ContentScroll/Content/Notes/Assignments"]
+[node name="ClipboardPartner" type="OptionButton" parent="OverlayLayer/Overlay/Clipboard/Sheet/ContentScroll/Content/Notes/Read/Assignments"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(212, 34)
 layout_mode = 2
