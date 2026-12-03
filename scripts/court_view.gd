@@ -53,6 +53,8 @@ var _referee_pass_origin := Vector2.ZERO
 var _referee_meet_offset := Vector2.ZERO
 var _free_throw_origins: Dictionary[CourtPlayer, Vector2] = {}
 var _free_throw_spots: Dictionary[CourtPlayer, Vector2] = {}
+var _finish_origins: Dictionary[CourtPlayer, Vector2] = {}
+var _finish_targets: Dictionary[CourtPlayer, Vector2] = {}
 var referee: CourtReferee
 
 
@@ -87,6 +89,8 @@ func reset_formation(handler: CourtPlayer = null) -> void:
 	var destinations := formation_positions(_formation_handler)
 	for player in destinations:
 		player.position = destinations[player]
+		player.presentation_height = 0.0
+		player.dunk_pose = &""
 	ball.attach_to(_formation_handler)
 
 
@@ -417,6 +421,17 @@ func _append_shot(
 			_sequence_tween.tween_interval(0.55)
 		return
 	var motion := play.motion if shooter != null and play != null else Play.Motion.NONE
+	var finish_style: StringName = beat.finish_style
+	if finish_style == &"poster_attempt":
+		finish_style = &"poster"
+	elif finish_style == &"highlight_reel" and beat.shot_variant == &"alley_oop":
+		finish_style = &"two_hand"
+	elif finish_style.is_empty() and play != null and play.id == &"alley_oop":
+		finish_style = &"two_hand"
+	elif finish_style == &"bully_ball":
+		finish_style = &"bully"
+	elif finish_style.is_empty() and play != null and play.id in [&"finish_drive", &"fast_break"]:
+		finish_style = &"standard"
 	if play != null and play.shot_motion != Play.Motion.NONE:
 		# Presentation-only shot movement (#125): the play reads as a drive
 		# finish without becoming a drive for the rules (drive fouls, drive
@@ -433,11 +448,33 @@ func _append_shot(
 		_append_move(shooter, DRIVE_FINISH, preparation)
 	else:
 		_sequence_tween.tween_interval(preparation)
-	if shooter != null and defender != null:
+	if shooter != null and defender != null and finish_style != &"bully":
 		# Step toward the resolved shooter without covering either player marker.
 		_sequence_tween.parallel().tween_method(_advance_contest.bind(defender, shooter, defender.position),
 			0.0, 1.0, 0.18)
+	if finish_style == &"bully" and shooter != null and defender != null:
+		_sequence_tween.tween_callback(_capture_finish_contact.bind(shooter, defender, &"bully"))
+		_sequence_tween.tween_method(_advance_finish_contact.bind(shooter, defender, &"bully"),
+			0.0, 1.0, 0.20)
+	if shooter != null and beat.shot_result == Timeline.ShotResult.MAKE:
+		if finish_style == &"poster":
+			_append_signature_dunk(beat, shooter, defender, &"poster")
+		elif finish_style == &"bully":
+			# Bump the defender at the post, then carry the finish to the rim.
+			_append_move(shooter, DRIVE_FINISH, 0.22)
+			_append_signature_dunk(beat, shooter, defender, &"bully")
+		elif finish_style == &"two_hand":
+			_append_signature_dunk(beat, shooter, defender, &"two_hand")
+		elif finish_style == &"standard":
+			_append_signature_dunk(beat, shooter, defender, &"standard")
+		else:
+			_append_standard_shot_flight(beat, preparation)
+	else:
+		_append_standard_shot_flight(beat, preparation)
+	return
 
+
+func _append_standard_shot_flight(beat: Timeline.Beat, preparation: float) -> void:
 	_sequence_tween.tween_callback(ball.begin_flight.bind(self))
 	_sequence_tween.tween_method(ball.advance_shot.bind(to_global(_at_attack_end(beat.landing))),
 		0.0, 1.0, beat.duration - preparation)
@@ -454,6 +491,67 @@ func _append_shot(
 		_sequence_tween.tween_interval(0.19)
 	else:
 		_sequence_tween.tween_interval(0.55)
+
+
+## Compose signature finishes from the same movement and height tweens used by
+## ordinary replay beats. The named style changes timing and contact, not rules.
+func _append_signature_dunk(
+	beat: Timeline.Beat, shooter: CourtPlayer, defender: CourtPlayer, style: StringName,
+) -> void:
+	var jump_height := 8.0 if style == &"two_hand" else 6.0
+	var hang := 0.20 if style == &"two_hand" else 0.04
+	if style == &"poster" and defender != null:
+		_sequence_tween.tween_callback(_capture_finish_contact.bind(shooter, defender, &"poster"))
+		_sequence_tween.tween_method(_advance_finish_contact.bind(shooter, defender, &"poster"),
+			0.0, 1.0, 0.16)
+	_sequence_tween.tween_callback(ball.begin_flight.bind(self))
+	_sequence_tween.tween_callback(_set_dunk_pose.bind(
+		shooter, &"two_hand" if style == &"two_hand" else &"standard"))
+	_sequence_tween.tween_method(ball.advance_dunk.bind(
+		to_global(_at_attack_end(HOOP)), CourtBall.RIM_HEIGHT), 0.0, 1.0, 0.12)
+	_sequence_tween.parallel().tween_property(shooter, "presentation_height", jump_height, 0.12)
+	_sequence_tween.tween_interval(hang)
+	_sequence_tween.tween_callback(shot_landed.emit.bind(beat))
+	_sequence_tween.tween_method(ball.drop_through_rim, 0.0, 1.0, 0.20)
+	_sequence_tween.parallel().tween_property(shooter, "presentation_height", 0.0, 0.20)
+	_sequence_tween.tween_callback(_set_dunk_pose.bind(shooter, &""))
+	if defender != null and style in [&"poster", &"bully"]:
+		_sequence_tween.parallel().tween_property(defender, "presentation_height", 0.0, 0.24)
+
+
+## Resolve contact origins when the tween actually starts, after a special setup
+## has moved the owner and the defense has taken its live positions.
+func _capture_finish_contact(
+	shooter: CourtPlayer, defender: CourtPlayer, style: StringName,
+) -> void:
+	_finish_origins = {shooter: shooter.position, defender: defender.position}
+	var shoulder := shooter.position.direction_to(defender.position) * 15.0
+	if style == &"poster":
+		_finish_targets = {
+			shooter: shooter.position,
+			defender: defender.position + defender.position.direction_to(shooter.position) * -55.0,
+		}
+	else:
+		_finish_targets = {
+			shooter: shooter.position + shoulder,
+			defender: defender.position + shoulder * -2.0 + Vector2(0, 10),
+		}
+
+
+func _advance_finish_contact(
+	progress: float, shooter: CourtPlayer, defender: CourtPlayer, style: StringName,
+) -> void:
+	var shooter_origin: Vector2 = _finish_origins[shooter]
+	var defender_origin: Vector2 = _finish_origins[defender]
+	var shooter_target: Vector2 = _finish_targets[shooter]
+	var defender_target: Vector2 = _finish_targets[defender]
+	shooter.position = shooter_origin.lerp(shooter_target, progress)
+	defender.position = defender_origin.lerp(defender_target, progress)
+	defender.presentation_height = 2.5 * sin(progress * PI) if style == &"poster" else 1.8 * sin(progress * PI)
+
+
+func _set_dunk_pose(shooter: CourtPlayer, pose: StringName) -> void:
+	shooter.dunk_pose = pose
 
 
 func _append_referee_handoff(beat: Timeline.Beat, shooter: CourtPlayer) -> void:

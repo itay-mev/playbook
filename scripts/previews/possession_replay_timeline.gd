@@ -38,6 +38,8 @@ class Beat:
 	## Instant Offense). Empty for non-variant shots; the court uses it to
 	## pick the shot movement (#125).
 	var shot_variant: StringName = &""
+	## Signature finish identity from the resolved play, for presentation only.
+	var finish_style: StringName = &""
 
 	func _init(
 		kind: Action,
