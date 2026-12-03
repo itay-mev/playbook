@@ -432,7 +432,7 @@ func _build_candidate_card(button: Button) -> void:
 	for side: String in ["left", "right"]:
 		margins.add_theme_constant_override("margin_" + side, 12)
 	for side: String in ["top", "bottom"]:
-		margins.add_theme_constant_override("margin_" + side, 8)
+		margins.add_theme_constant_override("margin_" + side, 7)
 	var content := VBoxContainer.new()
 	content.name = "CardContent"
 	content.add_theme_constant_override("separation", 3)
@@ -488,7 +488,7 @@ func _build_candidate_card(button: Button) -> void:
 	content.add_child(specials_label)
 	var skills_box := VBoxContainer.new()
 	skills_box.name = "Skills"
-	skills_box.add_theme_constant_override("separation", 1)
+	skills_box.add_theme_constant_override("separation", 0)
 	skills_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(skills_box)
 	var grid := GridContainer.new()
