@@ -57,6 +57,60 @@ A roguelike deckbuilder where you're the coach: your deck is your playbook, your
 - Alpha needs ~20 assets: 5 player sprites (palette-swapped jerseys), court tiles, ball, card frames, icons. Fallback: geometric shapes if AI art won't stay consistent.
 - The [living art style sheet](art-style.md) defines the shared direction. The [player sprite preview](player-style.md) includes the original 16 × 18 reference and production review steps.
 
+### Style guide — "Arena at night" (APPROVED Dec 3, 2026)
+
+Theme decision: Itay rejected both the salmon (`#ef987d`, menu) and gold (`#c08a4b`, clipboard) accents as they stood. References: Batomon Showdown (too colorful — take the construction, not the look) and Die in the Dungeon. What makes both cohesive is not a color: it is one construction language — thick outlines, flat fills, one card language, a scene behind the UI, color with a job.
+
+#### Theme
+- "Arena at night": a dark arena with crowd silhouettes and court glow behind every screen. A scene, never a void. Menus, bracket, and results all sit in the arena; the court is the third surface (warm wood + maroon).
+- The clipboard language extends everywhere: all UI cards/panels are cream paper with a thick ink outline. The clipboard is no longer the only paper object — it is the template for every panel.
+
+#### Construction (the rules, not the look)
+- Thick ink outlines on every panel, card, and button. Flat fills, no gradients, no thin 1px borders on a void.
+- One card language: same paper, same outline, same corner treatment, same shadow — menu, clipboard, roster, bracket cards, results, draft.
+- Color has a job: every color means one thing, used the same way everywhere. (Batomon model: yellow = bench, pink = team, green = HP, red = battle. Die in the Dungeon model: red = damage, green = heal, blue = block, purple = boost.)
+- The court gets the same outline treatment as the UI so menus and gameplay feel like one game.
+
+#### Palette (roles; exact hexes locked in the art pass)
+- Ink: near-black — outlines and text.
+- Paper: cream — all cards/panels.
+- Wood + maroon: the court.
+- Arena: deep charcoal/navy — backgrounds, crowd, glow.
+- Primary accent: ONE hot accent for primary actions (Call Play, Continue, the battle-equivalent). Warm ember orange-red, arena-lights family. NOT salmon `#ef987d`, NOT gold `#c08a4b` as they stood — new swatch to be shown before locking.
+- Heat: amber-orange glow, kept from #82 (maxed heat = glowing orange-yellow aura). Heat is a game signal, not UI chrome — it keeps its own color.
+- No blue in UI chrome. Blue stays a jersey color only (it leaked into dropdowns and buttons; killed in the clipboard fixes).
+
+#### Typography
+- One display face (titles, scores, big numbers — bold) and one body face. Numbers big and tabular.
+- Stat labels in small caps, grouped in the six 2K categories — never a raw attribute dump (the pause-menu caps soup is the anti-pattern).
+- Pixel font for display/titles only. Body text stays in a clean readable face — Die in the Dungeon's pixel body font hurts readability; don't repeat it.
+
+#### Buttons
+- Flat rectangles, thick ink border, accent fill for the primary action, dark/paper for secondary.
+- Hover: slight brighten. Press: scale 0.99. Transitions ~130ms.
+- Click-only interactions everywhere. No hover-open (the clipboard lesson).
+
+#### Motion
+- 150–250ms, slides and fades, ease-out. Clipboard slides up from the bottom; overlays fade in; score changes pop.
+- No pulses, no bounces, no gimmicks. prefers-reduced-motion honored.
+
+#### Interaction rules
+- Every overlay is opaque — no court bleeding through (the #133/#109 lesson).
+- Dismiss by clicking off or Esc. Nothing overlaps anything (the commentary line gets its own ticker home under the scoreboard).
+- Every screen usable at 1152x648, the default window size.
+
+#### Per-screen rules
+- Menu: split layout kept (title left, board right). Right board = animated play diagram (APPROVED Dec 3: the diagram draws itself on a loop; the roster alternative was rejected). Add Continue for an in-progress campaign + team name and record under the title.
+- In game: scoreboard as a broadcast bug — score big, quarter + possession as pips, Play Calls as three dots (not "3 Calls" text). "Set Offense" lives inside the scoreboard. Commentary ticker under the scoreboard. Clipboard IS the hand. Roster button bottom-left. Team heat bar always visible (scoreboard or above the clipboard), never hidden in a modal.
+- Quarters: quarter end is a moment — short "End of Qn" card (score, top scorer, any run), then the opaque quarter-break roster panel with one Continue.
+- Timeouts: huddle overlay (the Timeout · Roster panel); show the recovery — rings ticking down, "-1 exhaustion" — not applied silently.
+- Bracket: highlight your path; final scores on completed games; opponent identity on matchup cards (record, style, gimmick); roster accessible from the bracket.
+- End of match: win → draft-a-play reward that feels like opening a pack (three cards, pick one, it flies into the deck) → bracket. Lose → run summary (how far, what to try next) + "Run it back".
+- Draft: headshots on top, less wordy (#116) — cards follow the one card language.
+
+#### What this replaces
+- The salmon-vs-gold question is closed by construction: accents are chosen by job, and the two old accents are retired as UI chrome. The clipboard fixes (11 fixes, Dec 2) were the first pass; this guide stops the next clipboard situation.
+
 ### Positional abilities (alpha defaults, tunable)
 - Rule: an ability changes HOW you play, not just numbers. Triggers when a play runs through that player.
 - PG — Floor General: first play through the PG each possession costs 1 less Play Call.
