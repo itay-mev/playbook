@@ -151,6 +151,29 @@ verifier sessions recheck each branch, merges verified branches into a local
 playtest worktree, exports a Windows build, and reports with a watch list.
 Supporting briefs and the report template live in its `references/` folder.
 
+## Branches and stable releases
+
+- `main` is the trunk. All ticket branches and merges land there.
+- `stable` is the release pointer: a branch with no commits of its own, moved to
+  a chosen `main` commit when a version is cut. It starts out level with `main`.
+- `.github/workflows/sync-stable.yml` does the move. It is `workflow_dispatch`
+  only, with two inputs: `source` (default `main`) and `force` (default `false`).
+  It is fast-forward only, so a `stable` holding commits that `main` lacks fails
+  loudly instead of losing them; `force=true` is the deliberate override.
+- Trigger and confirm it with `gh` (auth as in "Git access" above):
+
+  ```powershell
+  gh workflow run sync-stable.yml -f source=main
+  gh run list --workflow "Sync stable" --limit 1
+  gh run watch <run-id> --exit-status
+  git -c safe.directory=D:/Playbook fetch origin
+  git -c safe.directory=D:/Playbook rev-parse origin/stable origin/main
+  ```
+
+  The last two must match. Pushing `stable` also triggers `ci.yml`, so the
+  synced pointer is a tested snapshot. Tagging the release and publishing it is
+  the human's call; the workflow does not tag.
+
 ## Workflow reminders
 
 - One scoped issue per branch and worktree; agree on observable acceptance

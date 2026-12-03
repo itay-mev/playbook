@@ -139,12 +139,32 @@ status with evidence, then blockers and deliberate deviations. End with:
 Keep the playtest section short. The user wants to launch the build, not read a
 manual.
 
+## Phase 7 — Stable release (on request only)
+
+`stable` marks what players run, so never move it unprompted. When the user asks
+to cut or refresh a stable build, do it after the verified merges are on `main`:
+
+```bash
+gh workflow run sync-stable.yml -f source=main
+gh run list --workflow "Sync stable" --limit 1   # newest run id
+gh run watch <run-id> --exit-status
+git fetch origin
+git rev-parse origin/stable origin/main
+```
+
+The two revisions must match. The job is fast-forward only: if it fails because
+`stable` holds commits `main` lacks, stop and ask the user before re-running
+with `-f force=true`. The push also runs `ci.yml`; report that run's result, and
+leave tagging the release to the human — the workflow never tags.
+
 ## Failure handling
 
 - Godot missing or version mismatch: stop, report, do not dispatch agents that
   cannot validate.
 - One agent fails: keep other agents running, report the failure with its logs.
 - Merge conflict: drop that branch from the integration build, report it.
+- `stable` sync refuses to move because it holds commits `main` lacks: stop and
+  ask the user. Never re-run with `force=true` on your own.
 - Everything green but the build will not package: say so explicitly and hand
   over the source-run command instead (`godot --path .`) with the same watch
   list.

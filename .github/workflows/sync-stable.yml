@@ -1,0 +1,82 @@
+name: Sync stable
+
+# Points the `stable` branch at a chosen commit so a release can be cut from it.
+# Fast-forward only by default: the job refuses to drop commits that exist on
+# `stable` but not on the source. Re-run with `force` when dropping is intended.
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Branch, tag, or commit to point stable at.
+        required: false
+        default: main
+        type: string
+      force:
+        description: Overwrite stable even if it holds commits missing from the source.
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-stable
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Point stable at the source
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Move stable
+        env:
+          SOURCE: ${{ inputs.source }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          git fetch origin --tags --force "+refs/heads/*:refs/remotes/origin/*"
+
+          target="$(git rev-parse --verify --quiet origin/stable || true)"
+          source="$(git rev-parse --verify "$SOURCE^{commit}")"
+
+          echo "source: $SOURCE -> $source"
+          echo "stable: ${target:-<absent>}"
+
+          if [ "$target" = "$source" ]; then
+            echo "stable already points at $source; nothing to do."
+            exit 0
+          fi
+
+          if [ -n "$target" ] && [ "$FORCE" != "true" ] \
+            && ! git merge-base --is-ancestor "$target" "$source"; then
+            echo "::error::stable has commits that are not in $SOURCE. Re-run with force=true only if those commits are meant to be dropped."
+            exit 1
+          fi
+
+          if [ "$FORCE" = "true" ]; then
+            git push --force origin "$source:refs/heads/stable"
+          else
+            git push origin "$source:refs/heads/stable"
+          fi
+
+          echo "stable is now $(git rev-parse --short "$source")."
+
+      - name: Summarize
+        if: always()
+        run: |
+          {
+            echo "### Sync stable"
+            echo ""
+            echo "| input | value |"
+            echo "| --- | --- |"
+            echo "| source | \`${{ inputs.source }}\` |"
+            echo "| force | \`${{ inputs.force }}\` |"
+            echo "| stable | \`$(git rev-parse --short origin/stable 2>/dev/null || echo unknown)\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
