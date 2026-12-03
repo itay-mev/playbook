@@ -393,6 +393,8 @@ func get_legal_call_offers() -> Array[CallOffer]:
 	for hand_index in range(_hand.size()):
 		var play := _hand[hand_index]
 		if play != null:
+			if play.special_effect == &"audible" and not can_use_audible(hand_index):
+				continue
 			_append_play_offers(offers, play, hand_index, available)
 	for play in _situational_plays:
 		if _can_use_situational_play(play):
@@ -2007,19 +2009,13 @@ func _award_player_heat(condition: PlayerCondition, amount: int, half_rate: bool
 ## Audible is an active Coach on the Floor special. Its card is discarded along
 ## with the chosen card, then one replacement is drawn for the next decision.
 func use_audible(audible_hand_index: int, discard_hand_index: int) -> bool:
-	if is_final or not _called_play_ids.is_empty() or audible_hand_index == discard_hand_index:
+	if discard_hand_index < 0 or discard_hand_index >= _hand.size():
 		return false
-	if audible_hand_index < 0 or audible_hand_index >= _hand.size() \
-		or discard_hand_index < 0 or discard_hand_index >= _hand.size():
+	if not can_use_audible(audible_hand_index, discard_hand_index):
 		return false
 	var preview := preview_call(audible_hand_index, ball_handler)
-	if preview.reason != PlayContext.IllegalReason.NONE \
-		or preview.play.special_effect != &"audible":
-		return false
 	var draw_pile: Array = _draw_piles[_active_side]
 	var discard_pile: Array = _discard_piles[_active_side]
-	if draw_pile.is_empty() and discard_pile.is_empty():
-		return false
 	if draw_pile.is_empty():
 		_shuffle_discard_into_draw(draw_pile, discard_pile)
 	var audible := _hand[audible_hand_index]
@@ -2035,6 +2031,35 @@ func use_audible(audible_hand_index: int, discard_hand_index: int) -> bool:
 	_called_play_ids[&"audible"] = true
 	_call_revision += 1
 	return true
+
+
+## Audibles need a different card to discard and a replacement to draw.
+## Offer enumeration and the commit path share this read-only check.
+func can_use_audible(audible_hand_index: int, discard_hand_index: int = -1) -> bool:
+	if is_final or _active_side != Side.PLAYER or not _called_play_ids.is_empty():
+		return false
+	if audible_hand_index < 0 or audible_hand_index >= _hand.size():
+		return false
+	var audible := _hand[audible_hand_index]
+	if audible == null or audible.special_effect != &"audible":
+		return false
+	if preview_call(audible_hand_index, ball_handler).reason != PlayContext.IllegalReason.NONE:
+		return false
+	var has_discardable := false
+	if discard_hand_index >= 0:
+		if discard_hand_index == audible_hand_index or discard_hand_index >= _hand.size():
+			return false
+		var discarded := _hand[discard_hand_index]
+		has_discardable = discarded != null and discarded.special_effect != &"audible"
+	else:
+		for hand_index in range(_hand.size()):
+			var card := _hand[hand_index]
+			if hand_index != audible_hand_index and card != null and card.special_effect != &"audible":
+				has_discardable = true
+				break
+	if not has_discardable:
+		return false
+	return not _draw_piles[Side.PLAYER].is_empty() or not _discard_piles[Side.PLAYER].is_empty()
 
 
 func _shuffle_discard_into_draw(draw_pile: Array, discard_pile: Array) -> void:

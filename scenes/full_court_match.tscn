@@ -219,11 +219,6 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 6
 
-[node name="SheetTitle" type="Label" parent="OverlayLayer/Overlay/Clipboard/Sheet/ContentScroll/Content"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 21
-text = "Playbook"
-
 [node name="PlayScroll" type="ScrollContainer" parent="OverlayLayer/Overlay/Clipboard/Sheet/ContentScroll/Content"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 110)
@@ -262,18 +257,18 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 16
 autowrap_mode = 2
 
-[node name="Assignments" type="VBoxContainer" parent="OverlayLayer/Overlay/Clipboard/Sheet/ContentScroll/Content/Notes"]
+[node name="Assignments" type="VBoxContainer" parent="OverlayLayer/Overlay/Clipboard/Sheet/ContentScroll/Content/Notes/Read"]
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="ClipboardParticipant" type="OptionButton" parent="OverlayLayer/Overlay/Clipboard/Sheet/ContentScroll/Content/Notes/Assignments"]
+[node name="ClipboardParticipant" type="OptionButton" parent="OverlayLayer/Overlay/Clipboard/Sheet/ContentScroll/Content/Notes/Read/Assignments"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(212, 34)
 layout_mode = 2
 fit_to_longest_item = false
 text_overrun_behavior = 3
 
-[node name="ClipboardPartner" type="OptionButton" parent="OverlayLayer/Overlay/Clipboard/Sheet/ContentScroll/Content/Notes/Assignments"]
+[node name="ClipboardPartner" type="OptionButton" parent="OverlayLayer/Overlay/Clipboard/Sheet/ContentScroll/Content/Notes/Read/Assignments"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(212, 34)
 layout_mode = 2
@@ -282,7 +277,6 @@ text_overrun_behavior = 3
 
 [node name="Actions" type="HBoxContainer" parent="OverlayLayer/Overlay/Clipboard/Sheet"]
 layout_mode = 2
-size_flags_vertical = 10
 alignment = 2
 theme_override_constants/separation = 8
 
@@ -303,12 +297,6 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(138, 34)
 layout_mode = 2
 text = "Arm Hard Foul"
-
-[node name="EndPossession" type="Button" parent="OverlayLayer/Overlay/Clipboard/Sheet/Actions"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(138, 34)
-layout_mode = 2
-text = "End Possession"
 
 [node name="ResultPanel" type="PanelContainer" parent="OverlayLayer/Overlay"]
 unique_name_in_owner = true

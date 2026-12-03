@@ -63,7 +63,7 @@ func test_paused_match_freezes_the_replay_and_the_game_state() -> void:
 	var match_view: Node = _match()
 	var court: CourtView = match_view.get_node("%Court")
 	var game: GameState = match_view.game
-	match_view.get_node("%EndPossession").pressed.emit()
+	_start_automatic_turnover(match_view)
 	assert_true(court.is_playing())
 	var playback: Tween = court._sequence_tween
 	var elapsed := playback.get_total_elapsed_time()
@@ -87,8 +87,8 @@ func test_pausing_mid_playback_resumes_without_losing_or_repeating_events() -> v
 	var paused_court: CourtView = paused_match.get_node("%Court")
 	var control_court: CourtView = control_match.get_node("%Court")
 
-	paused_match.get_node("%EndPossession").pressed.emit()
-	control_match.get_node("%EndPossession").pressed.emit()
+	_start_automatic_turnover(paused_match)
+	_start_automatic_turnover(control_match)
 	_step(paused_court, 0.5)
 	_step(control_court, 0.5)
 	var possession_at_pause: int = paused_match.game.possession_number
@@ -314,6 +314,15 @@ func _step(court: CourtView, seconds: float) -> void:
 	var playback := court._sequence_tween
 	playback.pause()
 	playback.custom_step(seconds)
+
+
+func _start_automatic_turnover(match_view: Node) -> void:
+	var game: GameState = match_view.game
+	game._hand.clear()
+	game._possession_participants.assign(game.roster)
+	game._play_calls = 0
+	match_view._refresh()
+	match_view._resolve_empty_player_possession()
 
 
 func _finish_playback(court: CourtView) -> void:

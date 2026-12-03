@@ -10,7 +10,7 @@ var game: GameState
 @onready var _possession: Label = %Possession
 @onready var _calls: Label = %Calls
 @onready var _court_read: Label = %CourtRead
-@onready var _end_possession: Button = %EndPossession
+@onready var _end_possession: Button = get_node_or_null("%EndPossession") as Button
 @onready var _feedback: Label = %Feedback
 @onready var _result: VBoxContainer = %Result
 @onready var _result_title: Label = %ResultTitle
@@ -29,7 +29,8 @@ var _playback_locked := false
 
 
 func _ready() -> void:
-	_end_possession.pressed.connect(_on_end_possession)
+	if _end_possession != null:
+		_end_possession.pressed.connect(_on_end_possession)
 	_restart.pressed.connect(_on_restart)
 	_court.beat_started.connect(_on_beat_started)
 	_court.shot_landed.connect(_on_shot_landed)
@@ -44,7 +45,8 @@ func _refresh(_selection: int = 0) -> void:
 	_score.visible = not game.is_final
 	_calls.visible = not game.is_final
 	_court_read.visible = not game.is_final
-	_end_possession.visible = not game.is_final
+	if _end_possession != null:
+		_end_possession.visible = not game.is_final
 	_result.visible = game.is_final
 	if game.is_final:
 		_show_final_result()
@@ -94,15 +96,15 @@ func _phase_label(phase: PossessionContext.Phase) -> String:
 	return "an active possession"
 
 
+func _coach_can_act() -> bool:
+	return not _playback_locked and not game.is_final and game.active_side == GameState.Side.PLAYER
+
+
 func _on_end_possession() -> void:
 	if not _coach_can_act():
 		return
 	_capture_score()
 	_start_playback(game.resolve_end_possession(), 0)
-
-
-func _coach_can_act() -> bool:
-	return not _playback_locked and not game.is_final and game.active_side == GameState.Side.PLAYER
 
 
 func _start_playback(events: Array[GameState.PossessionEvent], selection: int) -> void:
@@ -270,7 +272,8 @@ func _side_name(side: int) -> String:
 
 func _set_playback_input(locked: bool) -> void:
 	_playback_locked = locked
-	_end_possession.disabled = locked
+	if _end_possession != null:
+		_end_possession.disabled = locked
 
 
 func _capture_score() -> void:
