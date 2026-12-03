@@ -10,10 +10,7 @@ const BOARD_WIDTH := 720.0
 const BOARD_HEIGHT := 391.0
 const CLOSED_PEEK := 56.0
 const OPEN_BOTTOM_GAP := 14.0
-const PAPER := Color("#ead7ad")
-const INK := Color("#493730")
-const RED := Color("#934d42")
-const GOLD := Color("#c08a4b")
+# Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
 
 @onready var _tab: Button = %ClipboardTab
 @onready var _sheet: Control = %Sheet
@@ -166,15 +163,15 @@ func _make_tile(offer: GameState.CallOffer, group: ButtonGroup) -> Button:
 	button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	button.toggle_mode = true
 	button.button_group = group
-	button.add_theme_font_size_override("font_size", 14)
+	button.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
 	for style_name: String in ["normal", "hover", "pressed", "hover_pressed"]:
 		var fill := Color.TRANSPARENT
 		var border := Color.TRANSPARENT
 		if style_name in ["pressed", "hover_pressed"]:
-			fill = Color(Color("#e5c999"), 0.55)
+			fill = Color(PlaybookTheme.PAPER_TILE_SHADE, 0.55)
 		elif style_name == "hover":
-			fill = Color(Color("#f7ecc9"), 0.72)
-		var tile_style := _box(fill, border, 2, 3)
+			fill = Color(PlaybookTheme.PAPER_TILE_HIGHLIGHT, 0.72)
+		var tile_style := _box(fill, border, PlaybookTheme.OUTLINE_MEDIUM, PlaybookTheme.CORNER_TILE)
 		tile_style.content_margin_top = 68
 		tile_style.content_margin_bottom = 4
 		button.add_theme_stylebox_override(style_name, tile_style)
@@ -218,7 +215,7 @@ func _rebuild_role_rows() -> void:
 		var label := Label.new()
 		label.text = role + ":"
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.add_theme_font_size_override("font_size", 15)
+		label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_LABEL)
 		row.add_child(label)
 		var picker := OptionButton.new()
 		picker.custom_minimum_size = Vector2(212, 34)
@@ -515,7 +512,7 @@ func _set_open(open: bool, animate := true) -> void:
 	var target := bottom - (BOARD_HEIGHT + OPEN_BOTTOM_GAP if open else CLOSED_PEEK)
 	if animate:
 		_slide = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		_slide.tween_property(self, "position:y", target, 0.23)
+		_slide.tween_property(self, "position:y", target, PlaybookTheme.SLIDE_DURATION)
 		if not open:
 			_slide.tween_callback(_sheet.hide)
 	else:
@@ -556,7 +553,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2(1, 3))
 	draw_colored_polygon(paper, Color("#3d2824"))
 	draw_set_transform(Vector2.ZERO)
-	draw_colored_polygon(paper, PAPER)
+	draw_colored_polygon(paper, PlaybookTheme.PAPER)
 	draw_polyline(PackedVector2Array([paper[4], paper[0], paper[1]]), Color("#faebc5"), 2)
 	draw_colored_polygon(PackedVector2Array([Vector2(edge - 20, bottom),
 		Vector2(edge - 18, bottom - 18), Vector2(edge, bottom - 20)]), Color("#c9a978"))
@@ -592,59 +589,59 @@ func _draw_clip(center: float) -> void:
 
 func _make_theme() -> Theme:
 	var result := Theme.new()
-	result.default_font_size = 16
-	result.set_color("font_color", "Label", INK)
+	result.default_font_size = PlaybookTheme.FONT_BODY
+	result.set_color("font_color", "Label", PlaybookTheme.INK)
 	for control: String in ["Button", "OptionButton"]:
 		for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-			var fill := PAPER
-			var border := Color("#a5805e")
+			var fill := PlaybookTheme.PAPER
+			var border := PlaybookTheme.PAPER_BORDER
 			if state in ["pressed", "hover_pressed"]:
-				fill = Color("#f3e7c7")
-				border = GOLD
+				fill = PlaybookTheme.PAPER_TILE
+				border = PlaybookTheme.ACCENT
 			elif state == "hover":
-				fill = Color("#f0dfb7")
-				border = GOLD
+				fill = PlaybookTheme.PAPER_TILE_ALT
+				border = PlaybookTheme.ACCENT
 			elif state == "disabled":
-				fill = Color("#ddc89d")
-			result.set_stylebox(state, control, _box(fill, border, 2, 3))
-		result.set_stylebox("focus", control, _box(Color.TRANSPARENT, GOLD, 3, 3))
+				fill = PlaybookTheme.PAPER_TILE_DEEP
+			result.set_stylebox(state, control, _box(fill, border, PlaybookTheme.OUTLINE_MEDIUM, PlaybookTheme.CORNER_TILE))
+		result.set_stylebox("focus", control, _box(Color.TRANSPARENT, PlaybookTheme.ACCENT, PlaybookTheme.OUTLINE_THICK, PlaybookTheme.CORNER_TILE))
 		for color_state: String in ["font_color", "font_hover_color", "font_focus_color",
 				"font_pressed_color", "font_hover_pressed_color"]:
-			result.set_color(color_state, control, INK)
-		result.set_color("font_disabled_color", control, Color("#806958"))
-	_submit.add_theme_font_size_override("font_size", 17)
-	_submit.add_theme_stylebox_override("normal", _box(GOLD, Color("#8e6237"), 2, 4))
-	_submit.add_theme_stylebox_override("hover", _box(GOLD.lightened(0.15), Color("#8e6237"), 2, 4))
-	_submit.add_theme_stylebox_override("pressed", _box(GOLD.darkened(0.15), Color("#8e6237"), 2, 4))
-	_submit.add_theme_stylebox_override("disabled", _box(Color("#9b927f"), Color("#786f60"), 2, 4))
-	_submit.add_theme_stylebox_override("focus", _box(Color.TRANSPARENT, GOLD, 2, 4))
+			result.set_color(color_state, control, PlaybookTheme.INK)
+		result.set_color("font_disabled_color", control, PlaybookTheme.PAPER_FONT_DISABLED)
+	_submit.add_theme_font_size_override("font_size", PlaybookTheme.FONT_PRIMARY_BUTTON)
+	_submit.add_theme_stylebox_override("normal", _box(PlaybookTheme.ACCENT, PlaybookTheme.ACCENT_DARK, PlaybookTheme.OUTLINE_MEDIUM, PlaybookTheme.CORNER_BUTTON))
+	_submit.add_theme_stylebox_override("hover", _box(PlaybookTheme.ACCENT.lightened(0.15), PlaybookTheme.ACCENT_DARK, PlaybookTheme.OUTLINE_MEDIUM, PlaybookTheme.CORNER_BUTTON))
+	_submit.add_theme_stylebox_override("pressed", _box(PlaybookTheme.ACCENT.darkened(0.15), PlaybookTheme.ACCENT_DARK, PlaybookTheme.OUTLINE_MEDIUM, PlaybookTheme.CORNER_BUTTON))
+	_submit.add_theme_stylebox_override("disabled", _box(PlaybookTheme.PAPER_DISABLED, PlaybookTheme.PAPER_DISABLED_BORDER, PlaybookTheme.OUTLINE_MEDIUM, PlaybookTheme.CORNER_BUTTON))
+	_submit.add_theme_stylebox_override("focus", _box(Color.TRANSPARENT, PlaybookTheme.ACCENT, PlaybookTheme.OUTLINE_MEDIUM, PlaybookTheme.CORNER_BUTTON))
 	for color_state: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
-		_submit.add_theme_color_override(color_state, INK)
-	_submit.add_theme_color_override("font_disabled_color", Color("#dfd1b6"))
+		_submit.add_theme_color_override(color_state, PlaybookTheme.INK)
+	_submit.add_theme_color_override("font_disabled_color", PlaybookTheme.PAPER_DISABLED_TEXT)
 
-	_hard_foul.add_theme_stylebox_override("normal", _box(RED, Color("#653c36"), 2, 4))
-	_hard_foul.add_theme_stylebox_override("hover", _box(RED.lightened(0.16), GOLD, 2, 4))
-	_hard_foul.add_theme_stylebox_override("pressed", _box(Color("#653c36"), GOLD, 2, 4))
+	_hard_foul.add_theme_stylebox_override("normal", _box(PlaybookTheme.DANGER, PlaybookTheme.DANGER_DARK, PlaybookTheme.OUTLINE_MEDIUM, PlaybookTheme.CORNER_BUTTON))
+	_hard_foul.add_theme_stylebox_override("hover", _box(PlaybookTheme.DANGER.lightened(0.16), PlaybookTheme.ACCENT, PlaybookTheme.OUTLINE_MEDIUM, PlaybookTheme.CORNER_BUTTON))
+	_hard_foul.add_theme_stylebox_override("pressed", _box(PlaybookTheme.DANGER_DARK, PlaybookTheme.ACCENT, PlaybookTheme.OUTLINE_MEDIUM, PlaybookTheme.CORNER_BUTTON))
 	for color_state: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
-		_hard_foul.add_theme_color_override(color_state, Color("#fff4db"))
+		_hard_foul.add_theme_color_override(color_state, PlaybookTheme.DANGER_TEXT)
 
 	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		_tab.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	for color_state: String in ["font_color", "font_hover_color", "font_focus_color",
 			"font_pressed_color", "font_hover_pressed_color", "font_disabled_color"]:
 		_tab.add_theme_color_override(color_state, Color.TRANSPARENT)
-	_tab.add_theme_stylebox_override("focus", _box(Color.TRANSPARENT, GOLD.lightened(0.4), 1, 12))
+	_tab.add_theme_stylebox_override("focus", _box(Color.TRANSPARENT, PlaybookTheme.ACCENT.lightened(0.4), PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_TAB))
 	result.set_constant("modulate_arrow", "OptionButton", 1)
-	result.set_stylebox("panel", "PopupMenu", _box(PAPER, INK, 2, 3))
-	result.set_stylebox("hover", "PopupMenu", _box(Color("#f7ebcb"), GOLD, 1, 2))
-	result.set_color("font_color", "PopupMenu", INK)
-	result.set_color("font_hover_color", "PopupMenu", INK)
-	result.set_stylebox("scroll", "HScrollBar", _box(Color("#dfc398"), Color("#c9aa7b"), 1, 2))
-	result.set_stylebox("grabber", "HScrollBar", _box(GOLD, RED, 1, 2))
-	result.set_stylebox("grabber_highlight", "HScrollBar", _box(GOLD.lightened(0.15), RED, 1, 2))
-	result.set_stylebox("background", "ProgressBar", _box(Color("#ddc89d"), Color("#a5805e"), 1, 3))
-	result.set_stylebox("fill", "ProgressBar", _box(GOLD, Color("#8e6237"), 1, 3))
-	_cost.add_theme_color_override("font_color", INK)
+	result.set_stylebox("panel", "PopupMenu", _box(PlaybookTheme.PAPER, PlaybookTheme.INK, PlaybookTheme.OUTLINE_MEDIUM, PlaybookTheme.CORNER_TILE))
+	result.set_stylebox("hover", "PopupMenu", _box(PlaybookTheme.PAPER_POPUP_HOVER, PlaybookTheme.ACCENT, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_SMALL))
+	result.set_color("font_color", "PopupMenu", PlaybookTheme.INK)
+	result.set_color("font_hover_color", "PopupMenu", PlaybookTheme.INK)
+	result.set_stylebox("scroll", "HScrollBar", _box(PlaybookTheme.PAPER_SCROLL, PlaybookTheme.PAPER_SCROLL_EDGE, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_SMALL))
+	result.set_stylebox("grabber", "HScrollBar", _box(PlaybookTheme.ACCENT, PlaybookTheme.DANGER, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_SMALL))
+	result.set_stylebox("grabber_highlight", "HScrollBar", _box(PlaybookTheme.ACCENT.lightened(0.15), PlaybookTheme.DANGER, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_SMALL))
+	result.set_stylebox("background", "ProgressBar", _box(PlaybookTheme.PAPER_TILE_DEEP, PlaybookTheme.PAPER_BORDER, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_TILE))
+	result.set_stylebox("fill", "ProgressBar", _box(PlaybookTheme.ACCENT, PlaybookTheme.ACCENT_DARK, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_TILE))
+	_cost.add_theme_color_override("font_color", PlaybookTheme.INK)
 	return result
 
 

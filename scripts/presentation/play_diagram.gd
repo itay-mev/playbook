@@ -4,7 +4,7 @@ extends Control
 const LINE := Color("#b2956d")
 const DEFENSE := Color("#934d42")
 const OFFENSE := Color("#315775")
-const PAPER := Color("#ead7ad")
+const PAPER := PlaybookTheme.PAPER
 
 var play_id: StringName
 

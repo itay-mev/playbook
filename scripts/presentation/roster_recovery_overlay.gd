@@ -16,10 +16,7 @@ const STAT_GROUPS: Array[Dictionary] = [
 	{"label": "Physicals", "stats": [PlayerStats.Stat.SPEED, PlayerStats.Stat.STRENGTH, PlayerStats.Stat.VERTICAL, PlayerStats.Stat.STAMINA]},
 ]
 const STAT_SHORT_LABELS := ["FIN", "SHT", "PLY", "DEF", "REB", "PHY"]
-const PANEL := Color("#211d20")
-const PANEL_EDGE := Color("#6d5748")
-const INK := Color("#f4e8d5")
-const MUTED := Color("#c2b4a7")
+# Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
 
 var _game: GameState
 var _appearances: StarterAppearances
@@ -115,12 +112,12 @@ func _make_bench_button() -> void:
 	_bench_button.focus_mode = Control.FOCUS_ALL
 	_bench_button.z_index = 3
 	_bench_button.custom_minimum_size = Vector2(136, 62)
-	_bench_button.add_theme_font_size_override("font_size", 14)
-	_bench_button.add_theme_color_override("font_color", INK)
+	_bench_button.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
+	_bench_button.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK)
 	_bench_button.add_theme_color_override("font_hover_color", Color.WHITE)
-	_bench_button.add_theme_stylebox_override("normal", _button_box(Color("#49342a")))
-	_bench_button.add_theme_stylebox_override("hover", _button_box(Color("#624433")))
-	_bench_button.add_theme_stylebox_override("pressed", _button_box(Color("#34251f")))
+	_bench_button.add_theme_stylebox_override("normal", _button_box(PlaybookTheme.ROSTER_BUTTON))
+	_bench_button.add_theme_stylebox_override("hover", _button_box(PlaybookTheme.ROSTER_BUTTON_HOVER))
+	_bench_button.add_theme_stylebox_override("pressed", _button_box(PlaybookTheme.ROSTER_BUTTON_PRESSED))
 	_bench_button.pressed.connect(_toggle_open)
 	add_child(_bench_button)
 	var glyph := BenchGlyph.new()
@@ -137,9 +134,9 @@ func _make_bench_button() -> void:
 func _button_box(fill: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = fill
-	box.border_color = PANEL_EDGE
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(5)
+	box.border_color = PlaybookTheme.PANEL_EDGE
+	box.set_border_width_all(PlaybookTheme.OUTLINE_MEDIUM)
+	box.set_corner_radius_all(PlaybookTheme.CORNER_MEDIUM)
 	box.content_margin_top = 30
 	box.content_margin_bottom = 4
 	return box
@@ -148,7 +145,7 @@ func _button_box(fill: Color) -> StyleBoxFlat:
 func _make_modal() -> void:
 	_backdrop = ColorRect.new()
 	_backdrop.name = "RosterBackdrop"
-	_backdrop.color = Color(0.035, 0.029, 0.038, 0.68)
+	_backdrop.color = PlaybookTheme.BACKDROP
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	_backdrop.hide()
 	add_child(_backdrop)
@@ -168,8 +165,8 @@ func _make_modal() -> void:
 	frame.add_child(heading)
 	var title := Label.new()
 	title.text = "TEAM ROSTER"
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", INK)
+	title.add_theme_font_size_override("font_size", PlaybookTheme.FONT_HEADING)
+	title.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(title)
 	_close_button = Button.new()
@@ -210,10 +207,10 @@ func _make_modal() -> void:
 
 func _modal_box() -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
-	box.bg_color = PANEL
-	box.border_color = PANEL_EDGE
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(8)
+	box.bg_color = PlaybookTheme.ARENA_PANEL
+	box.border_color = PlaybookTheme.PANEL_EDGE
+	box.set_border_width_all(PlaybookTheme.OUTLINE_MEDIUM)
+	box.set_corner_radius_all(PlaybookTheme.CORNER_MODAL)
 	box.content_margin_left = 14
 	box.content_margin_top = 12
 	box.content_margin_right = 14
@@ -322,13 +319,13 @@ func _add_roster_column(title_text: String, players: Array[Player]) -> void:
 	_roster_columns.add_child(column)
 	var heading := Label.new()
 	heading.text = title_text
-	heading.add_theme_font_size_override("font_size", 12)
-	heading.add_theme_color_override("font_color", MUTED)
+	heading.add_theme_font_size_override("font_size", PlaybookTheme.FONT_META)
+	heading.add_theme_color_override("font_color", PlaybookTheme.ARENA_MUTED)
 	column.add_child(heading)
 	if players.is_empty():
 		var empty := Label.new()
 		empty.text = "No bench players"
-		empty.add_theme_color_override("font_color", MUTED)
+		empty.add_theme_color_override("font_color", PlaybookTheme.ARENA_MUTED)
 		column.add_child(empty)
 		return
 	for index in players.size():
@@ -361,8 +358,8 @@ func _add_player_row(parent: Control, player: Player) -> void:
 	details.add_child(name_row)
 	var name_label := Label.new()
 	name_label.text = "%s  ·  %s" % [Player.Position.keys()[player.position], player.display_name]
-	name_label.add_theme_color_override("font_color", INK)
-	name_label.add_theme_font_size_override("font_size", 13)
+	name_label.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK)
+	name_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_NAME)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_row.add_child(name_label)
 	var condition := Label.new()
@@ -371,9 +368,9 @@ func _add_player_row(parent: Control, player: Player) -> void:
 	]
 	condition.tooltip_text = "Heat and exhaustion"
 	condition.add_theme_color_override(
-		"font_color", Color("#f0a052") if _game.has_full_heat(player) else MUTED,
+		"font_color", PlaybookTheme.HEAT if _game.has_full_heat(player) else PlaybookTheme.ARENA_MUTED,
 	)
-	condition.add_theme_font_size_override("font_size", 12)
+	condition.add_theme_font_size_override("font_size", PlaybookTheme.FONT_META)
 	name_row.add_child(condition)
 	var ratings := HBoxContainer.new()
 	ratings.add_theme_constant_override("separation", 6)
@@ -383,15 +380,15 @@ func _add_player_row(parent: Control, player: Player) -> void:
 		var label := Label.new()
 		label.text = "%s %d" % [STAT_SHORT_LABELS[group_index], category_rating(player, group_index)]
 		label.tooltip_text = "%s: %d" % [group.label, category_rating(player, group_index)]
-		label.add_theme_font_size_override("font_size", 10)
-		label.add_theme_color_override("font_color", MUTED)
+		label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_SMALL)
+		label.add_theme_color_override("font_color", PlaybookTheme.ARENA_MUTED)
 		ratings.add_child(label)
 	var extras := _player_styles_and_traits(player)
 	var extras_label := Label.new()
 	extras_label.text = extras
 	extras_label.tooltip_text = extras
-	extras_label.add_theme_font_size_override("font_size", 10)
-	extras_label.add_theme_color_override("font_color", MUTED)
+	extras_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_SMALL)
+	extras_label.add_theme_color_override("font_color", PlaybookTheme.ARENA_MUTED)
 	extras_label.clip_text = true
 	details.add_child(extras_label)
 
@@ -413,10 +410,10 @@ func _player_styles_and_traits(player: Player) -> String:
 
 func _card_box() -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
-	box.bg_color = Color("#302a2b")
-	box.border_color = Color("#51474a")
-	box.set_border_width_all(1)
-	box.set_corner_radius_all(4)
+	box.bg_color = PlaybookTheme.CARD_DARK
+	box.border_color = PlaybookTheme.ARENA_LINE
+	box.set_border_width_all(PlaybookTheme.OUTLINE_FINE)
+	box.set_corner_radius_all(PlaybookTheme.CORNER_BUTTON)
 	box.content_margin_left = 5
 	box.content_margin_right = 5
 	box.content_margin_top = 4
