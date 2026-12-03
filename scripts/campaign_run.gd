@@ -25,8 +25,27 @@ const SPECIALTY_GROUPS := [
 	[Stats.Stat.OFFENSIVE_REBOUND, Stats.Stat.DEFENSIVE_REBOUND, Stats.Stat.STRENGTH],
 	[Stats.Stat.DRIVING_LAYUP, Stats.Stat.SPEED, Stats.Stat.VERTICAL],
 ]
-const FIRST_NAMES := ["Jordan", "Casey", "Riley", "Morgan", "Avery", "Devin", "Kai", "Sam"]
-const LAST_NAMES := ["Carter", "Brooks", "Hayes", "Price", "Bennett", "Reed", "Foster", "Cole"]
+# 64 × 64 = 4,096 possible full names; first names are unique per draft.
+const FIRST_NAMES := [
+	"Jordan", "Casey", "Riley", "Morgan", "Avery", "Devin", "Kai", "Sam",
+	"Alex", "Taylor", "Cameron", "Drew", "Jesse", "Quinn", "Reese", "Parker",
+	"Logan", "Elliot", "Micah", "Rowan", "Blake", "Charlie", "Emerson", "Finley",
+	"Harper", "Jamie", "Kendall", "Lane", "Marley", "Noah", "Oakley", "Payton",
+	"Remy", "Sage", "Shiloh", "Skyler", "Tatum", "Val", "Wesley", "Zion",
+	"Andre", "Brandon", "Caleb", "Damian", "Elijah", "Frankie", "Gabriel", "Harrison",
+	"Isaiah", "Julian", "Keegan", "Landon", "Malik", "Nico", "Orion", "Preston",
+	"Rafael", "Sterling", "Tariq", "Tyler", "Victor", "Warren", "Xavier", "Zachary",
+]
+const LAST_NAMES := [
+	"Carter", "Brooks", "Hayes", "Price", "Bennett", "Reed", "Foster", "Cole",
+	"Adams", "Bailey", "Baker", "Barnes", "Bell", "Bishop", "Bryant", "Burke",
+	"Campbell", "Cannon", "Chapman", "Clark", "Collins", "Cooper", "Cox", "Cruz",
+	"Davis", "Dixon", "Edwards", "Ellis", "Evans", "Fisher", "Flores", "Ford",
+	"Fox", "Garcia", "Gibson", "Gordon", "Grant", "Gray", "Green", "Griffin",
+	"Hall", "Hamilton", "Harris", "Henderson", "Hill", "Howard", "Hughes", "Jackson",
+	"James", "Jenkins", "Johnson", "Kelly", "King", "Lewis", "Long", "Martin",
+	"Miller", "Mitchell", "Morgan", "Morris", "Nelson", "Parker", "Perry", "Peterson",
+]
 const SAVE_DIRECTORY := "user://campaign_slots"
 const SLOT_COUNT := 3
 const ROUND_COUNT := 4
@@ -68,6 +87,10 @@ func make_draft() -> Array[Dictionary]:
 	rng.seed = seed
 	_candidate_index = 0
 	var draft: Array[Dictionary] = []
+	var available_first_names: Array[String] = []
+	available_first_names.append_array(FIRST_NAMES)
+	var name_rng := RandomNumberGenerator.new()
+	name_rng.seed = seed ^ 0x4E414D45
 	var shuffled_positions := POSITIONS.duplicate()
 	for index: int in range(shuffled_positions.size() - 1, 0, -1):
 		var swap_index := rng.randi_range(0, index)
@@ -76,12 +99,13 @@ func make_draft() -> Array[Dictionary]:
 		shuffled_positions[swap_index] = position_to_swap
 	for position: Player.Position in shuffled_positions:
 		draft.append({"role": "starter", "position": position,
-			"candidates": [_candidate(position, rng), _candidate(position, rng)]})
+			"candidates": [_candidate(position, rng, name_rng, available_first_names),
+				_candidate(position, rng, name_rng, available_first_names)]})
 	for _pick: int in 2:
 		var candidates: Array[Dictionary] = []
 		for _option: int in 2:
 			var position: Player.Position = POSITIONS[rng.randi_range(0, POSITIONS.size() - 1)]
-			candidates.append(_candidate(position, rng))
+			candidates.append(_candidate(position, rng, name_rng, available_first_names))
 		draft.append({"role": "bench", "candidates": candidates})
 	return draft
 
@@ -369,13 +393,19 @@ func _resolve_off_path(round_index: int) -> void:
 	off_path_results[str(round_index)] = matches
 
 
-func _candidate(position: Player.Position, rng: RandomNumberGenerator) -> Dictionary:
+func _candidate(position: Player.Position, rng: RandomNumberGenerator, name_rng: RandomNumberGenerator,
+		available_first_names: Array[String]) -> Dictionary:
 	var stats := Stats.for_position(position)
 	for stat: int in Stats.Stat.values():
 		stats.set_value(stat, clampi(stats.value_of(stat) + rng.randi_range(-12, 12), 35, 95))
 	_apply_specialty(stats, rng.randi_range(0, SPECIALTY_GROUPS.size() - 1))
-	var first: String = FIRST_NAMES[rng.randi_range(0, FIRST_NAMES.size() - 1)]
-	var last: String = LAST_NAMES[rng.randi_range(0, LAST_NAMES.size() - 1)]
+	# Retain the legacy draws so appearance and skill rolls stay seed-compatible.
+	rng.randi_range(0, 7)
+	rng.randi_range(0, 7)
+	var first: String = available_first_names.pop_at(
+		name_rng.randi_range(0, available_first_names.size() - 1))
+	var last_index := name_rng.randi_range(0, LAST_NAMES.size() - 1)
+	var last: String = LAST_NAMES[last_index]
 	var appearance: Dictionary = {}
 	for field: String in Appearances.Catalog.FIELDS:
 		var keys: Array = starter_appearances.catalog.options[field].keys()
