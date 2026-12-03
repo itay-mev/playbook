@@ -6,6 +6,8 @@ Each diagram shows an affordable play with at least one legal assignment. Select
 
 The "Roster" button sits in the bottom-left corner of the viewport, separate from the clipboard. Opening the roster modal closes the clipboard, so the drawer can never render over the modal; closing the modal leaves the clipboard closed.
 
+The "Timeout" button sits at the top right, next to Pause, and shows how many timeouts are left this quarter ("Timeout (1 left)"). The player team gets one timeout per quarter — use it or lose it; unused timeouts never carry over. Calling a timeout rests the team (active and bench players each recover one exhaustion point) and opens the roster panel for substitutions, reusing the quarter-break drag-and-drop UI. Play stays paused until Continue. The button disables once the quarter's timeout is spent and is unavailable after the buzzer.
+
 The live scoreboard uses the Home and Away labels, colored by each kit’s trim.
 
 ## Verification
@@ -16,5 +18,6 @@ Use the Godot 4.5.1 and Windows export commands in the [full-court match guide](
 - Hover over the clamp and confirm the clipboard stays closed, then open it with click and keyboard. Click off the clipboard and confirm it closes. Select a legal diagram and change a role assignment using the in-place role rows.
 - Check the description, effective cost, and make-chance meter. Call Pick and Roll with the center as screener and follow with Kick-Out Three.
 - Open the roster modal while the clipboard is open and confirm the clipboard closes and the modal is not covered. Close the modal and confirm the clipboard stays closed.
+- Call a timeout and confirm the panel opens with the Timeout title, exhausted players recover one point, and a substitution made there takes effect when play resumes. Confirm the button then reads "Timeout (0 left)" and is disabled, and that the next quarter offers a timeout again.
 - During playback, verify the scoreboard and court feedback and confirm the clipboard accepts no input.
 - Play through the buzzer and use Restart. The score, play-call budget, and ball owner return to the opening state.

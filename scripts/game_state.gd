@@ -207,6 +207,9 @@ var _opponent_calls: int = 0
 var _auto_run_opponent: bool
 var campaign_rules_enabled: bool = false
 var _forced_foul_used: bool = false
+## Quarter in which the player team last called a timeout. Quarters are
+## 1-based, so 0 means no timeout has been called yet this match.
+var _timeout_used_quarter: int = 0
 var _pg_handoff: Play
 var _situational_plays: Array[Play] = []
 var _call_revision: int = 0
@@ -338,6 +341,28 @@ func recover_active_exhaustion(amount: int = 1) -> void:
 		var condition: PlayerCondition = _player_conditions.get(player)
 		if condition != null:
 			condition.exhaustion = maxi(condition.exhaustion - recovery, 0)
+
+
+## One timeout per quarter, use it or lose it. Usage is keyed to the current
+## quarter, so an unused timeout never carries over to the next quarter.
+func timeouts_remaining() -> int:
+	return 0 if _timeout_used_quarter == quarter else 1
+
+
+func can_call_timeout() -> bool:
+	return not is_final and timeouts_remaining() > 0
+
+
+## Mark this quarter's timeout used and rest the team: active players and
+## bench players each recover one exhaustion point, matching the
+## quarter-break recovery.
+func call_timeout() -> bool:
+	if not can_call_timeout():
+		return false
+	_timeout_used_quarter = quarter
+	recover_active_exhaustion()
+	recover_bench_exhaustion()
+	return true
 
 
 ## Refresh the newly-started home possession after a quarter-break substitution.
