@@ -70,6 +70,7 @@ func build_beats(
 				var shot := _beat(event, Action.SHOT, player_id(event.side, shooter), destinations_for)
 				shot.landing = shot_landing_for.call(event)
 				shot.shot_variant = event.special_variant
+				shot.finish_style = event.play.special_effect if event.play != null else &""
 				shot.free_throw = event.kind in [EventKind.FREE_THROW_MADE, EventKind.FREE_THROW_MISSED]
 				shot.free_throw_rebound = event.kind == EventKind.FREE_THROW_MISSED \
 					and event.attempt_number == event.attempt_count

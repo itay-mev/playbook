@@ -62,4 +62,8 @@ func _draw() -> void:
 		draw_circle(Vector2.ZERO, 22.0, Color("#ffe46b9e"), true, -1.0, true)
 		draw_set_transform(Vector2.ZERO)
 	var pose := Sprite.Pose.SHOT if shooting else (Sprite.Pose.MOVING if _moving else Sprite.Pose.READY)
+	if _marker.dunk_pose == &"standard":
+		pose = Sprite.Pose.ONE_HAND_DUNK
+	elif _marker.dunk_pose == &"two_hand":
+		pose = Sprite.Pose.TWO_HAND_DUNK
 	_sprite.draw(self, Vector2.ZERO, _marker.jersey_number, pose, _west, _marker.has_ball)

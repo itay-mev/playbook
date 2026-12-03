@@ -3,7 +3,7 @@ extends RefCounted
 const Pixels := preload("res://scripts/presentation/pixel_drawing.gd")
 const Appearances := preload("res://scripts/starter_appearances.gd")
 
-enum Pose { READY, MOVING, SHOT }
+enum Pose { READY, MOVING, SHOT, ONE_HAND_DUNK, TWO_HAND_DUNK }
 
 const CELL := Vector2i(32, 36)
 const ANCHOR := Vector2i(16, 31)
@@ -29,6 +29,14 @@ const ARMS := [
 	[
 		[Vector2i(2, 16), ["....OOOL", "...OJSSO", "..OJSSsO", ".OJSSsO.", "OSSSsO..", "OSssO...", ".OOO...."]],
 		[Vector2i(21, 11), [".....OOO.", "....OJssO", "...OJJSSO", "DOOJSSsO.", "MSSSSsO..", "DSSssO...", ".OOOO...."]],
+	],
+	[
+		[Vector2i(5, 6), [".OOO...", "OJSSO..", "OJSSsO.", "OJSSsO.", ".OSSsO.", ".OJSssO", "..OSSsO", "...OssO", "....OLD"]],
+		[Vector2i(21, 3), ["...OOO...", "..OJssO..", "..OJSSsO.", ".OJSSsO..", ".OJSSsO..", ".OJSsO...", "OJSSsO...", "OSSsO....", "OSSsO....", "LDsO....."]],
+	],
+	[
+		[Vector2i(2, 16), ["....OOOL", "...OJSSO", "..OJSSsO", ".OJSSsO.", "OSSSsO..", "OSssO...", ".OOO...."]],
+		[Vector2i(21, 3), ["...OOO...", "..OJssO..", "..OJSSsO.", ".OJSSsO..", ".OJSSsO..", ".OJSsO...", "OJSSsO...", "OSSsO....", "OSSsO....", "LDsO....."]],
 	],
 	[
 		[Vector2i(5, 6), [".OOO...", "OJSSO..", "OJSSsO.", "OJSSsO.", ".OSSsO.", ".OJSssO", "..OSSsO", "...OssO", "....OLD"]],
@@ -73,7 +81,8 @@ func draw(
 	var origin := anchor + GROUND_OFFSET * (pixel / Pixels.PIXEL) - Vector2(ANCHOR) * pixel
 	_draw_ground(canvas, anchor, pixel / Pixels.PIXEL, carries)
 
-	for foot: Vector2i in FEET[pose]:
+	var foot_pose := 2 if pose in [Pose.SHOT, Pose.TWO_HAND_DUNK] else 1 if pose == Pose.ONE_HAND_DUNK else pose
+	for foot: Vector2i in FEET[foot_pose]:
 		_draw_layer(canvas, origin, foot, LEG, west, pixel)
 		_draw_layer(canvas, origin, foot + Vector2i(1, LEG.size() - _socks.size()), _socks, west, pixel)
 		_draw_layer(canvas, origin, foot + Vector2i(-1, LEG.size()), SHOE, west, pixel)

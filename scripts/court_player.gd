@@ -19,6 +19,11 @@ var has_ball := false:
 		z_index = FOREGROUND_Z_INDEX if value else 0
 		queue_redraw()
 
+## Temporary vertical lift used by signature finish presentations. This is
+## projected by the full-court renderer without changing the player's floor spot.
+var presentation_height := 0.0
+var dunk_pose: StringName = &""
+
 
 func ball_position() -> Vector2:
 	return to_global(ball_offset)

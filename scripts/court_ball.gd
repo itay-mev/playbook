@@ -57,6 +57,12 @@ func advance_shot(progress: float, destination: Vector2) -> void:
 		global_position = floor_position + Vector2.UP * arc * 80.0
 
 
+## Moves an attached finish from the player's hand into the projected rim.
+func advance_dunk(progress: float, destination: Vector2, hang_height: float) -> void:
+	global_position = _flight_origin.lerp(destination, progress)
+	presentation_height = lerpf(_flight_height, hang_height, progress)
+
+
 func drop_through_rim(progress: float) -> void:
 	presentation_height = lerpf(RIM_HEIGHT, FLOOR_BALL_HEIGHT, progress)
 

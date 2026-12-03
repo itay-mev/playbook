@@ -110,6 +110,55 @@ func test_shot_beats_carry_the_special_variant_from_the_event() -> void:
 		assert_eq(beats[0].action, Action.SHOT)
 		assert_eq(beats[0].shot_variant, variant,
 			"The court needs the variant to pick the shot movement.")
+		assert_eq(beats[0].finish_style, instant.special_effect,
+			"The replay must carry the resolved play's finish identity.")
+
+
+func test_standard_and_two_hand_dunks_have_distinct_lift_and_hang() -> void:
+	var standard_play := load("res://resources/plays/finish_drive.tres") as Play
+	var standard_court: CourtView = await _court()
+	var standard_shooter: CourtPlayer = standard_court.get_player(&"SG")
+	standard_court.play_replay([_finish_beat(standard_play, &"")], &"finish_drive",
+		_markers(standard_court), standard_play, null)
+	standard_court._sequence_tween.custom_step(0.49)
+	var standard_lift := standard_shooter.presentation_height
+	assert_gt(standard_lift, 0.0, "A standard drive finish should visibly rise at the rim.")
+
+	var oop_play := SpecialPlayCatalog.find_play(&"highlight_reel")
+	var oop_court: CourtView = await _court()
+	var oop_shooter: CourtPlayer = oop_court.get_player(&"SG")
+	var oop_ball: CourtBall = oop_court.ball
+	var oop_beat := _finish_beat(oop_play, &"alley_oop")
+	oop_court.play_replay([oop_beat], &"highlight_reel", _markers(oop_court), oop_play, null)
+	oop_court._sequence_tween.custom_step(0.49)
+	assert_gt(oop_shooter.presentation_height, standard_lift,
+		"An alley-oop should use the higher two-hand finish pose.")
+	assert_almost_eq(oop_ball.presentation_height, CourtBall.RIM_HEIGHT, 0.01,
+		"The two-hand finish should hold the ball at the rim during its hang.")
+
+
+func test_poster_attempt_recoils_the_actual_defender_and_bully_ball_has_contact() -> void:
+	var poster := SpecialPlayCatalog.find_play(&"poster_attempt")
+	var poster_court: CourtView = await _court()
+	var poster_shooter: CourtPlayer = poster_court.get_player(&"SG")
+	var poster_defender: CourtPlayer = poster_court.get_player(&"PF", CourtPlayer.Team.AWAY)
+	var defender_start := poster_defender.position
+	poster_court.play_replay([_finish_beat(poster, &"")], &"poster_attempt",
+		_markers(poster_court), poster, poster_defender)
+	poster_court._sequence_tween.custom_step(0.60)
+	assert_gt(poster_shooter.presentation_height, 0.0)
+	assert_gt(poster_defender.position.distance_to(defender_start), 10.0,
+		"Poster Attempt must visibly knock back the resolved defender.")
+
+	var bully := SpecialPlayCatalog.find_play(&"bully_ball")
+	var bully_court: CourtView = await _court()
+	var bully_defender: CourtPlayer = bully_court.get_player(&"PF", CourtPlayer.Team.AWAY)
+	var bully_start := bully_defender.position
+	bully_court.play_replay([_finish_beat(bully, &"")], &"bully_ball",
+		_markers(bully_court), bully, bully_defender)
+	bully_court._sequence_tween.custom_step(0.60)
+	assert_gt(bully_defender.position.distance_to(bully_start), 10.0,
+		"Bully Ball should read as a body-to-body post finish.")
 
 
 func test_resolved_instant_offense_events_carry_their_variant_and_points() -> void:
@@ -164,6 +213,12 @@ func _court() -> CourtView:
 func _shot_beat(play: Play, variant: StringName) -> Timeline.Beat:
 	var beat := Timeline.Beat.new(Action.SHOT, &"home_1", 0.85, {}, &"", Vector2(150, 60), play.points)
 	beat.shot_variant = variant
+	return beat
+
+
+func _finish_beat(play: Play, variant: StringName) -> Timeline.Beat:
+	var beat := _shot_beat(play, variant)
+	beat.finish_style = play.special_effect
 	return beat
 
 

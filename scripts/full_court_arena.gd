@@ -123,9 +123,9 @@ func update_projection() -> void:
 	for marker in players:
 		var art := players[marker]
 		var floor_point := CameraProjection.to_floor(marker.position)
-		art.position = camera.project(floor_point).round()
-		art.scale = Vector2.ONE * PLAYER_SCALE * camera.scale_at(floor_point)
-		art.z_index = _depth_layer(floor_point)
+		art.position = camera.project(floor_point, marker.presentation_height).round()
+		art.scale = Vector2.ONE * PLAYER_SCALE * camera.scale_at(floor_point, marker.presentation_height)
+		art.z_index = _depth_layer(floor_point, marker.presentation_height)
 		if marker == court.final_rebounder:
 			art.z_index = FOREGROUND
 	var referee_floor := CameraProjection.to_floor(court.referee.position)
