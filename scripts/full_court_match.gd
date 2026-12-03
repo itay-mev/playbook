@@ -275,6 +275,8 @@ func _refresh(selection: int = 0) -> void:
 	_calls.text = "%d Call%s" % [game.play_calls, "" if game.play_calls == 1 else "s"]
 	var coach := CoachCatalog.find(String(campaign_coach_id))
 	%CoachInfo.visible = campaign_mode and not coach.is_empty()
+	%CoachInfo.add_theme_color_override("font_color", PlaybookTheme.COACH_LABEL)
+	%CoachInfo.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
 	if %CoachInfo.visible:
 		%CoachInfo.text = "%s · %s" % [coach.name, coach.effect]
 		%CoachInfo.tooltip_text = "%s — %s" % [coach.effect, coach.description]

@@ -33,7 +33,7 @@ class PlayerBox extends Button:
 
 # Three uses cost 15 percentage points at the default shot penalty.
 const EXHAUSTED_AT := 3
-const EXHAUSTION_WARNING := Color("#ffbb70")
+# Exhaustion warning lives in PlaybookTheme (scripts/theme.gd).
 
 var is_open: bool = false
 var _roster: TeamRoster
@@ -59,7 +59,7 @@ func _ready() -> void:
 	title.name = "Title"
 	title.text = "Quarter break · Roster"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_font_size_override("font_size", PlaybookTheme.FONT_TITLE)
 	frame.add_child(title)
 	_title_label = title
 	var content_scroll := ScrollContainer.new()
@@ -156,7 +156,7 @@ func _refresh() -> void:
 		row.tooltip_text = row.text
 		if fatigue >= EXHAUSTED_AT:
 			row.text += "\nExhausted"
-			row.add_theme_color_override("font_color", EXHAUSTION_WARNING)
+			row.add_theme_color_override("font_color", PlaybookTheme.WARNING)
 			row.tooltip_text += "\nExhausted, consider a swap" if not reserves.is_empty() else "\nExhausted"
 		_active_rows.add_child(row)
 	for index in reserves.size():
@@ -188,7 +188,7 @@ func _make_player_box(kind: String, index: int, label_text: String) -> PlayerBox
 	box.custom_minimum_size = Vector2(108, 72)
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.text = label_text
-	box.add_theme_font_size_override("font_size", 11)
+	box.add_theme_font_size_override("font_size", PlaybookTheme.FONT_CAPTION)
 	box.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.clip_text = true
 	box.roster_kind = kind
@@ -196,10 +196,10 @@ func _make_player_box(kind: String, index: int, label_text: String) -> PlayerBox
 	box.roster_owner_id = get_instance_id()
 	box.focus_mode = Control.FOCUS_ALL
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#273344") if kind == "starter" else Color("#354252")
-	style.set_corner_radius_all(10)
-	style.set_border_width_all(1)
-	style.border_color = Color("#77869a")
+	style.bg_color = PlaybookTheme.ROSTER_STARTER if kind == "starter" else PlaybookTheme.ROSTER_BENCH
+	style.set_corner_radius_all(PlaybookTheme.CORNER_PANEL)
+	style.set_border_width_all(PlaybookTheme.OUTLINE_FINE)
+	style.border_color = PlaybookTheme.ROSTER_BORDER
 	box.add_theme_stylebox_override("normal", style)
 	box.add_theme_stylebox_override("hover", style.duplicate())
 	box.add_theme_stylebox_override("pressed", style.duplicate())

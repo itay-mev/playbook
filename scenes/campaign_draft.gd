@@ -20,13 +20,7 @@ const STAT_SHORT_LABELS := ["Close", "Layup", "Mid", "3PT", "FT", "Pass", "Handl
 	"Speed w/ball", "Interior", "Perimeter", "Steal", "Block", "Off. reb.", "Def. reb.",
 	"Speed", "Strength", "Vertical", "Stamina", "Aggression"]
 
-const BG := Color("#17191b")
-const PANEL := Color("#242528")
-const LINE := Color("#494446")
-const PAPER := Color("#f4e8d5")
-const INK := Color("#17191b")
-const MUTED := Color("#62534c")
-const ACCENT := Color("#d9481c")
+# Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
 
 class _Headshot extends Control:
 	const Sprite := preload("res://scripts/presentation/player_sprite.gd")
@@ -40,8 +34,8 @@ class _Headshot extends Control:
 	func _draw() -> void:
 		var center := size * 0.5
 		var portrait := Rect2(center - Vector2(36, 36), Vector2(72, 72))
-		draw_rect(portrait, PAPER, true)
-		draw_rect(portrait, INK, false, 2.0)
+		draw_rect(portrait, PlaybookTheme.PAPER, true)
+		draw_rect(portrait, PlaybookTheme.INK, false, 2.0)
 		sprite.draw_headshot(self, center, 3.5)
 
 var _run: CampaignRun
@@ -79,7 +73,7 @@ func _ready() -> void:
 
 func _build_screens() -> void:
 	var background := ColorRect.new()
-	background.color = BG
+	background.color = PlaybookTheme.ARENA
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(background)
@@ -96,7 +90,7 @@ func _build_screens() -> void:
 	_campaign_heading = Label.new()
 	_campaign_heading.text = "CAMPAIGN"
 	_campaign_heading.add_theme_font_size_override("font_size", 15)
-	_campaign_heading.add_theme_color_override("font_color", ACCENT)
+	_campaign_heading.add_theme_color_override("font_color", PlaybookTheme.ACCENT)
 	root.add_child(_campaign_heading)
 	_screen_title = Label.new()
 	_screen_title.text = "Choose your roster"
@@ -153,7 +147,7 @@ func _build_screens() -> void:
 	cancel.pressed.connect(_cancel_draft)
 	_draft_screen.add_child(cancel)
 	_status = Label.new()
-	_status.add_theme_color_override("font_color", PAPER)
+	_status.add_theme_color_override("font_color", PlaybookTheme.PAPER)
 	root.add_child(_status)
 	_overwrite_dialog = ConfirmationDialog.new()
 	_overwrite_dialog.title = "Replace campaign slot?"
@@ -171,7 +165,7 @@ func _build_stats_popup() -> void:
 	add_child(_stats_popup)
 	var panel := PanelContainer.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	panel.add_theme_stylebox_override("panel", _card_box(PAPER, INK))
+	panel.add_theme_stylebox_override("panel", _card_box(PlaybookTheme.PAPER, PlaybookTheme.INK))
 	_stats_popup.add_child(panel)
 	var margins := MarginContainer.new()
 	for side: String in ["left", "right", "top", "bottom"]:
@@ -182,7 +176,7 @@ func _build_stats_popup() -> void:
 	margins.add_child(content)
 	_stats_heading = Label.new()
 	_stats_heading.add_theme_font_size_override("font_size", 24)
-	_stats_heading.add_theme_color_override("font_color", INK)
+	_stats_heading.add_theme_color_override("font_color", PlaybookTheme.INK)
 	content.add_child(_stats_heading)
 	_stats_scroll = ScrollContainer.new()
 	_stats_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -332,11 +326,11 @@ func _show_coach_pick() -> void:
 		card.add_child(details)
 		var name_label := Label.new()
 		name_label.text = coach.name
-		name_label.add_theme_font_size_override("font_size", 22)
+		name_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_TITLE)
 		details.add_child(name_label)
 		var effect_label := Label.new()
 		effect_label.text = coach.effect
-		effect_label.add_theme_font_size_override("font_size", 17)
+		effect_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_PRIMARY_BUTTON)
 		details.add_child(effect_label)
 		var description_label := Label.new()
 		description_label.text = coach.description
@@ -451,7 +445,7 @@ func _build_candidate_card(button: Button) -> void:
 	player_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	player_name_label.clip_text = true
 	player_name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	player_name_label.add_theme_color_override("font_color", INK)
+	player_name_label.add_theme_color_override("font_color", PlaybookTheme.INK)
 	identity.add_child(player_name_label)
 	var overall_label := Label.new()
 	overall_label.name = "Overall"
@@ -459,7 +453,7 @@ func _build_candidate_card(button: Button) -> void:
 	identity.add_child(overall_label)
 	player_name_label.add_theme_font_size_override("font_size", 21)
 	overall_label.add_theme_font_size_override("font_size", 17)
-	overall_label.add_theme_color_override("font_color", ACCENT)
+	overall_label.add_theme_color_override("font_color", PlaybookTheme.ACCENT)
 	var details_row := HBoxContainer.new()
 	details_row.name = "DetailsRow"
 	details_row.add_theme_constant_override("separation", 12)
@@ -468,14 +462,14 @@ func _build_candidate_card(button: Button) -> void:
 	var details_label := Label.new()
 	details_label.name = "Details"
 	details_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	details_label.add_theme_color_override("font_color", INK)
+	details_label.add_theme_color_override("font_color", PlaybookTheme.INK)
 	details_row.add_child(details_label)
 	var trait_label := Label.new()
 	trait_label.name = "Trait"
 	trait_label.custom_minimum_size.y = 18
 	trait_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	trait_label.add_theme_font_size_override("font_size", 12)
-	trait_label.add_theme_color_override("font_color", INK)
+	trait_label.add_theme_color_override("font_color", PlaybookTheme.INK)
 	trait_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(trait_label)
 	var skills_box := VBoxContainer.new()
@@ -502,7 +496,7 @@ func _build_candidate_card(button: Button) -> void:
 		var heading := Label.new()
 		heading.text = str(group[0]).to_upper()
 		heading.add_theme_font_size_override("font_size", 14)
-		heading.add_theme_color_override("font_color", INK)
+		heading.add_theme_color_override("font_color", PlaybookTheme.INK)
 		heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		category.add_child(heading)
 		var values := HFlowContainer.new()
@@ -516,7 +510,7 @@ func _build_candidate_card(button: Button) -> void:
 			var stat_label := Label.new()
 			stat_label.name = "Stat_%d" % stat_index
 			stat_label.add_theme_font_size_override("font_size", 13)
-			stat_label.add_theme_color_override("font_color", MUTED)
+			stat_label.add_theme_color_override("font_color", PlaybookTheme.PAPER_MUTED)
 			stat_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			values.add_child(stat_label)
 			stat_labels.append(stat_label)
@@ -564,7 +558,7 @@ func _update_candidate_card(button: Button, candidate: Dictionary) -> void:
 		skill_label.text = "%s  %s%s" % [skill.icon(), skill.display_name(),
 			"+" if skill_record.get("plus", false) else ""]
 		skill_label.add_theme_font_size_override("font_size", 13)
-		skill_label.add_theme_color_override("font_color", INK)
+		skill_label.add_theme_color_override("font_color", PlaybookTheme.INK)
 		skill_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		skill_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		skills_box.add_child(skill_label)
@@ -595,15 +589,15 @@ func _show_candidate_stats(index: int) -> void:
 func _make_theme() -> Theme:
 	var ui_theme := Theme.new()
 	ui_theme.default_font_size = 18
-	ui_theme.set_color("font_color", "Label", PAPER)
+	ui_theme.set_color("font_color", "Label", PlaybookTheme.PAPER)
 	for type: String in ["Button"]:
-		ui_theme.set_color("font_color", type, PAPER)
-		ui_theme.set_color("font_hover_color", type, PAPER)
-		ui_theme.set_color("font_pressed_color", type, PAPER)
-		ui_theme.set_stylebox("normal", type, _box(PANEL, LINE))
-		ui_theme.set_stylebox("hover", type, _box(ACCENT, ACCENT))
-		ui_theme.set_stylebox("pressed", type, _box(ACCENT.darkened(0.1), ACCENT))
-		ui_theme.set_stylebox("focus", type, _box(Color.TRANSPARENT, INK))
+		ui_theme.set_color("font_color", type, PlaybookTheme.PAPER)
+		ui_theme.set_color("font_hover_color", type, PlaybookTheme.PAPER)
+		ui_theme.set_color("font_pressed_color", type, PlaybookTheme.PAPER)
+		ui_theme.set_stylebox("normal", type, _box(PlaybookTheme.ARENA_PANEL, PlaybookTheme.ARENA_LINE))
+		ui_theme.set_stylebox("hover", type, _box(PlaybookTheme.ACCENT, PlaybookTheme.ACCENT))
+		ui_theme.set_stylebox("pressed", type, _box(PlaybookTheme.ACCENT.darkened(0.1), PlaybookTheme.ACCENT))
+		ui_theme.set_stylebox("focus", type, _box(Color.TRANSPARENT, PlaybookTheme.INK))
 	return ui_theme
 
 
@@ -611,7 +605,7 @@ func _box(fill: Color, border: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = fill
 	style.border_color = border
-	style.set_border_width_all(1)
+	style.set_border_width_all(PlaybookTheme.OUTLINE_FINE)
 	style.content_margin_left = 14
 	style.content_margin_right = 14
 	style.content_margin_top = 10
@@ -620,20 +614,20 @@ func _box(fill: Color, border: Color) -> StyleBoxFlat:
 
 
 func _style_card_button(button: Button) -> void:
-	button.add_theme_stylebox_override("normal", _card_box(PAPER, INK))
-	button.add_theme_stylebox_override("hover", _card_box(PAPER.lightened(0.035), ACCENT))
-	button.add_theme_stylebox_override("pressed", _card_box(PAPER.darkened(0.04), ACCENT))
-	button.add_theme_color_override("font_color", INK)
-	button.add_theme_color_override("font_hover_color", INK)
-	button.add_theme_color_override("font_pressed_color", INK)
-	button.add_theme_stylebox_override("focus", _card_box(Color.TRANSPARENT, ACCENT))
+	button.add_theme_stylebox_override("normal", _card_box(PlaybookTheme.PAPER, PlaybookTheme.INK))
+	button.add_theme_stylebox_override("hover", _card_box(PlaybookTheme.PAPER.lightened(0.035), PlaybookTheme.ACCENT))
+	button.add_theme_stylebox_override("pressed", _card_box(PlaybookTheme.PAPER.darkened(0.04), PlaybookTheme.ACCENT))
+	button.add_theme_color_override("font_color", PlaybookTheme.INK)
+	button.add_theme_color_override("font_hover_color", PlaybookTheme.INK)
+	button.add_theme_color_override("font_pressed_color", PlaybookTheme.INK)
+	button.add_theme_stylebox_override("focus", _card_box(Color.TRANSPARENT, PlaybookTheme.ACCENT))
 
 
 func _card_box(fill: Color, border: Color) -> StyleBoxFlat:
 	var style := _box(fill, border)
-	style.set_border_width_all(3)
-	style.set_corner_radius_all(4)
-	style.shadow_color = Color("#17191b44")
+	style.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
+	style.set_corner_radius_all(PlaybookTheme.CORNER_BUTTON)
+	style.shadow_color = PlaybookTheme.SHADOW
 	style.shadow_size = 5
 	style.shadow_offset = Vector2(0, 3)
 	return style
