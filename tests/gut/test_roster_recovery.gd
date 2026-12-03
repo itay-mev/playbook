@@ -100,7 +100,7 @@ func test_roster_category_ratings_match_the_six_issue_groups() -> void:
 	assert_eq(RecoveryOverlay.category_rating(player, 5), 73)
 
 
-func test_mouse_toggle_preserves_clipboard_open_state_and_closes_modal() -> void:
+func test_mouse_toggle_closes_clipboard_when_modal_opens_and_keeps_it_closed() -> void:
 	for viewport_size: Vector2i in [Vector2i(1152, 648), Vector2i(960, 540)]:
 		var viewport := SubViewport.new()
 		viewport.size = viewport_size
@@ -112,16 +112,16 @@ func test_mouse_toggle_preserves_clipboard_open_state_and_closes_modal() -> void
 		var button: Button = overlay.get_node("RosterBenchToggle")
 		match_scene._clipboard._set_open(true, false)
 		await wait_process_frames(2)
-		var was_clipboard_open: bool = match_scene._clipboard._open
+		assert_true(match_scene._clipboard._open)
 
 		_push_mouse_click(button)
 		await wait_process_frames(1)
 		assert_true(overlay.is_open(), "A mouse click opens the roster modal at %s." % viewport_size)
-		assert_true(match_scene._clipboard._open, "The modal holds the clipboard in its prior open state.")
+		assert_false(match_scene._clipboard._open, "Opening the modal closes the clipboard.")
 		_push_mouse_click(button)
 		await wait_process_frames(1)
 		assert_false(overlay.is_open(), "Clicking the physical bench toggle closes the modal at %s." % viewport_size)
-		assert_eq(match_scene._clipboard._open, was_clipboard_open, "Closing restores the clipboard state.")
+		assert_false(match_scene._clipboard._open, "Closing the modal leaves the clipboard closed.")
 
 
 func test_escape_closes_roster_before_pause_and_modal_blocks_background_enter() -> void:
@@ -139,10 +139,10 @@ func test_escape_closes_roster_before_pause_and_modal_blocks_background_enter() 
 	assert_true(overlay.is_open())
 	assert_same(viewport.gui_get_focus_owner(), overlay._close_button, "Opening the modal focuses Close.")
 
-	var call_button: Button = match_scene.get_node("%CallPlay")
+	var tab: Button = match_scene.get_node("%ClipboardTab")
 	watch_signals(match_scene._clipboard)
-	call_button.grab_focus()
-	assert_same(viewport.gui_get_focus_owner(), call_button, "Fixture can focus the background Call Play control.")
+	tab.grab_focus()
+	assert_same(viewport.gui_get_focus_owner(), tab, "Fixture can focus the background clipboard tab.")
 	var enter := InputEventKey.new()
 	enter.keycode = KEY_ENTER
 	enter.pressed = true

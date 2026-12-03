@@ -202,6 +202,8 @@ func test_pause_works_while_the_playbook_is_open_and_keeps_the_selection() -> vo
 	var overlay: Control = match_view.get_node("%Pause")
 
 	tab.mouse_entered.emit()
+	assert_false(sheet.visible, "Hovering the tab must not open the playbook.")
+	tab.pressed.emit()
 	assert_true(sheet.visible)
 	assert_eq(clipboard.get("_open"), true)
 	var offer_before: Variant = clipboard.get("_offer")

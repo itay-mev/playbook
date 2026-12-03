@@ -245,7 +245,7 @@ func _refresh(selection: int = 0) -> void:
 		game.get_armed_hard_foul() != null,
 	)
 	if _coach_can_act():
-		_clipboard.present(game.get_legal_call_offers(), selection, _starter_label, game.hand)
+		_clipboard.present(game.get_legal_call_offers(), selection, _picker_label, game.hand)
 	if campaign_mode and game.is_final and not _playback_locked and not _campaign_result_reported:
 		_campaign_result_reported = true
 		campaign_result.emit(game.player_score, game.opponent_score)
@@ -319,6 +319,19 @@ func _starter_label(player: Player, side: int = GameState.Side.PLAYER) -> String
 	if side == GameState.Side.OPPONENT and label.begins_with("Opponent "):
 		return "Away " + label.trim_prefix("Opponent ")
 	return label
+
+
+## Clipboard picker label: exactly "First Last, jersey number, position"
+## (e.g. "Morgan Carter 12 PG"). The jersey lives on the court marker,
+## not on the player, so it comes from the marker when one exists.
+func _picker_label(player: Player) -> String:
+	if player == null:
+		return ""
+	var marker := _court_player(player, GameState.Side.PLAYER)
+	var position: String = Player.Position.keys()[player.position]
+	if marker == null:
+		return "%s %s" % [player.display_name, position]
+	return "%s %d %s" % [player.display_name, marker.jersey_number, position]
 
 
 func _update_score(player_score: int, opponent_score: int) -> void:

@@ -193,7 +193,7 @@ func test_workhorse_guaranteed_make_does_not_consume_shot_rng() -> void:
 	assert_eq(game._rng.state, before_state)
 
 
-func test_clipboard_special_annotation_is_compact_and_huddle_uses_leader_role() -> void:
+func test_clipboard_trait_details_stay_in_tooltip_and_huddle_keeps_its_leader() -> void:
 	var leader := _player_with_trait(&"leader")
 	var huddle := SpecialPlayCatalog.find_play(&"captains_huddle")
 	var offer := GameState.CallOffer.new()
@@ -201,8 +201,10 @@ func test_clipboard_special_annotation_is_compact_and_huddle_uses_leader_role() 
 	offer.participant = leader
 	var clipboard_script := load("res://scripts/presentation/coaching_clipboard.gd")
 	var clipboard: Variant = clipboard_script.new()
-	assert_true(clipboard._trait_play_annotation(offer).length() < 100)
-	assert_eq(clipboard._participant_role(offer), "Leader")
+	# Traits no longer print under each play; the detail shows the
+	# description only and the trait info lives in the on-demand tooltip.
+	var details: String = clipboard._trait_play_details(offer)
+	assert_string_contains(details, "Leader")
 	clipboard.free()
 
 

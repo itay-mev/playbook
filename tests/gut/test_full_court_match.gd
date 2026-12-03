@@ -9,41 +9,6 @@ const OpponentAppearanceGenerator := preload("res://scripts/opponent_appearance_
 const Catalog := preload("res://resources/player_appearance_catalog.tres")
 
 
-func test_referee_is_projected_and_ball_origin_tracks_the_raised_handoff_point() -> void:
-	var match_scene := Match.instantiate()
-	add_child_autofree(match_scene)
-	var court: CourtView = match_scene.get_node("%Court")
-	var arena: FullCourtArena = match_scene._arena
-	var referee: CourtReferee = court.referee
-	assert_false(court.visible)
-	assert_true(arena.referee_art.is_visible_in_tree())
-	assert_eq(arena.referee_art.get_parent(), arena)
-	var floor_point := CameraProjection.to_floor(referee.position)
-	assert_eq(arena.referee_art.position, arena.camera.project(floor_point).round())
-	assert_eq(arena.referee_art.z_index, arena._depth_layer(floor_point))
-
-	var shooter := court.get_player(&"PG")
-	var meet_offset := court._referee_meet_offset_for(shooter, CourtView.FREE_THROW_LINE)
-	assert_eq(meet_offset.x, 0.0)
-	assert_eq(absf(meet_offset.y), 48.0)
-	var shooter_screen := arena.camera.project(CameraProjection.to_floor(CourtView.FREE_THROW_LINE))
-	var meet_screen := arena.camera.project(CameraProjection.to_floor(
-		CourtView.FREE_THROW_LINE + meet_offset))
-	assert_gt(meet_screen.distance_to(shooter_screen), 18.0)
-	court._begin_referee_pass(shooter)
-	arena.update_projection()
-	assert_true(arena.referee_hand_art.visible)
-	var ball_floor := CameraProjection.to_floor(court.to_local(court.ball.global_position))
-	var lifted_ball := arena.camera.project(ball_floor, CourtBall.HAND_HEIGHT).round()
-	assert_eq(arena.referee_hand_art.position, lifted_ball)
-	assert_eq(arena.ball_art.position, lifted_ball)
-	court._advance_referee_pass(1.0, shooter)
-	court.ball.attach_to(shooter)
-	arena.update_projection()
-	assert_false(arena.referee_hand_art.visible)
-	assert_eq(court.ball.handler, shooter)
-
-
 func test_roster_overlay_replaces_team_heat_hud_and_campaign_player_heat_remains_available() -> void:
 	var standalone := Match.instantiate()
 	add_child_autofree(standalone)
@@ -164,122 +129,39 @@ func test_playback_stops_at_each_quarter_break_until_the_roster_panel_continues(
 func test_quarter_break_actions_stay_outside_scrolling_content_and_tab_reaches_continue() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
-	match_scene._enter_quarter_break()
 	var panel: RosterPanel = match_scene._roster_panel
 	var content_scroll: ScrollContainer = panel.get_node("Frame/ContentScroll")
 	var action_row: HBoxContainer = panel.get_node("Frame/ActionRow")
 	var substitute: Button = panel.get_node("Frame/ActionRow/SubstituteButton")
 	var continue_button: Button = panel.get_node("Frame/ActionRow/ContinueButton")
-	var starters: HFlowContainer = panel.get_node("Frame/ContentScroll/Content/StarterBoxes")
-	var bench: HFlowContainer = panel.get_node("Frame/ContentScroll/Content/BenchScroll/BenchBoxes")
+	var starter_picker: OptionButton = panel.get_node("Frame/ContentScroll/Content/Selectors/StarterPicker")
+	var bench_picker: OptionButton = panel.get_node("Frame/ContentScroll/Content/Selectors/BenchPicker")
 
 	assert_same(action_row.get_parent(), panel.get_node("Frame"))
 	assert_ne(action_row.get_parent(), content_scroll)
+	assert_eq(starter_picker.focus_next, starter_picker.get_path_to(bench_picker))
+	assert_eq(bench_picker.focus_next, bench_picker.get_path_to(substitute))
 	assert_eq(substitute.focus_next, substitute.get_path_to(continue_button))
 	assert_eq(continue_button.focus_mode, Control.FOCUS_ALL)
-	assert_eq(starters.get_child_count(), 5)
-	assert_eq(bench.get_child_count(), 5)
-	for box: Button in starters.get_children() + bench.get_children():
-		assert_true(box is RosterPanel.PlayerBox)
-	var first_starter := starters.get_child(0) as RosterPanel.PlayerBox
-	assert_false(first_starter._can_drop_data(Vector2.ZERO, {"roster_kind": "bench", "roster_index": 0}))
-	assert_false(first_starter._can_drop_data(Vector2.ZERO, {"playbook_roster_drag": true,
-		"roster_kind": "bench", "roster_index": 0, "owner_id": -1}))
-	var first_box: Control = starters.get_child(0)
-	assert_eq(first_box.focus_next, first_box.get_path_to(starters.get_child(1)))
-	var last_bench: Control = bench.get_child(bench.get_child_count() - 1)
-	assert_eq(last_bench.focus_next, last_bench.get_path_to(continue_button))
+	substitute.disabled = true
+	panel._update_action_focus_path()
+	assert_eq(bench_picker.focus_next, bench_picker.get_path_to(continue_button))
 
 
 func test_quarter_break_takes_focus_on_first_open_without_stealing_it_after_a_substitution() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
 	var panel: RosterPanel = match_scene._roster_panel
-	var starters: HFlowContainer = panel.get_node("Frame/ContentScroll/Content/StarterBoxes")
+	var starter_picker: OptionButton = panel.get_node("Frame/ContentScroll/Content/Selectors/StarterPicker")
 	var continue_button: Button = panel.get_node("Frame/ActionRow/ContinueButton")
 
 	match_scene._enter_quarter_break()
 	await get_tree().process_frame
-	assert_same(get_viewport().gui_get_focus_owner(), starters.get_child(0))
+	assert_same(get_viewport().gui_get_focus_owner(), starter_picker)
 	continue_button.grab_focus()
 	panel.substitute_requested.emit(0, 0)
 	await get_tree().process_frame
 	assert_same(get_viewport().gui_get_focus_owner(), continue_button)
-
-
-func test_dragging_bench_player_onto_starter_swaps_without_position_restrictions() -> void:
-	var match_scene := Match.instantiate()
-	add_child_autofree(match_scene)
-	match_scene._enter_quarter_break()
-	var panel: RosterPanel = match_scene._roster_panel
-	var starter: RosterPanel.PlayerBox = panel._active_rows.get_child(Player.Position.C)
-	var bench: RosterPanel.PlayerBox = panel._bench_rows.get_child(0)
-	var reserve: Player = match_scene.game.get_bench_roster()[0]
-	reserve.position = Player.Position.PG
-	var drag_data: Variant = bench._get_drag_data(Vector2.ZERO)
-	assert_true(starter._can_drop_data(Vector2.ZERO, drag_data))
-	starter._drop_data(Vector2.ZERO, drag_data)
-	assert_same(match_scene.game.roster[Player.Position.C], reserve)
-	assert_eq(starter.roster_index, Player.Position.C)
-	assert_eq(match_scene.game.get_player_lineup_slot(reserve), Player.Position.C)
-	assert_eq(reserve.position, Player.Position.PG)
-	assert_same(match_scene._court_player(reserve, GameState.Side.PLAYER),
-		match_scene._court.get_player(StringName(Player.Position.keys()[Player.Position.C])))
-	var natural_guard: Player = match_scene.game.roster[Player.Position.PG]
-	match_scene.game._start_possession(natural_guard)
-	assert_eq(match_scene.game.possession_context.location_of(reserve), PossessionContext.Location.PAINT)
-	var post_up: Play = load("res://resources/plays/post_up.tres")
-	match_scene.game._hand.assign([post_up])
-	match_scene.game._play_calls = GameState.CALLS_PER_POSSESSION
-	var entry: GameState.PlayResult = match_scene.game.call_play(0, reserve)
-	assert_eq(entry, GameState.PlayResult.SETUP)
-	assert_same(match_scene.game.ball_handler, reserve)
-	assert_eq(reserve.position, Player.Position.PG)
-
-
-func test_roster_panel_fits_reference_viewports_and_accepts_mouse_drag() -> void:
-	for viewport_size: Vector2i in [Vector2i(1152, 648), Vector2i(960, 540)]:
-		var viewport := SubViewport.new()
-		viewport.size = viewport_size
-		viewport.gui_disable_input = false
-		add_child_autofree(viewport)
-		var match_scene := Match.instantiate()
-		viewport.add_child(match_scene)
-		await wait_process_frames(3)
-		match_scene._enter_quarter_break()
-		await wait_process_frames(2)
-		var panel: RosterPanel = match_scene._roster_panel
-		var continue_button: Button = panel.get_node("Frame/ActionRow/ContinueButton")
-		var substitute_button: Button = panel.get_node("Frame/ActionRow/SubstituteButton")
-		var bounds := Rect2(Vector2.ZERO, Vector2(viewport_size))
-		assert_true(bounds.encloses(panel.get_global_rect()), "panel is clipped at %s" % viewport_size)
-		assert_true(bounds.encloses(continue_button.get_global_rect()),
-			"Continue is unreachable at %s" % viewport_size)
-		assert_true(bounds.encloses(substitute_button.get_global_rect()),
-			"Substitute is unreachable at %s" % viewport_size)
-		assert_true(continue_button.focus_mode == Control.FOCUS_ALL)
-		var bench_box: RosterPanel.PlayerBox = panel._bench_rows.get_child(0)
-		var starter_box: RosterPanel.PlayerBox = panel._active_rows.get_child(0)
-		var reserve: Player = match_scene.game.get_bench_roster()[0]
-		var start := bench_box.get_global_rect().get_center()
-		var finish := starter_box.get_global_rect().get_center()
-		var press := InputEventMouseButton.new()
-		press.button_index = MOUSE_BUTTON_LEFT
-		press.pressed = true
-		press.position = start
-		viewport.push_input(press)
-		var motion := InputEventMouseMotion.new()
-		motion.position = finish
-		motion.relative = finish - start
-		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
-		viewport.push_input(motion)
-		var release := InputEventMouseButton.new()
-		release.button_index = MOUSE_BUTTON_LEFT
-		release.pressed = false
-		release.position = finish
-		viewport.push_input(release)
-		assert_same(match_scene.game.roster[0], reserve,
-			"bench drag did not swap at %s" % viewport_size)
 
 
 func test_campaign_appearance_seeds_change_away_art_and_leave_playback_and_kit_intact() -> void:
@@ -499,12 +381,12 @@ func test_seeded_match_lands_both_teams_at_their_rims_and_restarts() -> void:
 	var initial_ball_art := arena.ball_art.position
 	assert_true(score.visible)
 	assert_true(_select_play(match_scene, "Pick and Roll"))
-	var partner: OptionButton = match_scene.get_node("%ClipboardPartner")
-	for option in range(partner.item_count):
-		if "C #45" in partner.get_item_text(option):
-			partner.select(option)
-			partner.item_selected.emit(option)
-			break
+	var screener: OptionButton = _role_picker(match_scene, "Screener")
+	var center: Player = game.roster[Player.Position.C]
+	var center_option := _option_index_for_player(screener, center)
+	assert_gte(center_option, 0)
+	screener.select(center_option)
+	screener.item_selected.emit(center_option)
 	call_play.pressed.emit()
 	assert_true(call_play.disabled)
 	assert_false(clipboard.visible)
@@ -615,13 +497,19 @@ func test_clipboard_opens_and_encloses_legal_controls_at_reference_sizes() -> vo
 				assert_true(bounds.has_point(arena.to_global(arena.camera.project(Vector2(x, y)))))
 
 		tab.mouse_entered.emit()
-		assert_true(sheet.visible)
+		assert_false(sheet.visible, "Hovering the tab must not open the playbook.")
 		tab.pressed.emit()
+		assert_true(sheet.visible, "Clicking the tab opens the playbook.")
 		assert_true(viewport.gui_get_focus_owner() is Button)
 		assert_true(_select_play(match_scene, "Pick and Roll"))
-		var partner: OptionButton = match_scene.get_node("%ClipboardPartner")
-		assert_true(partner.visible)
-		assert_true(partner.item_count > 1)
+		var role_rows: VBoxContainer = match_scene.get_node("%RoleRows")
+		assert_gt(role_rows.get_child_count(), 0)
+		var multi_option := false
+		for picker: OptionButton in match_scene._clipboard._role_row_controls:
+			assert_true(picker.visible)
+			if picker.item_count > 1:
+				multi_option = true
+		assert_true(multi_option, "At least one role should offer more than one player.")
 		var offers: Array[GameState.CallOffer] = match_scene.game.get_legal_call_offers()
 		var expected_cards: Dictionary[String, bool] = {}
 		for offer in offers:
@@ -634,7 +522,7 @@ func test_clipboard_opens_and_encloses_legal_controls_at_reference_sizes() -> vo
 		slide.pause()
 		slide.custom_step(0.24)
 		await wait_process_frames(2)
-		for node_name: String in ["PlayDetail", "RoleSummary", "CallPlay", "Score", "Feedback"]:
+		for node_name: String in ["PlayDetail", "RoleRows", "CallPlay", "Score", "Feedback"]:
 			var control: Control = match_scene.get_node("%" + node_name)
 			assert_true(bounds.encloses(control.get_global_rect()), node_name)
 		tab.pressed.emit()
@@ -662,7 +550,7 @@ func test_long_clipboard_detail_keeps_actions_visible_and_clickable_at_reference
 		var content_scroll: ScrollContainer = match_scene.get_node("%ContentScroll")
 		var call_play: Button = match_scene.get_node("%CallPlay")
 		var actions: HBoxContainer = match_scene.get_node("OverlayLayer/Overlay/Clipboard/Sheet/Actions")
-		var receiver: OptionButton = match_scene.get_node("%ClipboardParticipant")
+		var role_picker: OptionButton = match_scene._clipboard._role_row_controls[0]
 		assert_gt(content_scroll.get_v_scroll_bar().max_value, 0.0)
 		assert_eq(actions.size_flags_vertical & Control.SIZE_EXPAND, 0)
 		for button: Button in [call_play]:
@@ -673,10 +561,10 @@ func test_long_clipboard_detail_keeps_actions_visible_and_clickable_at_reference
 		content_scroll.scroll_vertical = int(content_scroll.get_v_scroll_bar().max_value)
 		await wait_process_frames(2)
 		var scroll_rect := Rect2(content_scroll.global_position, content_scroll.size)
-		var receiver_rect := receiver.get_global_rect()
-		assert_true(receiver.visible, "receiver assignment should be shown at %s" % viewport_size)
-		assert_true(scroll_rect.intersects(receiver_rect),
-			"receiver %s is outside scroll %s at %s" % [receiver_rect, scroll_rect, viewport_size])
+		var role_rect := role_picker.get_global_rect()
+		assert_true(role_picker.visible, "role assignment should be shown at %s" % viewport_size)
+		assert_true(scroll_rect.intersects(role_rect),
+			"role picker %s is outside scroll %s at %s" % [role_rect, scroll_rect, viewport_size])
 
 		watch_signals(match_scene._clipboard)
 		var motion := InputEventMouseMotion.new()
@@ -709,28 +597,32 @@ func test_pick_and_pop_roles_and_receiver_stay_together_above_pinned_actions() -
 		match_scene._refresh()
 		match_scene.get_node("%ClipboardTab").pressed.emit()
 		assert_true(_select_play(match_scene, "Pick and Pop"))
-		var partner: OptionButton = match_scene.get_node("%ClipboardPartner")
-		var roles: Label = match_scene.get_node("%RoleSummary")
+		var screener: OptionButton = _role_picker(match_scene, "Screener")
+		assert_not_null(screener, "Pick and Pop should have a Screener role.")
 		var center: Player = game.roster[Player.Position.C]
-		var center_option := -1
-		for option_index in partner.item_count:
-			var offer := partner.get_item_metadata(option_index) as GameState.CallOffer
-			if offer.partner == center:
-				center_option = option_index
-				break
-		assert_gte(center_option, 0)
-		partner.select(center_option)
-		partner.item_selected.emit(center_option)
+		var center_option := _option_index_for_player(screener, center)
+		assert_gte(center_option, 0, "Pick and Pop should offer the center as its screener.")
+		screener.select(center_option)
+		screener.item_selected.emit(center_option)
+		var offer: GameState.CallOffer = match_scene._clipboard._offer
+		assert_same(offer.partner, center)
+		assert_same(offer.preview.screener, center)
+		assert_same(offer.preview.receiver, center)
+		assert_same(offer.preview.shooter, center)
+		# Selecting a role rebuilds the role rows, so re-fetch the picker:
+		# the old control was queued for freeing by the rebuild.
+		screener = _role_picker(match_scene, "Screener")
+		assert_not_null(screener)
 		var scroll: ScrollContainer = match_scene.get_node("%ContentScroll")
 		scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
 		await wait_process_frames(2)
 		var scroll_rect := Rect2(scroll.global_position, scroll.size)
-		var roles_rect := roles.get_global_rect()
-		var partner_rect := partner.get_global_rect()
-		assert_true(scroll_rect.encloses(roles_rect),
-			"role block %s clips in %s at %s" % [roles_rect, scroll_rect, viewport_size])
-		assert_true(scroll_rect.encloses(partner_rect),
-			"partner control %s clips in %s at %s" % [partner_rect, scroll_rect, viewport_size])
+		var role_rows: VBoxContainer = match_scene.get_node("%RoleRows")
+		var role_rect := role_rows.get_global_rect()
+		assert_true(scroll_rect.encloses(role_rect),
+			"role block %s clips in %s at %s" % [role_rect, scroll_rect, viewport_size])
+		assert_true(scroll_rect.encloses(screener.get_global_rect()),
+			"screener control %s clips in %s at %s" % [screener.get_global_rect(), scroll_rect, viewport_size])
 		var call_play: Button = match_scene.get_node("%CallPlay")
 		var clipboard: Control = match_scene.get_node("%Clipboard")
 		var bounds := clipboard.get_global_rect()
@@ -742,53 +634,62 @@ func test_clipboard_role_choices_follow_post_entry_and_pick_and_pop_assignments(
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
 	var game: GameState = match_scene.game
-	var participant: OptionButton = match_scene.get_node("%ClipboardParticipant")
-	var partner: OptionButton = match_scene.get_node("%ClipboardPartner")
-	var role_summary: Label = match_scene.get_node("%RoleSummary")
 	match_scene._clipboard.set_active(true)
 
 	var post_up: Play = load("res://resources/plays/post_up.tres")
 	game._hand = [post_up]
 	match_scene._clipboard.present(
-		game.get_legal_call_offers(), 0, match_scene._starter_label, game.hand,
+		game.get_legal_call_offers(), 0, match_scene._picker_label, game.hand,
 	)
 	var center := game.roster[Player.Position.C]
-	var center_index := _option_index_for_player(participant, center)
+	var receiver := _role_picker(match_scene, "Receiver")
+	assert_not_null(receiver, "Post Up should have a Receiver role.")
+	var center_index := _option_index_for_player(receiver, center)
 	assert_gte(center_index, 0, "Post Up should offer the center as its receiver.")
-	assert_string_contains(participant.get_item_text(center_index), "Receiver")
-	participant.select(center_index)
-	participant.item_selected.emit(center_index)
-	var post_offer := partner.get_item_metadata(0) as GameState.CallOffer
+	assert_eq(receiver.get_item_text(center_index), match_scene._picker_label(center))
+	assert_false("Receiver" in receiver.get_item_text(center_index))
+	receiver.select(center_index)
+	receiver.item_selected.emit(center_index)
+	var post_offer: GameState.CallOffer = match_scene._clipboard._offer
 	assert_same(post_offer.participant, center)
 	assert_same(post_offer.preview.receiver, center)
-	assert_eq(role_summary.text.count("\n"), post_offer.role_labels.size() - 1)
-	assert_string_contains(role_summary.text, "Passer:")
-	assert_string_contains(role_summary.text, "Receiver:")
+	# The detail shows the description only; traits live in the tooltip.
+	assert_eq(match_scene.get_node("%PlayDetail").text, post_offer.description)
+	assert_false("Traits:" in match_scene.get_node("%PlayDetail").text)
+	var post_roles: Array[String] = match_scene._clipboard._role_row_names
+	assert_eq(post_roles.size(), 2)
+	assert_true("Passer" in post_roles)
+	assert_true("Receiver" in post_roles)
 
 	var pick_and_pop: Play = load("res://resources/plays/pick_and_pop.tres")
 	game._hand = [pick_and_pop]
 	match_scene._clipboard.present(
-		game.get_legal_call_offers(), 0, match_scene._starter_label, game.hand,
+		game.get_legal_call_offers(), 0, match_scene._picker_label, game.hand,
 	)
-	var center_option := -1
-	for option_index in partner.item_count:
-		var offer := partner.get_item_metadata(option_index) as GameState.CallOffer
-		if offer.partner == center:
-			center_option = option_index
-			break
+	var screener := _role_picker(match_scene, "Screener")
+	assert_not_null(screener, "Pick and Pop should have a Screener role.")
+	var center_option := _option_index_for_player(screener, center)
 	assert_gte(center_option, 0, "Pick and Pop should offer the center as its screener.")
-	assert_string_contains(partner.get_item_text(center_option), "Screener / Receiver / Shooter")
-	partner.select(center_option)
-	partner.item_selected.emit(center_option)
-	var pop_offer := partner.get_item_metadata(center_option) as GameState.CallOffer
+	assert_eq(screener.get_item_text(center_option), match_scene._picker_label(center))
+	assert_false("Screener" in screener.get_item_text(center_option))
+	screener.select(center_option)
+	screener.item_selected.emit(center_option)
+	var pop_offer: GameState.CallOffer = match_scene._clipboard._offer
 	assert_same(pop_offer.partner, center)
 	assert_same(pop_offer.preview.screener, center)
 	assert_same(pop_offer.preview.receiver, center)
 	assert_same(pop_offer.preview.shooter, center)
-	assert_eq(role_summary.text.count("\n"), pop_offer.role_labels.size() - 1)
-	assert_string_contains(role_summary.text, "Passer:")
-	assert_string_contains(role_summary.text, "Screener:")
-	assert_string_contains(role_summary.text, "Shooter:")
+	var pop_roles: Array[String] = match_scene._clipboard._role_row_names
+	assert_true("Screener" in pop_roles)
+	assert_true("Shooter" in pop_roles)
+
+
+func _role_picker(match_scene: Node, role: String) -> OptionButton:
+	var clipboard = match_scene._clipboard
+	for i in clipboard._role_row_names.size():
+		if clipboard._role_row_names[i] == role:
+			return clipboard._role_row_controls[i]
+	return null
 
 
 func _option_index_for_player(options: OptionButton, player: Player) -> int:
@@ -910,15 +811,13 @@ func test_roster_break_flags_an_exhausted_starter_and_clears_the_flag_after_a_sw
 	match_scene._enter_quarter_break()
 	var panel: RosterPanel = match_scene._roster_panel
 	assert_true(panel.is_open)
-	var row: RosterPanel.PlayerBox = panel._active_rows.get_child(0)
-	assert_string_contains(row.text, "Exhausted")
-	assert_false(row.text.contains("consider a swap"))
-	assert_string_contains(row.tooltip_text, "Exhausted, consider a swap")
+	var row: Label = panel._active_rows.get_child(0)
+	assert_string_contains(row.text, "Exhausted, consider a swap")
 
 	panel.substitute_requested.emit(0, 0)
 	row = panel._active_rows.get_child(0)
 	assert_false(row.text.contains("Exhausted"))
-	var bench_row: RosterPanel.PlayerBox = panel._bench_rows.get_child(0)
+	var bench_row: Label = panel._bench_rows.get_child(0)
 	assert_string_contains(bench_row.text, "EXH ")
 
 

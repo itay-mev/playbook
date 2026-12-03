@@ -1,7 +1,10 @@
 class_name RosterRecoveryOverlay
 extends Control
-## In-match roster check. This remains a child of the clipboard so the
-## clipboard's hover grace treats the open modal as part of its surface.
+## In-match roster check. This remains a child of the clipboard so it can
+## reach the match context, but the "Roster" button lives in the
+## bottom-left corner of the viewport, separate from the clipboard.
+## Opening the roster modal closes the clipboard first, so the drawer can
+## never render over the modal.
 
 const Portrait := preload("res://scripts/presentation/roster_recovery_portrait.gd")
 const STAT_GROUPS: Array[Dictionary] = [
@@ -212,12 +215,8 @@ func _fit_to_viewport() -> void:
 		position = -_parent_clipboard.position
 	size = viewport_size
 	if _bench_button != null:
-		var clipboard_tab := _parent_clipboard.get_node_or_null("ClipboardTab") as Control
-		if clipboard_tab != null:
-			var tab_origin := clipboard_tab.get_global_transform_with_canvas().origin
-			_bench_button.position = Vector2(
-				tab_origin.x + clipboard_tab.size.x + 16.0, tab_origin.y - 5.0,
-			)
+		_bench_button.position = Vector2(16.0,
+			viewport_size.y - maxf(_bench_button.size.y, 62.0) - 5.0)
 	if _modal != null:
 		var modal_size := Vector2(minf(viewport_size.x - 32.0, 940.0), minf(viewport_size.y - 152.0, 458.0))
 		modal_size.x = maxf(modal_size.x, 360.0)
@@ -241,7 +240,7 @@ func _open_modal() -> void:
 	_backdrop.show()
 	_modal.show()
 	if _parent_clipboard != null:
-		_parent_clipboard.call("set_external_open_hold", true)
+		_parent_clipboard.call("close_drawer")
 	_close_button.grab_focus()
 
 
@@ -250,8 +249,6 @@ func _close_modal(restore_focus: bool = true) -> void:
 	_modal.hide()
 	_backdrop.hide()
 	set_process_input(false)
-	if _parent_clipboard != null:
-		_parent_clipboard.call("set_external_open_hold", false)
 	if not restore_focus:
 		return
 	if _previous_focus != null and is_instance_valid(_previous_focus) \
