@@ -14,3 +14,4 @@ shot_stat = 0
 tags = Array[StringName]([&"cut"])
 previous_play_tag = &"motion"
 chain_make_bonus = 0.21
+shot_motion = 1
