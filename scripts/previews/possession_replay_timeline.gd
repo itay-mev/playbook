@@ -3,13 +3,14 @@ extends RefCounted
 
 enum Action {
 	DRIBBLE, SCREEN, ROLL, PASS, CATCH, SHOT, REBOUND, HANDOFF, TURNOVER, BUZZER, RESET, EXCHANGE, FOUL,
+	REFEREE_HANDOFF,
 }
 enum Team { HOME, AWAY, UNSPECIFIED }
 enum ShotResult { MISS, MAKE }
 
 const ACTION_NAMES := [
 	"Dribble", "Screen", "Roll", "Pass", "Catch", "Shot", "Rebound", "Handoff", "Turnover", "Buzzer",
-	"Reset", "Exchange", "Foul",
+	"Reset", "Exchange", "Foul", "Referee handoff",
 ]
 const HAND_OFFSET := Vector2(19.0, -15.0)
 
