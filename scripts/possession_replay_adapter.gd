@@ -13,6 +13,9 @@ const DURATIONS := {
 	# The handoff beat also carries the free-throw reset (five on the key,
 	# shooter to the line), so it runs long enough for the reset to read.
 	Action.REFEREE_HANDOFF: 0.95,
+	# A special-play setup beat stays short: the owner walks up, takes the
+	# ball, and the play starts. Short enough to never slow the game down.
+	Action.SPECIAL_SETUP: 0.85,
 }
 
 var teams: Dictionary[StringName, Timeline.Team]:
@@ -46,6 +49,15 @@ func build_beats(
 	for event in events:
 		var owner := player_id(event.side, event.ball_handler)
 		match event.kind:
+			EventKind.SPECIAL_SETUP:
+				# The setup opens the special's sequence: the owner comes to
+				# the ball and takes it before the play resolves (#114).
+				# The scenario is the special's own id, so every special
+				# gets a distinct setup beat.
+				var setup := _beat(event, Action.SPECIAL_SETUP,
+					player_id(event.side, event.actor), destinations_for)
+				setup.setup_scenario = event.play.special_effect if event.play != null else &""
+				beats.append(setup)
 			EventKind.SETUP_RESOLVED:
 				_append_setup(beats, event, owner, destinations_for)
 				holder = owner

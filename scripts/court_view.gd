@@ -130,6 +130,8 @@ func play_replay(
 		match beat.action:
 			Action.REFEREE_HANDOFF:
 				_append_referee_handoff(beat, actor)
+			Action.SPECIAL_SETUP:
+				_append_special_setup(beat, actor)
 			Action.DRIBBLE, Action.SCREEN, Action.ROLL:
 				_append_screen_route(beat, play_id, actor, markers.get(beats[0].actor))
 			Action.PASS:
@@ -183,6 +185,35 @@ func _begin_replay_beat(beat: Timeline.Beat, actor: CourtPlayer) -> void:
 			if _final_rebounder != null:
 				_final_rebounder.z_index = CourtPlayer.FOREGROUND_Z_INDEX
 	beat_started.emit(beat)
+
+
+## The special-play owner comes to the ball and takes it before the play
+## resolves (#114). Each special has its own destination; anything without
+## one walks up to the current ball handler and takes the ball.
+func _append_special_setup(beat: Timeline.Beat, actor: CourtPlayer) -> void:
+	if actor == null:
+		_sequence_tween.tween_interval(beat.duration)
+		return
+	var move_time := beat.duration * 0.7
+	match beat.setup_scenario:
+		&"poster_attempt", &"second_chance":
+			_append_move(actor, DRIVE_FINISH, move_time)
+		&"ice_in_his_veins":
+			_append_move(actor, FREE_THROW_LINE, move_time)
+		&"logo_three":
+			_append_move(actor, Vector2(390.0, 520.0), move_time)
+		&"captains_huddle":
+			_append_move(actor, MIDCOURT, move_time)
+		&"bully_ball":
+			_append_move(actor, POST_BLOCK, move_time)
+		_:
+			var handler := ball.handler
+			if handler != null and handler != actor:
+				_sequence_tween.tween_property(actor, "position", handler.position, move_time)
+			else:
+				_sequence_tween.tween_interval(move_time)
+	_sequence_tween.tween_callback(ball.attach_to.bind(actor))
+	_sequence_tween.tween_interval(beat.duration * 0.3)
 
 
 func _append_screen_route(

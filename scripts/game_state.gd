@@ -7,6 +7,9 @@ enum EventKind {
 	CALL_ACCEPTED, SETUP_RESOLVED, SHOT_MADE, SHOT_MISSED, REBOUND, TURNOVER,
 	FOUL, FREE_THROW_MADE, FREE_THROW_MISSED,
 	POSSESSION_ENDED, POSSESSION_STARTED, BUZZER,
+	## A special play opens with its own setup beat before it resolves (#114).
+	## Appended last so existing event values keep their meaning.
+	SPECIAL_SETUP,
 }
 enum EndReason {
 	NONE, MADE_SHOT, DEFENSIVE_REBOUND, FORCED_TURNOVER, NO_LEGAL_CALL, COACH_ENDED, AI_CALL_LIMIT,
@@ -1560,6 +1563,7 @@ func _resolve_context(
 	if defender != null:
 		_record_participation(defender, context, _conditions_for(_other_side())[defender])
 	_accept_call(context, events)
+	_emit_special_setup(events, context, force_shooting_foul)
 	if play.special_effect == &"captains_huddle":
 		_captains_huddle_used[context.handler] = true
 	if play.special_effect == &"instant_offense":
@@ -1784,6 +1788,48 @@ func _replace_after_foul(player: Player) -> void:
 				break
 	if bench_index >= 0:
 		exchange_roster_players(starter_index, bench_index)
+
+
+## A special play opens with a short setup beat: the player who owns the
+## special comes to the ball and takes it before the play resolves (#114).
+## The setup is emitted right after CALL_ACCEPTED, so it precedes the play's
+## setup, shot, or free-throw events. A forced shooting foul replaces the
+## called shot with a free-throw trip, so its setup shows the fouling
+## defender (the Hard Foul reaction) instead of the called play's owner.
+## Audible has no on-court resolution and Intimidator is a passive, so
+## neither gets a setup beat.
+func _emit_special_setup(
+	events: Array[PossessionEvent], context: PlayContext, force_shooting_foul: bool,
+) -> void:
+	var setup_play := context.play
+	var owner: Player = null
+	if force_shooting_foul:
+		setup_play = SpecialPlayCatalog.find_play(&"hard_foul")
+		owner = context.defender
+	elif context.play.special_effect.is_empty() or context.play.special_mode != "card":
+		return
+	else:
+		owner = _special_setup_owner(context, context.play)
+	if setup_play == null or owner == null:
+		return
+	var setup := _add_play_event(events, EventKind.SPECIAL_SETUP, context)
+	setup.play = setup_play
+	setup.play_id = setup_play.id
+	setup.actor = owner
+
+
+## The player who owns a special is the trait holder named by the play's
+## unlock ids. Logo Three has no trait unlock, so its shooter owns it.
+func _special_setup_owner(context: PlayContext, play: Play) -> Player:
+	for unlock_id: StringName in play.trait_unlock_ids:
+		for player: Player in _conditions_for(_active_side):
+			if player != null and player.has_trait(unlock_id):
+				return player
+	if context.shooter != null:
+		return context.shooter
+	if context.actor != null:
+		return context.actor
+	return context.handler
 
 
 func _accept_call(context: PlayContext, events: Array[PossessionEvent]) -> void:

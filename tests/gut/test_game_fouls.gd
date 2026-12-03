@@ -73,7 +73,12 @@ func test_two_and_three_shot_trips_use_only_the_final_miss_for_rebound() -> void
 		assert_eq(throws.size(), points)
 		assert_eq(throws[-1].attempt_count, points)
 		assert_eq(throws[-1].attempt_number, points)
-		assert_eq(outcome.events[1].kind, GameState.EventKind.FOUL)
+		# The Hard Foul setup beat (#114) opens the trip: the defender steps
+		# in before the foul and the free throws.
+		assert_eq(outcome.events[1].kind, GameState.EventKind.SPECIAL_SETUP)
+		assert_eq(outcome.events[1].play_id, &"hard_foul")
+		assert_eq(outcome.events[1].actor, defender)
+		assert_eq(outcome.events[2].kind, GameState.EventKind.FOUL)
 		assert_eq(game.get_player_personal_fouls(defender), 1)
 		assert_eq(game._remaining_possessions, before_remaining - 1)
 		assert_eq(outcome.events[0].call_cost, shot.call_cost)
@@ -125,7 +130,10 @@ func test_forced_foul_hook_does_not_change_preview_or_call_accounting() -> void:
 	assert_eq(preview.reason, PlayContext.IllegalReason.NONE)
 	assert_eq(outcome.events[0].call_cost, shot.call_cost)
 	assert_eq(game.play_calls, GameState.CALLS_PER_POSSESSION)
-	assert_eq(outcome.events[1].kind, GameState.EventKind.FOUL)
+	# The Hard Foul setup beat (#114) opens the trip before the foul.
+	assert_eq(outcome.events[1].kind, GameState.EventKind.SPECIAL_SETUP)
+	assert_eq(outcome.events[1].play_id, &"hard_foul")
+	assert_eq(outcome.events[2].kind, GameState.EventKind.FOUL)
 
 
 func test_instant_offense_three_point_variant_foul_awards_three_throws() -> void:
