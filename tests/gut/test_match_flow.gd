@@ -497,6 +497,8 @@ func test_legacy_away_shot_switches_to_the_actual_shooter_and_lands_a_zero_point
 	away_cards.plays = [play]
 	initial.roster[Player.Position.SG].ability = RimProtector.new()
 	var game := GameState.new(initial.roster, Deck.new(), 1, 7, away_cards, initial.opponent_roster, false)
+	# A tied game goes to overtime (#134), so lead before the away shot.
+	game.player_score = 2
 	game._next_opponent_shooter = Player.Position.SG
 	_main.game = game
 	_main._refresh()
@@ -525,7 +527,7 @@ func test_legacy_away_shot_switches_to_the_actual_shooter_and_lands_a_zero_point
 	assert_eq(landings[0].shot_result, Timeline.ShotResult.MAKE)
 	assert_eq(landings[0].points, 0)
 	assert_almost_eq(_court.to_local(_court.ball.global_position), CourtView.HOOP, Vector2(0.01, 0.01))
-	assert_eq(_score.text, "You 0  –  0 Opponent")
+	assert_eq(_score.text, "You 2  –  0 Opponent")
 	assert_string_contains(_feedback.text, "Opponent SG #11 made One Point Fixture for 0 points")
 	_finish_animation()
 	assert_null(_court.ball.handler)
@@ -664,8 +666,8 @@ func test_heat_locked_card_stays_in_hand_and_shows_its_reason() -> void:
 	assert_eq(game.play_calls, 3)
 
 
-func test_the_buzzer_labels_wins_losses_and_ties() -> void:
-	for expected in [[3, "You won"], [1, "You lost"], [2, "Tie game"]]:
+func test_the_buzzer_labels_wins_losses_and_overtime() -> void:
+	for expected in [[3, "You won"], [1, "You lost"]]:
 		# An empty deck lets the final possession end without changing either score.
 		var fixture := GameState.new([], Deck.new(), 1, 0, null, [Player.new()], false)
 		fixture.player_score = expected[0]
@@ -676,6 +678,28 @@ func test_the_buzzer_labels_wins_losses_and_ties() -> void:
 		assert_true(fixture.is_final)
 		assert_eq(_main.get_node("%ResultTitle").text, expected[1])
 		_press("%Restart")
+
+	# A tied game goes to overtime instead of showing "Tie game" (#134).
+	var tied := GameState.new([], Deck.new(), 1, 0, null, [Player.new()], false)
+	tied.player_score = 2
+	tied.opponent_score = 2
+	_main.game = tied
+	_press("%EndPossession")
+	_finish_animation()
+	assert_false(tied.is_final)
+	assert_true(tied.is_overtime)
+	assert_eq(tied.overtime_number, 1)
+	assert_eq(tied.period_label, "OT1")
+	# Take the lead in OT1 and finish it out.
+	tied.player_score = 3
+	var guard := 0
+	while not tied.is_final and guard < 10:
+		_press("%EndPossession")
+		_finish_animation()
+		guard += 1
+	assert_true(tied.is_final)
+	assert_eq(_main.get_node("%ResultTitle").text, "You won in OT1")
+	_press("%Restart")
 
 
 func _press(path: String) -> void:

@@ -285,9 +285,14 @@ func _capture_score() -> void:
 
 
 func _show_possession(quarter: int, quarter_possession_number: int, side: int) -> void:
-	_possession.text = "Q%d of %d · Possession %d of %d" % [
-		quarter, game.quarter_count, quarter_possession_number, game.possessions_per_side_per_quarter,
-	]
+	if quarter > game.quarter_count:
+		_possession.text = "%s · Possession %d of %d" % [
+			game.period_label_for(quarter), quarter_possession_number, game.possessions_in_period(quarter),
+		]
+	else:
+		_possession.text = "Q%d of %d · Possession %d of %d" % [
+			quarter, game.quarter_count, quarter_possession_number, game.possessions_per_side_per_quarter,
+		]
 	if side == GameState.Side.OPPONENT and not game.is_final:
 		_possession.text += " · Opponent"
 
@@ -297,10 +302,15 @@ func _update_score(player_score: int, opponent_score: int) -> void:
 
 
 func _show_final_result() -> void:
-	if game.player_score > game.opponent_score:
-		_result_title.text = "You won"
-	elif game.player_score < game.opponent_score:
-		_result_title.text = "You lost"
-	else:
+	if game.player_score == game.opponent_score:
 		_result_title.text = "Tie game"
+	elif game.overtime_number > 0:
+		if game.player_score > game.opponent_score:
+			_result_title.text = "You won in OT%d" % game.overtime_number
+		else:
+			_result_title.text = "You lost in OT%d" % game.overtime_number
+	elif game.player_score > game.opponent_score:
+		_result_title.text = "You won"
+	else:
+		_result_title.text = "You lost"
 	_restart.grab_focus()

@@ -709,6 +709,8 @@ func test_offers_filter_unaffordable_cards_and_respect_no_legal_call_and_opponen
 	assert_false(manual.hand.is_empty())
 	assert_true(manual.get_legal_call_offers().is_empty())
 	assert_eq(manual.resolve_offer(home_offer).result, GameState.PlayResult.ILLEGAL)
+	# A tied game goes to overtime (#134), so lead before the final possession.
+	manual.player_score = 2
 	manual.resolve_end_possession()
 	assert_true(manual.is_final)
 	assert_true(manual.get_legal_call_offers().is_empty())

@@ -110,6 +110,8 @@ func test_lockdown_turnover_uses_the_next_scheduled_possession_and_cannot_extend
 
 	var final_game := GameState.new([defender], _deck([own_shot]), 1, seed, _deck([shot]))
 	final_game.end_possession()
+	# A tied game goes to overtime (#134), so lead before the final steal.
+	final_game.player_score = 2
 	assert_eq(final_game.call_play(0, null, null, defender), GameState.PlayResult.TURNOVER)
 	assert_true(final_game.is_final)
 	assert_eq(final_game.play_calls, 0)

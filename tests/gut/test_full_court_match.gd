@@ -128,6 +128,10 @@ func test_playback_stops_at_each_quarter_break_until_the_roster_panel_continues(
 	var court: CourtView = match_scene.get_node("%Court")
 	var panel: RosterPanel = match_scene._roster_panel
 
+	# A tied game goes to overtime (#134), so give the home team a lead up front
+	# to keep this quarter-break test inside regulation.
+	game.player_score = 2
+
 	for completed_quarter: int in range(1, game.quarter_count + 1):
 		for _possession: int in game.possessions_per_side_per_quarter:
 			_force_no_legal_player_calls(match_scene)
@@ -560,8 +564,11 @@ func test_named_buzzer_rebounder_draws_over_people_at_the_same_spot() -> void:
 	drive.make_chance = 0.0
 	var away_deck := Deck.new()
 	away_deck.plays = [drive]
-	match_scene.game = GameState.new(original.roster, Deck.new(), 1, 0,
+	var buzzer_game := GameState.new(original.roster, Deck.new(), 1, 0,
 		away_deck, original.opponent_roster, false)
+	# A tied game goes to overtime (#134), so lead before the final possession.
+	buzzer_game.player_score = 2
+	match_scene.game = buzzer_game
 	match_scene._bind_replay_rosters()
 
 	_force_no_legal_player_calls(match_scene)

@@ -344,8 +344,8 @@ func _show_possession(quarter: int, quarter_possession_number: int, side: int) -
 	if game.is_final and not _playback_locked:
 		_possession.text = "FINAL"
 		return
-	_possession.text = "Q%d  ·  %s ball  ·  %d/%d" % [
-		quarter, _side_name(side), quarter_possession_number, game.possessions_per_side_per_quarter,
+	_possession.text = "%s  ·  %s ball  ·  %d/%d" % [
+		game.period_label_for(quarter), _side_name(side), quarter_possession_number, game.possessions_in_period(quarter),
 	]
 
 
@@ -380,6 +380,11 @@ func _update_score(player_score: int, opponent_score: int) -> void:
 func _show_final_result() -> void:
 	if game.player_score == game.opponent_score:
 		_result_title.text = "Tie game"
+	elif game.overtime_number > 0:
+		if game.player_score > game.opponent_score:
+			_result_title.text = "Home wins in OT%d" % game.overtime_number
+		else:
+			_result_title.text = "Away wins in OT%d" % game.overtime_number
 	else:
 		_result_title.text = "Home wins" if game.player_score > game.opponent_score else "Away wins"
 	_restart.grab_focus()

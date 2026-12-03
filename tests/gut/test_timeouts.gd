@@ -55,6 +55,8 @@ func test_timeout_is_unavailable_once_the_match_is_final() -> void:
 	var game := GameState.new(
 		initial.roster, Deck.new(), 1, 0, null, initial.opponent_roster, false, 1, [],
 	)
+	# A tied game goes to overtime (#134), so lead before the final possessions.
+	game.player_score = 2
 	game.resolve_end_possession()
 	game.resolve_end_possession()
 	assert_true(game.is_final)

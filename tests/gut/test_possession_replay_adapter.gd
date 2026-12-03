@@ -225,6 +225,8 @@ func test_buzzer_clears_last_named_board_and_restart_replays_it() -> void:
 	var game := _game([], [_shot(0.0)], 1)
 	var adapter := PossessionReplayAdapter.new(game.roster, game.opponent_roster)
 	var first := _home_id(adapter, _guard)
+	# A tied game goes to overtime (#134), so lead before the final possession.
+	game.player_score = 2
 	var events := game.resolve_end_possession()
 	assert_true(game.is_final)
 	var replay := _replay(adapter, events, first)
