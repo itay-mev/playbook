@@ -161,6 +161,8 @@ func test_defensive_boards_advance_the_loop_once_and_finish_at_the_buzzer() -> v
 	assert_eq(_opponent_plays_called(game), 1)
 	assert_false(game.is_final)
 
+	# A tied game goes to overtime (#134), so lead before the final call.
+	game.player_score = 2
 	var final_outcome := game.resolve_call(0)
 	assert_eq(final_outcome.result, GameState.PlayResult.MISS)
 	assert_eq(final_outcome.events.back().kind, GameState.EventKind.BUZZER)

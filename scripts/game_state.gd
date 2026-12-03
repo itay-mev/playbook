@@ -17,6 +17,9 @@ const MatchSituation := preload("res://scripts/match_context.gd")
 const HAND_SIZE: int = 5
 const CALLS_PER_POSSESSION: int = 3
 const DEFAULT_POSSESSIONS_PER_SIDE: int = 8
+## Overtime quarters are shortened: 3 possessions per side, repeated until
+## someone leads (issue #134).
+const OVERTIME_POSSESSIONS_PER_SIDE: int = 3
 const MAX_OPPONENT_PLAYS: int = 2
 const STAT_NEUTRAL: int = PlayerStats.NEUTRAL
 ## Linear from 0% at neutral (50) to 70% at 99; a 30% floor keeps elite players
@@ -152,7 +155,7 @@ var play_calls: int:
 		return _play_calls
 var possessions_per_side: int:
 	get:
-		return quarter_count * possessions_per_side_per_quarter
+		return _quarter_count * possessions_per_side_per_quarter + _overtime_count * OVERTIME_POSSESSIONS_PER_SIDE
 var quarter_count: int:
 	get:
 		return _quarter_count
@@ -165,10 +168,44 @@ var possession_number: int:
 		return mini(possessions_per_side - rounds_left + 1, possessions_per_side)
 var quarter: int:
 	get:
-		return ceili(float(possession_number) / possessions_per_side_per_quarter)
+		var regulation_possessions := _quarter_count * possessions_per_side_per_quarter
+		if possession_number <= regulation_possessions:
+			return ceili(float(possession_number) / possessions_per_side_per_quarter)
+		return _quarter_count + ceili(float(possession_number - regulation_possessions) / OVERTIME_POSSESSIONS_PER_SIDE)
 var quarter_possession_number: int:
 	get:
-		return (possession_number - 1) % possessions_per_side_per_quarter + 1
+		var regulation_possessions := _quarter_count * possessions_per_side_per_quarter
+		if possession_number <= regulation_possessions:
+			return (possession_number - 1) % possessions_per_side_per_quarter + 1
+		return (possession_number - regulation_possessions - 1) % OVERTIME_POSSESSIONS_PER_SIDE + 1
+## Overtime quarters are numbered past regulation (Q5 = OT1, Q6 = OT2, ...).
+var is_overtime: bool:
+	get:
+		return quarter > _quarter_count
+var overtime_number: int:
+	get:
+		return maxi(quarter - _quarter_count, 0)
+## "Q1".."Q4" in regulation, "OT1", "OT2", ... once overtime starts.
+var period_label: String:
+	get:
+		return period_label_for(quarter)
+## Possessions per side in the current period: 3 in overtime, the scheduled
+## count in regulation.
+var possessions_in_current_period: int:
+	get:
+		return possessions_in_period(quarter)
+
+
+func period_label_for(quarter_number: int) -> String:
+	if quarter_number > _quarter_count:
+		return "OT%d" % (quarter_number - _quarter_count)
+	return "Q%d" % quarter_number
+
+
+func possessions_in_period(quarter_number: int) -> int:
+	if quarter_number > _quarter_count:
+		return OVERTIME_POSSESSIONS_PER_SIDE
+	return _possessions_per_side_per_quarter
 var is_final: bool:
 	get:
 		return _is_final
@@ -185,6 +222,7 @@ var _previous_play: Play
 var _possession_last_passer: Player
 var _possession_last_pass_receiver: Player
 var _quarter_count: int
+var _overtime_count: int = 0
 var _possessions_per_side_per_quarter: int
 var _remaining_possessions: int
 var _rng := RandomNumberGenerator.new()
@@ -345,6 +383,8 @@ func recover_active_exhaustion(amount: int = 1) -> void:
 
 ## One timeout per quarter, use it or lose it. Usage is keyed to the current
 ## quarter, so an unused timeout never carries over to the next quarter.
+## Overtime quarters are numbered past regulation (Q5, Q6, ...), so each OT
+## quarter grants a fresh timeout exactly like a regulation quarter (#134).
 func timeouts_remaining() -> int:
 	return 0 if _timeout_used_quarter == quarter else 1
 
@@ -2276,6 +2316,15 @@ func _add_play_event(
 	return event
 
 
+## Begin a shortened overtime quarter (3 possessions per side) when regulation
+## — or the previous overtime quarter — ends tied. Repeats until someone leads.
+## Team fouls reset for the new period, as they do at any quarter change.
+func _start_overtime() -> void:
+	_overtime_count += 1
+	_remaining_possessions = OVERTIME_POSSESSIONS_PER_SIDE * 2
+	_team_fouls = [0, 0]
+
+
 func _finish_possession(
 	events: Array[PossessionEvent], reason: EndReason, next_handler: Player = null,
 ) -> void:
@@ -2304,9 +2353,12 @@ func _finish_possession(
 	if not at_quarter_break:
 		recover_bench_exhaustion()
 	if _remaining_possessions == 0:
-		_is_final = true
-		_add_event(events, EventKind.BUZZER, _active_side).reason = reason
-		return
+		if player_score == opponent_score:
+			_start_overtime()
+		else:
+			_is_final = true
+			_add_event(events, EventKind.BUZZER, _active_side).reason = reason
+			return
 
 	_active_side = _other_side()
 	var in_transition := reason in [EndReason.DEFENSIVE_REBOUND, EndReason.FORCED_TURNOVER]

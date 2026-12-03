@@ -138,6 +138,9 @@ func test_buzzer_finalizes_the_last_shot_without_starting_another_possession() -
 		assert_eq(game.active_side, sides[index])
 		var outcome := game.resolve_call(0)
 		assert_eq(outcome.result, GameState.PlayResult.MAKE)
+		# A tied game goes to overtime (#134), so break the tie before the last shot.
+		if index == 2:
+			game.player_score = 6
 		var last := outcome.events.back() as GameState.PossessionEvent
 		assert_eq(last.kind, (
 			GameState.EventKind.BUZZER if index == 3 else GameState.EventKind.POSSESSION_STARTED
@@ -151,7 +154,7 @@ func test_buzzer_finalizes_the_last_shot_without_starting_another_possession() -
 	assert_eq(game.resolve_end_possession(), [])
 	game.player_score = 99
 	game.opponent_score = 99
-	assert_eq(game.player_score, 4)
+	assert_eq(game.player_score, 6)
 	assert_eq(game.opponent_score, 4)
 
 
@@ -174,6 +177,8 @@ func test_unaffordable_hand_relinquishes_without_a_final_shot_or_refill() -> voi
 	assert_eq(game.active_side, GameState.Side.OPPONENT)
 	assert_eq(game.hand, [])
 	assert_eq(game._rng.state, rng_before)
+	# A tied game goes to overtime (#134), so lead before the final possession.
+	game.player_score = 2
 	var final_events := game.resolve_end_possession()
 	assert_eq(final_events[0].reason, GameState.EndReason.NO_LEGAL_CALL)
 	assert_eq(final_events.back().kind, GameState.EventKind.BUZZER)
@@ -182,6 +187,8 @@ func test_unaffordable_hand_relinquishes_without_a_final_shot_or_refill() -> voi
 
 func test_default_game_gives_eight_possessions_to_each_side() -> void:
 	var game := GameState.new([], _deck([]))
+	# A tied game goes to overtime (#134), so lead up front.
+	game.player_score = 2
 	for round_number in range(8):
 		assert_false(game.is_final)
 		assert_eq(game.active_side, GameState.Side.PLAYER)
