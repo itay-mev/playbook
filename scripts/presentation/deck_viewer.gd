@@ -6,13 +6,7 @@ extends Control
 ## Deep Ember accent for the primary action, no blue chrome. Click-only,
 ## opaque, dismiss by click-off or Esc.
 
-const PAPER := Color("#f5ead2")
-const PAPER_DEEP := Color("#efe2c4")
-const INK := Color("#191411")
-const ACCENT := Color("#d9481c")
-const ACCENT_HOVER := Color("#e85a2e")
-const HEAT := Color("#f0a052")
-const BACKDROP := Color(0.035, 0.029, 0.038, 0.68)
+# Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
 
 var _deck: Array[Play] = []
 var _open := false
@@ -81,7 +75,7 @@ func _input(event: InputEvent) -> void:
 func _make_backdrop() -> void:
 	_backdrop = ColorRect.new()
 	_backdrop.name = "DeckBackdrop"
-	_backdrop.color = BACKDROP
+	_backdrop.color = PlaybookTheme.BACKDROP
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_backdrop.gui_input.connect(_on_backdrop_gui_input)
@@ -103,19 +97,19 @@ func _make_modal() -> void:
 	_title = Label.new()
 	_title.name = "DeckTitle"
 	_title.text = "PLAYBOOK"
-	_title.add_theme_font_size_override("font_size", 20)
-	_title.add_theme_color_override("font_color", INK)
+	_title.add_theme_font_size_override("font_size", PlaybookTheme.FONT_HEADING)
+	_title.add_theme_color_override("font_color", PlaybookTheme.INK)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(_title)
 	_close_button = Button.new()
 	_close_button.name = "DeckClose"
 	_close_button.text = "Close"
 	_close_button.focus_mode = Control.FOCUS_ALL
-	_close_button.add_theme_font_size_override("font_size", 14)
+	_close_button.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
 	_close_button.add_theme_color_override("font_color", Color.WHITE)
-	_close_button.add_theme_stylebox_override("normal", _accent_box(ACCENT))
-	_close_button.add_theme_stylebox_override("hover", _accent_box(ACCENT_HOVER))
-	_close_button.add_theme_stylebox_override("pressed", _accent_box(ACCENT.darkened(0.11)))
+	_close_button.add_theme_stylebox_override("normal", _accent_box(PlaybookTheme.ACCENT))
+	_close_button.add_theme_stylebox_override("hover", _accent_box(PlaybookTheme.ACCENT_HOVER))
+	_close_button.add_theme_stylebox_override("pressed", _accent_box(PlaybookTheme.ACCENT.darkened(0.11)))
 	_close_button.pressed.connect(close_deck)
 	heading.add_child(_close_button)
 	var rows_scroll := ScrollContainer.new()
@@ -133,10 +127,10 @@ func _make_modal() -> void:
 
 func _modal_box() -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
-	box.bg_color = PAPER
-	box.border_color = INK
-	box.set_border_width_all(3)
-	box.set_corner_radius_all(8)
+	box.bg_color = PlaybookTheme.PAPER
+	box.border_color = PlaybookTheme.INK
+	box.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
+	box.set_corner_radius_all(PlaybookTheme.CORNER_MODAL)
 	box.content_margin_left = 14
 	box.content_margin_top = 12
 	box.content_margin_right = 14
@@ -146,10 +140,10 @@ func _modal_box() -> StyleBoxFlat:
 
 func _row_box() -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
-	box.bg_color = PAPER_DEEP
-	box.border_color = INK
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(6)
+	box.bg_color = PlaybookTheme.PAPER_DEEP
+	box.border_color = PlaybookTheme.INK
+	box.set_border_width_all(PlaybookTheme.OUTLINE_MEDIUM)
+	box.set_corner_radius_all(PlaybookTheme.CORNER_CARD)
 	box.content_margin_left = 10
 	box.content_margin_top = 6
 	box.content_margin_right = 10
@@ -160,9 +154,9 @@ func _row_box() -> StyleBoxFlat:
 func _accent_box(fill: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = fill
-	box.border_color = INK
-	box.set_border_width_all(3)
-	box.set_corner_radius_all(6)
+	box.border_color = PlaybookTheme.INK
+	box.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
+	box.set_corner_radius_all(PlaybookTheme.CORNER_CARD)
 	box.content_margin_left = 16
 	box.content_margin_right = 16
 	box.content_margin_top = 6
@@ -192,8 +186,8 @@ func _refresh_rows() -> void:
 		var empty := Label.new()
 		empty.name = "DeckEmpty"
 		empty.text = "No plays in the playbook yet."
-		empty.add_theme_color_override("font_color", INK)
-		empty.add_theme_font_size_override("font_size", 14)
+		empty.add_theme_color_override("font_color", PlaybookTheme.INK)
+		empty.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
 		_rows.add_child(empty)
 		return
 	for play: Play in _deck:
@@ -215,8 +209,8 @@ func _make_row(play: Play) -> PanelContainer:
 	var name_label := Label.new()
 	name_label.name = "DeckRowName"
 	name_label.text = play.display_name if not play.display_name.is_empty() else "Unnamed play"
-	name_label.add_theme_font_size_override("font_size", 14)
-	name_label.add_theme_color_override("font_color", INK)
+	name_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
+	name_label.add_theme_color_override("font_color", PlaybookTheme.INK)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(name_label)
 	var meta := Label.new()
@@ -225,22 +219,22 @@ func _make_row(play: Play) -> PanelContainer:
 		play.call_cost, "CALL" if play.call_cost == 1 else "CALLS",
 		play.points, "PT" if play.points == 1 else "PTS",
 	]
-	meta.add_theme_font_size_override("font_size", 12)
-	meta.add_theme_color_override("font_color", INK)
+	meta.add_theme_font_size_override("font_size", PlaybookTheme.FONT_META)
+	meta.add_theme_color_override("font_color", PlaybookTheme.INK)
 	top.add_child(meta)
 	if play.is_heat_check:
 		var tag := Label.new()
 		tag.name = "DeckRowTag"
 		tag.text = "HEAT CHECK"
-		tag.add_theme_font_size_override("font_size", 11)
-		tag.add_theme_color_override("font_color", HEAT)
+		tag.add_theme_font_size_override("font_size", PlaybookTheme.FONT_CAPTION)
+		tag.add_theme_color_override("font_color", PlaybookTheme.HEAT)
 		top.add_child(tag)
 	var effect := Label.new()
 	effect.name = "DeckRowEffect"
 	effect.text = play.description if not play.description.is_empty() else "—"
 	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	effect.add_theme_font_size_override("font_size", 12)
-	effect.add_theme_color_override("font_color", INK)
+	effect.add_theme_font_size_override("font_size", PlaybookTheme.FONT_META)
+	effect.add_theme_color_override("font_color", PlaybookTheme.INK)
 	row.add_child(effect)
 	return card
 

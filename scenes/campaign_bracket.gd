@@ -3,12 +3,7 @@ extends Control
 signal encounter_selected(round_index: int)
 signal back_requested
 
-const BG := Color("#17191b")
-const INK := Color("#f4e8d5")
-const MUTED := Color("#b9aaaa")
-const ACCENT := Color("#ef987d")
-const PANEL := Color("#242528")
-const LINE := Color("#494446")
+# Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
 const CARD_HEIGHT := 48.0
 
 var run: CampaignRun
@@ -32,7 +27,7 @@ func _ready() -> void:
 
 func _build() -> void:
 	var background := ColorRect.new()
-	background.color = BG
+	background.color = PlaybookTheme.ARENA
 	background.show_behind_parent = true
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -72,7 +67,7 @@ func _build() -> void:
 		heading.text = labels[round_index]
 		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		heading.add_theme_font_size_override("font_size", 13)
-		heading.add_theme_color_override("font_color", ACCENT)
+		heading.add_theme_color_override("font_color", PlaybookTheme.ACCENT)
 		column.add_child(heading)
 		var area := Control.new()
 		area.name = "MatchArea%d" % round_index
@@ -99,7 +94,7 @@ func _build() -> void:
 	root.add_child(bottom)
 	_status = Label.new()
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_status.add_theme_color_override("font_color", MUTED)
+	_status.add_theme_color_override("font_color", PlaybookTheme.ARENA_MUTED)
 	bottom.add_child(_status)
 	_continue = Button.new()
 	_continue.text = "Continue to Match"
@@ -198,7 +193,7 @@ func _draw() -> void:
 			var second_point: Vector2 = _local_point(Vector2(second_rect.end.x, second_rect.get_center().y))
 			var target_point: Vector2 = _local_point(Vector2(target_rect.position.x, target_rect.get_center().y))
 			var joint_x := (first_point.x + target_point.x) * 0.5
-			var color := ACCENT if target_index == 0 and run.current_round > round_index else LINE
+			var color := PlaybookTheme.ACCENT if target_index == 0 and run.current_round > round_index else PlaybookTheme.ARENA_LINE
 			draw_line(first_point, Vector2(joint_x, first_point.y), color, 2.0, true)
 			draw_line(second_point, Vector2(joint_x, second_point.y), color, 2.0, true)
 			draw_line(Vector2(joint_x, first_point.y), Vector2(joint_x, second_point.y), color, 2.0, true)

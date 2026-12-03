@@ -7,12 +7,7 @@ signal exit_requested
 
 const Preferences := preload("res://scripts/coach_preferences.gd")
 
-const INK := Color("#f4e8d5")
-const MUTED := Color("#b9aaaa")
-const ACCENT := Color("#ef987d")
-const LINE := Color("#554544")
-const PANEL := Color("#252123")
-const HOVER := Color("#3b3031")
+# Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
 
 ## Shared with the title screen so display edits made mid-match survive the return home.
 var preferences: CoachPreferences
@@ -159,35 +154,35 @@ func _ensure_preferences() -> CoachPreferences:
 
 func _make_theme() -> Theme:
 	var overlay_theme := Theme.new()
-	overlay_theme.default_font_size = 20
-	overlay_theme.set_color("font_color", "Label", INK)
+	overlay_theme.default_font_size = PlaybookTheme.FONT_HEADING
+	overlay_theme.set_color("font_color", "Label", PlaybookTheme.TEXT_ON_DARK)
 	_add_button_theme(overlay_theme, "Button")
 	_add_button_theme(overlay_theme, "OptionButton")
 	_add_button_theme(overlay_theme, "CheckButton")
 	overlay_theme.set_type_variation("PrimaryButton", "Button")
-	_add_button_theme(overlay_theme, "PrimaryButton", ACCENT, Color("#161719"), ACCENT, Color("#ffad91"))
-	overlay_theme.set_stylebox("panel", "PopupMenu", _box(PANEL, LINE))
-	overlay_theme.set_stylebox("hover", "PopupMenu", _box(HOVER, ACCENT))
-	overlay_theme.set_color("font_color", "PopupMenu", INK)
+	_add_button_theme(overlay_theme, "PrimaryButton", PlaybookTheme.ACCENT, PlaybookTheme.ARENA, PlaybookTheme.ACCENT, PlaybookTheme.ACCENT_HOVER)
+	overlay_theme.set_stylebox("panel", "PopupMenu", _box(PlaybookTheme.ARENA_PANEL, PlaybookTheme.ARENA_LINE))
+	overlay_theme.set_stylebox("hover", "PopupMenu", _box(PlaybookTheme.ARENA_HOVER, PlaybookTheme.ACCENT))
+	overlay_theme.set_color("font_color", "PopupMenu", PlaybookTheme.TEXT_ON_DARK)
 	overlay_theme.set_constant("v_separation", "PopupMenu", 15)
 	return overlay_theme
 
 
 func _add_button_theme(
-	output: Theme, type: String, fill := PANEL, text := INK,
-	border := LINE, hover := HOVER,
+	output: Theme, type: String, fill := PlaybookTheme.ARENA_PANEL, text := PlaybookTheme.TEXT_ON_DARK,
+	border := PlaybookTheme.ARENA_LINE, hover := PlaybookTheme.ARENA_HOVER,
 ) -> void:
 	for key: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
 		output.set_color(key, type, text)
-	output.set_color("font_disabled_color", type, MUTED)
+	output.set_color("font_disabled_color", type, PlaybookTheme.ARENA_MUTED)
 	output.set_stylebox("normal", type, _box(fill, border))
-	output.set_stylebox("hover", type, _box(hover, ACCENT))
+	output.set_stylebox("hover", type, _box(hover, PlaybookTheme.ACCENT))
 	output.set_stylebox("pressed", type, _box(fill.darkened(0.11), border))
-	output.set_stylebox("disabled", type, _box(PANEL, LINE))
-	output.set_stylebox("focus", type, _box(Color.TRANSPARENT, INK, 2))
+	output.set_stylebox("disabled", type, _box(PlaybookTheme.ARENA_PANEL, PlaybookTheme.ARENA_LINE))
+	output.set_stylebox("focus", type, _box(Color.TRANSPARENT, PlaybookTheme.TEXT_ON_DARK, PlaybookTheme.OUTLINE_MEDIUM))
 
 
-func _box(fill: Color, border: Color, stroke := 1) -> StyleBoxFlat:
+func _box(fill: Color, border: Color, stroke := PlaybookTheme.OUTLINE_FINE) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = fill
 	style.border_color = border

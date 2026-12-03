@@ -3,9 +3,9 @@ extends GutTest
 const DeckViewerScript := preload("res://scripts/presentation/deck_viewer.gd")
 const Match := preload("res://scenes/full_court_match.tscn")
 
-const PAPER := Color("#f5ead2")
-const INK := Color("#191411")
-const ACCENT := Color("#d9481c")
+const PAPER := PlaybookTheme.PAPER
+const INK := PlaybookTheme.INK
+const ACCENT := PlaybookTheme.ACCENT
 
 
 func test_viewer_lists_every_play_with_cost_points_and_effect() -> void:
