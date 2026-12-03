@@ -50,6 +50,25 @@ func test_seed_repeats_randomized_position_order_candidates_and_looks() -> void:
 	assert_has(DraftScript.STAT_GROUPS[2][1], 18)
 
 
+func test_seeded_draft_offers_unique_first_and_full_names() -> void:
+	assert_gte(Run.FIRST_NAMES.size(), 64, "The first-name catalog has at least 64 entries")
+	assert_gte(Run.LAST_NAMES.size(), 64, "The last-name catalog has at least 64 entries")
+	assert_eq(Run.FIRST_NAMES.size() * Run.LAST_NAMES.size(), 4096,
+		"The documented catalogs provide 4,096 possible full names")
+	var draft := Run.new(null, 118).make_draft()
+	var first_names: Dictionary = {}
+	var full_names: Dictionary = {}
+	for pick: Dictionary in draft:
+		for candidate: Dictionary in pick.candidates:
+			var full_name := str(candidate.display_name)
+			var first_name := full_name.get_slice(" ", 0)
+			assert_false(first_names.has(first_name), "Draft first names are unique: " + first_name)
+			assert_false(full_names.has(full_name), "Draft full names are unique: " + full_name)
+			first_names[first_name] = true
+			full_names[full_name] = true
+	assert_eq(full_names.size(), 14, "The whole seven-pick offer pool is checked")
+
+
 func test_legacy_stat_data_defaults_new_aggression_to_neutral() -> void:
 	var run := Run.new(null, 1)
 	var legacy_stats := run._stats_from_data({"17": 84})
