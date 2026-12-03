@@ -219,8 +219,18 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 			var bounds := button.get_global_rect()
 			assert_true(viewport.get_visible_rect().encloses(bounds),
 				"Draft choice %s should fit in %s at %s" % [bounds, viewport_size, viewport_size])
-			assert_true(screen._candidate_card_parts[button_index].overall.visible)
-			assert_true(screen._candidate_card_parts[button_index].grid.visible)
+			var parts: Dictionary = screen._candidate_card_parts[button_index]
+			assert_true(parts.overall.visible)
+			assert_false(parts.grid.visible, "The stat breakdown starts collapsed")
+			var candidate: Dictionary = screen._run.draft_candidates[0].candidates[button_index]
+			assert_true(parts.headshot.sprite._inks.has("s"), "Each card configures a rendered player face")
+			var candidate_appearance := StarterAppearances.new()
+			candidate_appearance.set_id(0, "skin", str(candidate.appearance.skin))
+			assert_eq(parts.headshot.sprite._inks["s"],
+				Color(candidate_appearance.catalog.value("skin", candidate.appearance.skin)[0]),
+				"The headshot uses this generated candidate's face appearance")
+			assert_eq(parts.details.text, "%s  ·  %s" % [DraftScript.POSITIONS[
+				int(candidate.position)], DraftScript.ABILITIES[int(candidate.position)]])
 			var skill_box: VBoxContainer = screen._candidate_card_parts[button_index].skills
 			assert_true(button.get_global_rect().encloses(skill_box.get_global_rect()),
 				"Skills fit in the player card at %s" % viewport_size)
@@ -228,16 +238,57 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 				assert_eq(skill_box.get_child_count(), 1)
 				var skill_label := skill_box.get_child(0) as Label
 				assert_string_contains(skill_label.text, "Sniper+")
-				assert_string_contains(skill_label.text, Skill.CATALOG[Skill.SkillId.SNIPER].copy)
+				assert_false(skill_label.text.contains(Skill.CATALOG[Skill.SkillId.SNIPER].copy),
+					"Draft-card skills stay concise; details belong in the full breakdown")
 			var stat_labels: Array = screen._candidate_card_parts[button_index].stats
 			assert_eq(stat_labels.size(), 19, "Each card exposes all 19 attribute values")
 			for stat_label: Label in stat_labels:
-				assert_true(button.get_global_rect().encloses(stat_label.get_global_rect()),
-					"Stat %s rect %s should fit inside card %s at %s" % [stat_label.text,
-					stat_label.get_global_rect(), button.get_global_rect(), viewport_size])
-				assert_true(stat_label.visible and stat_label.text.get_slice(" ",
+				assert_true(stat_label.text.get_slice(" ",
 					stat_label.text.get_slice_count(" ") - 1).is_valid_int(),
-					"Stat value should be displayed as an integer: %s" % stat_label.text)
+					"Stat value should be available as an integer: %s" % stat_label.text)
+			var stats_toggle: Button = screen._candidate_stats_toggles[button_index]
+			var toggle_point := stats_toggle.get_global_rect().get_center()
+			var toggle_click := InputEventMouseButton.new()
+			toggle_click.button_index = MOUSE_BUTTON_LEFT
+			toggle_click.pressed = true
+			toggle_click.position = toggle_point
+			viewport.push_input(toggle_click)
+			toggle_click = InputEventMouseButton.new()
+			toggle_click.button_index = MOUSE_BUTTON_LEFT
+			toggle_click.position = toggle_point
+			viewport.push_input(toggle_click)
+			await wait_process_frames(2)
+			assert_true(screen._stats_popup.visible, "The stats control opens a paper breakdown")
+			assert_true(parts.grid.visible, "The full attribute sheet is available on demand")
+			assert_eq(screen._stats_scroll.vertical_scroll_mode, ScrollContainer.SCROLL_MODE_AUTO)
+			for stat_label: Label in parts.stats:
+				assert_true(stat_label.visible)
+			var escape := InputEventKey.new()
+			escape.keycode = KEY_ESCAPE
+			escape.pressed = true
+			viewport.push_input(escape)
+			escape = InputEventKey.new()
+			escape.keycode = KEY_ESCAPE
+			viewport.push_input(escape)
+			await wait_process_frames(2)
+			assert_false(screen._stats_popup.visible, "Escape closes the stats overlay")
+			assert_false(parts.grid.visible)
+			assert_true(stats_toggle.has_focus(), "Closing returns focus to the stats control")
+			stats_toggle.pressed.emit()
+			assert_true(screen._stats_popup.visible)
+			var outside := InputEventMouseButton.new()
+			outside.button_index = MOUSE_BUTTON_LEFT
+			outside.pressed = true
+			outside.position = Vector2(8, 8)
+			viewport.push_input(outside)
+			outside = InputEventMouseButton.new()
+			outside.button_index = MOUSE_BUTTON_LEFT
+			outside.position = Vector2(8, 8)
+			viewport.push_input(outside)
+			await wait_process_frames(2)
+			assert_false(screen._stats_popup.visible, "Clicking outside dismisses stats")
+			assert_eq(screen._run.draft_pick_index, 0, "Dismissal does not spend the draft pick")
+		await wait_process_frames(2)
 		var chosen: Button = screen._candidate_buttons[1]
 		var point := chosen.get_global_rect().get_center()
 		var click := InputEventMouseButton.new()
