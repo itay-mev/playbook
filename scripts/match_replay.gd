@@ -240,7 +240,10 @@ func _bind_replay_team(roster: Array[Player], side: GameState.Side, display_only
 		_replay_players[id] = player
 		if display_only:
 			continue
-		var marker := _court.get_player(slots[player.position], team)
+		var lineup_slot := player.position
+		if side == GameState.Side.PLAYER and game != null:
+			lineup_slot = game.get_player_lineup_slot(player)
+		var marker := _court.get_player(slots[lineup_slot], team)
 		if _replay_ids.has(marker):
 			for slot in slots:
 				var alternate := _court.get_player(slot, team)
