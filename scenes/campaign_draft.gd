@@ -27,6 +27,7 @@ const PAPER := Color("#f4e8d5")
 const INK := Color("#17191b")
 const MUTED := Color("#62534c")
 const ACCENT := Color("#d9481c")
+const ACCENT_HOVER := Color("#e85a2e")
 
 class _Headshot extends Control:
 	const Sprite := preload("res://scripts/presentation/player_sprite.gd")
@@ -326,6 +327,7 @@ func _show_coach_pick() -> void:
 		card.custom_minimum_size = Vector2(260, 210)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", _card_box(PAPER, INK))
 		cards.add_child(card)
 		var details := VBoxContainer.new()
 		details.add_theme_constant_override("separation", 10)
@@ -333,18 +335,22 @@ func _show_coach_pick() -> void:
 		var name_label := Label.new()
 		name_label.text = coach.name
 		name_label.add_theme_font_size_override("font_size", 22)
+		name_label.add_theme_color_override("font_color", INK)
 		details.add_child(name_label)
 		var effect_label := Label.new()
 		effect_label.text = coach.effect
 		effect_label.add_theme_font_size_override("font_size", 17)
+		effect_label.add_theme_color_override("font_color", ACCENT)
 		details.add_child(effect_label)
 		var description_label := Label.new()
 		description_label.text = coach.description
 		description_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		description_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		description_label.add_theme_color_override("font_color", INK)
 		details.add_child(description_label)
 		var button := Button.new()
 		button.text = "Choose Coach"
+		_style_accent_button(button)
 		button.pressed.connect(_choose_coach.bind(str(coach.id)))
 		details.add_child(button)
 		if first_choice == null:
@@ -626,6 +632,14 @@ func _style_card_button(button: Button) -> void:
 	button.add_theme_color_override("font_color", INK)
 	button.add_theme_color_override("font_hover_color", INK)
 	button.add_theme_color_override("font_pressed_color", INK)
+	button.add_theme_stylebox_override("focus", _card_box(Color.TRANSPARENT, ACCENT))
+
+
+## Primary action on a cream card: ember fill, ink outline, cream text.
+func _style_accent_button(button: Button) -> void:
+	button.add_theme_stylebox_override("normal", _card_box(ACCENT, INK))
+	button.add_theme_stylebox_override("hover", _card_box(ACCENT_HOVER, INK))
+	button.add_theme_stylebox_override("pressed", _card_box(ACCENT.darkened(0.11), INK))
 	button.add_theme_stylebox_override("focus", _card_box(Color.TRANSPARENT, ACCENT))
 
 

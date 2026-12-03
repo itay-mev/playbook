@@ -4,6 +4,24 @@ const Coaches := preload("res://scripts/coach_catalog.gd")
 const MatchScene := preload("res://scenes/full_court_match.tscn")
 const Alpha := preload("res://scripts/alpha_match.gd")
 const SpecialPlays := preload("res://scripts/special_play_catalog.gd")
+const DraftScreen := preload("res://scenes/campaign_draft.tscn")
+const DraftScript := preload("res://scenes/campaign_draft.gd")
+const Run := preload("res://scripts/campaign_run.gd")
+
+var _save_directory := ""
+
+
+func after_each() -> void:
+	if _save_directory.is_empty():
+		return
+	for slot: int in Run.SLOT_COUNT:
+		var path := ProjectSettings.globalize_path("%s/slot_%d.json" % [_save_directory, slot + 1])
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+	var directory := ProjectSettings.globalize_path(_save_directory)
+	if DirAccess.dir_exists_absolute(directory):
+		DirAccess.remove_absolute(directory)
+	_save_directory = ""
 
 
 func _deck(plays: Array[Play]) -> Deck:
@@ -27,8 +45,8 @@ func _game_with_coach(coach_id: StringName, cards: Array[Play], bench: Array[Pla
 	)
 
 
-func _play_seeded_match(coach_id: StringName) -> GameState:
-	var game := Alpha.start([], 8192, true, [], true, coach_id)
+func _play_seeded_match(coach_id: StringName, seed: int = 8192) -> GameState:
+	var game := Alpha.start([], seed, true, [], true, coach_id)
 	var steps := 0
 	while not game.is_final and steps < 300:
 		if game.active_side == GameState.Side.PLAYER:
@@ -158,3 +176,215 @@ func test_campaign_match_keeps_the_selected_coach_and_shows_its_effect() -> void
 	assert_true(info.text.contains("The Film Room"))
 	assert_true(info.text.contains("Extra Draw"))
 	assert_true(info.tooltip_text.contains("additional play"))
+
+
+func test_coach_pool_has_eight_distinct_coaches_and_offers_three() -> void:
+	var coaches := Coaches.all_coaches()
+	assert_eq(coaches.size(), 8)
+	var ids: Array[String] = []
+	var names: Array[String] = []
+	for coach: Dictionary in coaches:
+		ids.append(str(coach.id))
+		names.append(str(coach.name))
+		assert_false(str(coach.effect).is_empty(), "%s needs an effect name." % coach.id)
+		assert_false(str(coach.description).is_empty(), "%s needs a description." % coach.id)
+	assert_eq(ids.size(), ids.duplicate().size(), "Coach ids must be unique.")
+	assert_eq(names.size(), names.duplicate().size(), "Coach names must be unique.")
+	for expected_id: String in [Coaches.NEXT_MAN_UP, Coaches.MATH_GUY, Coaches.DEVELOPER,
+			Coaches.FILM_ROOM, Coaches.DEFENSIVE_MASTERMIND, Coaches.MOTIVATOR,
+			Coaches.GRINDER, Coaches.TEMPO_PUSHER]:
+		assert_true(Coaches.has_id(expected_id), "%s must be in the pool." % expected_id)
+	var first := Coaches.offers(9321)
+	var second := Coaches.offers(9321)
+	assert_eq(first, second, "Offers must be seeded and repeatable.")
+	assert_eq(first.size(), 3, "The offer stays pick 1 of 3 with an 8-coach pool.")
+	var offered: Array[String] = []
+	for coach: Dictionary in first:
+		offered.append(str(coach.id))
+		assert_true(Coaches.has_id(str(coach.id)))
+	assert_eq(offered.size(), offered.duplicate().size(), "Offers must be distinct.")
+
+
+func test_mid_range_plays_exist_in_the_starter_playbook() -> void:
+	var starter := load("res://resources/decks/starter_playbook.tres") as Deck
+	var ids: Array[StringName] = []
+	for play: Play in starter.plays:
+		ids.append(play.id)
+	for expected_id: StringName in [&"post_fadeaway", &"mid_range_pullup", &"floater"]:
+		assert_true(ids.has(expected_id), "%s must be in the starter playbook." % expected_id)
+	for path: String in ["res://resources/plays/mid_range_pullup.tres",
+			"res://resources/plays/floater.tres"]:
+		var play := load(path) as Play
+		assert_eq(play.shot_stat, PlayerStats.Stat.MID_RANGE_SHOT, "%s must shoot mid-range." % path)
+		assert_eq(play.points, 2, "%s must award 2 points." % path)
+		assert_eq(play.resolution, Play.Resolution.SHOT, "%s must resolve a shot." % path)
+
+
+func test_math_guy_diet_removes_mid_range_plays_from_the_run_deck() -> void:
+	var standard := Alpha.start([], 8192, true, [], true, &"")
+	var math_guy := Alpha.start([], 8192, true, [], true, StringName(Coaches.MATH_GUY))
+	assert_eq(standard.deck.size(), 17)
+	assert_eq(math_guy.deck.size(), 14)
+	for play: Play in math_guy.deck:
+		assert_false(play.resolution == Play.Resolution.SHOT
+			and play.shot_stat == PlayerStats.Stat.MID_RANGE_SHOT,
+			"%s is a mid-range play and must not reach a Math Guy run." % play.id)
+	var standard_ids: Array[StringName] = []
+	for play: Play in standard.deck:
+		standard_ids.append(play.id)
+	var math_guy_ids: Array[StringName] = []
+	for play: Play in math_guy.deck:
+		math_guy_ids.append(play.id)
+	for removed_id: StringName in [&"post_fadeaway", &"mid_range_pullup", &"floater"]:
+		assert_true(standard_ids.has(removed_id), "%s must exist without the diet." % removed_id)
+		assert_false(math_guy_ids.has(removed_id), "%s must be removed by the diet." % removed_id)
+	var kept_three_point := false
+	for play: Play in math_guy.deck:
+		if play.shot_stat == PlayerStats.Stat.THREE_POINT_SHOT:
+			kept_three_point = true
+	assert_true(kept_three_point, "The diet must keep three-point plays.")
+
+
+func test_defensive_mastermind_banks_a_call_on_a_stop_but_not_on_a_score() -> void:
+	var cards: Array[Play] = []
+	for index: int in 8:
+		var play := Play.new()
+		play.id = StringName("mastermind_%d" % index)
+		cards.append(play)
+	var events: Array[GameState.PossessionEvent] = []
+	var mastermind := _game_with_coach(StringName(Coaches.DEFENSIVE_MASTERMIND), cards)
+	mastermind._active_side = GameState.Side.OPPONENT
+	mastermind._score_at_possession_start = [0, 0]
+	mastermind.opponent_score = 0
+	mastermind._finish_possession(events, GameState.EndReason.DEFENSIVE_REBOUND)
+	assert_eq(mastermind.active_side, GameState.Side.PLAYER)
+	assert_eq(mastermind.play_calls, GameState.CALLS_PER_POSSESSION + 1)
+
+	var scored := _game_with_coach(StringName(Coaches.DEFENSIVE_MASTERMIND), cards)
+	scored._active_side = GameState.Side.OPPONENT
+	scored._score_at_possession_start = [0, 0]
+	scored.opponent_score = 2
+	scored._finish_possession(events, GameState.EndReason.MADE_SHOT)
+	assert_eq(scored.play_calls, GameState.CALLS_PER_POSSESSION)
+
+	var standard := _game_with_coach(&"", cards)
+	standard._active_side = GameState.Side.OPPONENT
+	standard._score_at_possession_start = [0, 0]
+	standard.opponent_score = 0
+	standard._finish_possession(events, GameState.EndReason.DEFENSIVE_REBOUND)
+	assert_eq(standard.play_calls, GameState.CALLS_PER_POSSESSION)
+
+
+func test_motivator_builds_team_heat_on_any_make() -> void:
+	var shot := Play.new()
+	shot.id = &"motivator_test_shot"
+	shot.shot_stat = PlayerStats.Stat.CLOSE_SHOT
+	shot.call_cost = 1
+	shot.make_chance = 1.0
+	var standard := _game_with_coach(&"", [shot])
+	standard._hand = [shot]
+	var standard_outcome := standard.resolve_call(0, standard.roster[0])
+	assert_eq(standard_outcome.result, GameState.PlayResult.MAKE)
+	assert_eq(standard.get_team_heat(), 0, "A plain make adds no team heat without the Motivator.")
+
+	var motivated := _game_with_coach(StringName(Coaches.MOTIVATOR), [shot])
+	motivated._hand = [shot]
+	var motivated_outcome := motivated.resolve_call(0, motivated.roster[0])
+	assert_eq(motivated_outcome.result, GameState.PlayResult.MAKE)
+	assert_eq(motivated.get_team_heat(), 1, "The Motivator builds heat on every made shot.")
+
+
+func test_grinder_gets_two_timeouts_per_quarter() -> void:
+	var standard := _game_with_coach(&"", [])
+	assert_eq(standard.timeouts_remaining(), 1)
+	assert_true(standard.call_timeout())
+	assert_eq(standard.timeouts_remaining(), 0)
+	assert_false(standard.call_timeout())
+
+	var game := _game_with_coach(StringName(Coaches.GRINDER), [])
+	assert_eq(game.timeouts_remaining(), 2)
+	assert_true(game.call_timeout())
+	assert_eq(game.timeouts_remaining(), 1)
+	assert_true(game.call_timeout())
+	assert_eq(game.timeouts_remaining(), 0)
+	assert_false(game.call_timeout())
+
+	# A new quarter refreshes the budget.
+	game._timeout_used_quarter = game.quarter - 1
+	game._timeouts_used_this_quarter = 2
+	assert_eq(game.timeouts_remaining(), 2)
+
+
+func test_tempo_pusher_makes_the_first_transition_call_free() -> void:
+	var three := Play.new()
+	three.id = &"tempo_test_three"
+	three.shot_stat = PlayerStats.Stat.THREE_POINT_SHOT
+	three.call_cost = 2
+	var standard := _game_with_coach(&"", [three])
+	standard._possession._transition_available = true
+	assert_eq(standard.preview_call(0, standard.roster[0]).effective_cost, 2)
+
+	var game := _game_with_coach(StringName(Coaches.TEMPO_PUSHER), [three])
+	game._possession._transition_available = true
+	assert_eq(game.preview_call(0, game.roster[0]).effective_cost, 0)
+
+	game._possession._transition_available = false
+	assert_eq(game.preview_call(0, game.roster[0]).effective_cost, 2)
+
+
+func test_coach_pick_cards_use_the_cream_card_language() -> void:
+	_save_directory = "user://gut_coach_%d" % Time.get_ticks_usec()
+	var screen = DraftScreen.instantiate()
+	screen.save_directory = _save_directory
+	add_child_autofree(screen)
+	screen._request_new_slot(0)
+	assert_true(screen._coach_screen.visible)
+	var coach_cards: HBoxContainer = screen._coach_screen.get_child(2)
+	assert_eq(coach_cards.get_child_count(), 3)
+	for index: int in coach_cards.get_child_count():
+		var card: PanelContainer = coach_cards.get_child(index)
+		var box := card.get_theme_stylebox("panel") as StyleBoxFlat
+		assert_not_null(box, "Coach card %d needs a card stylebox." % index)
+		assert_eq(box.bg_color, DraftScript.PAPER, "Coach card %d must be cream paper." % index)
+		assert_eq(box.border_color, DraftScript.INK, "Coach card %d must have an ink outline." % index)
+		assert_eq(box.border_width_left, 3, "Coach card %d must have a thick outline." % index)
+		var details: VBoxContainer = card.get_child(0)
+		var name_label: Label = details.get_child(0)
+		var effect_label: Label = details.get_child(1)
+		var description_label: Label = details.get_child(2)
+		assert_eq(name_label.get_theme_color("font_color"), DraftScript.INK)
+		assert_eq(effect_label.get_theme_color("font_color"), DraftScript.ACCENT)
+		assert_eq(description_label.get_theme_color("font_color"), DraftScript.INK)
+		var button: Button = details.get_child(3)
+		var button_box := button.get_theme_stylebox("normal") as StyleBoxFlat
+		assert_not_null(button_box, "Choose Coach needs an accent stylebox.")
+		assert_eq(button_box.bg_color, DraftScript.ACCENT, "Choose Coach must be the accent fill.")
+
+
+func test_coach_economy_buffs_stay_low_key_across_seeded_matches() -> void:
+	var seeds: Array[int] = [8192, 1337, 90210]
+	var coach_ids: Array[StringName] = [&"", StringName(Coaches.NEXT_MAN_UP),
+		StringName(Coaches.MATH_GUY), StringName(Coaches.DEVELOPER),
+		StringName(Coaches.FILM_ROOM), StringName(Coaches.DEFENSIVE_MASTERMIND),
+		StringName(Coaches.MOTIVATOR), StringName(Coaches.GRINDER),
+		StringName(Coaches.TEMPO_PUSHER)]
+	var means: Dictionary = {}
+	for coach_id: StringName in coach_ids:
+		var total := 0
+		for seed: int in seeds:
+			var game := _play_seeded_match(coach_id, seed)
+			assert_true(game.is_final, "%s must reach the buzzer on seed %d." % [coach_id, seed])
+			assert_lte(game.player_score, 200)
+			assert_lte(game.opponent_score, 200)
+			total += game.player_score
+		means[coach_id] = float(total) / float(seeds.size())
+		print("coach %s mean player score over %d seeds: %.1f"
+			% [coach_id if coach_id != &"" else "none", seeds.size(), means[coach_id]])
+	var baseline: float = means[&""]
+	# Band set from the measured run (Dec 3): the strongest coach (Motivator)
+	# beats the no-coach baseline by +9.0 mean points over 3 seeds; 15 keeps
+	# every buff a nudge with room for seed noise, and fails a real carry.
+	for coach_id: StringName in coach_ids:
+		var diff: float = means[coach_id] - baseline
+		assert_lte(diff, 15.0, "%s beats the no-coach baseline by %.1f." % [coach_id, diff])
+		assert_gte(diff, -15.0, "%s trails the no-coach baseline by %.1f." % [coach_id, diff])

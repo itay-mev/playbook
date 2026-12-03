@@ -7,16 +7,28 @@ const NEXT_MAN_UP := "next_man_up"
 const MATH_GUY := "math_guy"
 const DEVELOPER := "developer"
 const FILM_ROOM := "film_room"
+const DEFENSIVE_MASTERMIND := "defensive_mastermind"
+const MOTIVATOR := "motivator"
+const GRINDER := "old_school_grinder"
+const TEMPO_PUSHER := "tempo_pusher"
 
 const COACHES := [
 	{"id": NEXT_MAN_UP, "name": "Pound the Rock", "effect": "Next Man Up",
 		"description": "Bench players recover exhaustion twice as fast. Anyone who sits a full quarter returns fully fresh."},
 	{"id": MATH_GUY, "name": "The Math Guy", "effect": "Three-Point Discount",
-		"description": "Three-point plays cost 1 fewer Play Call. The current playbook has no mid-range cards to remove."},
+		"description": "Three-point plays cost 1 fewer Play Call. Mid-range plays are removed from your deck."},
 	{"id": DEVELOPER, "name": "The Developer", "effect": "More Draft Options",
 		"description": "Each draft pick offers 3 players instead of 2."},
 	{"id": FILM_ROOM, "name": "The Film Room", "effect": "Extra Draw",
-		"description": "Draw one additional play at the start of each home possession."},
+		"description": "Draw one additional play at the start of each of your possessions."},
+	{"id": DEFENSIVE_MASTERMIND, "name": "The Defensive Mastermind", "effect": "Stop Refund",
+		"description": "When your defense holds the opponent scoreless on a possession, your next possession starts with +1 Play Call."},
+	{"id": MOTIVATOR, "name": "The Motivator", "effect": "Faster Heat",
+		"description": "Your team builds heat on every made shot, not just flashy ones."},
+	{"id": GRINDER, "name": "The Old-School Grinder", "effect": "Two Timeouts",
+		"description": "You get 2 timeouts per quarter instead of 1."},
+	{"id": TEMPO_PUSHER, "name": "The Tempo Pusher", "effect": "Free Transition",
+		"description": "The first play you call after a defensive rebound or forced turnover costs 0 Play Calls."},
 ]
 
 

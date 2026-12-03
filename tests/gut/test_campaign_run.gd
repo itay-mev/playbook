@@ -61,7 +61,7 @@ func test_coach_offers_are_three_seeded_distinct_choices_and_developer_expands_b
 		ids[coach.id] = true
 		assert_false(coach.description.is_empty())
 	assert_eq(ids.size(), 3)
-	assert_eq(Coaches.all_coaches().size(), 4)
+	assert_eq(Coaches.all_coaches().size(), 8)
 
 	var run := Run.new(null, 9321)
 	run.coach_id = Coaches.DEVELOPER
