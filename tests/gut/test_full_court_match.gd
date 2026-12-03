@@ -876,7 +876,9 @@ func test_roster_break_flags_an_exhausted_starter_and_clears_the_flag_after_a_sw
 	var panel: RosterPanel = match_scene._roster_panel
 	assert_true(panel.is_open)
 	var row: RosterPanel.PlayerBox = panel._active_rows.get_child(0)
-	assert_string_contains(row.text, "Exhausted, consider a swap")
+	assert_string_contains(row.text, "Exhausted")
+	assert_false(row.text.contains("consider a swap"))
+	assert_string_contains(row.tooltip_text, "Exhausted, consider a swap")
 
 	panel.substitute_requested.emit(0, 0)
 	row = panel._active_rows.get_child(0)

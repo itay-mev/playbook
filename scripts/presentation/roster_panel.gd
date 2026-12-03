@@ -150,7 +150,7 @@ func _refresh() -> void:
 			row.text += " · " + player.traits[0].display_name
 		row.tooltip_text = row.text
 		if fatigue >= EXHAUSTED_AT:
-			row.text += "\nExhausted, consider a swap" if not reserves.is_empty() else "\nExhausted"
+			row.text += "\nExhausted"
 			row.add_theme_color_override("font_color", EXHAUSTION_WARNING)
 			row.tooltip_text += "\nExhausted, consider a swap" if not reserves.is_empty() else "\nExhausted"
 		_active_rows.add_child(row)
