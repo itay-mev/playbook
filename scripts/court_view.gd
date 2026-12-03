@@ -460,9 +460,13 @@ func _append_shot(
 		if finish_style == &"poster":
 			_append_signature_dunk(beat, shooter, defender, &"poster")
 		elif finish_style == &"bully":
+			# Bump the defender at the post, then carry the finish to the rim.
+			_append_move(shooter, DRIVE_FINISH, 0.22)
 			_append_signature_dunk(beat, shooter, defender, &"bully")
 		elif finish_style == &"two_hand":
 			_append_signature_dunk(beat, shooter, defender, &"two_hand")
+		elif finish_style == &"standard":
+			_append_signature_dunk(beat, shooter, defender, &"standard")
 		else:
 			_append_standard_shot_flight(beat, preparation)
 	else:

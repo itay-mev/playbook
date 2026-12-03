@@ -25,6 +25,7 @@ var _moving := false
 var _west := false
 var _carrying := false
 var _number := -1
+var _dunk_pose: StringName = &""
 
 
 func configure(marker: CourtPlayer, appearances: Appearances, starter: int, kit: PlayerKit = null) -> void:
@@ -45,11 +46,13 @@ func _process(_delta: float) -> void:
 		west = sideline_facing and _marker.team == CourtPlayer.Team.HOME
 	elif absf(lateral) > 0.15:
 		west = lateral < 0.0
-	if moving != _moving or west != _west or _carrying != _marker.has_ball or _number != _marker.jersey_number:
+	if moving != _moving or west != _west or _carrying != _marker.has_ball \
+		or _number != _marker.jersey_number or _dunk_pose != _marker.dunk_pose:
 		_moving = moving
 		_west = west
 		_carrying = _marker.has_ball
 		_number = _marker.jersey_number
+		_dunk_pose = _marker.dunk_pose
 		queue_redraw()
 
 
