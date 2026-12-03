@@ -246,11 +246,48 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 				assert_true(stat_label.text.get_slice(" ",
 					stat_label.text.get_slice_count(" ") - 1).is_valid_int(),
 					"Stat value should be available as an integer: %s" % stat_label.text)
-			screen._candidate_stats_toggles[button_index].pressed.emit()
+			var stats_toggle: Button = screen._candidate_stats_toggles[button_index]
+			var toggle_point := stats_toggle.get_global_rect().get_center()
+			var toggle_click := InputEventMouseButton.new()
+			toggle_click.button_index = MOUSE_BUTTON_LEFT
+			toggle_click.pressed = true
+			toggle_click.position = toggle_point
+			viewport.push_input(toggle_click)
+			toggle_click = InputEventMouseButton.new()
+			toggle_click.button_index = MOUSE_BUTTON_LEFT
+			toggle_click.position = toggle_point
+			viewport.push_input(toggle_click)
+			await wait_process_frames(2)
+			assert_true(screen._stats_popup.visible, "The stats control opens a paper breakdown")
 			assert_true(parts.grid.visible, "The full attribute sheet is available on demand")
-			assert_true((screen._candidate_stats_toggles[button_index] as Button).text.begins_with("Hide"))
-			screen._candidate_stats_toggles[button_index].pressed.emit()
+			assert_eq(screen._stats_scroll.vertical_scroll_mode, ScrollContainer.SCROLL_MODE_AUTO)
+			for stat_label: Label in parts.stats:
+				assert_true(stat_label.visible)
+			var escape := InputEventKey.new()
+			escape.keycode = KEY_ESCAPE
+			escape.pressed = true
+			viewport.push_input(escape)
+			escape = InputEventKey.new()
+			escape.keycode = KEY_ESCAPE
+			viewport.push_input(escape)
+			await wait_process_frames(2)
+			assert_false(screen._stats_popup.visible, "Escape closes the stats overlay")
 			assert_false(parts.grid.visible)
+			assert_true(stats_toggle.has_focus(), "Closing returns focus to the stats control")
+			stats_toggle.pressed.emit()
+			assert_true(screen._stats_popup.visible)
+			var outside := InputEventMouseButton.new()
+			outside.button_index = MOUSE_BUTTON_LEFT
+			outside.pressed = true
+			outside.position = Vector2(8, 8)
+			viewport.push_input(outside)
+			outside = InputEventMouseButton.new()
+			outside.button_index = MOUSE_BUTTON_LEFT
+			outside.position = Vector2(8, 8)
+			viewport.push_input(outside)
+			await wait_process_frames(2)
+			assert_false(screen._stats_popup.visible, "Clicking outside dismisses stats")
+			assert_eq(screen._run.draft_pick_index, 0, "Dismissal does not spend the draft pick")
 		await wait_process_frames(2)
 		var chosen: Button = screen._candidate_buttons[1]
 		var point := chosen.get_global_rect().get_center()
