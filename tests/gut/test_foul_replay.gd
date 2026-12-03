@@ -35,12 +35,70 @@ func test_referee_walks_in_passes_ball_and_returns_to_sideline() -> void:
 	var referee: CourtReferee = court.referee
 	var sideline_position := referee.home_position
 	court.play_replay(beats, &"free_throw", markers, null, null)
-	await get_tree().create_timer(0.12).timeout
-	assert_gt(referee.position.x, sideline_position.x)
-	await get_tree().create_timer(0.27).timeout
+	await get_tree().create_timer(0.68).timeout
+	assert_true(referee.handoff_active)
+	assert_null(court.ball.handler)
+	await get_tree().create_timer(0.10).timeout
 	assert_eq(court.ball.handler, shooter)
-	await get_tree().create_timer(0.22).timeout
+	await get_tree().create_timer(0.80).timeout
 	assert_eq(referee.position, sideline_position)
+	assert_false(referee.handoff_active)
+	assert_false(referee.in_handoff)
+	court.queue_free()
+
+
+func test_free_throw_handoff_stages_all_ten_players_at_the_near_basket() -> void:
+	var court := COURT.instantiate() as CourtView
+	add_child(court)
+	await get_tree().process_frame
+	court.full_court = true
+	var shooter := court.get_player(&"PG")
+	var markers: Dictionary[StringName, CourtPlayer] = {}
+	for slot: StringName in [&"PG", &"SG", &"SF", &"PF", &"C"]:
+		markers[StringName("home_" + String(slot))] = court.get_player(slot)
+		markers[StringName("away_" + String(slot))] = court.get_player(slot, CourtPlayer.Team.AWAY)
+	var handoff := Timeline.Beat.new(Action.REFEREE_HANDOFF, &"home_PG", 0.55)
+	handoff.destinations[&"home_PG"] = CourtView.FREE_THROW_LINE
+	handoff.team = Timeline.Team.HOME
+	var home_beats: Array[Timeline.Beat] = [handoff]
+	court.play_replay(home_beats, &"free_throw", markers, null, null)
+	court._sequence_tween.pause()
+	court._sequence_tween.custom_step(0.42)
+	assert_eq(shooter.position, CourtView.FREE_THROW_LINE)
+	assert_eq(court.referee.position, court.referee.home_position)
+	var home_lane := [CourtView.FREE_THROW_LANE_SPOTS[3], CourtView.FREE_THROW_LANE_SPOTS[4]]
+	var away_lane := CourtView.FREE_THROW_LANE_SPOTS.slice(0, 3)
+	for index in range(2):
+		assert_eq(court.get_player([&"SG", &"SF"][index]).position, home_lane[index])
+	for index in range(3):
+		assert_eq(court.get_player([&"PG", &"SG", &"SF"][index], CourtPlayer.Team.AWAY).position,
+			away_lane[index])
+	var clear_positions: Array[Vector2] = []
+	for player: CourtPlayer in court._starting_positions:
+		if player != shooter and player.position not in CourtView.FREE_THROW_LANE_SPOTS:
+			clear_positions.append(player.position)
+	assert_eq(clear_positions.size(), 4)
+	for first in range(clear_positions.size()):
+		for second in range(first + 1, clear_positions.size()):
+			assert_gt(clear_positions[first].distance_to(clear_positions[second]), 1.0)
+
+	var away_shooter := court.get_player(&"PG", CourtPlayer.Team.AWAY)
+	court.reset_formation(away_shooter)
+	var away_handoff := Timeline.Beat.new(Action.REFEREE_HANDOFF, &"away_PG", 0.55)
+	away_handoff.destinations[&"away_PG"] = CourtView.FREE_THROW_LINE
+	away_handoff.team = Timeline.Team.AWAY
+	var away_beats: Array[Timeline.Beat] = [away_handoff]
+	court.play_replay(away_beats, &"free_throw", markers, null, null)
+	court._sequence_tween.pause()
+	court._sequence_tween.custom_step(0.42)
+	var mirrored_line := 2.0 * CourtView.MIDCOURT - CourtView.FREE_THROW_LINE
+	assert_eq(away_shooter.position, mirrored_line)
+	for index in range(2):
+		var expected_offense: Vector2 = 2.0 * CourtView.MIDCOURT - CourtView.FREE_THROW_LANE_SPOTS[3 + index]
+		assert_eq(court.get_player([&"SG", &"SF"][index], CourtPlayer.Team.AWAY).position, expected_offense)
+	for index in range(3):
+		var expected_defense: Vector2 = 2.0 * CourtView.MIDCOURT - CourtView.FREE_THROW_LANE_SPOTS[index]
+		assert_eq(court.get_player([&"PG", &"SG", &"SF"][index]).position, expected_defense)
 	court.queue_free()
 
 

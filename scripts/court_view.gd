@@ -19,7 +19,15 @@ const TRANSITION_START := Vector2(390.0, 510.0)
 const MIDCOURT := Vector2(390.0, 580.0)
 const CROSSING_PACES := [0.0, 0.13, -0.12, 0.10, -0.10]
 const MISSED_SHOT_BOUNCE := Vector2(458.0, 130.0)
-const FREE_THROW_LINE := Vector2(390.0, 190.0)
+const FREE_THROW_LINE := Vector2(390.0, 258.0)
+const FREE_THROW_LANE_SPOTS := [
+	Vector2(278.0, 120.0), Vector2(502.0, 120.0),
+	Vector2(278.0, 166.0), Vector2(502.0, 166.0), Vector2(278.0, 201.0),
+]
+const FREE_THROW_CLEAR_SPOTS := [
+	Vector2(145.0, 160.0), Vector2(635.0, 160.0),
+	Vector2(145.0, 255.0), Vector2(635.0, 255.0),
+]
 
 @export var catalog_sequences: Array[PlayAnimationSequence] = []
 
@@ -375,16 +383,64 @@ func _append_referee_handoff(beat: Timeline.Beat, shooter: CourtPlayer) -> void:
 	if shooter == null:
 		_sequence_tween.tween_interval(beat.duration)
 		return
-	var destination: Vector2 = beat.destinations.get(beat.actor, FREE_THROW_LINE)
+	var destination := _at_attack_end(beat.destinations.get(beat.actor, FREE_THROW_LINE))
+	_append_free_throw_staging(beat, shooter, destination)
 	_sequence_tween.tween_callback(_begin_referee_approach.bind(shooter, destination))
 	_sequence_tween.tween_method(
 		_advance_referee_approach.bind(shooter), 0.0, 1.0, beat.duration * 0.38)
-	_sequence_tween.parallel().tween_property(shooter, "position", destination, beat.duration * 0.38)
 	_sequence_tween.tween_callback(_begin_referee_pass.bind(shooter))
 	_sequence_tween.tween_method(_advance_referee_pass.bind(shooter), 0.0, 1.0, beat.duration * 0.24)
 	_sequence_tween.tween_callback(ball.attach_to.bind(shooter))
 	_sequence_tween.tween_property(referee, "position", referee.home_position, beat.duration * 0.38)
 	_sequence_tween.tween_callback(_finish_referee_handoff)
+
+
+func _append_free_throw_staging(
+	beat: Timeline.Beat, shooter: CourtPlayer, shooter_destination: Vector2,
+) -> void:
+	# Start the parallel movement group from an explicit interval so the next handoff phase waits.
+	_sequence_tween.tween_interval(0.42)
+	var offense := CourtPlayer.Team.AWAY if beat.team == Timeline.Team.AWAY else CourtPlayer.Team.HOME
+	var defenders: Array[CourtPlayer] = []
+	var offense_players: Array[CourtPlayer] = []
+	for player: CourtPlayer in _starting_positions:
+		if player == shooter:
+			continue
+		if player.team == offense:
+			offense_players.append(player)
+		else:
+			defenders.append(player)
+	defenders.sort_custom(_player_role_before)
+	offense_players.sort_custom(_player_role_before)
+	var lane_index := 0
+	for player: CourtPlayer in defenders:
+		if lane_index >= 3:
+			break
+		var target: Vector2 = FREE_THROW_LANE_SPOTS[lane_index]
+		_sequence_tween.parallel().tween_property(player, "position", _at_attack_end(target), 0.42)
+		lane_index += 1
+	for player: CourtPlayer in offense_players:
+		if lane_index >= FREE_THROW_LANE_SPOTS.size():
+			break
+		var target: Vector2 = FREE_THROW_LANE_SPOTS[lane_index]
+		_sequence_tween.parallel().tween_property(player, "position", _at_attack_end(target), 0.42)
+		lane_index += 1
+	var clear_index := 0
+	for player_index in range(3, defenders.size()):
+		var player := defenders[player_index]
+		var target: Vector2 = FREE_THROW_CLEAR_SPOTS[clear_index]
+		_sequence_tween.parallel().tween_property(player, "position", _at_attack_end(target), 0.42)
+		clear_index += 1
+	for player_index in range(2, offense_players.size()):
+		var player := offense_players[player_index]
+		var target: Vector2 = FREE_THROW_CLEAR_SPOTS[clear_index]
+		_sequence_tween.parallel().tween_property(player, "position", _at_attack_end(target), 0.42)
+		clear_index += 1
+	_sequence_tween.parallel().tween_property(shooter, "position", shooter_destination, 0.42)
+
+
+func _player_role_before(first: CourtPlayer, second: CourtPlayer) -> bool:
+	return _role_of(first) < _role_of(second)
 
 
 func _begin_referee_approach(shooter: CourtPlayer, destination: Vector2) -> void:
@@ -401,7 +457,7 @@ func _referee_meet_offset_for(shooter: CourtPlayer, shooter_destination: Vector2
 	if not full_court:
 		return Vector2(-36.0, 0.0)
 	var candidates := [Vector2(0.0, -48.0), Vector2(0.0, 48.0)]
-	var bounds := Rect2(40.0, 40.0, 700.0, 540.0)
+	var bounds := Rect2(40.0, 40.0, 700.0, 1080.0 if full_court else 540.0)
 	var best_offset := candidates[0] as Vector2
 	var best_clearance := -1.0
 	for offset: Vector2 in candidates:
