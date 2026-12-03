@@ -4,6 +4,7 @@ extends RefCounted
 const Appearances := preload("res://scripts/starter_appearances.gd")
 const Stats := preload("res://scripts/player_stats.gd")
 const Skill := preload("res://scripts/player_skill.gd")
+const Coaches := preload("res://scripts/coach_catalog.gd")
 const AbilityTypes := [
 	preload("res://scripts/abilities/floor_general.gd"),
 	preload("res://scripts/abilities/sharpshooter.gd"),
@@ -69,6 +70,7 @@ var eliminated := false
 var champion := false
 var slot_index := -1
 var off_path_results: Dictionary = {}
+var coach_id := Coaches.NONE
 
 
 func _init(lineup: StarterAppearances = null, run_seed: int = 0) -> void:
@@ -97,13 +99,15 @@ func make_draft() -> Array[Dictionary]:
 		var position_to_swap: int = shuffled_positions[index]
 		shuffled_positions[index] = shuffled_positions[swap_index]
 		shuffled_positions[swap_index] = position_to_swap
+	var candidate_count := 3 if coach_id == Coaches.DEVELOPER else 2
 	for position: Player.Position in shuffled_positions:
-		draft.append({"role": "starter", "position": position,
-			"candidates": [_candidate(position, rng, name_rng, available_first_names),
-				_candidate(position, rng, name_rng, available_first_names)]})
+		var candidates: Array[Dictionary] = []
+		for _option: int in candidate_count:
+			candidates.append(_candidate(position, rng, name_rng, available_first_names))
+		draft.append({"role": "starter", "position": position, "candidates": candidates})
 	for _pick: int in 2:
 		var candidates: Array[Dictionary] = []
-		for _option: int in 2:
+		for _option: int in candidate_count:
 			var position: Player.Position = POSITIONS[rng.randi_range(0, POSITIONS.size() - 1)]
 			candidates.append(_candidate(position, rng, name_rng, available_first_names))
 		draft.append({"role": "bench", "candidates": candidates})
@@ -119,10 +123,12 @@ func begin_draft() -> void:
 
 
 func choose_draft_candidate(candidate_index: int) -> Error:
-	if draft_pick_index >= draft_candidates.size() or candidate_index < 0 or candidate_index > 1:
+	if draft_pick_index >= draft_candidates.size() or candidate_index < 0:
 		return ERR_INVALID_PARAMETER
 	var candidates: Array = draft_candidates[draft_pick_index].get("candidates", [])
-	if candidates.size() != 2 or not candidates[candidate_index] is Dictionary:
+	if candidate_index >= candidates.size():
+		return ERR_INVALID_PARAMETER
+	if candidates.size() not in [2, 3] or not candidates[candidate_index] is Dictionary:
 		return ERR_INVALID_DATA
 	var selected: Dictionary = candidates[candidate_index]
 	var player := _player_from_data(selected)
@@ -214,7 +220,7 @@ func to_dictionary() -> Dictionary:
 		reserves.append(_player_to_data(player))
 	if bracket_teams.size() != BRACKET_TEAMS:
 		_initialize_bracket()
-	return {"version": 2, "seed": seed, "roster": players, "bench": reserves,
+	return {"version": 3, "seed": seed, "coach_id": coach_id, "roster": players, "bench": reserves,
 		"appearances": appearance_overrides.duplicate(true),
 		"player_appearances": player_appearances.duplicate(true),
 		"bracket_teams": bracket_teams.duplicate(), "results": results.duplicate(true),
@@ -223,8 +229,11 @@ func to_dictionary() -> Dictionary:
 
 
 func from_dictionary(data: Dictionary) -> Error:
-	if int(data.get("version", 0)) not in [1, 2]:
+	if int(data.get("version", 0)) not in [1, 2, 3]:
 		return ERR_PARSE_ERROR
+	var loaded_coach_id := str(data.get("coach_id", Coaches.NONE))
+	if not loaded_coach_id.is_empty() and not Coaches.has_id(loaded_coach_id):
+		loaded_coach_id = Coaches.NONE
 	var loaded_roster: Array[Player] = []
 	var loaded_bench: Array[Player] = []
 	for item: Variant in data.get("roster", []):
@@ -261,6 +270,7 @@ func from_dictionary(data: Dictionary) -> Error:
 			if not _valid_appearance_value(field, str(appearance[field])):
 				return ERR_PARSE_ERROR
 	seed = int(data.get("seed", 0))
+	coach_id = loaded_coach_id
 	roster = loaded_roster
 	bench = loaded_bench
 	appearance_overrides = loaded_appearances

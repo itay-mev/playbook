@@ -9,6 +9,7 @@ const OPPONENT_TEAM_ID := "alpha_opponent"
 static func start(
 	starting_roster: Array[Player] = [], seed: int = 0, auto_run_opponent: bool = true,
 	starting_bench: Array[Player] = [], campaign_rules_enabled: bool = false,
+	coach_id: StringName = &"",
 ) -> GameState:
 	var use_default_roster := starting_roster.is_empty()
 	if starting_roster.is_empty():
@@ -30,6 +31,7 @@ static func start(
 		starting_roster, starter_playbook, POSSESSIONS_PER_SIDE_PER_QUARTER, seed,
 		opponent_playbook, opponents, auto_run_opponent, QUARTER_COUNT, starting_bench,
 		campaign_rules_enabled,
+		coach_id,
 	)
 
 

@@ -60,6 +60,13 @@ func test_showman_flashy_make_reads_team_heat_effect_and_miss_hands_off_transiti
 	assert_eq(make_game.call_play(0, showman), GameState.PlayResult.MAKE)
 	assert_eq(make_game.get_team_heat(GameState.Side.PLAYER), 1)
 
+	var motivated_showman := _player_with_trait(&"showman")
+	var motivated_game := GameState.new([motivated_showman], _deck([flashy]), 1, 6,
+		null, [], false, 1, [], true, StringName(CoachCatalog.MOTIVATOR))
+	assert_eq(motivated_game.call_play(0, motivated_showman), GameState.PlayResult.MAKE)
+	assert_eq(motivated_game.get_team_heat(GameState.Side.PLAYER), 1,
+		"Showman and Motivator triggers still award one point per made shot")
+
 	var miss := Play.new()
 	miss.make_chance = 0.0
 	miss.tags = [&"flashy"]

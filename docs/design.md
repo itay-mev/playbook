@@ -101,8 +101,8 @@ Theme decision: Itay rejected both the salmon (`#ef987d`, menu) and gold (`#c08a
 - Every screen usable at 1152x648, the default window size.
 
 #### Per-screen rules
-- Menu: split layout kept (title left, board right). Right board = animated play diagram (APPROVED Dec 3: the diagram draws itself on a loop; the roster alternative was rejected). Add Continue for an in-progress campaign + team name and record under the title.
-- In game: scoreboard as a broadcast bug — score big, quarter + possession as pips, Play Calls as three dots (not "3 Calls" text). "Set Offense" lives inside the scoreboard. Commentary ticker under the scoreboard. Clipboard IS the hand. Roster button bottom-left. Team heat bar always visible (scoreboard or above the clipboard), never hidden in a modal.
+- Menu: split layout kept (title left, board right). Right board = animated play diagram (APPROVED Dec 3: the diagram draws itself on a loop; the roster alternative was rejected). Add Continue for an in-progress campaign + record under the title (no team name for now — team is "Home"; record only, no round/stage).
+- In game: scoreboard as a broadcast bug — score big, quarter + possession as pips, Play Calls as three dots (not "3 Calls" text). "Set Offense" lives inside the scoreboard. Commentary ticker under the scoreboard. Clipboard IS the hand. Roster button bottom-left. Team heat shown in the roster popup, next to the players' heat rings, displayed the same way as per-player heat — checkable in a menu, not always visible.
 - Quarters: quarter end is a moment — short "End of Qn" card (score, top scorer, any run), then the opaque quarter-break roster panel with one Continue.
 - Timeouts: huddle overlay (the Timeout · Roster panel); show the recovery — rings ticking down, "-1 exhaustion" — not applied silently.
 - Bracket: highlight your path; final scores on completed games; opponent identity on matchup cards (record, style, gimmick); roster accessible from the bracket.

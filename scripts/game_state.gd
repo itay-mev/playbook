@@ -18,6 +18,7 @@ enum EndReason {
 const MatchSituation := preload("res://scripts/match_context.gd")
 
 const HAND_SIZE: int = 5
+const CoachCatalog := preload("res://scripts/coach_catalog.gd")
 const CALLS_PER_POSSESSION: int = 3
 const DEFAULT_POSSESSIONS_PER_SIDE: int = 8
 ## Overtime quarters are shortened: 3 possessions per side, repeated until
@@ -243,6 +244,9 @@ var _team_heat: Array[TeamHeat] = [TeamHeat.new(), TeamHeat.new()]
 var _captains_huddle_used_by_leader: Dictionary[Player, bool] = {}
 var _bench_roster: Array[Player] = []
 var _lineup_slots: Dictionary[Player, Player.Position] = {}
+var coach_id: StringName = &""
+var _quarter_played_players: Dictionary[Player, bool] = {}
+var _quarter_break_roster_window := false
 var _bench_roster_configured: bool = false
 var _possession_participants: Array[Player] = []
 var _opponent_roster: Array[Player] = []
@@ -254,6 +258,11 @@ var _forced_foul_used: bool = false
 ## Quarter in which the player team last called a timeout. Quarters are
 ## 1-based, so 0 means no timeout has been called yet this match.
 var _timeout_used_quarter: int = 0
+## Timeouts already called in `_timeout_used_quarter` (Old-School Grinder gets 2).
+var _timeouts_used_this_quarter: int = 0
+## Score of each side when the current possession started, for the
+## Defensive Mastermind's stop refund (a stop is a scoreless possession).
+var _score_at_possession_start: Array[int] = [0, 0]
 var _pg_handoff: Play
 var _situational_plays: Array[Play] = []
 var _call_revision: int = 0
@@ -275,9 +284,11 @@ func _init(
 	scheduled_quarters: int = 1,
 	starting_bench: Array[Player] = [],
 	campaign_rules_enabled: bool = false,
+	starting_coach_id: StringName = &"",
 ) -> void:
 	_auto_run_opponent = auto_run_opponent
 	self.campaign_rules_enabled = campaign_rules_enabled
+	coach_id = starting_coach_id
 	_pg_handoff = load("res://resources/situational/handoff_to_pg.tres") as Play
 	for path in SITUATIONAL_PLAY_PATHS:
 		_situational_plays.append(load(path) as Play)
@@ -292,6 +303,12 @@ func _init(
 			_opponent_roster.append(player)
 			_opponent_conditions[player] = PlayerCondition.new(player)
 	deck = starting_deck.plays.duplicate()
+	if String(coach_id) == CoachCatalog.MATH_GUY:
+		var diet_deck: Array[Play] = []
+		for play: Play in deck:
+			if not _is_mid_range_play(play):
+				diet_deck.append(play)
+		deck = diet_deck
 	var player_team := roster.duplicate()
 	player_team.append_array(_bench_roster)
 	for special: Play in SpecialPlayCatalog.plays_unlocked_by(player_team, deck):
@@ -308,6 +325,13 @@ func _init(
 	_remaining_possessions = possessions_per_side * 2
 	_rng.seed = seed
 	_start_possession()
+
+
+## A mid-range play shoots a mid-range shot. Math Guy's diet removes these
+## from the run deck; setup plays never read `shot_stat`, so they stay.
+func _is_mid_range_play(play: Play) -> bool:
+	return play != null and play.resolution == Play.Resolution.SHOT \
+		and play.shot_stat == PlayerStats.Stat.MID_RANGE_SHOT
 
 
 ## Register bench players once so heat and exhaustion remain attached to the
@@ -348,6 +372,8 @@ func exchange_roster_players(starter_index: int, bench_index: int) -> bool:
 	if not _can_enter_game(incoming):
 		return false
 	var slot: Player.Position = _lineup_slots.get(outgoing, outgoing.position)
+	if not _quarter_break_roster_window:
+		_quarter_played_players[incoming] = true
 	roster[starter_index] = incoming
 	_bench_roster[bench_index] = outgoing
 	_lineup_slots.erase(outgoing)
@@ -371,11 +397,18 @@ func exchange_roster_players(starter_index: int, bench_index: int) -> bool:
 	return true
 
 
+func set_quarter_break_roster_window(is_open: bool) -> void:
+	_quarter_break_roster_window = is_open
+
+
 func recover_bench_exhaustion(amount: int = 1) -> void:
+	var recovery := maxi(amount, 0)
+	if String(coach_id) == CoachCatalog.NEXT_MAN_UP:
+		recovery *= 2
 	for player: Player in _bench_roster:
 		var condition: PlayerCondition = _bench_conditions.get(player)
 		if condition != null:
-			condition.exhaustion = maxi(condition.exhaustion - maxi(amount, 0), 0)
+			condition.exhaustion = maxi(condition.exhaustion - recovery, 0)
 
 
 ## Active players regain one point at quarter breaks, matching bench recovery.
@@ -391,8 +424,13 @@ func recover_active_exhaustion(amount: int = 1) -> void:
 ## quarter, so an unused timeout never carries over to the next quarter.
 ## Overtime quarters are numbered past regulation (Q5, Q6, ...), so each OT
 ## quarter grants a fresh timeout exactly like a regulation quarter (#134).
+func _timeout_limit() -> int:
+	return 2 if String(coach_id) == CoachCatalog.GRINDER else 1
+
+
 func timeouts_remaining() -> int:
-	return 0 if _timeout_used_quarter == quarter else 1
+	var used := _timeouts_used_this_quarter if _timeout_used_quarter == quarter else 0
+	return maxi(_timeout_limit() - used, 0)
 
 
 func can_call_timeout() -> bool:
@@ -405,13 +443,16 @@ func can_call_timeout() -> bool:
 func call_timeout() -> bool:
 	if not can_call_timeout():
 		return false
-	_timeout_used_quarter = quarter
+	if _timeout_used_quarter != quarter:
+		_timeout_used_quarter = quarter
+		_timeouts_used_this_quarter = 0
+	_timeouts_used_this_quarter += 1
 	recover_active_exhaustion()
 	recover_bench_exhaustion()
 	return true
 
 
-## Refresh the newly-started home possession after a quarter-break substitution.
+## Refresh the newly-started player possession after a quarter-break substitution.
 func refresh_player_possession_after_substitution() -> void:
 	if is_final or _active_side != Side.PLAYER:
 		return
@@ -803,6 +844,13 @@ func _preview_play(
 	if play.special_effect == &"workhorse":
 		context.make_chance = 1.0
 
+	if _active_side == Side.PLAYER and String(coach_id) == CoachCatalog.MATH_GUY \
+		and play.resolution == Play.Resolution.SHOT and context.shooter != null \
+		and context.shot_stat == PlayerStats.Stat.THREE_POINT_SHOT:
+		context.call_cost -= 1
+	if _active_side == Side.PLAYER and String(coach_id) == CoachCatalog.TEMPO_PUSHER \
+		and _possession.transition_available:
+		context.call_cost = 0
 	context.call_cost = maxi(context.call_cost, 0)
 	if context.call_cost > _play_calls:
 		context.reason = PlayContext.IllegalReason.INSUFFICIENT_CALLS
@@ -1682,10 +1730,11 @@ func _apply_made_shot(
 			trait_team_heat = roundi(TraitRules.total_effect_value(
 				context.shooter.traits, &"team_heat_gain", &"flashy_make",
 			))
+		var coach_team_heat := _active_side == Side.PLAYER \
+			and String(coach_id) == CoachCatalog.MOTIVATOR
 		var team_heat_gain := maxi(maxi(
-			int(context.play.grants_team_heat_on_make or &"flashy" in context.play.tags),
-			trait_team_heat,
-		), context.special_team_heat_on_make)
+			int(context.play.grants_team_heat_on_make or &"flashy" in context.play.tags or coach_team_heat),
+			trait_team_heat), context.special_team_heat_on_make)
 		if team_heat_gain > 0:
 			add_team_heat(_active_side, team_heat_gain)
 	if context.special_drain_hottest_opponent:
@@ -2453,20 +2502,30 @@ func _finish_possession(
 	_play_calls = 0
 	_possession._clear()
 	var previous_quarter := quarter
+	for player: Player in roster:
+		_quarter_played_players[player] = true
 	_remaining_possessions -= 1
+	var reached_buzzer := _remaining_possessions == 0
+	if reached_buzzer and player_score == opponent_score:
+		_start_overtime()
 	if quarter != previous_quarter:
 		_team_fouls = [0, 0]
+		_apply_coach_period_rest()
+		_quarter_played_players.clear()
 	# The quarter-break roster window already grants its own recovery.
 	var at_quarter_break := _remaining_possessions > 0 		and _remaining_possessions % (_possessions_per_side_per_quarter * 2) == 0
 	if not at_quarter_break:
 		recover_bench_exhaustion()
-	if _remaining_possessions == 0:
-		if player_score == opponent_score:
-			_start_overtime()
-		else:
-			_is_final = true
-			_add_event(events, EventKind.BUZZER, _active_side).reason = reason
-			return
+	if reached_buzzer and player_score != opponent_score:
+		_is_final = true
+		_add_event(events, EventKind.BUZZER, _active_side).reason = reason
+		return
+
+	# Defensive Mastermind: a stop is a scoreless opponent possession, and it
+	# banks one Play Call for the player's next possession.
+	if _active_side == Side.OPPONENT and String(coach_id) == CoachCatalog.DEFENSIVE_MASTERMIND \
+			and opponent_score == _score_at_possession_start[Side.OPPONENT]:
+		_bank_next_possession_call(Side.PLAYER, 1)
 
 	_active_side = _other_side()
 	var in_transition := grant_transition or reason in [
@@ -2474,6 +2533,16 @@ func _finish_possession(
 	]
 	_start_possession(next_handler, in_transition and next_handler != null)
 	_add_event(events, EventKind.POSSESSION_STARTED, _active_side).reason = reason
+
+
+func _apply_coach_period_rest() -> void:
+	if String(coach_id) != CoachCatalog.NEXT_MAN_UP:
+		return
+	for player: Player in _bench_roster:
+		if not _quarter_played_players.get(player, false):
+			var condition: PlayerCondition = _bench_conditions.get(player)
+			if condition != null:
+				condition.exhaustion = 0
 
 
 func _clear_spark_plug_bonus_for_side(side: int) -> void:
@@ -2572,6 +2641,7 @@ func _matchup_defender(participant: Player) -> Player:
 
 func _start_possession(handler: Player = null, in_transition: bool = false) -> void:
 	_forced_foul_used = false
+	_score_at_possession_start = [player_score, opponent_score]
 	if _active_side == Side.OPPONENT:
 		_opponent_calls = 0
 	if handler == null:
@@ -2589,7 +2659,10 @@ func _start_possession(handler: Player = null, in_transition: bool = false) -> v
 	_extra_call_pending[_active_side] = 0
 	var draw_pile: Array = _draw_piles[_active_side]
 	var discard_pile: Array = _discard_piles[_active_side]
-	while _hand.size() < HAND_SIZE:
+	var hand_size := HAND_SIZE
+	if _active_side == Side.PLAYER and String(coach_id) == CoachCatalog.FILM_ROOM:
+		hand_size += 1
+	while _hand.size() < hand_size:
 		if draw_pile.is_empty():
 			if discard_pile.is_empty():
 				break

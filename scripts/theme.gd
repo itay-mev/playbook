@@ -1,0 +1,156 @@
+class_name PlaybookTheme
+extends RefCounted
+## "Arena at night" theme home (issue #166). Single source of truth for every
+## color, font size, outline, corner, and motion duration the UI screens use.
+## Change a constant here and every screen that uses it follows — no screen
+## hard-codes a color or font. The polish tickets (#158–#165) consume this
+## file; they change these variables instead of hunting literals per screen.
+##
+## Accent is LOCKED at #D9481C (Deep Ember), decided by Itay Dec 3
+## (questionnaire Q1, swatch B). Salmon #ef987d and gold #c08a4b are retired
+## as UI chrome and appear nowhere in this file or any screen.
+##
+## Boundary — what stays OUT of this file (and why):
+## - Drawing/art colors: the menu court diagram, the clipboard's wood-grain
+##   and clip drawing, the arena/court/player/broadcast art, and the preview
+##   tools keep their literals. They are pictures, not UI surfaces, and art
+##   stays human-gated. The GUT test for this file allows literals only inside
+##   `_draw` functions and in the documented allowlist (diagram route/team
+##   colors, sprite pixels, per-team jersey data, broadcast letter art).
+## - Scene files: pause_overlay.tscn and the legacy main.tscn still carry
+##   their own theme overrides; the in-game-chrome polish ticket (#159) reworks
+##   those scenes with this theme. Only home.tscn's status label and
+##   full_court_match.tscn's CoachInfo label moved here.
+## - Screen-specific display sizes (draft/bracket big titles) stay local;
+##   this file holds the shared role sizes.
+##
+## Values that moved here from screens that invented their own near-identical
+## constants: Paper is the clipboard's cream (#ead7ad — the clipboard is the
+## template for every panel), Ink is near-black (#17191b), Arena is the same
+## near-black as the draft/bracket background. The deck viewer's paper
+## (#f5ead2) and ink (#191411) and the home background (#161719) shift to
+## those values; the shifts are sub-perceptual. The roster's blue boxes and
+## the hand's gray-blue disabled color are preserved as-is and flagged below
+## for the roster polish ticket (#161) to recolor.
+
+## Core palette — the style guide roles.
+## Ink: near-black, text and outlines on paper.
+const INK := Color("#17191b")
+## Paper: cream, all cards/panels.
+const PAPER := Color("#ead7ad")
+## Deeper cream, deck rows.
+const PAPER_DEEP := Color("#efe2c4")
+## Mid wood tone (bench rail/legs); the court's wood role.
+const WOOD := Color("#8b6549")
+## Arena scarlet; the court's maroon role.
+const MAROON := Color("#963e4a")
+## Deep charcoal; backgrounds. Same value as INK today, separate role.
+const ARENA := Color("#17191b")
+## Deep Ember — LOCKED. Every primary action uses this one constant.
+const ACCENT := Color("#d9481c")
+## Lighter ember for primary hover states.
+const ACCENT_HOVER := Color("#e85a2e")
+## Dark bronze border for accent fills (submit button, progress fill).
+const ACCENT_DARK := Color("#8e6237")
+## Amber-orange heat signal (kept from #82).
+const HEAT := Color("#f0a052")
+## Amber exhaustion warning.
+const WARNING := Color("#ffbb70")
+
+## Dark chrome — panels, buttons, and text on the arena.
+const ARENA_PANEL := Color("#242528")
+const ARENA_LINE := Color("#494446")
+const ARENA_MUTED := Color("#b9aaaa")
+const ARENA_HOVER := Color("#3b3031")
+## Light cream text on dark surfaces. Same cream as old draft paper;
+## separate role so menu text doesn't move when panel paper does.
+const TEXT_ON_DARK := Color("#f4e8d5")
+## Warm edge of the roster modal.
+const PANEL_EDGE := Color("#6d5748")
+## Dark card surface inside the roster modal.
+const CARD_DARK := Color("#302a2b")
+## Roster toggle button (dark brown).
+const ROSTER_BUTTON := Color("#49342a")
+const ROSTER_BUTTON_HOVER := Color("#624433")
+const ROSTER_BUTTON_PRESSED := Color("#34251f")
+## Roster player boxes. Blue chrome, preserved as-is for now — the roster
+## polish ticket (#161) recolors these; do not spread them to new screens.
+const ROSTER_STARTER := Color("#273344")
+const ROSTER_BENCH := Color("#354252")
+const ROSTER_BORDER := Color("#77869a")
+## Modal backdrop tint (near-black at 68% alpha).
+const BACKDROP := Color(0.035, 0.029, 0.038, 0.68)
+
+## Paper chrome — text, borders, and fills on cream surfaces.
+## Muted text on paper.
+const PAPER_MUTED := Color("#62534c")
+## Tan border for paper buttons.
+const PAPER_BORDER := Color("#a5805e")
+## Disabled font on paper.
+const PAPER_FONT_DISABLED := Color("#806958")
+## Disabled fill / border / font for the submit button.
+const PAPER_DISABLED := Color("#9b927f")
+const PAPER_DISABLED_BORDER := Color("#786f60")
+const PAPER_DISABLED_TEXT := Color("#dfd1b6")
+## Play-tile fills (pressed / hover / disabled).
+const PAPER_TILE := Color("#f3e7c7")
+const PAPER_TILE_ALT := Color("#f0dfb7")
+const PAPER_TILE_DEEP := Color("#ddc89d")
+## Tile shade bases, used with alpha at the call site.
+const PAPER_TILE_SHADE := Color("#e5c999")
+const PAPER_TILE_HIGHLIGHT := Color("#f7ecc9")
+## Popup hover fill.
+const PAPER_POPUP_HOVER := Color("#f7ebcb")
+## Scrollbar background / edge.
+const PAPER_SCROLL := Color("#dfc398")
+const PAPER_SCROLL_EDGE := Color("#c9aa7b")
+
+## Signals.
+## Hard-foul fill (brick red) / border / warm-white text.
+const DANGER := Color("#934d42")
+const DANGER_DARK := Color("#653c36")
+const DANGER_TEXT := Color("#fff4db")
+## HUD coach label (warm amber on dark, from the #135 coach identities).
+const COACH_LABEL := Color(0.95, 0.72, 0.48)
+## Unavailable hand item. Gray-blue, preserved as-is for now — pre-polish;
+## do not spread it to new screens.
+const CARD_DISABLED := Color("#adb7c1")
+## Card shadow (ink at ~27% alpha).
+const SHADOW := Color("#17191b44")
+
+## Typography. No custom font files exist yet — null means the project
+## default font. Point these at the display/body files when the art pass
+## lands them (questionnaire Q20); screens reference the fonts through here.
+const DISPLAY_FONT: Font = null
+const BODY_FONT: Font = null
+## Shared role sizes. Screen-specific display sizes (draft/bracket big
+## titles) stay local to those screens.
+const FONT_TITLE := 22
+const FONT_HEADING := 20
+const FONT_BODY := 16
+const FONT_BUTTON := 14
+const FONT_LABEL := 15
+const FONT_NAME := 13
+const FONT_META := 12
+const FONT_CAPTION := 11
+const FONT_SMALL := 10
+const FONT_PRIMARY_BUTTON := 17
+
+## Construction — thick ink outlines, one corner language.
+const OUTLINE_THICK := 3
+const OUTLINE_MEDIUM := 2
+const OUTLINE_FINE := 1
+const CORNER_MODAL := 8
+const CORNER_CARD := 6
+const CORNER_MEDIUM := 5
+const CORNER_BUTTON := 4
+const CORNER_TILE := 3
+const CORNER_SMALL := 2
+const CORNER_PANEL := 10
+const CORNER_TAB := 12
+
+## Motion — guide range is 150–250ms, ease-out, no pulses or bounces.
+## Clipboard slide duration.
+const SLIDE_DURATION := 0.23
+## Standard transition duration (~130ms) for polish tickets to use.
+const TRANSITION_DURATION := 0.13

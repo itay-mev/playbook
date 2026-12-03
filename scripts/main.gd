@@ -166,7 +166,7 @@ func _show_call_preview(index: int) -> void:
 		var card_preview := preview if hand_index == index else _default_preview(hand_index)
 		var unavailable := _call_reason(card_preview)
 		# Keep unavailable cards selectable so keyboard users can inspect the reason.
-		_hand.set_item_custom_fg_color(hand_index, Color("#adb7c1") if not unavailable.is_empty() else Color.WHITE)
+		_hand.set_item_custom_fg_color(hand_index, PlaybookTheme.CARD_DISABLED if not unavailable.is_empty() else Color.WHITE)
 		_hand.set_item_tooltip(hand_index, unavailable)
 
 	var reason := _call_reason(preview)

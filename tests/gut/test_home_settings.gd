@@ -2,6 +2,7 @@ extends GutTest
 
 const Home := preload("res://scenes/home.tscn")
 const Preferences := preload("res://scripts/coach_preferences.gd")
+const Coaches := preload("res://scripts/coach_catalog.gd")
 
 var _settings_path: String
 var _campaign_path: String
@@ -114,6 +115,7 @@ func test_campaign_slots_return_home_without_changing_coach_preferences() -> voi
 	assert_eq(draft.scene_file_path, "res://scenes/campaign_draft.tscn")
 	assert_eq(draft._slot_screen.get_child_count(), CampaignRun.SLOT_COUNT)
 	draft._request_new_slot(0)
+	draft._choose_coach(Coaches.MATH_GUY)
 	draft._choose(0)
 	draft._cancel_draft()
 	assert_true(draft._slot_screen.visible)
@@ -133,6 +135,7 @@ func test_campaign_checkpoint_reloads_the_drafted_players_and_returns_to_lobby()
 	play.pressed.emit()
 	var draft: Node = app.get("_active_content")
 	draft._request_new_slot(1)
+	draft._choose_coach(Coaches.FILM_ROOM)
 	for pick: int in 7:
 		draft._choose(pick % 2)
 
@@ -148,6 +151,10 @@ func test_campaign_checkpoint_reloads_the_drafted_players_and_returns_to_lobby()
 	assert_eq(match_view.game.get_bench_roster(), run.bench)
 	assert_eq(match_view.starter_appearances, run.starter_appearances)
 	assert_eq(match_view.opponent_appearance_seed, run.encounter_seed(0))
+	assert_eq(match_view.campaign_coach_id, StringName(Coaches.FILM_ROOM))
+	assert_eq(match_view.game.coach_id, StringName(Coaches.FILM_ROOM))
+	assert_true(match_view.get_node("%CoachInfo").visible)
+	assert_true(match_view.get_node("%CoachInfo").text.contains("Extra Draw"))
 	assert_false(play.is_visible_in_tree())
 
 	app._unhandled_key_input(_escape())

@@ -18,6 +18,7 @@ func bench_players() -> Array[Player]:
 func open_between_quarters() -> void:
 	if game == null or game.is_final or substitution_window_open:
 		return
+	game.set_quarter_break_roster_window(true)
 	game.recover_bench_exhaustion()
 	substitution_window_open = true
 
@@ -27,12 +28,15 @@ func open_between_quarters() -> void:
 func open_for_timeout() -> void:
 	if game == null or game.is_final or substitution_window_open:
 		return
+	game.set_quarter_break_roster_window(false)
 	substitution_window_open = true
 
 
 func close_window() -> void:
 	if substitution_window_open and _lineup_changed and game != null:
 		game.refresh_player_possession_after_substitution()
+	if game != null:
+		game.set_quarter_break_roster_window(false)
 	_lineup_changed = false
 	substitution_window_open = false
 
