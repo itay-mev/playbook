@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="Play" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/play.gd" id="1_play"]
+
+[resource]
+script = ExtResource("1_play")
+id = &"mid_range_pullup"
+display_name = "Pull-Up Jumper"
+description = "The ball handler rises up for a jumper from mid-range."
+call_cost = 2
+points = 2
+make_chance = 0.55
+shot_stat = 2
+tags = Array[StringName]([&"mid_range", &"pull_up"])
+court_roles = 1
+required_phases = Array[int]([1])
+motion = 8
