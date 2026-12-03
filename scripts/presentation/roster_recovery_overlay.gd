@@ -50,6 +50,7 @@ class BenchGlyph extends Control:
 
 
 func _ready() -> void:
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_parent_clipboard = get_parent() as Control
 	_make_bench_button()
@@ -151,9 +152,11 @@ func _make_modal() -> void:
 	_modal.hide()
 	add_child(_modal)
 	var frame := VBoxContainer.new()
+	frame.name = "RosterFrame"
 	frame.add_theme_constant_override("separation", 8)
 	_modal.add_child(frame)
 	var heading := HBoxContainer.new()
+	heading.name = "RosterHeading"
 	frame.add_child(heading)
 	var title := Label.new()
 	title.text = "TEAM ROSTER"
@@ -183,6 +186,9 @@ func _make_modal() -> void:
 	_roster_columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	roster_scroll.add_child(_roster_columns)
 	_modal.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	# The modal's interactive containers are added after the toggle. Keep the
+	# toggle last so it remains a real close target above the modal surface.
+	_bench_button.move_to_front()
 
 
 func _modal_box() -> StyleBoxFlat:
@@ -206,14 +212,18 @@ func _fit_to_viewport() -> void:
 		position = -_parent_clipboard.position
 	size = viewport_size
 	if _bench_button != null:
-		_bench_button.position = Vector2(viewport_size.x * 0.5 + 100.0, viewport_size.y - 67.0)
+		var clipboard_tab := _parent_clipboard.get_node_or_null("ClipboardTab") as Control
+		if clipboard_tab != null:
+			var tab_origin := clipboard_tab.get_global_transform_with_canvas().origin
+			_bench_button.position = Vector2(
+				tab_origin.x + clipboard_tab.size.x + 16.0, tab_origin.y - 5.0,
+			)
 	if _modal != null:
 		var modal_size := Vector2(minf(viewport_size.x - 32.0, 940.0), minf(viewport_size.y - 152.0, 458.0))
 		modal_size.x = maxf(modal_size.x, 360.0)
 		modal_size.y = maxf(modal_size.y, 300.0)
 		_modal.size = modal_size
 		_modal.position = (viewport_size - modal_size) * 0.5
-		_backdrop.size = viewport_size
 
 
 func _toggle_open() -> void:

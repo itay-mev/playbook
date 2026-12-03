@@ -101,59 +101,76 @@ func test_roster_category_ratings_match_the_six_issue_groups() -> void:
 
 
 func test_mouse_toggle_preserves_clipboard_open_state_and_closes_modal() -> void:
-	var match_scene := Match.instantiate()
-	add_child_autofree(match_scene)
-	await wait_frames(2)
-	var overlay: RosterRecoveryOverlay = match_scene._roster_recovery
-	var button: Button = overlay.get_node("RosterBenchToggle")
-	match_scene._clipboard._set_open(true, false)
-	var was_clipboard_open: bool = match_scene._clipboard._open
+	for viewport_size: Vector2i in [Vector2i(1152, 648), Vector2i(960, 540)]:
+		var viewport := SubViewport.new()
+		viewport.size = viewport_size
+		add_child_autofree(viewport)
+		var match_scene := Match.instantiate()
+		viewport.add_child(match_scene)
+		await wait_process_frames(3)
+		var overlay: RosterRecoveryOverlay = match_scene._roster_recovery
+		var button: Button = overlay.get_node("RosterBenchToggle")
+		match_scene._clipboard._set_open(true, false)
+		await wait_process_frames(2)
+		var was_clipboard_open: bool = match_scene._clipboard._open
 
-	_push_mouse_click(button)
-	await wait_frames(1)
-	assert_true(overlay.is_open(), "A mouse click opens the roster modal.")
-	assert_true(match_scene._clipboard._open, "The modal holds the clipboard in its prior open state.")
-	_push_mouse_click(button)
-	await wait_frames(1)
-	assert_false(overlay.is_open(), "Clicking the physical bench toggle again closes the modal.")
-	assert_eq(match_scene._clipboard._open, was_clipboard_open, "Closing restores the clipboard state.")
+		_push_mouse_click(button)
+		await wait_process_frames(1)
+		assert_true(overlay.is_open(), "A mouse click opens the roster modal at %s." % viewport_size)
+		assert_true(match_scene._clipboard._open, "The modal holds the clipboard in its prior open state.")
+		_push_mouse_click(button)
+		await wait_process_frames(1)
+		assert_false(overlay.is_open(), "Clicking the physical bench toggle closes the modal at %s." % viewport_size)
+		assert_eq(match_scene._clipboard._open, was_clipboard_open, "Closing restores the clipboard state.")
 
 
 func test_escape_closes_roster_before_pause_and_modal_blocks_background_enter() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1152, 648)
+	add_child_autofree(viewport)
 	var match_scene := Match.instantiate()
-	add_child_autofree(match_scene)
-	await wait_frames(2)
+	viewport.add_child(match_scene)
+	await wait_process_frames(3)
 	var overlay: RosterRecoveryOverlay = match_scene._roster_recovery
 	var button: Button = overlay.get_node("RosterBenchToggle")
 	match_scene._clipboard._set_open(true, false)
 	_push_mouse_click(button)
-	await wait_frames(1)
+	await wait_process_frames(1)
 	assert_true(overlay.is_open())
+	assert_same(viewport.gui_get_focus_owner(), overlay._close_button, "Opening the modal focuses Close.")
 
 	var call_button: Button = match_scene.get_node("%CallPlay")
 	watch_signals(match_scene._clipboard)
 	call_button.grab_focus()
+	assert_same(viewport.gui_get_focus_owner(), call_button, "Fixture can focus the background Call Play control.")
 	var enter := InputEventKey.new()
 	enter.keycode = KEY_ENTER
 	enter.pressed = true
-	get_viewport().push_input(enter)
+	viewport.push_input(enter)
+	await wait_process_frames(1)
 	assert_signal_not_emitted(match_scene._clipboard, "play_committed")
-	assert_same(get_viewport().gui_get_focus_owner(), overlay.get_node("RosterModal/VBoxContainer/HBoxContainer/RosterClose"))
+	assert_same(viewport.gui_get_focus_owner(), overlay._close_button)
 
 	var escape := InputEventKey.new()
 	escape.keycode = KEY_ESCAPE
 	escape.pressed = true
-	get_viewport().push_input(escape)
+	viewport.push_input(escape)
 	assert_false(overlay.is_open(), "Escape closes the roster first.")
 	assert_false(match_scene.get_node("%Pause").is_open(), "Escape did not open the pause overlay.")
 
 
 func _push_mouse_click(control: Control) -> void:
+	var viewport := control.get_viewport()
+	var point := control.get_global_rect().get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	viewport.push_input(motion, true)
+	assert_same(viewport.gui_get_hovered_control(), control, "Bench toggle receives pointer at %s." % point)
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
-	click.position = control.get_global_rect().get_center()
+	click.position = point
 	click.pressed = true
-	get_viewport().push_input(click)
+	viewport.push_input(click, true)
 	click = click.duplicate() as InputEventMouseButton
 	click.pressed = false
-	get_viewport().push_input(click)
+	viewport.push_input(click, true)
