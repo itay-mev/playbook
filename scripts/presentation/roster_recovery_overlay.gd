@@ -27,6 +27,8 @@ var _drafted_appearances: Dictionary = {}
 var _open := false
 var _parent_clipboard: Control
 var _bench_button: Button
+var _deck_viewer: DeckViewer
+var _playbook_button: Button
 var _backdrop: ColorRect
 var _modal: PanelContainer
 var _close_button: Button
@@ -58,6 +60,9 @@ func _ready() -> void:
 	_parent_clipboard = get_parent() as Control
 	_make_bench_button()
 	_make_modal()
+	_deck_viewer = DeckViewer.new()
+	_deck_viewer.name = "DeckViewer"
+	add_child(_deck_viewer)
 	get_viewport().size_changed.connect(_fit_to_viewport)
 	_fit_to_viewport()
 	set_process(true)
@@ -173,9 +178,18 @@ func _make_modal() -> void:
 	_close_button.focus_mode = Control.FOCUS_ALL
 	_close_button.pressed.connect(_close_modal)
 	heading.add_child(_close_button)
+	_playbook_button = Button.new()
+	_playbook_button.name = "RosterPlaybook"
+	_playbook_button.text = "Playbook"
+	_playbook_button.tooltip_text = "View the full playbook"
+	_playbook_button.focus_mode = Control.FOCUS_ALL
+	_playbook_button.pressed.connect(_open_deck_viewer)
+	heading.add_child(_playbook_button)
 	_close_button.focus_next = _close_button.get_path_to(_bench_button)
-	_close_button.focus_previous = _close_button.get_path_to(_bench_button)
-	_bench_button.focus_next = _bench_button.get_path_to(_close_button)
+	_close_button.focus_previous = _close_button.get_path_to(_playbook_button)
+	_playbook_button.focus_next = _playbook_button.get_path_to(_close_button)
+	_playbook_button.focus_previous = _playbook_button.get_path_to(_bench_button)
+	_bench_button.focus_next = _bench_button.get_path_to(_playbook_button)
 	_bench_button.focus_previous = _bench_button.get_path_to(_close_button)
 	var roster_scroll := ScrollContainer.new()
 	roster_scroll.name = "RosterRowsScroll"
@@ -245,6 +259,8 @@ func _open_modal() -> void:
 
 
 func _close_modal(restore_focus: bool = true) -> void:
+	if _deck_viewer != null:
+		_deck_viewer.close_deck()
 	_open = false
 	_modal.hide()
 	_backdrop.hide()
@@ -262,6 +278,8 @@ func _close_modal(restore_focus: bool = true) -> void:
 func _input(event: InputEvent) -> void:
 	if not _open or not event is InputEventKey:
 		return
+	if _deck_viewer != null and _deck_viewer.is_open():
+		return
 	var key_event := event as InputEventKey
 	if not key_event.pressed or key_event.echo:
 		return
@@ -275,6 +293,12 @@ func _input(event: InputEvent) -> void:
 		if focused not in [_bench_button, _close_button]:
 			_close_button.grab_focus()
 			get_viewport().set_input_as_handled()
+
+
+func _open_deck_viewer() -> void:
+	if _game == null or _deck_viewer == null:
+		return
+	_deck_viewer.open_deck(_game.deck)
 
 
 func _refresh_rows() -> void:
