@@ -305,7 +305,7 @@ func test_generated_dimer_candidate_enters_a_match_and_fires_on_a_live_kick_out(
 	var seed_with_pg_dimer := -1
 	var pg_pick := -1
 	var pg_candidate := -1
-	for seed in 128:
+	for seed in range(1, 129):
 		var generated_run := Run.new(null, seed)
 		var generated_draft := generated_run.make_draft()
 		for pick_index in 5:
@@ -324,7 +324,11 @@ func test_generated_dimer_candidate_enters_a_match_and_fires_on_a_live_kick_out(
 				break
 		if seed_with_pg_dimer >= 0:
 			break
-	assert_gte(seed_with_pg_dimer, 0, "A deterministic generated PG draft candidate has normal Dimer")
+	assert_gte(seed_with_pg_dimer, 1, "A deterministic generated PG draft candidate has normal Dimer")
+	assert_gte(pg_pick, 0, "The generated Dimer candidate belongs to a PG draft pick")
+	assert_gte(pg_candidate, 0, "The generated Dimer candidate has a candidate index")
+	if seed_with_pg_dimer < 1 or pg_pick < 0 or pg_candidate < 0:
+		return
 	var run := Run.new(null, seed_with_pg_dimer)
 	run.begin_draft()
 	for pick_index in 5:
@@ -356,7 +360,11 @@ func test_generated_dimer_candidate_enters_a_match_and_fires_on_a_live_kick_out(
 	for player: Player in run.roster:
 		var control := player.duplicate(true) as Player
 		if control.position == Player.Position.PG:
-			control.skills.clear()
+			var control_skills: Array[PlayerSkill] = []
+			for skill: PlayerSkill in control.skills:
+				if skill.skill_id != Skills.SkillId.DIMER:
+					control_skills.append(skill)
+			control.skills = control_skills
 		control_players.append(control)
 	var control_game := Alpha.start(control_players, seed_with_pg_dimer, false, [], false)
 	var control_roller: Player
