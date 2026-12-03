@@ -1,6 +1,6 @@
 # Arena and match HUD preview
 
-Open `res://scenes/previews/arena.tscn` to see a frozen home possession with ten player prototypes, a score and possession strip, and representative coaching controls. The controls are visual samples. The preview uses its own fixture and has no dependency on gameplay events or imported art. The playable match continues to use the live court and placeholders while production artwork goes through human review.
+Open `res://scenes/previews/arena.tscn` to see a frozen player possession with ten player prototypes, a score and possession strip, and representative coaching controls. The controls are visual samples. The preview uses its own fixture and has no dependency on gameplay events or imported art. The playable match continues to use the live court and placeholders while production artwork goes through human review.
 
 See the [living art style sheet](art-style.md) for the current arena and player conventions. The fixture here preserves the original half-court study colors and grid.
 

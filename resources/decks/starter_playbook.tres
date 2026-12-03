@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="Deck" load_steps=18 format=3]
+[gd_resource type="Resource" script_class="Deck" load_steps=20 format=3]
 
 [ext_resource type="Script" path="res://scripts/deck.gd" id="1_deck"]
 [ext_resource type="Script" path="res://scripts/play.gd" id="2_play"]
@@ -17,7 +17,9 @@
 [ext_resource type="Resource" path="res://resources/plays/baseline_reverse.tres" id="baseline_reverse"]
 [ext_resource type="Resource" path="res://resources/plays/pick_and_pop.tres" id="pick_and_pop"]
 [ext_resource type="Resource" path="res://resources/plays/catch_and_shoot.tres" id="catch_and_shoot"]
+[ext_resource type="Resource" path="res://resources/plays/mid_range_pullup.tres" id="mid_range_pullup"]
+[ext_resource type="Resource" path="res://resources/plays/floater.tres" id="floater"]
 
 [resource]
 script = ExtResource("1_deck")
-plays = Array[ExtResource("2_play")]([ExtResource("pick_and_roll"), ExtResource("kick_out_three"), ExtResource("finish_drive"), ExtResource("corner_three"), ExtResource("reset_offense"), ExtResource("fast_break"), ExtResource("trail_three"), ExtResource("dribble_handoff"), ExtResource("isolation_drive"), ExtResource("logo_three"), ExtResource("post_up"), ExtResource("post_fadeaway"), ExtResource("baseline_reverse"), ExtResource("pick_and_pop"), ExtResource("catch_and_shoot")])
+plays = Array[ExtResource("2_play")]([ExtResource("pick_and_roll"), ExtResource("kick_out_three"), ExtResource("finish_drive"), ExtResource("corner_three"), ExtResource("reset_offense"), ExtResource("fast_break"), ExtResource("trail_three"), ExtResource("dribble_handoff"), ExtResource("isolation_drive"), ExtResource("logo_three"), ExtResource("post_up"), ExtResource("post_fadeaway"), ExtResource("baseline_reverse"), ExtResource("pick_and_pop"), ExtResource("catch_and_shoot"), ExtResource("mid_range_pullup"), ExtResource("floater")])

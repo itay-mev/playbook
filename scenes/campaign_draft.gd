@@ -320,6 +320,7 @@ func _show_coach_pick() -> void:
 		card.custom_minimum_size = Vector2(260, 210)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", _card_box(PlaybookTheme.PAPER, PlaybookTheme.INK))
 		cards.add_child(card)
 		var details := VBoxContainer.new()
 		details.add_theme_constant_override("separation", 10)
@@ -327,18 +328,22 @@ func _show_coach_pick() -> void:
 		var name_label := Label.new()
 		name_label.text = coach.name
 		name_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_TITLE)
+		name_label.add_theme_color_override("font_color", PlaybookTheme.INK)
 		details.add_child(name_label)
 		var effect_label := Label.new()
 		effect_label.text = coach.effect
 		effect_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_PRIMARY_BUTTON)
+		effect_label.add_theme_color_override("font_color", PlaybookTheme.ACCENT)
 		details.add_child(effect_label)
 		var description_label := Label.new()
 		description_label.text = coach.description
 		description_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		description_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		description_label.add_theme_color_override("font_color", PlaybookTheme.INK)
 		details.add_child(description_label)
 		var button := Button.new()
 		button.text = "Choose Coach"
+		_style_accent_button(button)
 		button.pressed.connect(_choose_coach.bind(str(coach.id)))
 		details.add_child(button)
 		if first_choice == null:
@@ -620,6 +625,14 @@ func _style_card_button(button: Button) -> void:
 	button.add_theme_color_override("font_color", PlaybookTheme.INK)
 	button.add_theme_color_override("font_hover_color", PlaybookTheme.INK)
 	button.add_theme_color_override("font_pressed_color", PlaybookTheme.INK)
+	button.add_theme_stylebox_override("focus", _card_box(Color.TRANSPARENT, PlaybookTheme.ACCENT))
+
+
+## Primary action on a cream card: ember fill, ink outline, cream text.
+func _style_accent_button(button: Button) -> void:
+	button.add_theme_stylebox_override("normal", _card_box(PlaybookTheme.ACCENT, PlaybookTheme.INK))
+	button.add_theme_stylebox_override("hover", _card_box(PlaybookTheme.ACCENT_HOVER, PlaybookTheme.INK))
+	button.add_theme_stylebox_override("pressed", _card_box(PlaybookTheme.ACCENT.darkened(0.11), PlaybookTheme.INK))
 	button.add_theme_stylebox_override("focus", _card_box(Color.TRANSPARENT, PlaybookTheme.ACCENT))
 
 
