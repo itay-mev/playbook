@@ -403,6 +403,13 @@ func _build_candidate_card(button: Button) -> void:
 	trait_label.add_theme_color_override("font_color", INK)
 	trait_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(trait_label)
+	var specials_label := Label.new()
+	specials_label.name = "Specials"
+	specials_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	specials_label.add_theme_font_size_override("font_size", 11)
+	specials_label.add_theme_color_override("font_color", MUTED)
+	specials_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(specials_label)
 	var skills_box := VBoxContainer.new()
 	skills_box.name = "Skills"
 	skills_box.add_theme_constant_override("separation", 1)
@@ -446,7 +453,7 @@ func _build_candidate_card(button: Button) -> void:
 			values.add_child(stat_label)
 			stat_labels.append(stat_label)
 	_candidate_card_parts.append({"name": player_name_label, "details": details_label,
-		"trait": trait_label, "overall": overall_label,
+		"trait": trait_label, "specials": specials_label, "overall": overall_label,
 		"headshot": headshot, "skills": skills_box, "grid": grid, "stats": stat_labels})
 
 
@@ -461,14 +468,19 @@ func _update_candidate_card(button: Button, candidate: Dictionary) -> void:
 	(parts.details as Label).text = "%s  ·  %s" % [POSITIONS[position], ABILITIES[position]]
 	var trait_ids: Array = candidate.get("traits", [])
 	var trait_label := parts.trait as Label
+	var specials_label := parts.specials as Label
 	if not trait_ids.is_empty():
 		var player_trait := TraitRules.find_trait(StringName(str(trait_ids[0])))
 		if player_trait != null:
 			trait_label.text = "%s  ·  %s" % [player_trait.display_name, player_trait.draft_copy]
+			specials_label.text = "Specials: %s" % ", ".join(player_trait.unlocked_play_names) \
+				if not player_trait.unlocked_play_names.is_empty() else ""
 		else:
 			trait_label.text = "No trait assigned"
+			specials_label.text = ""
 	else:
 		trait_label.text = "No trait assigned"
+		specials_label.text = ""
 	var look: Dictionary = candidate.get("appearance", {})
 	var appearance := Appearances.new()
 	for field: String in ["skin", "hair", "hair_color", "build", "socks", "shoes"]:

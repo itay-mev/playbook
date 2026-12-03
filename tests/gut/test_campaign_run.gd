@@ -212,6 +212,7 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 		screen._run.draft_candidates[0].candidates[0].skills = [
 			{"id": Skill.SkillId.SNIPER, "plus": true},
 		]
+		screen._run.draft_candidates[0].candidates[0].traits = ["enforcer"]
 		screen._show_pick()
 		await wait_process_frames(3)
 		for button_index: int in screen._candidate_buttons.size():
@@ -222,6 +223,8 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 			var parts: Dictionary = screen._candidate_card_parts[button_index]
 			assert_true(parts.overall.visible)
 			assert_false(parts.grid.visible, "The stat breakdown starts collapsed")
+			assert_true(button.get_global_rect().encloses(parts.specials.get_global_rect()),
+				"Available specials fit on the card at %s" % viewport_size)
 			var candidate: Dictionary = screen._run.draft_candidates[0].candidates[button_index]
 			assert_true(parts.headshot.sprite._inks.has("s"), "Each card configures a rendered player face")
 			var candidate_appearance := StarterAppearances.new()
@@ -231,6 +234,9 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 				"The headshot uses this generated candidate's face appearance")
 			assert_eq(parts.details.text, "%s  ·  %s" % [DraftScript.POSITIONS[
 				int(candidate.position)], DraftScript.ABILITIES[int(candidate.position)]])
+			if button_index == 0:
+				assert_eq(parts.specials.text, "Specials: Hard Foul, Intimidator")
+				assert_false(parts.specials.text.contains("not available yet"))
 			var skill_box: VBoxContainer = screen._candidate_card_parts[button_index].skills
 			assert_true(button.get_global_rect().encloses(skill_box.get_global_rect()),
 				"Skills fit in the player card at %s" % viewport_size)

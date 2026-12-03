@@ -783,7 +783,12 @@ func _preview_play(
 	if campaign_rules_enabled and context.play.resolution == Play.Resolution.SHOT \
 		and context.play.shot_stat != PlayerStats.Stat.FREE_THROW \
 		and context.shooter != null:
-		var pressure := get_pressure_penalty(context.shooter, _active_side)
+		var ignore_negative_state := TraitRules.has_effect(
+			context.shooter.traits, &"ignore_negative_state", &"play_effectiveness",
+		)
+		var pressure := get_pressure_penalty(
+			context.shooter, _active_side, ignore_negative_state, false,
+	)
 		if pressure > 0.0:
 			context.make_chance -= pressure
 			stats_applied = true
@@ -1022,12 +1027,34 @@ func _apply_player_skills(context: PlayContext) -> bool:
 	return applied
 
 
-## Traits modify only existing chance, heat, rebound, and exhaustion paths.
-## Special-play mechanics and pressure/foul/team-heat systems are defined by later issues.
+## Traits modify only authored match outcomes and campaign state hooks.
 func _apply_player_traits(context: PlayContext) -> bool:
 	var play := context.play
 	var shooter := context.shooter
 	var applied := false
+	var gunner := context.handler if context.handler != null else context.actor
+	if gunner == null:
+		gunner = context.shooter
+	var doubled := context.defender != null and _possession.helping_defender != null \
+		and _possession.helping_defender != context.defender \
+		and _possession.open_teammate != context.actor
+	if gunner != null and play.resolution != Play.Resolution.SHOT \
+		and context.defender != null and TraitRules.has_effect(
+		gunner.traits, &"make_penalty", &"non_shooting_play",
+	):
+		context.turnover_chance -= TraitRules.total_effect_value(
+			gunner.traits, &"make_penalty", &"non_shooting_play",
+		)
+		context.trait_effect_notes.append("Gunner: −10 percentage points on non-shooting plays")
+		applied = true
+	if gunner != null and doubled and TraitRules.has_effect(
+		gunner.traits, &"turnover_bonus", &"doubled",
+	):
+		context.turnover_chance += TraitRules.total_effect_value(
+			gunner.traits, &"turnover_bonus", &"doubled",
+		)
+		context.trait_effect_notes.append("Gunner: +10 percentage points turnover risk when doubled")
+		applied = true
 	if shooter != null and play.resolution == Play.Resolution.SHOT:
 		var shooter_traits := shooter.traits
 		var aggressive_finish := &"aggressive_finish" in play.tags \
@@ -1649,11 +1676,18 @@ func _apply_made_shot(
 			1 + context.skill_heat_on_make + context.special_heat_on_make,
 			half_heat_rate,
 		)
-	if campaign_rules_enabled and (
-		context.play.grants_team_heat_on_make or &"flashy" in context.play.tags
-		or context.special_team_heat_on_make > 0
-	):
-		add_team_heat(_active_side)
+	if campaign_rules_enabled:
+		var trait_team_heat := 0
+		if context.shooter != null and &"flashy" in context.play.tags:
+			trait_team_heat = roundi(TraitRules.total_effect_value(
+				context.shooter.traits, &"team_heat_gain", &"flashy_make",
+			))
+		var team_heat_gain := maxi(maxi(
+			int(context.play.grants_team_heat_on_make or &"flashy" in context.play.tags),
+			trait_team_heat,
+		), context.special_team_heat_on_make)
+		if team_heat_gain > 0:
+			add_team_heat(_active_side, team_heat_gain)
 	if context.special_drain_hottest_opponent:
 		_drain_hottest_opponent_heat()
 	if context.skill_refund_on_make > 0:
@@ -1688,7 +1722,10 @@ func _resolve_free_throws(
 ) -> PlayResult:
 	var free_throw_stat := _stat(context.shooter, PlayerStats.Stat.FREE_THROW)
 	var make_chance := clampf(
-		float(free_throw_stat) / 100.0 - get_pressure_penalty(context.shooter, _active_side),
+		float(free_throw_stat) / 100.0 - get_pressure_penalty(
+			context.shooter, _active_side,
+			TraitRules.has_effect(context.shooter.traits, &"ignore_pressure", &"free_throw"),
+		),
 		0.0,
 		1.0,
 	)
@@ -1757,7 +1794,17 @@ func _can_enter_game(player: Player) -> bool:
 		quarter,
 		int(_foul_trouble_until_quarter.get(player, 0)),
 		is_player_disqualified(player),
+		_trait_foul_trouble_limit(player),
 	)
+
+
+func _trait_foul_trouble_limit(player: Player) -> int:
+	if player == null:
+		return FoulRules.FOUL_TROUBLE_LIMIT
+	var authored_limit := TraitRules.total_effect_value(
+		player.traits, &"foul_limit", &"foul_trouble",
+	)
+	return roundi(authored_limit) if authored_limit > 0.0 else FoulRules.FOUL_TROUBLE_LIMIT
 
 
 func _charge_personal_foul(player: Player) -> int:
@@ -1765,11 +1812,12 @@ func _charge_personal_foul(player: Player) -> int:
 		return 0
 	var count: int = _personal_fouls.get(player, 0) + 1
 	_personal_fouls[player] = count
-	if count == FoulRules.FOUL_TROUBLE_LIMIT:
+	var trouble_limit := _trait_foul_trouble_limit(player)
+	if count == trouble_limit:
 		_foul_trouble_until_quarter[player] = quarter
 	if count >= FoulRules.DISQUALIFICATION_LIMIT:
 		_disqualified_players[player] = true
-	if count >= FoulRules.FOUL_TROUBLE_LIMIT:
+	if count >= trouble_limit:
 		_replace_after_foul(player)
 	return count
 
@@ -1895,7 +1943,12 @@ func _resolve_miss(
 		return PlayResult.TURNOVER
 	var rebounder := context.offensive_rebounder
 	var eraser_fast_break := blocked and context.skill_refund_on_block > 0
-	if not eraser_fast_break and rebounder != null and context.rebound_chance > 0.0 \
+	var showman_fast_break := &"flashy" in context.play.tags and context.shooter != null \
+		and TraitRules.total_effect_value(
+			context.shooter.traits, &"opponent_transition", &"flashy_miss",
+		) > 0.0
+	if not eraser_fast_break and not showman_fast_break and rebounder != null \
+		and context.rebound_chance > 0.0 \
 		and _roll_succeeds(context.rebound_chance):
 		if context.skill_refund_on_offensive_rebound > 0:
 			_bank_next_possession_call(_active_side, context.skill_refund_on_offensive_rebound)
@@ -1905,7 +1958,7 @@ func _resolve_miss(
 	var defense := _other_side()
 	rebounder = defender if defender != null else _first_player(defense)
 	_record_rebound(events, context.play.id, defense, rebounder).reason = EndReason.DEFENSIVE_REBOUND
-	_finish_possession(events, EndReason.DEFENSIVE_REBOUND, rebounder)
+	_finish_possession(events, EndReason.DEFENSIVE_REBOUND, rebounder, showman_fast_break)
 	return PlayResult.MISS
 
 
@@ -2119,12 +2172,16 @@ func is_close_and_late() -> bool:
 ## Shared named penalty query for field goals and free throws.
 func get_pressure_penalty(
 	shooter: Player, side: int = Side.PLAYER, stoic_exempt: bool = false,
+	apply_free_throw_trait: bool = true,
 ) -> float:
 	if not campaign_rules_enabled or side not in [Side.PLAYER, Side.OPPONENT]:
 		return 0.0
 	return MatchSituation.pressure_penalty(
 		_score_for_side(side), _score_for_side(Side.OPPONENT if side == Side.PLAYER else Side.PLAYER),
-		get_player_heat(shooter, side), stoic_exempt or _has_trait(shooter, &"stoic"),
+		get_player_heat(shooter, side), stoic_exempt or (apply_free_throw_trait
+			and TraitRules.has_effect(
+				shooter.traits if shooter != null else [], &"ignore_pressure", &"free_throw",
+			)),
 	)
 
 
@@ -2377,6 +2434,7 @@ func _start_overtime() -> void:
 
 func _finish_possession(
 	events: Array[PossessionEvent], reason: EndReason, next_handler: Player = null,
+	grant_transition: bool = false,
 ) -> void:
 	_highlight_reel_pending = false
 	if _active_side == Side.OPPONENT:
@@ -2411,7 +2469,9 @@ func _finish_possession(
 			return
 
 	_active_side = _other_side()
-	var in_transition := reason in [EndReason.DEFENSIVE_REBOUND, EndReason.FORCED_TURNOVER]
+	var in_transition := grant_transition or reason in [
+		EndReason.DEFENSIVE_REBOUND, EndReason.FORCED_TURNOVER,
+	]
 	_start_possession(next_handler, in_transition and next_handler != null)
 	_add_event(events, EventKind.POSSESSION_STARTED, _active_side).reason = reason
 
