@@ -40,6 +40,7 @@ var preferences: CoachPreferences
 @onready var _clipboard: Clipboard = %Clipboard
 @onready var _pause: PauseOverlay = %Pause
 @onready var _pause_button: Button = %PauseButton
+@onready var _roster_recovery: RosterRecoveryOverlay = $OverlayLayer/Overlay/Clipboard/RosterRecoveryOverlay
 
 var _arena: Arena
 var _shooter: PlayerArt
@@ -216,10 +217,11 @@ func _refresh(selection: int = 0) -> void:
 	_refresh_heat_auras()
 	_score.show()
 	_calls.text = "%d Call%s" % [game.play_calls, "" if game.play_calls == 1 else "s"]
-	%TeamHeat.visible = campaign_mode
-	%TeamHeat.text = "Heat %d/3  ·  %d/3" % [
-		game.get_team_heat(GameState.Side.PLAYER), game.get_team_heat(GameState.Side.OPPONENT),
-	]
+	_roster_recovery.set_roster(
+		game, starter_appearances if starter_appearances != null else Appearances.new(),
+		drafted_appearances,
+	)
+	_roster_recovery.set_view_enabled(team_roster == null or not team_roster.substitution_window_open)
 	_clipboard.set_active(_coach_can_act())
 	_clipboard.set_hard_foul_option(
 		game.get_armable_hard_foul_player() != null,

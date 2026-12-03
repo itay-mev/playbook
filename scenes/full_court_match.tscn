@@ -1,9 +1,10 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/court.tscn" id="1_court"]
 [ext_resource type="Script" path="res://scripts/full_court_match.gd" id="2_broadcast"]
 [ext_resource type="Script" path="res://scripts/presentation/coaching_clipboard.gd" id="3_clipboard"]
 [ext_resource type="PackedScene" path="res://scenes/pause_overlay.tscn" id="4_pause"]
+[ext_resource type="PackedScene" path="res://scenes/roster_recovery_overlay.tscn" id="5_roster_recovery"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_score"]
 content_margin_left = 18.0
@@ -138,12 +139,6 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.96, 0.75, 0.48, 1)
 theme_override_font_sizes/font_size = 14
 
-[node name="TeamHeat" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/Meta"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.98, 0.57, 0.33, 1)
-theme_override_font_sizes/font_size = 14
-
 [node name="LiveRead" type="VBoxContainer" parent="OverlayLayer/Overlay"]
 layout_mode = 1
 anchors_preset = 5
@@ -207,6 +202,8 @@ offset_bottom = 358.0
 grow_horizontal = 2
 mouse_filter = 0
 theme_override_constants/separation = 6
+
+[node name="RosterRecoveryOverlay" parent="OverlayLayer/Overlay/Clipboard" instance=ExtResource("5_roster_recovery")]
 
 [node name="ContentScroll" type="ScrollContainer" parent="OverlayLayer/Overlay/Clipboard/Sheet"]
 unique_name_in_owner = true

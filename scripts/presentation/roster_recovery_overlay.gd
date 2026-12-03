@@ -1,0 +1,393 @@
+class_name RosterRecoveryOverlay
+extends Control
+## In-match roster check. This remains a child of the clipboard so the
+## clipboard's hover grace treats the open modal as part of its surface.
+
+const Portrait := preload("res://scripts/presentation/roster_recovery_portrait.gd")
+const STAT_GROUPS: Array[Dictionary] = [
+	{"label": "Finishing", "stats": [PlayerStats.Stat.CLOSE_SHOT, PlayerStats.Stat.DRIVING_LAYUP]},
+	{"label": "Shooting", "stats": [PlayerStats.Stat.MID_RANGE_SHOT, PlayerStats.Stat.THREE_POINT_SHOT, PlayerStats.Stat.FREE_THROW]},
+	{"label": "Playmaking", "stats": [PlayerStats.Stat.PASS_ACCURACY, PlayerStats.Stat.BALL_HANDLE, PlayerStats.Stat.SPEED_WITH_BALL]},
+	{"label": "Defense", "stats": [PlayerStats.Stat.INTERIOR_DEFENSE, PlayerStats.Stat.PERIMETER_DEFENSE, PlayerStats.Stat.STEAL, PlayerStats.Stat.BLOCK, PlayerStats.Stat.AGGRESSION]},
+	{"label": "Rebounding", "stats": [PlayerStats.Stat.OFFENSIVE_REBOUND, PlayerStats.Stat.DEFENSIVE_REBOUND]},
+	{"label": "Physicals", "stats": [PlayerStats.Stat.SPEED, PlayerStats.Stat.STRENGTH, PlayerStats.Stat.VERTICAL, PlayerStats.Stat.STAMINA]},
+]
+const STAT_SHORT_LABELS := ["FIN", "SHT", "PLY", "DEF", "REB", "PHY"]
+const PANEL := Color("#211d20")
+const PANEL_EDGE := Color("#6d5748")
+const INK := Color("#f4e8d5")
+const MUTED := Color("#c2b4a7")
+
+var _game: GameState
+var _appearances: StarterAppearances
+var _drafted_appearances: Dictionary = {}
+var _open := false
+var _parent_clipboard: Control
+var _bench_button: Button
+var _backdrop: ColorRect
+var _modal: PanelContainer
+var _close_button: Button
+var _roster_columns: HBoxContainer
+var _previous_focus: Control
+
+
+class BenchGlyph extends Control:
+	func _draw() -> void:
+		var seat_width := 30.0
+		var gap := 4.0
+		var left := (size.x - seat_width * 3.0 - gap * 2.0) * 0.5
+		draw_line(Vector2(left - 2.0, 19.0), Vector2(left + seat_width * 3.0 + gap * 2.0 + 2.0, 19.0), Color("#8b6549"), 3.0)
+		for seat in 3:
+			var x := left + seat * (seat_width + gap)
+			var back := Rect2(x + 2.0, 1.0, seat_width - 4.0, 8.0)
+			var cushion := Rect2(x, 10.0, seat_width, 8.0)
+			draw_rect(back, Color("#d19a62"))
+			draw_rect(back, Color("#573c2d"), false, 1.0)
+			draw_rect(cushion, Color("#b77e4e"))
+			draw_rect(cushion, Color("#573c2d"), false, 1.0)
+			for leg_x in [x + 3.0, x + seat_width - 4.0]:
+				draw_line(Vector2(leg_x, 18.0), Vector2(leg_x - 1.0, 24.0), Color("#8b6549"), 2.0)
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_parent_clipboard = get_parent() as Control
+	_make_bench_button()
+	_make_modal()
+	get_viewport().size_changed.connect(_fit_to_viewport)
+	_fit_to_viewport()
+	set_process(true)
+	set_process_input(false)
+
+
+func _process(_delta: float) -> void:
+	# Clipboard slides its root between closed and open positions. Counter that
+	# parent transform so the roster controls stay aligned to the viewport.
+	_fit_to_viewport()
+
+
+func set_roster(state: GameState, appearances: StarterAppearances, profiles: Dictionary) -> void:
+	_game = state
+	_appearances = appearances
+	_drafted_appearances = profiles
+	if _open:
+		_refresh_rows()
+
+
+func set_view_enabled(enabled: bool) -> void:
+	if _bench_button == null:
+		return
+	_bench_button.visible = enabled
+	_bench_button.disabled = not enabled
+	if not enabled and _open:
+		_close_modal(false)
+
+
+func is_open() -> bool:
+	return _open
+
+
+static func category_rating(player: Player, group_index: int) -> int:
+	if player == null or group_index < 0 or group_index >= STAT_GROUPS.size():
+		return PlayerStats.NEUTRAL
+	var group: Dictionary = STAT_GROUPS[group_index]
+	var stats: Array = group["stats"]
+	var total := 0
+	for stat: PlayerStats.Stat in stats:
+		total += player.stat_value(stat)
+	return roundi(float(total) / float(stats.size()))
+
+
+func _make_bench_button() -> void:
+	_bench_button = Button.new()
+	_bench_button.name = "RosterBenchToggle"
+	_bench_button.text = "Roster"
+	_bench_button.tooltip_text = "Open player roster"
+	_bench_button.focus_mode = Control.FOCUS_ALL
+	_bench_button.z_index = 3
+	_bench_button.custom_minimum_size = Vector2(136, 62)
+	_bench_button.add_theme_font_size_override("font_size", 14)
+	_bench_button.add_theme_color_override("font_color", INK)
+	_bench_button.add_theme_color_override("font_hover_color", Color.WHITE)
+	_bench_button.add_theme_stylebox_override("normal", _button_box(Color("#49342a")))
+	_bench_button.add_theme_stylebox_override("hover", _button_box(Color("#624433")))
+	_bench_button.add_theme_stylebox_override("pressed", _button_box(Color("#34251f")))
+	_bench_button.pressed.connect(_toggle_open)
+	add_child(_bench_button)
+	var glyph := BenchGlyph.new()
+	glyph.name = "ConnectedBenchSeats"
+	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glyph.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	glyph.offset_left = 10.0
+	glyph.offset_top = 2.0
+	glyph.offset_right = -10.0
+	glyph.offset_bottom = 29.0
+	_bench_button.add_child(glyph)
+
+
+func _button_box(fill: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.border_color = PANEL_EDGE
+	box.set_border_width_all(2)
+	box.set_corner_radius_all(5)
+	box.content_margin_top = 30
+	box.content_margin_bottom = 4
+	return box
+
+
+func _make_modal() -> void:
+	_backdrop = ColorRect.new()
+	_backdrop.name = "RosterBackdrop"
+	_backdrop.color = Color(0.035, 0.029, 0.038, 0.68)
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_backdrop.hide()
+	add_child(_backdrop)
+	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	_modal = PanelContainer.new()
+	_modal.name = "RosterModal"
+	_modal.add_theme_stylebox_override("panel", _modal_box())
+	_modal.hide()
+	add_child(_modal)
+	var frame := VBoxContainer.new()
+	frame.add_theme_constant_override("separation", 8)
+	_modal.add_child(frame)
+	var heading := HBoxContainer.new()
+	frame.add_child(heading)
+	var title := Label.new()
+	title.text = "TEAM ROSTER"
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", INK)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(title)
+	_close_button = Button.new()
+	_close_button.name = "RosterClose"
+	_close_button.text = "Close"
+	_close_button.focus_mode = Control.FOCUS_ALL
+	_close_button.pressed.connect(_close_modal)
+	heading.add_child(_close_button)
+	_close_button.focus_next = _close_button.get_path_to(_bench_button)
+	_close_button.focus_previous = _close_button.get_path_to(_bench_button)
+	_bench_button.focus_next = _bench_button.get_path_to(_close_button)
+	_bench_button.focus_previous = _bench_button.get_path_to(_close_button)
+	var roster_scroll := ScrollContainer.new()
+	roster_scroll.name = "RosterRowsScroll"
+	roster_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	roster_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	roster_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	frame.add_child(roster_scroll)
+	_roster_columns = HBoxContainer.new()
+	_roster_columns.add_theme_constant_override("separation", 14)
+	_roster_columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_roster_columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	roster_scroll.add_child(_roster_columns)
+	_modal.set_anchors_preset(Control.PRESET_TOP_LEFT)
+
+
+func _modal_box() -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = PANEL
+	box.border_color = PANEL_EDGE
+	box.set_border_width_all(2)
+	box.set_corner_radius_all(8)
+	box.content_margin_left = 14
+	box.content_margin_top = 12
+	box.content_margin_right = 14
+	box.content_margin_bottom = 12
+	return box
+
+
+func _fit_to_viewport() -> void:
+	if not is_inside_tree():
+		return
+	var viewport_size := get_viewport_rect().size
+	if _parent_clipboard != null:
+		position = -_parent_clipboard.position
+	size = viewport_size
+	if _bench_button != null:
+		_bench_button.position = Vector2(viewport_size.x * 0.5 + 100.0, viewport_size.y - 67.0)
+	if _modal != null:
+		var modal_size := Vector2(minf(viewport_size.x - 32.0, 940.0), minf(viewport_size.y - 152.0, 458.0))
+		modal_size.x = maxf(modal_size.x, 360.0)
+		modal_size.y = maxf(modal_size.y, 300.0)
+		_modal.size = modal_size
+		_modal.position = (viewport_size - modal_size) * 0.5
+		_backdrop.size = viewport_size
+
+
+func _toggle_open() -> void:
+	if _open:
+		_close_modal()
+	else:
+		_open_modal()
+
+
+func _open_modal() -> void:
+	_refresh_rows()
+	_previous_focus = get_viewport().gui_get_focus_owner()
+	_open = true
+	set_process_input(true)
+	_backdrop.show()
+	_modal.show()
+	if _parent_clipboard != null:
+		_parent_clipboard.call("set_external_open_hold", true)
+	_close_button.grab_focus()
+
+
+func _close_modal(restore_focus: bool = true) -> void:
+	_open = false
+	_modal.hide()
+	_backdrop.hide()
+	set_process_input(false)
+	if _parent_clipboard != null:
+		_parent_clipboard.call("set_external_open_hold", false)
+	if not restore_focus:
+		return
+	if _previous_focus != null and is_instance_valid(_previous_focus) \
+		and _previous_focus.is_inside_tree() and _previous_focus.is_visible_in_tree() \
+		and _previous_focus.focus_mode != Control.FOCUS_NONE:
+		_previous_focus.grab_focus()
+	else:
+		_bench_button.grab_focus()
+
+
+func _input(event: InputEvent) -> void:
+	if not _open or not event is InputEventKey:
+		return
+	var key_event := event as InputEventKey
+	if not key_event.pressed or key_event.echo:
+		return
+	if key_event.is_action_pressed("ui_cancel"):
+		_close_modal()
+		get_viewport().set_input_as_handled()
+		return
+	if key_event.is_action_pressed("ui_accept") or key_event.is_action_pressed("ui_focus_next") \
+		or key_event.is_action_pressed("ui_focus_prev"):
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused not in [_bench_button, _close_button]:
+			_close_button.grab_focus()
+			get_viewport().set_input_as_handled()
+
+
+func _refresh_rows() -> void:
+	if _roster_columns == null:
+		return
+	for child: Node in _roster_columns.get_children():
+		_roster_columns.remove_child(child)
+		child.queue_free()
+	if _game == null:
+		return
+	var starters: Array[Player] = _game.roster.duplicate()
+	var reserves := _game.get_bench_roster()
+	_add_roster_column("ON COURT", starters)
+	_add_roster_column("BENCH", reserves)
+
+
+func _add_roster_column(title_text: String, players: Array[Player]) -> void:
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation", 4)
+	_roster_columns.add_child(column)
+	var heading := Label.new()
+	heading.text = title_text
+	heading.add_theme_font_size_override("font_size", 12)
+	heading.add_theme_color_override("font_color", MUTED)
+	column.add_child(heading)
+	if players.is_empty():
+		var empty := Label.new()
+		empty.text = "No bench players"
+		empty.add_theme_color_override("font_color", MUTED)
+		column.add_child(empty)
+		return
+	for index in players.size():
+		_add_player_row(column, players[index])
+
+
+func _add_player_row(parent: Control, player: Player) -> void:
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(0, 70)
+	card.add_theme_stylebox_override("panel", _card_box())
+	parent.add_child(card)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	card.add_child(row)
+	var portrait := Portrait.new()
+	portrait.custom_minimum_size = Vector2(54, 60)
+	portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var profile: Dictionary = _drafted_appearances.get(String(player.id), {})
+	portrait.configure(
+		player, _appearances, int(player.position), profile,
+		_game.get_player_heat(player), _game.get_player_exhaustion(player),
+	)
+	row.add_child(portrait)
+	var details := VBoxContainer.new()
+	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	details.add_theme_constant_override("separation", 0)
+	row.add_child(details)
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 5)
+	details.add_child(name_row)
+	var name_label := Label.new()
+	name_label.text = "%s  ·  %s" % [Player.Position.keys()[player.position], player.display_name]
+	name_label.add_theme_color_override("font_color", INK)
+	name_label.add_theme_font_size_override("font_size", 13)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_row.add_child(name_label)
+	var condition := Label.new()
+	condition.text = "Heat %d/%d · Exhaustion %d" % [
+		_game.get_player_heat(player), player.heat_cap, _game.get_player_exhaustion(player),
+	]
+	condition.tooltip_text = "Heat and exhaustion"
+	condition.add_theme_color_override(
+		"font_color", Color("#f0a052") if _game.has_full_heat(player) else MUTED,
+	)
+	condition.add_theme_font_size_override("font_size", 12)
+	name_row.add_child(condition)
+	var ratings := HBoxContainer.new()
+	ratings.add_theme_constant_override("separation", 6)
+	details.add_child(ratings)
+	for group_index in STAT_GROUPS.size():
+		var group: Dictionary = STAT_GROUPS[group_index]
+		var label := Label.new()
+		label.text = "%s %d" % [STAT_SHORT_LABELS[group_index], category_rating(player, group_index)]
+		label.tooltip_text = "%s: %d" % [group.label, category_rating(player, group_index)]
+		label.add_theme_font_size_override("font_size", 10)
+		label.add_theme_color_override("font_color", MUTED)
+		ratings.add_child(label)
+	var extras := _player_styles_and_traits(player)
+	var extras_label := Label.new()
+	extras_label.text = extras
+	extras_label.tooltip_text = extras
+	extras_label.add_theme_font_size_override("font_size", 10)
+	extras_label.add_theme_color_override("font_color", MUTED)
+	extras_label.clip_text = true
+	details.add_child(extras_label)
+
+
+func _player_styles_and_traits(player: Player) -> String:
+	var styles := PackedStringArray()
+	for skill: PlayerSkill in player.skills:
+		if skill != null:
+			styles.append(skill.display_name())
+	var traits := PackedStringArray()
+	for player_trait: PlayerTrait in player.traits:
+		if player_trait != null:
+			traits.append(player_trait.display_name)
+	return "PLAYSTYLE %s   TRAITS %s" % [
+		", ".join(styles) if not styles.is_empty() else "—",
+		", ".join(traits) if not traits.is_empty() else "—",
+	]
+
+
+func _card_box() -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color("#302a2b")
+	box.border_color = Color("#51474a")
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(4)
+	box.content_margin_left = 5
+	box.content_margin_right = 5
+	box.content_margin_top = 4
+	box.content_margin_bottom = 4
+	return box

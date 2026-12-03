@@ -42,6 +42,7 @@ var _active := false
 var _slide: Tween
 var _hover_grace := HOVER_GRACE
 var _clip_hovered := false
+var _external_open_hold := false
 
 
 func _ready() -> void:
@@ -66,7 +67,7 @@ func _process(delta: float) -> void:
 	var viewport := get_viewport()
 	var hovered := viewport.gui_get_hovered_control()
 	var focused := viewport.gui_get_focus_owner()
-	if hovered == self or (hovered != null and is_ancestor_of(hovered)) or (
+	if _external_open_hold or hovered == self or (hovered != null and is_ancestor_of(hovered)) or (
 		focused != null and _sheet.is_ancestor_of(focused)
 	) or _participant.get_popup().visible or _partner.get_popup().visible:
 		_hover_grace = HOVER_GRACE
@@ -74,6 +75,13 @@ func _process(delta: float) -> void:
 		_hover_grace -= delta
 		if _hover_grace <= 0.0:
 			_set_open(false)
+
+
+## Keep a child modal from dismissing the hovered clipboard beneath it.
+func set_external_open_hold(held: bool) -> void:
+	_external_open_hold = held
+	if held:
+		_hover_grace = HOVER_GRACE
 
 
 func set_active(active: bool) -> void:

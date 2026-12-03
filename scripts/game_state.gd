@@ -22,6 +22,12 @@ const STAT_NEUTRAL: int = PlayerStats.NEUTRAL
 ## Linear from 0% at neutral (50) to 70% at 99; a 30% floor keeps elite players
 ## accumulating fatigue during a game while preserving neutral legacy behavior.
 const STAMINA_AVOIDANCE_MAX: float = 0.70
+## Fatigue grows normally through six points, then each additional earned point
+## contributes only 25% of its value. This is a soft cap: fatigue keeps growing.
+const EXHAUSTION_SOFT_CAP: int = 6
+const EXHAUSTION_ABOVE_SOFT_CAP_SCALE: float = 0.25
+const INACTIVE_CALLS_FOR_REST: int = 2
+const REST_EXHAUSTION_PER_STREAK: int = 1
 ## Attribute tuning. Every term is centered on 50, so a neutral sheet is a no-op.
 const SHOT_STAT_WEIGHT: float = 0.006
 const PAINT_CONTEST_WEIGHT: float = 0.0035
@@ -104,6 +110,7 @@ class PlayerCondition extends RefCounted:
 	var heat_fraction: float = 0.0
 	var exhaustion: int = 0
 	var exhaustion_fraction: float = 0.0
+	var consecutive_inactive_calls: int = 0
 	var spark_plug_bonus_pending: bool = false
 	var heat_cap: int
 	var exhaustion_per_play: int
@@ -297,6 +304,8 @@ func exchange_roster_players(starter_index: int, bench_index: int) -> bool:
 		incoming_condition = PlayerCondition.new(incoming)
 	if outgoing_condition == null:
 		outgoing_condition = PlayerCondition.new(outgoing)
+	incoming_condition.consecutive_inactive_calls = 0
+	outgoing_condition.consecutive_inactive_calls = 0
 	outgoing_condition.spark_plug_bonus_pending = false
 	incoming_condition.spark_plug_bonus_pending = incoming.has_trait(&"spark_plug")
 	_instant_offense_available[incoming] = incoming.has_trait(&"spark_plug")
@@ -1512,7 +1521,7 @@ func _resolve_context(
 			return PlayResult.SETUP
 		if context.special_exhaustion_after_attempt > 0 and shooter_condition != null \
 			and _stamina_allows_exhaustion(context.shooter):
-			shooter_condition.exhaustion += context.special_exhaustion_after_attempt
+			_record_exhaustion_gain(shooter_condition, float(context.special_exhaustion_after_attempt))
 		if play.grants_next_possession_call:
 			_bank_next_possession_call(_active_side, 1)
 		if play.is_heat_check:
@@ -1702,6 +1711,7 @@ func _replace_after_foul(player: Player) -> void:
 
 
 func _accept_call(context: PlayContext, events: Array[PossessionEvent]) -> void:
+	_update_inactive_rest(context)
 	var previous_handler := ball_handler
 	var was_in_transition := _possession.transition_available
 	_play_calls -= context.call_cost
@@ -1831,15 +1841,53 @@ func _record_participation(
 		play_exhaustion = floori(float(play_exhaustion) * 0.5)
 	var trait_multiplier := _trait_exhaustion_multiplier(player)
 	if play_exhaustion > 0 and _stamina_allows_exhaustion(player):
-		if is_equal_approx(trait_multiplier, 1.0):
-			condition.exhaustion += play_exhaustion
-		else:
-			condition.exhaustion_fraction += float(play_exhaustion) * trait_multiplier
-			var whole_exhaustion := floori(condition.exhaustion_fraction)
-			condition.exhaustion_fraction -= float(whole_exhaustion)
-			condition.exhaustion += maxi(whole_exhaustion, 0)
+		_record_exhaustion_gain(condition, float(play_exhaustion) * trait_multiplier)
 	if player not in _possession_participants:
 		_possession_participants.append(player)
+
+
+func _record_exhaustion_gain(condition: PlayerCondition, earned_gain: float) -> void:
+	if condition == null or earned_gain <= 0.0:
+		return
+	var progress := float(condition.exhaustion) + condition.exhaustion_fraction
+	var normal_gain := minf(earned_gain, maxf(float(EXHAUSTION_SOFT_CAP) - progress, 0.0))
+	var softened_gain := maxf(earned_gain - normal_gain, 0.0) * EXHAUSTION_ABOVE_SOFT_CAP_SCALE
+	condition.exhaustion_fraction += normal_gain + softened_gain
+	var whole_exhaustion := floori(condition.exhaustion_fraction)
+	condition.exhaustion_fraction -= float(whole_exhaustion)
+	condition.exhaustion += maxi(whole_exhaustion, 0)
+
+
+func _update_inactive_rest(context: PlayContext) -> void:
+	var participating: Array[Player] = []
+	for player: Player in [
+		context.actor, context.partner, context.handler, context.shooter,
+		context.passer, context.receiver, context.defender, context.screener,
+		context.offensive_rebounder,
+	]:
+		if player != null and player not in participating:
+			participating.append(player)
+	# Bench reserves keep their established bench and quarter-break recovery.
+	# This live-play rest applies to players currently active for either team.
+	for conditions: Dictionary[Player, PlayerCondition] in [
+		_player_conditions, _opponent_conditions,
+	]:
+		for player: Player in conditions:
+			var condition: PlayerCondition = conditions[player]
+			if player in participating:
+				condition.consecutive_inactive_calls = 0
+				continue
+			condition.consecutive_inactive_calls += 1
+			if condition.consecutive_inactive_calls >= INACTIVE_CALLS_FOR_REST:
+				if condition.exhaustion > 0:
+					condition.exhaustion = maxi(
+						condition.exhaustion - REST_EXHAUSTION_PER_STREAK, 0,
+					)
+					if condition.exhaustion == 0:
+						condition.exhaustion_fraction = 0.0
+				elif condition.exhaustion_fraction > 0.0:
+					condition.exhaustion_fraction = 0.0
+				condition.consecutive_inactive_calls = 0
 
 
 func _roll_succeeds(chance: float) -> bool:

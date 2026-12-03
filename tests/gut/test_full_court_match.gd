@@ -9,17 +9,29 @@ const OpponentAppearanceGenerator := preload("res://scripts/opponent_appearance_
 const Catalog := preload("res://resources/player_appearance_catalog.tres")
 
 
-func test_team_heat_hud_is_visible_only_for_campaign_matches() -> void:
+func test_roster_overlay_replaces_team_heat_hud_and_campaign_player_heat_remains_available() -> void:
 	var standalone := Match.instantiate()
 	add_child_autofree(standalone)
-	assert_false(standalone.get_node("%TeamHeat").visible)
+	assert_null(standalone.get_node_or_null("%TeamHeat"))
 	assert_false(standalone.game.campaign_rules_enabled)
+	var standalone_overlay: RosterRecoveryOverlay = standalone._roster_recovery
+	assert_true(standalone_overlay.get_node("RosterBenchToggle").visible)
+	standalone_overlay._open_modal()
+	assert_eq(standalone_overlay._roster_columns.get_child_count(), 2)
+	for column: VBoxContainer in standalone_overlay._roster_columns.get_children():
+		assert_eq(column.get_child_count(), 6, "Each roster column shows five players under its heading.")
+	standalone_overlay._close_modal()
 
 	var campaign := Match.instantiate()
 	campaign.campaign_mode = true
 	add_child_autofree(campaign)
-	assert_true(campaign.get_node("%TeamHeat").visible)
+	assert_null(campaign.get_node_or_null("%TeamHeat"))
 	assert_true(campaign.game.campaign_rules_enabled)
+	var campaign_overlay: RosterRecoveryOverlay = campaign._roster_recovery
+	assert_true(campaign_overlay.get_node("RosterBenchToggle").visible)
+	var player: Player = campaign.game.roster[0]
+	assert_eq(campaign.game.add_player_heat(player, 1), 1)
+	assert_eq(campaign.game.get_player_heat(player), 1)
 
 
 func test_intermission_walk_and_crowd_do_not_advance_match_playback() -> void:
