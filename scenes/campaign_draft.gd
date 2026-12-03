@@ -4,6 +4,7 @@ signal campaign_ready(run: CampaignRun)
 signal back_requested
 
 const Run := preload("res://scripts/campaign_run.gd")
+const Appearances := preload("res://scripts/starter_appearances.gd")
 const POSITIONS := ["PG", "SG", "SF", "PF", "C"]
 const ABILITIES := ["Floor General", "Sharpshooter", "Lockdown", "Glass Cleaner", "Rim Protector"]
 const STAT_LABELS := ["Close shot", "Driving layup", "Mid range", "Three point", "Free throw",
@@ -25,6 +26,20 @@ const INK := Color("#f4e8d5")
 const MUTED := Color("#b9aaaa")
 const ACCENT := Color("#ef987d")
 
+class _Headshot extends Control:
+	const Sprite := preload("res://scripts/presentation/player_sprite.gd")
+	const PlayerArt := preload("res://scripts/presentation/broadcast_player.gd")
+	var sprite := Sprite.new()
+
+	func configure(appearances) -> void:
+		sprite.configure(appearances, 0, PlayerArt.HOME_KIT)
+		queue_redraw()
+
+	func _draw() -> void:
+		var center := size * 0.5
+		draw_rect(Rect2(Vector2.ZERO, size), Color("#342b2a"), true)
+		sprite.draw_headshot(self, center, 3.0)
+
 var _run: CampaignRun
 var _slot := -1
 var _pending_overwrite := -1
@@ -39,6 +54,7 @@ var _pick_title: Label
 var _candidate_scroll: ScrollContainer
 var _candidate_buttons: Array[Button] = []
 var _candidate_card_parts: Array[Dictionary] = []
+var _candidate_stats_toggles: Array[Button] = []
 var _overwrite_dialog: ConfirmationDialog
 
 
@@ -91,20 +107,28 @@ func _build_screens() -> void:
 	_candidate_scroll = ScrollContainer.new()
 	_candidate_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_candidate_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_candidate_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_candidate_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_draft_screen.add_child(_candidate_scroll)
 	var candidates := HBoxContainer.new()
 	candidates.add_theme_constant_override("separation", 18)
 	candidates.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_candidate_scroll.add_child(candidates)
 	for index: int in 2:
+		var card := VBoxContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		candidates.add_child(card)
 		var button := Button.new()
 		button.custom_minimum_size = Vector2(380, 320)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(_choose.bind(index))
 		_build_candidate_card(button)
-		candidates.add_child(button)
+		card.add_child(button)
+		var stats_toggle := Button.new()
+		stats_toggle.text = "Show all 19 attributes"
+		stats_toggle.pressed.connect(_toggle_candidate_stats.bind(index))
+		card.add_child(stats_toggle)
+		_candidate_stats_toggles.append(stats_toggle)
 		_candidate_buttons.append(button)
 	var cancel := Button.new()
 	cancel.text = "Cancel draft"
@@ -267,6 +291,11 @@ func _build_candidate_card(button: Button) -> void:
 	content.add_theme_constant_override("separation", 3)
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margins.add_child(content)
+	var headshot := _Headshot.new()
+	headshot.name = "Headshot"
+	headshot.custom_minimum_size = Vector2(72, 72)
+	headshot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(headshot)
 	var identity := HBoxContainer.new()
 	identity.name = "Identity"
 	identity.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -293,25 +322,14 @@ func _build_candidate_card(button: Button) -> void:
 	details_label.name = "Details"
 	details_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	details_row.add_child(details_label)
-	var ability_label := Label.new()
-	ability_label.name = "Ability"
-	ability_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ability_label.clip_text = true
-	ability_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	details_row.add_child(ability_label)
 	var trait_label := Label.new()
 	trait_label.name = "Trait"
-	trait_label.custom_minimum_size.y = 34
+	trait_label.custom_minimum_size.y = 18
 	trait_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	trait_label.add_theme_font_size_override("font_size", 12)
 	trait_label.add_theme_color_override("font_color", ACCENT)
 	trait_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(trait_label)
-	var look_label := Label.new()
-	look_label.name = "Look"
-	look_label.add_theme_font_size_override("font_size", 14)
-	look_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	content.add_child(look_label)
 	var skills_box := VBoxContainer.new()
 	skills_box.name = "Skills"
 	skills_box.add_theme_constant_override("separation", 1)
@@ -324,6 +342,7 @@ func _build_candidate_card(button: Button) -> void:
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 1)
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grid.visible = false
 	content.add_child(grid)
 	var stat_labels: Array[Label] = []
 	for group: Array in STAT_GROUPS:
@@ -349,8 +368,8 @@ func _build_candidate_card(button: Button) -> void:
 			values.add_child(stat_label)
 			stat_labels.append(stat_label)
 	_candidate_card_parts.append({"name": player_name_label, "details": details_label,
-		"ability": ability_label, "trait": trait_label, "overall": overall_label,
-		"look": look_label, "skills": skills_box, "grid": grid, "stats": stat_labels})
+		"trait": trait_label, "overall": overall_label,
+		"headshot": headshot, "skills": skills_box, "grid": grid, "stats": stat_labels})
 
 
 func _update_candidate_card(button: Button, candidate: Dictionary) -> void:
@@ -361,23 +380,24 @@ func _update_candidate_card(button: Button, candidate: Dictionary) -> void:
 	for value: Variant in stats.values():
 		overall += int(value)
 	(parts.name as Label).text = str(candidate.get("display_name", "Player"))
-	(parts.details as Label).text = "Position  %s" % POSITIONS[position]
-	(parts.ability as Label).text = "Ability  %s" % ABILITIES[position]
+	(parts.details as Label).text = "%s  ·  %s" % [POSITIONS[position], ABILITIES[position]]
+	(parts.ability as Label).text = ""
 	var trait_ids: Array = candidate.get("traits", [])
 	var trait_label := parts.trait as Label
 	if not trait_ids.is_empty():
 		var player_trait := TraitRules.find_trait(StringName(str(trait_ids[0])))
 		if player_trait != null:
-			var special_names: PackedStringArray = player_trait.unlocked_play_names
-			trait_label.text = "%s  ·  %s\nPlanned specials (not available yet): %s" % [player_trait.display_name, player_trait.draft_copy,
-				", ".join(special_names)]
+			trait_label.text = "%s  ·  %s" % [player_trait.display_name, player_trait.draft_copy]
 		else:
 			trait_label.text = "No trait assigned"
 	else:
 		trait_label.text = "No trait assigned"
 	var look: Dictionary = candidate.get("appearance", {})
-	(parts.look as Label).text = "Look  %s / %s / %s" % [look.get("skin", ""),
-		look.get("hair", ""), look.get("shoes", "")]
+	var appearance := Appearances.new()
+	for field: String in ["skin", "hair", "hair_color", "build", "socks", "shoes"]:
+		if look.has(field):
+			appearance.set_id(0, field, str(look[field]))
+	(parts.headshot as _Headshot).configure(appearance)
 	var skills_box := parts.skills as VBoxContainer
 	for child: Node in skills_box.get_children():
 		skills_box.remove_child(child)
@@ -389,7 +409,8 @@ func _update_candidate_card(button: Button, candidate: Dictionary) -> void:
 		var skill := PlayerSkill.create(int(skill_record.get("id", 0)),
 			bool(skill_record.get("plus", false)))
 		var skill_label := Label.new()
-		skill_label.text = "%s %s · %s" % [skill.icon(), skill.display_name(), skill.card_copy()]
+		skill_label.text = "%s  %s%s" % [skill.icon(), skill.display_name(),
+			"+" if skill_record.get("plus", false) else ""]
 		skill_label.add_theme_font_size_override("font_size", 11)
 		skill_label.add_theme_color_override("font_color", INK)
 		skill_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -404,6 +425,16 @@ func _update_candidate_card(button: Button, candidate: Dictionary) -> void:
 		for stat_index: int in group[1]:
 			stat_labels[label_index].text = "%s %d" % [STAT_SHORT_LABELS[stat_index], int(stats.get(str(stat_index), 50))]
 			label_index += 1
+	(parts.grid as GridContainer).visible = false
+	(parts.skills as VBoxContainer).visible = not skill_data.is_empty()
+	_candidate_stats_toggles[_candidate_buttons.find(button)].text = "Show all 19 attributes"
+
+
+func _toggle_candidate_stats(index: int) -> void:
+	var parts: Dictionary = _candidate_card_parts[index]
+	var grid := parts.grid as GridContainer
+	grid.visible = not grid.visible
+	_candidate_stats_toggles[index].text = "Hide all 19 attributes" if grid.visible else "Show all 19 attributes"
 
 
 func _make_theme() -> Theme:
