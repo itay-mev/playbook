@@ -4,6 +4,10 @@ name: Sync stable
 # Pushes made with GITHUB_TOKEN do not start other workflows, so this job does not
 # rely on CI running after the move: it gates on the checks already reported for
 # the source commit, and fast-forwards only unless `force` is set.
+#
+# GITHUB_TOKEN may not rewrite workflow files. Moving `stable` onto a `main` commit
+# is fine because those files already match `main`; forcing it back onto an old
+# commit that carries different workflow files is rejected by GitHub.
 
 on:
   workflow_dispatch:

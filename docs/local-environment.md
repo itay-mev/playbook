@@ -159,7 +159,11 @@ Supporting briefs and the report template live in its `references/` folder.
 - `.github/workflows/sync-stable.yml` does the move. It is `workflow_dispatch`
   only, with two inputs: `source` (default `main`) and `force` (default `false`).
   It is fast-forward only, so a `stable` holding commits that `main` lacks fails
-  loudly instead of losing them; `force=true` is the deliberate override.
+  loudly instead of losing them; `force=true` is the deliberate override. One
+  GitHub limit applies: `GITHUB_TOKEN` may not rewrite workflow files, so a
+  force push back onto an old commit whose workflow files differ from `main` is
+  rejected. Force is for resetting a diverged `stable` onto a `main` commit, not
+  for rolling releases backwards.
 - Trigger and confirm it with `gh` (auth as in "Git access" above):
 
   ```powershell

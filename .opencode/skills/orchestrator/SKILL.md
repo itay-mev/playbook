@@ -156,8 +156,10 @@ The two revisions must match. The job is fast-forward only: if it fails because
 `stable` holds commits `main` lacks, stop and ask the user before re-running
 with `-f force=true`. It waits up to ten minutes for the source commit's checks
 to be green and fails rather than moving `stable` onto an unverified commit, so
-a red sync usually means CI is still running — re-run it, do not force it.
-Leave tagging the release to the human; the workflow never tags.
+a red sync usually means CI is still running — re-run it, do not force it. One
+push can never work: `GITHUB_TOKEN` may not rewrite workflow files, so forcing
+`stable` back onto an old commit whose workflow files differ from `main` is
+rejected. Leave tagging the release to the human; the workflow never tags.
 
 ## Failure handling
 
