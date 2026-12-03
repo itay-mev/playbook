@@ -4,6 +4,7 @@ extends Node2D
 const CameraProjection := preload("res://scripts/full_court_projection.gd")
 const PlayerArt := preload("res://scripts/presentation/broadcast_player.gd")
 const BallArt := preload("res://scripts/presentation/broadcast_ball.gd")
+const RefereeArt := preload("res://scripts/court_referee.gd")
 const Appearances := preload("res://scripts/starter_appearances.gd")
 
 const INK := Color("#211c26")
@@ -49,6 +50,8 @@ var away_kit: PlayerKit
 var camera := CameraProjection.new()
 var players: Dictionary[CourtPlayer, PlayerArt] = {}
 var ball_art: BallArt
+var referee_art: CourtReferee
+var referee_hand_art: Polygon2D
 var _baskets: Array[Basket] = []
 var _crowd_reacting := false
 var _crowd_time := 0.0
@@ -65,6 +68,17 @@ func _ready() -> void:
 	ball_art = BallArt.new()
 	ball_art.name = "BroadcastBall"
 	add_child(ball_art)
+	referee_art = RefereeArt.new()
+	referee_art.name = "BroadcastReferee"
+	add_child(referee_art)
+	referee_hand_art = Polygon2D.new()
+	referee_hand_art.name = "RefereeHandoffHand"
+	referee_hand_art.polygon = PackedVector2Array([
+		Vector2(-1.8, -1.8), Vector2(1.8, -1.8), Vector2(1.8, 1.8), Vector2(-1.8, 1.8),
+	])
+	referee_hand_art.color = Color("#f4c85c")
+	referee_hand_art.visible = false
+	add_child(referee_hand_art)
 
 
 func add_player(marker: CourtPlayer, appearances: Appearances, index: int) -> void:
@@ -114,6 +128,14 @@ func update_projection() -> void:
 		art.z_index = _depth_layer(floor_point)
 		if marker == court.final_rebounder:
 			art.z_index = FOREGROUND
+	var referee_floor := CameraProjection.to_floor(court.referee.position)
+	referee_art.position = camera.project(referee_floor).round()
+	referee_art.scale = Vector2.ONE * PLAYER_SCALE * camera.scale_at(referee_floor)
+	referee_art.z_index = FOREGROUND if court.referee.in_handoff else _depth_layer(referee_floor)
+	var hand_floor := CameraProjection.to_floor(court.to_local(court.referee.hand_position()))
+	referee_hand_art.position = camera.project(hand_floor, CourtBall.HAND_HEIGHT).round()
+	referee_hand_art.z_index = _depth_layer(hand_floor, CourtBall.HAND_HEIGHT) + 2
+	referee_hand_art.visible = court.referee.handoff_active
 	var ball_floor := CameraProjection.to_floor(court.to_local(court.ball.global_position))
 	var lift := court.ball.presentation_height
 	ball_art.position = camera.project(ball_floor, lift).round()
@@ -122,6 +144,8 @@ func update_projection() -> void:
 	var holder := court.ball.handler
 	if holder != null:
 		ball_art.z_index = maxi(ball_art.z_index, players[holder].z_index + 1)
+	if court.referee.handoff_active:
+		ball_art.z_index = maxi(ball_art.z_index, FOREGROUND + 1)
 
 
 func _depth_layer(at: Vector2, height: float = 0.0) -> int:

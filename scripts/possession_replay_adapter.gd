@@ -10,6 +10,7 @@ const DURATIONS := {
 	Action.PASS: 0.50, Action.CATCH: 0.25, Action.SHOT: 0.85,
 	Action.REBOUND: 0.55, Action.HANDOFF: 0.55, Action.TURNOVER: 0.55,
 	Action.BUZZER: 0.15, Action.RESET: 0.35, Action.EXCHANGE: 0.45, Action.FOUL: 0.55,
+	Action.REFEREE_HANDOFF: 0.55,
 }
 
 var teams: Dictionary[StringName, Timeline.Team]:
@@ -49,6 +50,9 @@ func build_beats(
 			EventKind.SHOT_MADE, EventKind.SHOT_MISSED, EventKind.FREE_THROW_MADE, EventKind.FREE_THROW_MISSED:
 				_append_pass(beats, event, destinations_for)
 				var shooter := event.shooter if event.shooter != null else event.actor
+				if event.kind in [EventKind.FREE_THROW_MADE, EventKind.FREE_THROW_MISSED]:
+					beats.append(_beat(event, Action.REFEREE_HANDOFF,
+						player_id(event.side, shooter), destinations_for))
 				var shot := _beat(event, Action.SHOT, player_id(event.side, shooter), destinations_for)
 				shot.landing = shot_landing_for.call(event)
 				shot.free_throw = event.kind in [EventKind.FREE_THROW_MADE, EventKind.FREE_THROW_MISSED]

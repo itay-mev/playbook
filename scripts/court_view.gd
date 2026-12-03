@@ -8,6 +8,7 @@ signal shot_landed(beat: Timeline.Beat)
 const Timeline := PossessionReplayAdapter.Timeline
 const Action := Timeline.Action
 const Primitive := PlayAnimationStep.Primitive
+const Referee := preload("res://scripts/court_referee.gd")
 
 const HOOP := Vector2(390.0, 95.0)
 const DRIVE_FINISH := Vector2(420.0, 145.0)
@@ -38,9 +39,16 @@ var _formation_handler: CourtPlayer
 var _final_rebounder: CourtPlayer
 var _rebound_origin: Vector2
 var _crossing_origins: Dictionary[CourtPlayer, Vector2] = {}
+var _referee_pass_origin := Vector2.ZERO
+var _referee_meet_offset := Vector2.ZERO
+var referee: CourtReferee
 
 
 func _ready() -> void:
+	referee = Referee.new()
+	referee.name = "Referee"
+	referee.z_index = 2
+	add_child(referee)
 	for child in _players.get_children():
 		var player := child as CourtPlayer
 		_starting_positions[player] = player.position
@@ -74,6 +82,11 @@ func cancel_playback() -> void:
 	if _sequence_tween != null:
 		_sequence_tween.kill()
 		_sequence_tween = null
+	if is_instance_valid(referee):
+		referee.position = referee.home_position
+		referee.handoff_active = false
+		referee.in_handoff = false
+		referee.queue_redraw()
 
 
 ## Plays the walk to each bench without starting a possession replay.
@@ -103,6 +116,8 @@ func play_replay(
 		else:
 			_sequence_tween.tween_callback(_begin_replay_beat.bind(beat, actor))
 		match beat.action:
+			Action.REFEREE_HANDOFF:
+				_append_referee_handoff(beat, actor)
 			Action.DRIBBLE, Action.SCREEN, Action.ROLL:
 				_append_screen_route(beat, play_id, actor, markers.get(beats[0].actor))
 			Action.PASS:
@@ -354,6 +369,74 @@ func _append_shot(
 		_sequence_tween.tween_interval(0.19)
 	else:
 		_sequence_tween.tween_interval(0.55)
+
+
+func _append_referee_handoff(beat: Timeline.Beat, shooter: CourtPlayer) -> void:
+	if shooter == null:
+		_sequence_tween.tween_interval(beat.duration)
+		return
+	var destination: Vector2 = beat.destinations.get(beat.actor, FREE_THROW_LINE)
+	_sequence_tween.tween_callback(_begin_referee_approach.bind(shooter, destination))
+	_sequence_tween.tween_method(
+		_advance_referee_approach.bind(shooter), 0.0, 1.0, beat.duration * 0.38)
+	_sequence_tween.parallel().tween_property(shooter, "position", destination, beat.duration * 0.38)
+	_sequence_tween.tween_callback(_begin_referee_pass.bind(shooter))
+	_sequence_tween.tween_method(_advance_referee_pass.bind(shooter), 0.0, 1.0, beat.duration * 0.24)
+	_sequence_tween.tween_callback(ball.attach_to.bind(shooter))
+	_sequence_tween.tween_property(referee, "position", referee.home_position, beat.duration * 0.38)
+	_sequence_tween.tween_callback(_finish_referee_handoff)
+
+
+func _begin_referee_approach(shooter: CourtPlayer, destination: Vector2) -> void:
+	referee.in_handoff = true
+	_referee_meet_offset = _referee_meet_offset_for(shooter, destination)
+
+
+func _advance_referee_approach(progress: float, shooter: CourtPlayer) -> void:
+	var meet := shooter.position + _referee_meet_offset
+	referee.position = referee.home_position.lerp(meet, smoothstep(0.0, 1.0, progress))
+
+
+func _referee_meet_offset_for(shooter: CourtPlayer, shooter_destination: Vector2) -> Vector2:
+	if not full_court:
+		return Vector2(-36.0, 0.0)
+	var candidates := [Vector2(0.0, -48.0), Vector2(0.0, 48.0)]
+	var bounds := Rect2(40.0, 40.0, 700.0, 540.0)
+	var best_offset := candidates[0] as Vector2
+	var best_clearance := -1.0
+	for offset: Vector2 in candidates:
+		var meet := shooter_destination + offset
+		if not bounds.has_point(meet):
+			continue
+		var clearance := INF
+		for player: CourtPlayer in _starting_positions:
+			if player != shooter:
+				clearance = minf(clearance, meet.distance_to(player.position))
+		if clearance > best_clearance:
+			best_clearance = clearance
+			best_offset = offset
+	return best_offset
+
+
+func _begin_referee_pass(shooter: CourtPlayer) -> void:
+	ball.begin_flight(self)
+	ball.global_position = referee.hand_position()
+	ball.presentation_height = CourtBall.HAND_HEIGHT
+	_referee_pass_origin = ball.global_position
+	referee.handoff_active = true
+	referee.queue_redraw()
+
+
+func _advance_referee_pass(progress: float, shooter: CourtPlayer) -> void:
+	ball.global_position = _referee_pass_origin.lerp(shooter.ball_position(), progress)
+	ball.presentation_height = CourtBall.HAND_HEIGHT
+	if progress >= 1.0:
+		referee.handoff_active = false
+		referee.queue_redraw()
+
+
+func _finish_referee_handoff() -> void:
+	referee.in_handoff = false
 
 
 func _append_call_movement(

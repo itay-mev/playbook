@@ -9,6 +9,41 @@ const OpponentAppearanceGenerator := preload("res://scripts/opponent_appearance_
 const Catalog := preload("res://resources/player_appearance_catalog.tres")
 
 
+func test_referee_is_projected_and_ball_origin_tracks_the_raised_handoff_point() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var court: CourtView = match_scene.get_node("%Court")
+	var arena: FullCourtArena = match_scene._arena
+	var referee: CourtReferee = court.referee
+	assert_false(court.visible)
+	assert_true(arena.referee_art.is_visible_in_tree())
+	assert_eq(arena.referee_art.get_parent(), arena)
+	var floor_point := CameraProjection.to_floor(referee.position)
+	assert_eq(arena.referee_art.position, arena.camera.project(floor_point).round())
+	assert_eq(arena.referee_art.z_index, arena._depth_layer(floor_point))
+
+	var shooter := court.get_player(&"PG")
+	var meet_offset := court._referee_meet_offset_for(shooter, CourtView.FREE_THROW_LINE)
+	assert_eq(meet_offset.x, 0.0)
+	assert_eq(absf(meet_offset.y), 48.0)
+	var shooter_screen := arena.camera.project(CameraProjection.to_floor(CourtView.FREE_THROW_LINE))
+	var meet_screen := arena.camera.project(CameraProjection.to_floor(
+		CourtView.FREE_THROW_LINE + meet_offset))
+	assert_gt(meet_screen.distance_to(shooter_screen), 18.0)
+	court._begin_referee_pass(shooter)
+	arena.update_projection()
+	assert_true(arena.referee_hand_art.visible)
+	var ball_floor := CameraProjection.to_floor(court.to_local(court.ball.global_position))
+	var lifted_ball := arena.camera.project(ball_floor, CourtBall.HAND_HEIGHT).round()
+	assert_eq(arena.referee_hand_art.position, lifted_ball)
+	assert_eq(arena.ball_art.position, lifted_ball)
+	court._advance_referee_pass(1.0, shooter)
+	court.ball.attach_to(shooter)
+	arena.update_projection()
+	assert_false(arena.referee_hand_art.visible)
+	assert_eq(court.ball.handler, shooter)
+
+
 func test_roster_overlay_replaces_team_heat_hud_and_campaign_player_heat_remains_available() -> void:
 	var standalone := Match.instantiate()
 	add_child_autofree(standalone)
