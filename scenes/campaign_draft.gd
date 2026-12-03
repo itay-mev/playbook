@@ -429,8 +429,10 @@ func _build_candidate_card(button: Button) -> void:
 	margins.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margins.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(margins)
-	for side: String in ["left", "right", "top", "bottom"]:
+	for side: String in ["left", "right"]:
 		margins.add_theme_constant_override("margin_" + side, 12)
+	for side: String in ["top", "bottom"]:
+		margins.add_theme_constant_override("margin_" + side, 8)
 	var content := VBoxContainer.new()
 	content.name = "CardContent"
 	content.add_theme_constant_override("separation", 3)
@@ -572,8 +574,7 @@ func _update_candidate_card(button: Button, candidate: Dictionary) -> void:
 		var skill := PlayerSkill.create(int(skill_record.get("id", 0)),
 			bool(skill_record.get("plus", false)))
 		var skill_label := Label.new()
-		skill_label.text = "%s  %s%s" % [skill.icon(), skill.display_name(),
-			"+" if skill_record.get("plus", false) else ""]
+		skill_label.text = "%s  %s" % [skill.icon(), skill.display_name()]
 		skill_label.add_theme_font_size_override("font_size", 13)
 		skill_label.add_theme_color_override("font_color", PlaybookTheme.INK)
 		skill_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
