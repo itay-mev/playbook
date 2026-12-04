@@ -59,7 +59,7 @@ var seed: int
 var save_directory := SAVE_DIRECTORY
 var roster: Array[Player] = []
 var bench: Array[Player] = []
-var _free_agent_offer: Dictionary = {}
+var _between_match_event: Dictionary = {}
 var starter_appearances: StarterAppearances
 var appearance_overrides: Array[Dictionary] = []
 var player_appearances: Dictionary = {}
@@ -120,7 +120,7 @@ func make_draft() -> Array[Dictionary]:
 func begin_draft() -> void:
 	roster.clear()
 	bench.clear()
-	_free_agent_offer.clear()
+	_between_match_event.clear()
 	draft_candidates = make_draft()
 	draft_pick_index = 0
 	_initialize_bracket()
@@ -224,18 +224,18 @@ func to_dictionary() -> Dictionary:
 		reserves.append(_player_to_data(player))
 	if bracket_teams.size() != BRACKET_TEAMS:
 		_initialize_bracket()
-	return {"version": 4, "seed": seed, "coach_id": coach_id, "roster": players, "bench": reserves,
+	return {"version": 5, "seed": seed, "coach_id": coach_id, "roster": players, "bench": reserves,
 		"appearances": appearance_overrides.duplicate(true),
 		"player_appearances": player_appearances.duplicate(true),
 		"bracket_teams": bracket_teams.duplicate(), "results": results.duplicate(true),
 		"current_round": current_round, "eliminated": eliminated, "champion": champion,
 		"off_path_results": off_path_results.duplicate(true),
-		"free_agent_offer": _free_agent_offer.duplicate(true)}
+		"between_match_event": _between_match_event.duplicate(true)}
 
 
 func from_dictionary(data: Dictionary) -> Error:
 	var version := int(data.get("version", 0))
-	if version not in [1, 2, 3, 4]:
+	if version not in [1, 2, 3, 4, 5]:
 		return ERR_PARSE_ERROR
 	var loaded_coach_id := str(data.get("coach_id", Coaches.NONE))
 	if not loaded_coach_id.is_empty() and not Coaches.has_id(loaded_coach_id):
@@ -305,23 +305,61 @@ func from_dictionary(data: Dictionary) -> Error:
 		if not raw_off_path is Dictionary:
 			return ERR_PARSE_ERROR
 		off_path_results = raw_off_path.duplicate(true)
-	_free_agent_offer = {}
-	if version >= 4:
-		var offer: Variant = data.get("free_agent_offer", {})
-		if not offer is Dictionary:
+	_between_match_event = {}
+	var raw_event: Variant = {}
+	if version >= 5:
+		raw_event = data.get("between_match_event", {})
+	elif version == 4:
+		# Version 4 always stored a signing offer, regardless of tournament round.
+		var legacy_offer: Variant = data.get("free_agent_offer", {})
+		if not legacy_offer is Dictionary:
 			return ERR_PARSE_ERROR
-		if not offer.is_empty():
-			var offer_id := str(offer.get("id", ""))
-			var position := int(offer.get("position", -1))
-			var appearance: Variant = offer.get("appearance", null)
-			if current_round <= 0 or current_round >= ROUND_COUNT or eliminated or champion \
-				or offer_id.is_empty() or expected_ids.has(offer_id) or position not in POSITIONS \
-				or not appearance is Dictionary:
+		if not legacy_offer.is_empty():
+			raw_event = {"type": "signing", "player": legacy_offer}
+			if current_round == 2:
+				# Preserve a v4 signing decision already in progress on the second break.
+				raw_event["legacy_cadence"] = true
+	if not raw_event is Dictionary:
+		return ERR_PARSE_ERROR
+	if not raw_event.is_empty():
+		if current_round <= 0 or current_round >= ROUND_COUNT or eliminated or champion:
+			return ERR_PARSE_ERROR
+		var event_type := str(raw_event.get("type", ""))
+		if event_type == "signing":
+			var signing_player: Variant = raw_event.get("player", {})
+			if not _valid_offer_player(signing_player, expected_ids):
 				return ERR_PARSE_ERROR
-			for field: String in appearance:
-				if not _valid_appearance_value(field, str(appearance[field])):
+		elif event_type == "trade":
+			var trade_players: Variant = raw_event.get("players", [])
+			var source_teams: Variant = raw_event.get("teams", [])
+			if not trade_players is Array or trade_players.size() != 2 \
+					or not source_teams is Array or source_teams.size() != 2 \
+					or str(source_teams[0]) == str(source_teams[1]) \
+					or not bracket_teams.has(str(source_teams[0])) \
+					or not bracket_teams.has(str(source_teams[1])) \
+					or str(source_teams[0]) == encounter_opponent_name(current_round) \
+					or str(source_teams[1]) == encounter_opponent_name(current_round):
+				return ERR_PARSE_ERROR
+			var offer_ids := expected_ids.duplicate()
+			for trade_player: Variant in trade_players:
+				if not _valid_offer_player(trade_player, offer_ids):
 					return ERR_PARSE_ERROR
-		_free_agent_offer = offer.duplicate(true)
+				offer_ids[str(trade_player.get("id", ""))] = true
+		else:
+			return ERR_PARSE_ERROR
+		if version >= 5:
+			var expected_event := ""
+			if current_round == 2:
+				expected_event = "trade"
+			elif current_round in [1, 3]:
+				expected_event = "signing"
+			var legacy_cadence := bool(raw_event.get("legacy_cadence", false))
+			var is_legacy_second_break := legacy_cadence and current_round == 2 \
+				and event_type == "signing"
+			if (event_type != expected_event and not is_legacy_second_break) \
+				or (legacy_cadence and not is_legacy_second_break):
+				return ERR_PARSE_ERROR
+		_between_match_event = raw_event.duplicate(true)
 	for starter: int in Appearances.STARTER_COUNT:
 		starter_appearances.reset(starter)
 		for field: String in appearance_overrides[starter]:
@@ -345,7 +383,7 @@ func encounter_seed(round_index: int = current_round) -> int:
 
 
 func can_launch(round_index: int) -> bool:
-	return not eliminated and not champion and not has_free_agent_offer() \
+	return not eliminated and not champion and not has_between_match_event() \
 		and round_index == current_round and round_index < ROUND_COUNT
 
 
@@ -367,16 +405,24 @@ func record_result(round_index: int, player_score: int, opponent_score: int) -> 
 		if current_round == ROUND_COUNT:
 			champion = true
 		else:
-			_free_agent_offer = _make_free_agent_offer()
+			_between_match_event = _make_between_match_event(round_index)
 	return OK
 
 
 func has_free_agent_offer() -> bool:
-	return not _free_agent_offer.is_empty()
+	return has_between_match_event() and between_match_event_type() == "signing"
+
+
+func has_between_match_event() -> bool:
+	return not _between_match_event.is_empty()
+
+
+func between_match_event_type() -> String:
+	return str(_between_match_event.get("type", ""))
 
 
 func free_agent_player() -> Player:
-	return _player_from_data(_free_agent_offer) if has_free_agent_offer() else null
+	return _player_from_data(_between_match_event.get("player", {})) if has_free_agent_offer() else null
 
 
 func can_sign_free_agent() -> bool:
@@ -388,19 +434,19 @@ func resolve_free_agent_offer(sign_player: bool) -> Error:
 		return ERR_DOES_NOT_EXIST
 	if sign_player and not can_sign_free_agent():
 		return ERR_UNAVAILABLE
-	var pending_offer := _free_agent_offer
+	var pending_offer := _between_match_event
 	var signed_player_id := ""
 	if sign_player:
 		var signing := free_agent_player()
 		signed_player_id = String(signing.id)
 		bench.append(signing)
-		player_appearances[signed_player_id] = pending_offer.appearance.duplicate(true)
-	_free_agent_offer = {}
+		player_appearances[signed_player_id] = pending_offer.player.appearance.duplicate(true)
+	_between_match_event = {}
 	if slot_index < 0:
 		return OK
 	var saved := save_to_slot(slot_index, true)
 	if saved != OK:
-		_free_agent_offer = pending_offer
+		_between_match_event = pending_offer
 		if sign_player:
 			bench.pop_back()
 			player_appearances.erase(signed_player_id)
@@ -419,6 +465,122 @@ func _make_free_agent_offer() -> Dictionary:
 	var position: Player.Position = POSITIONS[rng.randi_range(0, POSITIONS.size() - 1)]
 	var offer_id := "free_agent_%d_%d" % [seed, current_round]
 	return _candidate(position, rng, name_rng, available_names, offer_id)
+
+
+func _make_between_match_event(round_index: int) -> Dictionary:
+	if round_index in [0, 2]:
+		return {"type": "signing", "player": _make_free_agent_offer()}
+	if round_index != 1:
+		return {}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = encounter_seed(current_round) ^ 0x54524144
+	var name_rng := RandomNumberGenerator.new()
+	name_rng.seed = rng.seed ^ 0x4E414D45
+	var available_names: Array[String] = []
+	available_names.append_array(FIRST_NAMES)
+	for player: Player in roster + bench:
+		available_names.erase(player.display_name.get_slice(" ", 0))
+	var candidates: Array[Dictionary] = []
+	var available_teams := bracket_teams.duplicate()
+	available_teams.erase(encounter_opponent_name(current_round))
+	var source_teams: Array[String] = []
+	for option_index: int in 2:
+		var position: Player.Position = POSITIONS[rng.randi_range(0, POSITIONS.size() - 1)]
+		var offer_id := "trade_%d_%d_%d" % [seed, current_round, option_index]
+		candidates.append(_candidate(position, rng, name_rng, available_names, offer_id))
+		source_teams.append(str(available_teams.pop_at(rng.randi_range(0, available_teams.size() - 1))))
+	return {"type": "trade", "players": candidates, "teams": source_teams}
+
+
+func trade_players() -> Array[Player]:
+	var result: Array[Player] = []
+	if between_match_event_type() != "trade":
+		return result
+	for data: Dictionary in _between_match_event.get("players", []):
+		result.append(_player_from_data(data))
+	return result
+
+
+func trade_offer_team(index: int) -> String:
+	var teams: Array = _between_match_event.get("teams", [])
+	return str(teams[index]) if index >= 0 and index < teams.size() else "Opposing team"
+
+
+func resolve_trade_offer(outgoing_id: String, incoming_index: int) -> Error:
+	if between_match_event_type() != "trade":
+		return ERR_DOES_NOT_EXIST
+	var offers: Array = _between_match_event.get("players", [])
+	if incoming_index < 0 or incoming_index >= offers.size():
+		return ERR_INVALID_PARAMETER
+	var outgoing := _find_player(outgoing_id)
+	if outgoing == null:
+		return ERR_INVALID_PARAMETER
+	var incoming_data: Dictionary = offers[incoming_index]
+	var incoming_id := str(incoming_data.get("id", ""))
+	if incoming_id.is_empty() or _find_player(incoming_id) != null:
+		return ERR_INVALID_DATA
+	var player_index := roster.find(outgoing)
+	var is_starter := player_index >= 0
+	if not is_starter:
+		player_index = bench.find(outgoing)
+		if player_index < 0:
+			return ERR_INVALID_PARAMETER
+	var incoming := _player_from_data(incoming_data)
+	var outgoing_appearance := _appearance_for(outgoing_id)
+	if is_starter:
+		roster[player_index] = incoming
+	else:
+		bench[player_index] = incoming
+	player_appearances.erase(outgoing_id)
+	player_appearances[incoming_id] = incoming_data.appearance.duplicate(true)
+	var pending_event := _between_match_event
+	_between_match_event = {}
+	if slot_index < 0:
+		return OK
+	var saved := save_to_slot(slot_index, true)
+	if saved != OK:
+		_between_match_event = pending_event
+		if is_starter:
+			roster[player_index] = outgoing
+		else:
+			bench[player_index] = outgoing
+		player_appearances.erase(incoming_id)
+		player_appearances[outgoing_id] = outgoing_appearance
+	return saved
+
+
+func skip_between_match_event() -> Error:
+	if not has_between_match_event():
+		return ERR_DOES_NOT_EXIST
+	if has_free_agent_offer():
+		return resolve_free_agent_offer(false)
+	var pending_event := _between_match_event
+	_between_match_event = {}
+	if slot_index < 0:
+		return OK
+	var saved := save_to_slot(slot_index, true)
+	if saved != OK:
+		_between_match_event = pending_event
+	return saved
+
+
+func _valid_offer_player(value: Variant, occupied_ids: Dictionary) -> bool:
+	if not value is Dictionary:
+		return false
+	var offer_id := str(value.get("id", ""))
+	var position := int(value.get("position", -1))
+	var appearance: Variant = value.get("appearance", null)
+	if offer_id.is_empty() or occupied_ids.has(offer_id) or position not in POSITIONS \
+			or not appearance is Dictionary:
+		return false
+	for field: String in appearance:
+		if not _valid_appearance_value(field, str(appearance[field])):
+			return false
+	return true
+
+
+func _appearance_for(player_id: String) -> Dictionary:
+	return player_appearances.get(player_id, {}).duplicate(true)
 
 
 func off_path_match(round_index: int, match_index: int) -> Dictionary:

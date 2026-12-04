@@ -2,12 +2,14 @@ extends GutTest
 
 const Run := preload("res://scripts/campaign_run.gd")
 const DraftScript := preload("res://scenes/campaign_draft.gd")
+const TradeOfferView := preload("res://scripts/presentation/campaign_trade_offer.gd")
 const Skill := preload("res://scripts/player_skill.gd")
 const Coaches := preload("res://scripts/coach_catalog.gd")
 const DraftScreen := preload("res://scenes/campaign_draft.tscn")
 const BracketScreen := preload("res://scenes/campaign_bracket.tscn")
 const MatchScene := preload("res://scenes/full_court_match.tscn")
 const HomeScene := preload("res://scenes/home.tscn")
+const HomeScript := preload("res://scripts/home.gd")
 
 var _save_directory := ""
 
@@ -390,7 +392,7 @@ func test_campaign_advances_four_wins_and_resolves_off_path_matchups_determinist
 		if round_index < 3:
 			assert_false(run.off_path_match(round_index, 1).is_empty())
 			assert_false(run.can_launch(round_index + 1))
-			assert_eq(run.resolve_free_agent_offer(false), OK)
+			assert_eq(run.skip_between_match_event(), OK)
 	assert_true(run.champion)
 	assert_false(run.has_free_agent_offer())
 	assert_false(run.can_launch(3))
@@ -520,13 +522,125 @@ func test_full_bench_blocks_signing_but_skip_persists() -> void:
 	assert_true(restored.can_launch(1))
 
 
-func _saved_drafted_campaign() -> CampaignRun:
+func test_between_match_events_follow_sign_trade_sign_cadence_and_skip() -> void:
+	var run := _saved_drafted_campaign()
+	assert_eq(run.record_result(0, 80, 60), OK)
+	assert_eq(run.between_match_event_type(), "signing")
+	assert_eq(run.resolve_free_agent_offer(false), OK)
+	assert_eq(run.record_result(1, 80, 60), OK)
+	assert_eq(run.between_match_event_type(), "trade")
+	assert_eq(run.trade_players().size(), 2)
+	assert_ne(run.trade_offer_team(0), run.trade_offer_team(1))
+	assert_ne(run.trade_offer_team(0), run.encounter_opponent_name())
+	assert_eq(run.skip_between_match_event(), OK)
+	assert_eq(run.record_result(2, 80, 60), OK)
+	assert_eq(run.between_match_event_type(), "signing")
+	assert_eq(run.skip_between_match_event(), OK)
+	assert_eq(run.record_result(3, 80, 60), OK)
+	assert_true(run.champion)
+	assert_false(run.has_between_match_event())
+
+
+func test_v4_pending_signing_offer_migrates_to_v5_event() -> void:
+	var run := _saved_drafted_campaign()
+	assert_eq(run.record_result(0, 80, 60), OK)
+	var legacy := run.to_dictionary().duplicate(true)
+	legacy.version = 4
+	legacy.free_agent_offer = legacy.between_match_event.player.duplicate(true)
+	legacy.erase("between_match_event")
+	var restored := Run.new(null, 1)
+	assert_eq(restored.from_dictionary(legacy), OK)
+	assert_eq(restored.between_match_event_type(), "signing")
+	assert_eq(restored.free_agent_player().id, run.free_agent_player().id)
+	assert_eq(restored.to_dictionary().version, 5)
+
+	assert_eq(run.skip_between_match_event(), OK)
+	assert_eq(run.record_result(1, 80, 60), OK)
+	var second_break_legacy := run.to_dictionary().duplicate(true)
+	second_break_legacy.version = 4
+	second_break_legacy.free_agent_offer = run._make_free_agent_offer()
+	second_break_legacy.erase("between_match_event")
+	var second_break := Run.new(null, 1)
+	assert_eq(second_break.from_dictionary(second_break_legacy), OK)
+	assert_eq(second_break.between_match_event_type(), "signing")
+	var reloaded := Run.new(null, 1)
+	assert_eq(reloaded.from_dictionary(second_break.to_dictionary()), OK)
+	assert_eq(reloaded.between_match_event_type(), "signing")
+
+
+func test_trade_replaces_starter_or_reserve_and_keeps_next_match_valid() -> void:
+	for is_starter: bool in [true, false]:
+		var run := _saved_drafted_campaign(0 if is_starter else 1)
+		assert_eq(run.record_result(0, 80, 60), OK)
+		assert_eq(run.skip_between_match_event(), OK)
+		assert_eq(run.record_result(1, 80, 60), OK)
+		var outgoing: Player = run.roster[0] if is_starter else run.bench[0]
+		var outgoing_id := String(outgoing.id)
+		var slot := outgoing.position
+		var incoming_data: Dictionary = run._between_match_event.players[0]
+		incoming_data.position = (int(outgoing.position) + 1) % Player.Position.values().size()
+		incoming_data.ability_index = incoming_data.position
+		var incoming_id := str(incoming_data.id)
+		var incoming_look: Dictionary = incoming_data.appearance.duplicate(true)
+		assert_eq(run.resolve_trade_offer(outgoing_id, 0), OK)
+		var replacement: Player = run.roster[0] if is_starter else run.bench[0]
+		assert_eq(String(replacement.id), incoming_id)
+		assert_false(run.player_appearances.has(outgoing_id))
+		assert_eq(run.player_appearances[incoming_id], incoming_look)
+		assert_eq(run.roster.size(), 5)
+		assert_lte(run.bench.size(), Run.MAX_RESERVES)
+		var ids: Array[String] = []
+		for player: Player in run.roster + run.bench:
+			ids.append(String(player.id))
+		var unique_ids: Dictionary = {}
+		for player_id: String in ids:
+			unique_ids[player_id] = true
+		assert_eq(ids.size(), unique_ids.size())
+		var slots: Array[Player.Position] = [Player.Position.PG, Player.Position.SG, Player.Position.SF,
+			Player.Position.PF, Player.Position.C]
+		var game := AlphaMatch.start(run.roster, 771, false, run.bench, true, run.coach_id, slots)
+		assert_eq(game.roster.size(), 5)
+		assert_lte(game.get_bench_roster().size(), Run.MAX_RESERVES)
+		if is_starter:
+			assert_eq(game.get_player_lineup_slot(replacement), slot)
+		assert_true(run.can_launch(2))
+
+
+func test_trade_offer_presents_two_opposing_players_and_requires_outgoing_choice() -> void:
+	var run := _saved_drafted_campaign()
+	assert_eq(run.record_result(0, 80, 60), OK)
+	assert_eq(run.skip_between_match_event(), OK)
+	assert_eq(run.record_result(1, 80, 60), OK)
+	var app = HomeScene.instantiate()
+	app.campaign_save_directory = _save_directory
+	add_child_autofree(app)
+	app._on_campaign_ready(run)
+	var offer := app.get("_active_content") as TradeOfferView
+	assert_not_null(offer, "The second between-match break opens the trade offer.")
+	assert_eq(run.trade_players().size(), 2)
+	assert_not_null(offer.find_child("Trade0", true, false))
+	assert_not_null(offer.find_child("Trade1", true, false))
+	assert_eq((offer.find_child("SourceTeam", true, false) as Label).text, run.trade_offer_team(0))
+	assert_true((offer.find_child("Trade0", true, false) as Button).disabled)
+	var picker := offer.find_child("OutgoingPlayer", true, false) as OptionButton
+	assert_not_null(picker)
+	picker.select(0)
+	assert_true((offer.find_child("Trade0", true, false) as Button).disabled,
+		"Changing selection programmatically does not simulate user input.")
+	picker.item_selected.emit(0)
+	assert_false((offer.find_child("Trade0", true, false) as Button).disabled)
+	(offer.find_child("Trade0", true, false) as Button).pressed.emit()
+	assert_true(run.can_launch(2), "Completing the trade returns to the next match.")
+	assert_eq(app._screen, HomeScript.Screen.CAMPAIGN_BRACKET)
+
+
+func _saved_drafted_campaign(slot: int = 0) -> CampaignRun:
 	var run := Run.new(null, 6031)
 	run.save_directory = _save_directory
 	run.begin_draft()
 	for _pick: int in 7:
 		assert_eq(run.choose_draft_candidate(0), OK)
-	assert_eq(run.save_to_slot(0), OK)
+	assert_eq(run.save_to_slot(slot), OK)
 	return run
 
 
@@ -572,8 +686,8 @@ func test_bracket_feeder_geometry_fits_both_supported_resolutions() -> void:
 		run.begin_draft()
 		for round_index: int in Run.ROUND_COUNT:
 			assert_eq(run.record_result(round_index, 81 + round_index, 62), OK)
-			if run.has_free_agent_offer():
-				assert_eq(run.resolve_free_agent_offer(false), OK)
+			if run.has_between_match_event():
+				assert_eq(run.skip_between_match_event(), OK)
 		var screen = BracketScreen.instantiate()
 		screen.run = run
 		screen.theme = home_theme
