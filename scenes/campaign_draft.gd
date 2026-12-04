@@ -52,16 +52,9 @@ var _screen_title: Label
 var _pick_title: Label
 var _candidate_scroll: ScrollContainer
 var _candidate_buttons: Array[Button] = []
+var _candidate_columns: Array[VBoxContainer] = []
 var _candidate_card_parts: Array[Dictionary] = []
-var _candidate_stats_toggles: Array[Button] = []
 var _overwrite_dialog: ConfirmationDialog
-var _stats_popup: PopupPanel
-var _stats_heading: Label
-var _stats_scroll: ScrollContainer
-var _stats_list: VBoxContainer
-var _stats_grids: Array[GridContainer] = []
-var _stats_origin_toggle: Button
-var _stats_close_button: Button
 
 
 func _ready() -> void:
@@ -117,9 +110,8 @@ func _build_screens() -> void:
 	_candidate_scroll = ScrollContainer.new()
 	_candidate_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_candidate_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_candidate_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_candidate_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_draft_screen.add_child(_candidate_scroll)
-	_build_stats_popup()
 	var candidates := HBoxContainer.new()
 	candidates.add_theme_constant_override("separation", 18)
 	candidates.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -128,19 +120,31 @@ func _build_screens() -> void:
 		var card := VBoxContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		candidates.add_child(card)
+		_candidate_columns.append(card)
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(260, 245)
+		button.custom_minimum_size = Vector2(260, 220)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(_choose.bind(index))
 		_build_candidate_card(button)
 		card.add_child(button)
-		var stats_toggle := Button.new()
-		stats_toggle.text = "Show all 19 attributes"
-		stats_toggle.pressed.connect(_show_candidate_stats.bind(index))
-		_style_card_button(stats_toggle)
-		card.add_child(stats_toggle)
-		_candidate_stats_toggles.append(stats_toggle)
+		var stats_panel := PanelContainer.new()
+		stats_panel.name = "AttributeBox"
+		stats_panel.add_theme_stylebox_override("panel", _card_box(PlaybookTheme.PAPER, PlaybookTheme.INK))
+		stats_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_child(stats_panel)
+		var stats_margins := MarginContainer.new()
+		for side: String in ["left", "right", "top", "bottom"]:
+			stats_margins.add_theme_constant_override("margin_" + side, 8)
+		stats_panel.add_child(stats_margins)
+		var stats_content := VBoxContainer.new()
+		stats_content.name = "AttributeContent"
+		stats_margins.add_child(stats_content)
+		var parts: Dictionary = _candidate_card_parts[index]
+		parts["attribute_content"] = stats_content
+		_candidate_card_parts[index] = parts
+		var grid: GridContainer = parts.grid
+		stats_content.add_child(grid)
 		_candidate_buttons.append(button)
 	var cancel := Button.new()
 	cancel.text = "Cancel draft"
@@ -155,66 +159,6 @@ func _build_screens() -> void:
 	_overwrite_dialog.confirmed.connect(_confirm_overwrite)
 	_overwrite_dialog.canceled.connect(_cancel_overwrite)
 	add_child(_overwrite_dialog)
-
-
-func _build_stats_popup() -> void:
-	_stats_popup = PopupPanel.new()
-	_stats_popup.exclusive = true
-	_stats_popup.size = Vector2i(760, 480)
-	_stats_popup.popup_hide.connect(_on_stats_popup_hidden)
-	add_child(_stats_popup)
-	var panel := PanelContainer.new()
-	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	panel.add_theme_stylebox_override("panel", _card_box(PlaybookTheme.PAPER, PlaybookTheme.INK))
-	_stats_popup.add_child(panel)
-	var margins := MarginContainer.new()
-	for side: String in ["left", "right", "top", "bottom"]:
-		margins.add_theme_constant_override("margin_" + side, 18)
-	panel.add_child(margins)
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 10)
-	margins.add_child(content)
-	_stats_heading = Label.new()
-	_stats_heading.add_theme_font_size_override("font_size", 24)
-	_stats_heading.add_theme_color_override("font_color", PlaybookTheme.INK)
-	content.add_child(_stats_heading)
-	_stats_scroll = ScrollContainer.new()
-	_stats_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_stats_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_stats_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	content.add_child(_stats_scroll)
-	_stats_list = VBoxContainer.new()
-	_stats_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_stats_list.add_theme_constant_override("separation", 10)
-	_stats_scroll.add_child(_stats_list)
-	_stats_close_button = Button.new()
-	_stats_close_button.text = "Close  ·  Esc"
-	_stats_close_button.pressed.connect(_stats_popup.hide)
-	_style_card_button(_stats_close_button)
-	content.add_child(_stats_close_button)
-
-
-func _unhandled_key_input(event: InputEvent) -> void:
-	if _stats_popup != null and _stats_popup.visible and event is InputEventKey \
-			and event.pressed and event.keycode == KEY_ESCAPE:
-		_stats_popup.hide()
-		get_viewport().set_input_as_handled()
-
-
-func _input(event: InputEvent) -> void:
-	if _stats_popup == null or not _stats_popup.visible:
-		return
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
-			and not Rect2(_stats_popup.position, _stats_popup.size).has_point(event.position):
-		_stats_popup.hide()
-		get_viewport().set_input_as_handled()
-
-
-func _on_stats_popup_hidden() -> void:
-	for grid: GridContainer in _stats_grids:
-		grid.hide()
-	if is_instance_valid(_stats_origin_toggle) and _stats_origin_toggle.visible:
-		_stats_origin_toggle.grab_focus()
 
 
 func _show_slots() -> void:
@@ -314,7 +258,6 @@ func _show_coach_pick() -> void:
 	cards.add_theme_constant_override("separation", 16)
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_coach_screen.add_child(cards)
-	var first_choice: Button
 	for coach: Dictionary in Coaches.offers(_run.seed):
 		var card := PanelContainer.new()
 		card.custom_minimum_size = Vector2(260, 210)
@@ -346,14 +289,10 @@ func _show_coach_pick() -> void:
 		_style_accent_button(button)
 		button.pressed.connect(_choose_coach.bind(str(coach.id)))
 		details.add_child(button)
-		if first_choice == null:
-			first_choice = button
 	var cancel := Button.new()
 	cancel.text = "Cancel"
 	cancel.pressed.connect(_cancel_draft)
 	_coach_screen.add_child(cancel)
-	if first_choice != null:
-		first_choice.grab_focus()
 
 
 func _choose_coach(selected_id: String) -> void:
@@ -364,7 +303,6 @@ func _choose_coach(selected_id: String) -> void:
 	_run.begin_draft()
 	_draft_screen.show()
 	_show_pick()
-	_candidate_buttons[0].grab_focus()
 
 
 func _show_pick() -> void:
@@ -384,14 +322,13 @@ func _show_pick() -> void:
 	var candidates: Array = pick.get("candidates", [])
 	for index: int in _candidate_buttons.size():
 		var available := index < candidates.size()
-		_candidate_buttons[index].visible = available
-		_candidate_stats_toggles[index].visible = available
+		_candidate_columns[index].visible = available
 		if not available:
 			continue
 		var candidate: Dictionary = candidates[index]
 		_update_candidate_card(_candidate_buttons[index], candidate)
 		_candidate_buttons[index].disabled = false
-	_status.text = "Choose one player."
+	_status.text = ""
 
 
 func _show_checkpoint() -> void:
@@ -409,6 +346,7 @@ func _show_checkpoint() -> void:
 
 
 func _choose(candidate_index: int) -> void:
+	get_viewport().gui_release_focus()
 	var result := _run.choose_draft_candidate(candidate_index)
 	if result != OK:
 		_status.text = "That player could not be added to the roster."
@@ -498,36 +436,15 @@ func _build_candidate_card(button: Button) -> void:
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 1)
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	grid.visible = false
-	_stats_list.add_child(grid)
-	_stats_grids.append(grid)
 	var stat_labels: Array[Label] = []
-	for group: Array in STAT_GROUPS:
-		var category := VBoxContainer.new()
-		category.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		category.add_theme_constant_override("separation", 4)
-		category.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var heading := Label.new()
-		heading.text = str(group[0]).to_upper()
-		heading.add_theme_font_size_override("font_size", 14)
-		heading.add_theme_color_override("font_color", PlaybookTheme.INK)
-		heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		category.add_child(heading)
-		var values := HFlowContainer.new()
-		values.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		values.add_theme_constant_override("h_separation", 12)
-		values.add_theme_constant_override("v_separation", 4)
-		values.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		category.add_child(values)
-		grid.add_child(category)
-		for stat_index: int in group[1]:
-			var stat_label := Label.new()
-			stat_label.name = "Stat_%d" % stat_index
-			stat_label.add_theme_font_size_override("font_size", 13)
-			stat_label.add_theme_color_override("font_color", PlaybookTheme.PAPER_MUTED)
-			stat_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			values.add_child(stat_label)
-			stat_labels.append(stat_label)
+	for stat_index: int in STAT_LABELS.size():
+		var stat_label := Label.new()
+		stat_label.name = "Stat_%d" % stat_index
+		stat_label.add_theme_font_size_override("font_size", 12)
+		stat_label.add_theme_color_override("font_color", PlaybookTheme.INK)
+		stat_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		grid.add_child(stat_label)
+		stat_labels.append(stat_label)
 	_candidate_card_parts.append({"name": player_name_label, "details": details_label,
 		"trait": trait_label, "specials": specials_label, "overall": overall_label,
 		"headshot": headshot, "skills": skills_box, "grid": grid, "stats": stat_labels})
@@ -583,25 +500,10 @@ func _update_candidate_card(button: Button, candidate: Dictionary) -> void:
 	# Overall is the rounded arithmetic mean of all displayed 0–99 attributes.
 	(parts.overall as Label).text = "OVERALL  %d" % roundi(float(overall) / STAT_LABELS.size())
 	var stat_labels: Array = parts.stats
-	var label_index := 0
-	for group_index: int in STAT_GROUPS.size():
-		var group: Array = STAT_GROUPS[group_index]
-		for stat_index: int in group[1]:
-			stat_labels[label_index].text = "%s %d" % [STAT_SHORT_LABELS[stat_index], int(stats.get(str(stat_index), 50))]
-			label_index += 1
-	(parts.grid as GridContainer).visible = false
+	for stat_index: int in STAT_LABELS.size():
+		stat_labels[stat_index].text = "%s %d" % [STAT_SHORT_LABELS[stat_index], int(stats.get(str(stat_index), 50))]
+	(parts.grid as GridContainer).show()
 	(parts.skills as VBoxContainer).visible = not skill_data.is_empty()
-	_candidate_stats_toggles[_candidate_buttons.find(button)].text = "Show all 19 attributes"
-
-
-func _show_candidate_stats(index: int) -> void:
-	var parts: Dictionary = _candidate_card_parts[index]
-	for grid_index: int in _stats_grids.size():
-		_stats_grids[grid_index].visible = grid_index == index
-	_stats_heading.text = "%s  ·  %s  ·  %s" % [parts.name.text, parts.details.text, parts.overall.text]
-	_stats_scroll.scroll_vertical = 0
-	_stats_origin_toggle = _candidate_stats_toggles[index]
-	_stats_popup.popup_centered(Vector2i(760, 480))
 
 
 func _make_theme() -> Theme:

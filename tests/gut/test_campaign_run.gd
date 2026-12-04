@@ -257,6 +257,8 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 		await wait_process_frames(3)
 		var coach_cards: HBoxContainer = screen._coach_screen.get_child(2)
 		assert_eq(coach_cards.get_child_count(), 3)
+		var first_coach_button: Button = coach_cards.get_child(0).get_child(0).get_child(3)
+		assert_false(first_coach_button.has_focus(), "Coach offers arrive without a preselected button")
 		for card: PanelContainer in coach_cards.get_children():
 			assert_true(viewport.get_visible_rect().encloses(card.get_global_rect()),
 				"Coach offer should fit at %s" % viewport_size)
@@ -275,7 +277,7 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 				"Draft choice %s should fit in %s at %s" % [bounds, viewport_size, viewport_size])
 			var parts: Dictionary = screen._candidate_card_parts[button_index]
 			assert_true(parts.overall.visible)
-			assert_false(parts.grid.visible, "The stat breakdown starts collapsed")
+			assert_true(parts.grid.visible, "All attributes stay visible below the candidate")
 			assert_true(button.get_global_rect().encloses(parts.specials.get_global_rect()),
 				"Available specials fit on the card at %s" % viewport_size)
 			var candidate: Dictionary = screen._run.draft_candidates[0].candidates[button_index]
@@ -311,48 +313,16 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 				assert_true(stat_label.text.get_slice(" ",
 					stat_label.text.get_slice_count(" ") - 1).is_valid_int(),
 					"Stat value should be available as an integer: %s" % stat_label.text)
-			var stats_toggle: Button = screen._candidate_stats_toggles[button_index]
-			var toggle_point := stats_toggle.get_global_rect().get_center()
-			var toggle_click := InputEventMouseButton.new()
-			toggle_click.button_index = MOUSE_BUTTON_LEFT
-			toggle_click.pressed = true
-			toggle_click.position = toggle_point
-			viewport.push_input(toggle_click)
-			toggle_click = InputEventMouseButton.new()
-			toggle_click.button_index = MOUSE_BUTTON_LEFT
-			toggle_click.position = toggle_point
-			viewport.push_input(toggle_click)
-			await wait_process_frames(2)
-			assert_true(screen._stats_popup.visible, "The stats control opens a paper breakdown")
-			assert_true(parts.grid.visible, "The full attribute sheet is available on demand")
-			assert_eq(screen._stats_scroll.vertical_scroll_mode, ScrollContainer.SCROLL_MODE_AUTO)
+			assert_true(parts.attribute_content.get_parent().get_parent().name == "AttributeBox")
+			var attribute_box := parts.attribute_content.get_parent().get_parent() as Control
+			if viewport_size == Vector2i(1152, 648):
+				assert_true(viewport.get_visible_rect().encloses(attribute_box.get_global_rect()),
+					"All 19 attributes fit below each candidate at 1152x648")
 			for stat_label: Label in parts.stats:
 				assert_true(stat_label.visible)
-			var escape := InputEventKey.new()
-			escape.keycode = KEY_ESCAPE
-			escape.pressed = true
-			viewport.push_input(escape)
-			escape = InputEventKey.new()
-			escape.keycode = KEY_ESCAPE
-			viewport.push_input(escape)
-			await wait_process_frames(2)
-			assert_false(screen._stats_popup.visible, "Escape closes the stats overlay")
-			assert_false(parts.grid.visible)
-			assert_true(stats_toggle.has_focus(), "Closing returns focus to the stats control")
-			stats_toggle.pressed.emit()
-			assert_true(screen._stats_popup.visible)
-			var outside := InputEventMouseButton.new()
-			outside.button_index = MOUSE_BUTTON_LEFT
-			outside.pressed = true
-			outside.position = Vector2(8, 8)
-			viewport.push_input(outside)
-			outside = InputEventMouseButton.new()
-			outside.button_index = MOUSE_BUTTON_LEFT
-			outside.position = Vector2(8, 8)
-			viewport.push_input(outside)
-			await wait_process_frames(2)
-			assert_false(screen._stats_popup.visible, "Clicking outside dismisses stats")
-			assert_eq(screen._run.draft_pick_index, 0, "Dismissal does not spend the draft pick")
+		assert_false(screen._candidate_buttons[0].has_focus(),
+			"Draft candidates arrive without a preselected player")
+		assert_eq(screen._status.text, "", "Draft screen has no choose-player prompt")
 		await wait_process_frames(2)
 		var chosen: Button = screen._candidate_buttons[1]
 		var point := chosen.get_global_rect().get_center()
@@ -368,6 +338,12 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 		viewport.push_input(click)
 		await wait_process_frames(2)
 		assert_eq(screen._run.draft_pick_index, 1, "A pointer click advances one pick")
+		assert_false(screen._candidate_buttons[1].has_focus(),
+			"The clicked player is not carried forward as a selection")
+		var next_option_count: int = screen._run.draft_candidates[1].candidates.size()
+		for column_index: int in screen._candidate_columns.size():
+			assert_eq(screen._candidate_columns[column_index].visible, column_index < next_option_count,
+				"Unused candidate columns hide their attribute boxes")
 		var keyboard_choice: Button = screen._candidate_buttons[0]
 		keyboard_choice.grab_focus()
 		var accept := InputEventKey.new()
