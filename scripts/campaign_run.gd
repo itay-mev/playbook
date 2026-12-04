@@ -14,6 +14,8 @@ const AbilityTypes := [
 ]
 const POSITIONS := [Player.Position.PG, Player.Position.SG, Player.Position.SF,
 	Player.Position.PF, Player.Position.C]
+const DRAFT_RESERVES := 2
+const MAX_RESERVES := 5
 # Three attributes gain five points (+15 total), offset by one across the other
 # fifteen (-15); Aggression stays neutral in specialty nudges. Clamping can
 # leave at most 15 points of drift (<0.79 per stat).
@@ -57,6 +59,7 @@ var seed: int
 var save_directory := SAVE_DIRECTORY
 var roster: Array[Player] = []
 var bench: Array[Player] = []
+var _free_agent_offer: Dictionary = {}
 var starter_appearances: StarterAppearances
 var appearance_overrides: Array[Dictionary] = []
 var player_appearances: Dictionary = {}
@@ -105,7 +108,7 @@ func make_draft() -> Array[Dictionary]:
 		for _option: int in candidate_count:
 			candidates.append(_candidate(position, rng, name_rng, available_first_names))
 		draft.append({"role": "starter", "position": position, "candidates": candidates})
-	for _pick: int in 2:
+	for _pick: int in DRAFT_RESERVES:
 		var candidates: Array[Dictionary] = []
 		for _option: int in candidate_count:
 			var position: Player.Position = POSITIONS[rng.randi_range(0, POSITIONS.size() - 1)]
@@ -117,6 +120,7 @@ func make_draft() -> Array[Dictionary]:
 func begin_draft() -> void:
 	roster.clear()
 	bench.clear()
+	_free_agent_offer.clear()
 	draft_candidates = make_draft()
 	draft_pick_index = 0
 	_initialize_bracket()
@@ -162,7 +166,7 @@ func set_player_appearance_by_id(player_id: String, field: String, id: String) -
 func save_to_slot(slot: int, overwrite := false) -> Error:
 	if slot < 0 or slot >= SLOT_COUNT:
 		return ERR_INVALID_PARAMETER
-	if roster.size() != 5 or bench.size() != 2:
+	if roster.size() != Appearances.STARTER_COUNT or bench.size() not in range(DRAFT_RESERVES, MAX_RESERVES + 1):
 		return ERR_INVALID_DATA
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(save_directory))
 	var path := _slot_path(slot)
@@ -220,16 +224,18 @@ func to_dictionary() -> Dictionary:
 		reserves.append(_player_to_data(player))
 	if bracket_teams.size() != BRACKET_TEAMS:
 		_initialize_bracket()
-	return {"version": 3, "seed": seed, "coach_id": coach_id, "roster": players, "bench": reserves,
+	return {"version": 4, "seed": seed, "coach_id": coach_id, "roster": players, "bench": reserves,
 		"appearances": appearance_overrides.duplicate(true),
 		"player_appearances": player_appearances.duplicate(true),
 		"bracket_teams": bracket_teams.duplicate(), "results": results.duplicate(true),
 		"current_round": current_round, "eliminated": eliminated, "champion": champion,
-		"off_path_results": off_path_results.duplicate(true)}
+		"off_path_results": off_path_results.duplicate(true),
+		"free_agent_offer": _free_agent_offer.duplicate(true)}
 
 
 func from_dictionary(data: Dictionary) -> Error:
-	if int(data.get("version", 0)) not in [1, 2, 3]:
+	var version := int(data.get("version", 0))
+	if version not in [1, 2, 3, 4]:
 		return ERR_PARSE_ERROR
 	var loaded_coach_id := str(data.get("coach_id", Coaches.NONE))
 	if not loaded_coach_id.is_empty() and not Coaches.has_id(loaded_coach_id):
@@ -244,7 +250,8 @@ func from_dictionary(data: Dictionary) -> Error:
 		if not item is Dictionary:
 			return ERR_PARSE_ERROR
 		loaded_bench.append(_player_from_data(item))
-	if loaded_roster.size() != 5 or loaded_bench.size() != 2:
+	var max_reserves := DRAFT_RESERVES if version < 4 else MAX_RESERVES
+	if loaded_roster.size() != Appearances.STARTER_COUNT or loaded_bench.size() not in range(DRAFT_RESERVES, max_reserves + 1):
 		return ERR_PARSE_ERROR
 	var raw_appearances: Variant = data.get("appearances", null)
 	if not raw_appearances is Array or raw_appearances.size() != 10:
@@ -276,7 +283,7 @@ func from_dictionary(data: Dictionary) -> Error:
 	appearance_overrides = loaded_appearances
 	player_appearances = raw_player_appearances.duplicate(true)
 	_initialize_bracket()
-	if int(data.get("version", 1)) >= 2:
+	if version >= 2:
 		var raw_teams: Variant = data.get("bracket_teams", [])
 		var raw_results: Variant = data.get("results", [])
 		var loaded_round := int(data.get("current_round", -1))
@@ -298,6 +305,23 @@ func from_dictionary(data: Dictionary) -> Error:
 		if not raw_off_path is Dictionary:
 			return ERR_PARSE_ERROR
 		off_path_results = raw_off_path.duplicate(true)
+	_free_agent_offer = {}
+	if version >= 4:
+		var offer: Variant = data.get("free_agent_offer", {})
+		if not offer is Dictionary:
+			return ERR_PARSE_ERROR
+		if not offer.is_empty():
+			var offer_id := str(offer.get("id", ""))
+			var position := int(offer.get("position", -1))
+			var appearance: Variant = offer.get("appearance", null)
+			if current_round <= 0 or current_round >= ROUND_COUNT or eliminated or champion \
+				or offer_id.is_empty() or expected_ids.has(offer_id) or position not in POSITIONS \
+				or not appearance is Dictionary:
+				return ERR_PARSE_ERROR
+			for field: String in appearance:
+				if not _valid_appearance_value(field, str(appearance[field])):
+					return ERR_PARSE_ERROR
+		_free_agent_offer = offer.duplicate(true)
 	for starter: int in Appearances.STARTER_COUNT:
 		starter_appearances.reset(starter)
 		for field: String in appearance_overrides[starter]:
@@ -321,7 +345,8 @@ func encounter_seed(round_index: int = current_round) -> int:
 
 
 func can_launch(round_index: int) -> bool:
-	return not eliminated and not champion and round_index == current_round and round_index < ROUND_COUNT
+	return not eliminated and not champion and not has_free_agent_offer() \
+		and round_index == current_round and round_index < ROUND_COUNT
 
 
 func record_result(round_index: int, player_score: int, opponent_score: int) -> Error:
@@ -341,7 +366,59 @@ func record_result(round_index: int, player_score: int, opponent_score: int) -> 
 		current_round += 1
 		if current_round == ROUND_COUNT:
 			champion = true
+		else:
+			_free_agent_offer = _make_free_agent_offer()
 	return OK
+
+
+func has_free_agent_offer() -> bool:
+	return not _free_agent_offer.is_empty()
+
+
+func free_agent_player() -> Player:
+	return _player_from_data(_free_agent_offer) if has_free_agent_offer() else null
+
+
+func can_sign_free_agent() -> bool:
+	return has_free_agent_offer() and bench.size() < MAX_RESERVES
+
+
+func resolve_free_agent_offer(sign_player: bool) -> Error:
+	if not has_free_agent_offer():
+		return ERR_DOES_NOT_EXIST
+	if sign_player and not can_sign_free_agent():
+		return ERR_UNAVAILABLE
+	var pending_offer := _free_agent_offer
+	var signed_player_id := ""
+	if sign_player:
+		var signing := free_agent_player()
+		signed_player_id = String(signing.id)
+		bench.append(signing)
+		player_appearances[signed_player_id] = pending_offer.appearance.duplicate(true)
+	_free_agent_offer = {}
+	if slot_index < 0:
+		return OK
+	var saved := save_to_slot(slot_index, true)
+	if saved != OK:
+		_free_agent_offer = pending_offer
+		if sign_player:
+			bench.pop_back()
+			player_appearances.erase(signed_player_id)
+	return saved
+
+
+func _make_free_agent_offer() -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = encounter_seed(current_round) ^ 0x46524545
+	var name_rng := RandomNumberGenerator.new()
+	name_rng.seed = rng.seed ^ 0x4E414D45
+	var available_names: Array[String] = []
+	available_names.append_array(FIRST_NAMES)
+	for player: Player in roster + bench:
+		available_names.erase(player.display_name.get_slice(" ", 0))
+	var position: Player.Position = POSITIONS[rng.randi_range(0, POSITIONS.size() - 1)]
+	var offer_id := "free_agent_%d_%d" % [seed, current_round]
+	return _candidate(position, rng, name_rng, available_names, offer_id)
 
 
 func off_path_match(round_index: int, match_index: int) -> Dictionary:
@@ -404,7 +481,7 @@ func _resolve_off_path(round_index: int) -> void:
 
 
 func _candidate(position: Player.Position, rng: RandomNumberGenerator, name_rng: RandomNumberGenerator,
-		available_first_names: Array[String]) -> Dictionary:
+		available_first_names: Array[String], candidate_id: String = "") -> Dictionary:
 	var stats := Stats.for_position(position)
 	for stat: int in Stats.Stat.values():
 		stats.set_value(stat, clampi(stats.value_of(stat) + rng.randi_range(-12, 12), 35, 95))
@@ -420,10 +497,12 @@ func _candidate(position: Player.Position, rng: RandomNumberGenerator, name_rng:
 	for field: String in Appearances.Catalog.FIELDS:
 		var keys: Array = starter_appearances.catalog.options[field].keys()
 		appearance[field] = keys[rng.randi_range(0, keys.size() - 1)]
-	_candidate_index += 1
-	return {"id": "draft_%d_%d" % [seed, _candidate_index], "display_name": first + " " + last,
+	if candidate_id.is_empty():
+		_candidate_index += 1
+		candidate_id = "draft_%d_%d" % [seed, _candidate_index]
+	return {"id": candidate_id, "display_name": first + " " + last,
 		"position": position, "ability_index": position, "stats": _stats_to_data(stats),
-		"traits": [String(TraitRules.default_trait_id("draft_%d_%d" % [seed, _candidate_index]))],
+		"traits": [String(TraitRules.default_trait_id(candidate_id))],
 		"appearance": appearance, "skills": _candidate_skills(rng)}
 
 

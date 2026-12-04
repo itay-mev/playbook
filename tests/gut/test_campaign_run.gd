@@ -389,7 +389,10 @@ func test_campaign_advances_four_wins_and_resolves_off_path_matchups_determinist
 		assert_eq(run.results.size(), round_index + 1)
 		if round_index < 3:
 			assert_false(run.off_path_match(round_index, 1).is_empty())
+			assert_false(run.can_launch(round_index + 1))
+			assert_eq(run.resolve_free_agent_offer(false), OK)
 	assert_true(run.champion)
+	assert_false(run.has_free_agent_offer())
 	assert_false(run.can_launch(3))
 	assert_eq(run.results.size(), 4)
 	assert_eq(run.results[3].round, 3)
@@ -404,6 +407,7 @@ func test_loss_tie_duplicate_and_locked_encounters_do_not_advance() -> void:
 	assert_true(run.results.is_empty())
 	assert_eq(run.record_result(0, 60, 72), OK)
 	assert_true(run.eliminated)
+	assert_false(run.has_free_agent_offer())
 	assert_false(run.can_launch(0))
 	assert_eq(run.record_result(0, 80, 70), ERR_INVALID_PARAMETER)
 	var bracket = BracketScreen.instantiate()
@@ -451,6 +455,81 @@ func test_campaign_progress_reload_and_legacy_roster_save_compatibility() -> voi
 	assert_true(legacy.can_launch(0))
 
 
+func test_free_agent_offer_resumes_and_signs_to_the_next_match_bench() -> void:
+	var run := _saved_drafted_campaign()
+	var app = HomeScene.instantiate()
+	app.campaign_save_directory = _save_directory
+	add_child_autofree(app)
+	app._show_campaign()
+	app._on_campaign_ready(run)
+	app._launch_campaign_match(0)
+	var match_view = app.get("_active_content")
+	match_view.campaign_result.emit(72, 65)
+	match_view.return_to_bracket.emit()
+	var offer = app.get("_active_content")
+	var expected := run.free_agent_player()
+	assert_not_null(expected)
+	assert_eq((offer.find_child("PlayerName", true, false) as Label).text, expected.display_name)
+	assert_string_contains((offer.find_child("Position", true, false) as Label).text,
+		Player.Position.keys()[expected.position])
+	assert_string_contains((offer.find_child("Overall", true, false) as Label).text.to_lower(), "overall")
+	assert_string_contains((offer.find_child("Ability", true, false) as Label).text, DraftScript.ABILITIES[expected.position])
+	assert_false((offer.find_child("Skip", true, false) as Button).disabled)
+	assert_false(run.can_launch(1))
+	app._go_back()
+	app._show_campaign()
+	app.get("_active_content")._continue_slot(0)
+	var resumed: CampaignRun = app.campaign
+	assert_eq(resumed.free_agent_player().id, expected.id)
+	assert_eq(resumed.free_agent_player().display_name, expected.display_name)
+	offer = app.get("_active_content")
+	(offer.find_child("Sign", true, false) as Button).pressed.emit()
+	assert_eq(resumed.bench.size(), 3)
+	assert_eq(resumed.bench.back().id, expected.id)
+	assert_true(resumed.can_launch(1))
+	var reloaded := Run.new()
+	reloaded.save_directory = _save_directory
+	assert_eq(reloaded.load_from_slot(0), OK)
+	assert_eq(reloaded.bench.back().id, expected.id)
+	assert_true(reloaded.player_appearances.has(String(expected.id)))
+	assert_false(reloaded.has_free_agent_offer())
+	app._launch_campaign_match(1)
+	match_view = app.get("_active_content")
+	assert_eq(match_view.game.get_bench_roster().back().id, expected.id)
+
+
+func test_full_bench_blocks_signing_but_skip_persists() -> void:
+	var run := _saved_drafted_campaign()
+	for index: int in range(3):
+		var data: Dictionary = run.draft_candidates[index].candidates[1]
+		var reserve := run._player_from_data(data)
+		run.bench.append(reserve)
+		run.player_appearances[String(reserve.id)] = data.appearance
+	assert_eq(run.record_result(0, 80, 60), OK)
+	assert_true(run.has_free_agent_offer())
+	assert_false(run.can_sign_free_agent())
+	assert_eq(run.resolve_free_agent_offer(true), ERR_UNAVAILABLE)
+	assert_eq(run.bench.size(), Run.MAX_RESERVES)
+	assert_eq(run.resolve_free_agent_offer(false), OK)
+	assert_eq(run.resolve_free_agent_offer(false), ERR_DOES_NOT_EXIST)
+	var restored := Run.new()
+	restored.save_directory = _save_directory
+	assert_eq(restored.load_from_slot(0), OK)
+	assert_eq(restored.bench.size(), Run.MAX_RESERVES)
+	assert_false(restored.has_free_agent_offer())
+	assert_true(restored.can_launch(1))
+
+
+func _saved_drafted_campaign() -> CampaignRun:
+	var run := Run.new(null, 6031)
+	run.save_directory = _save_directory
+	run.begin_draft()
+	for _pick: int in 7:
+		assert_eq(run.choose_draft_candidate(0), OK)
+	assert_eq(run.save_to_slot(0), OK)
+	return run
+
+
 func test_bracket_screen_exposes_one_clickable_encounter_and_return_button() -> void:
 	var run := Run.new(null, 510)
 	run.begin_draft()
@@ -493,6 +572,8 @@ func test_bracket_feeder_geometry_fits_both_supported_resolutions() -> void:
 		run.begin_draft()
 		for round_index: int in Run.ROUND_COUNT:
 			assert_eq(run.record_result(round_index, 81 + round_index, 62), OK)
+			if run.has_free_agent_offer():
+				assert_eq(run.resolve_free_agent_offer(false), OK)
 		var screen = BracketScreen.instantiate()
 		screen.run = run
 		screen.theme = home_theme
