@@ -23,6 +23,7 @@ var has_ball := false:
 ## projected by the full-court renderer without changing the player's floor spot.
 var presentation_height := 0.0
 var dunk_pose: StringName = &""
+var dunk_progress := 0.0
 
 
 func ball_position() -> Vector2:

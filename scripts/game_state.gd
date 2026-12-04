@@ -10,6 +10,8 @@ enum EventKind {
 	## A special play opens with its own setup beat before it resolves (#114).
 	## Appended last so existing event values keep their meaning.
 	SPECIAL_SETUP,
+	## An explicit pass and catch sequence used by Highlight Reel's lob.
+	PASS, CATCH,
 }
 enum EndReason {
 	NONE, MADE_SHOT, DEFENSIVE_REBOUND, FORCED_TURNOVER, NO_LEGAL_CALL, COACH_ENDED, AI_CALL_LIMIT,
@@ -50,8 +52,10 @@ const OFFENSIVE_REBOUND_WEIGHT: float = 0.004
 const DEFENSIVE_REBOUND_WEIGHT: float = 0.005
 const DEFENSIVE_VERTICAL_REBOUND_WEIGHT: float = 0.002
 const PG_HANDOFF_ID := &"handoff_to_pg"
+const ALWAYS_AVAILABLE_SCORING_IDS: Array[StringName] = [&"isolation_drive", &"mid_range_pullup"]
 const SITUATIONAL_PLAY_PATHS: PackedStringArray = [
 	"res://resources/plays/isolation_drive.tres",
+	"res://resources/plays/mid_range_pullup.tres",
 	"res://resources/plays/post_up.tres",
 	"res://resources/plays/finish_drive.tres",
 	"res://resources/plays/kick_out_pass.tres",
@@ -633,7 +637,7 @@ func resolve_offer(offer: CallOffer) -> CallOutcome:
 
 
 func _can_use_situational_play(play: Play) -> bool:
-	if _called_play_ids.has(play.id):
+	if _called_play_ids.has(play.id) and play.id not in ALWAYS_AVAILABLE_SCORING_IDS:
 		return false
 	for in_hand in _hand:
 		if in_hand != null and in_hand.id == play.id:
@@ -653,15 +657,26 @@ func _append_play_offers(
 		if ball_handler not in available:
 			return
 		participants = [ball_handler]
+	if play.special_effect == &"highlight_reel":
+		# Show the lob first when it is legal so the card's default selection is
+		# the alley-oop. Both variants require a distinct receiver; do not create
+		# a receiver-less automatic no-look offer for the current handler.
+		for receiver in available:
+			if receiver == ball_handler:
+				continue
+			var lob_preview := _preview_play_matchup(play, receiver, null, &"alley_oop")
+			_append_offer(offers, hand_index, receiver, null, lob_preview)
+		for receiver in available:
+			if receiver == ball_handler:
+				continue
+			var pass_preview := _preview_play_matchup(play, receiver, null, &"no_look")
+			_append_offer(offers, hand_index, receiver, null, pass_preview)
+		return
 	for participant in participants:
 		if play.court_roles not in [Play.CourtRoles.SCREEN, Play.CourtRoles.SCREEN_TO_SHOOTER]:
-			var variant: StringName = &"alley_oop" if play.special_effect == &"highlight_reel" else &""
-			var preview := _preview_play_matchup(play, participant, null, variant)
+			var preview := _preview_play_matchup(play, participant, null)
 			_append_offer(offers, hand_index, participant, null, preview)
-			if play.special_effect == &"highlight_reel":
-				var pass_preview := _preview_play_matchup(play, participant, null, &"no_look")
-				_append_offer(offers, hand_index, participant, null, pass_preview)
-			elif play.special_effect == &"instant_offense":
+			if play.special_effect == &"instant_offense":
 				var three_preview := _preview_play_matchup(play, participant, null, &"three")
 				_append_offer(offers, hand_index, participant, null, three_preview)
 		elif play.special_effect == &"bully_ball":
@@ -690,7 +705,7 @@ func _append_offer(
 	offer.special_variant = context.special_variant
 	if offer.description.is_empty():
 		offer.description = "Run this play with the selected players."
-	if hand_index < 0:
+	if hand_index < 0 and context.play.id not in ALWAYS_AVAILABLE_SCORING_IDS:
 		offer.description += " Available once this possession."
 	if context.special_variant == &"alley_oop":
 		offer.description += " Mode: alley-oop."
@@ -786,28 +801,42 @@ func _preview_play(
 		context.call_cost = -1
 		return context
 	if special_variant == &"no_look":
-		if participant == null or participant == ball_handler:
+		var receiver := participant
+		if receiver == null or receiver == ball_handler:
 			context.reason = PlayContext.IllegalReason.SELF_PASS
 			context.call_cost = -1
 			return context
-		var pass_reason := _pass_illegal_reason(Play.PassLane.NONE, participant)
+		var pass_reason := _pass_illegal_reason(Play.PassLane.NONE, receiver)
 		if pass_reason != PlayContext.IllegalReason.NONE:
 			context.reason = pass_reason
 			context.call_cost = -1
 			return context
 		context.handler = ball_handler
 		context.passer = ball_handler
+		context.receiver = receiver
+		context.actor = receiver
+		context.shooter = null
+	elif special_variant == &"alley_oop":
+		if participant == null or participant == ball_handler:
+			context.reason = PlayContext.IllegalReason.SELF_PASS
+			context.call_cost = -1
+			return context
+		context.handler = ball_handler
+		context.passer = ball_handler
 		context.receiver = participant
 		context.actor = participant
-		context.shooter = null
+		context.shooter = participant
 	if special_variant == &"three":
 		context.points = 3
 		context.shot_stat = PlayerStats.Stat.THREE_POINT_SHOT
-	var unlock_context_player := context.passer if special_variant == &"no_look" \
-		else context.shooter if play.special_effect == &"highlight_reel" else null
+	var unlock_context_player := context.passer if special_variant == &"no_look" else null
 	var trait_eligible := TraitRules.is_play_eligible_for_context(context)
-	if play.special_effect == &"highlight_reel" and unlock_context_player != null:
-		trait_eligible = TraitRules.is_play_eligible_for_player(unlock_context_player, play)
+	if play.special_effect == &"highlight_reel":
+		if special_variant == &"alley_oop":
+			trait_eligible = TraitRules.is_play_eligible_for_player(context.shooter, play) \
+				or TraitRules.is_play_eligible_for_player(context.passer, play)
+		elif unlock_context_player != null:
+			trait_eligible = TraitRules.is_play_eligible_for_player(unlock_context_player, play)
 	if not trait_eligible:
 		context.reason = PlayContext.IllegalReason.TRAIT_REQUIRED
 		context.call_cost = -1
@@ -836,6 +865,8 @@ func _preview_play(
 	if previous_play_has_tag(play.previous_play_tag):
 		context.make_chance += play.chain_make_bonus
 		context.chain_make_bonus_applied = play.chain_make_bonus > 0.0
+	if play.id in ALWAYS_AVAILABLE_SCORING_IDS and _is_unprepared_set_look():
+		context.make_chance -= 0.15
 	if shooter_condition != null:
 		context.make_chance -= (
 			shooter_condition.exhaustion * shooter_condition.exhaustion_make_penalty
@@ -916,6 +947,11 @@ func _preview_play(
 	if context.call_cost > _play_calls:
 		context.reason = PlayContext.IllegalReason.INSUFFICIENT_CALLS
 	return context
+
+
+func _is_unprepared_set_look() -> bool:
+	return _possession.phase == PossessionContext.Phase.SET \
+		and not _possession.transition_available and _possession.helping_defender == null
 
 
 func _validate_special_play(context: PlayContext) -> PlayContext.IllegalReason:
@@ -1718,6 +1754,11 @@ func _resolve_context(
 		return PlayResult.SETUP
 	if context.receiver != null:
 		_possession._ball_handler = context.receiver
+	if context.special_variant == &"alley_oop":
+		var pass_event := _add_play_event(events, EventKind.PASS, context)
+		pass_event.ball_handler = context.passer
+		var catch_event := _add_play_event(events, EventKind.CATCH, context)
+		catch_event.ball_handler = context.receiver
 	var shot_roll := 0.0
 	if play.resolution == Play.Resolution.SHOT:
 		var aggressive_finish := &"aggressive_finish" in play.tags
@@ -1984,6 +2025,9 @@ func _emit_special_setup(
 ## The player who owns a special is the trait holder named by the play's
 ## unlock ids. Logo Three has no trait unlock, so its shooter owns it.
 func _special_setup_owner(context: PlayContext, play: Play) -> Player:
+	if play.special_effect == &"highlight_reel" \
+		and context.special_variant == &"alley_oop":
+		return context.shooter
 	for unlock_id: StringName in play.trait_unlock_ids:
 		for player: Player in _conditions_for(_active_side):
 			if player != null and player.has_trait(unlock_id):

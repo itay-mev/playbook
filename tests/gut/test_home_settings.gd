@@ -73,7 +73,7 @@ func test_home_routes_to_settings_editor_and_back() -> void:
 	var settings: Control = app.get_node("%SettingsMenu")
 	var play: Button = app.get_node("%Play")
 	assert_eq(home.get_node("Title").text, "Playbook")
-	assert_eq(home.get_node("Buttons").get_child_count(), 3)
+	assert_eq(home.get_node("Buttons").get_child_count(), 4)
 	assert_true(home.visible)
 	assert_false(settings.visible)
 

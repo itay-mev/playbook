@@ -84,6 +84,9 @@ func _routes() -> Array:
 				["pass", Vector2(63, 24), Vector2(75, 45)], ["shot", Vector2(75, 45), Vector2(53, 14)]]
 		&"isolation_drive":
 			return [["run", Vector2(38, 49), Vector2(43, 38), Vector2(36, 27), Vector2(48, 15)]]
+		&"mid_range_pullup":
+			return [["run", Vector2(38, 49), Vector2(44, 40), Vector2(47, 31)],
+				["shot", Vector2(47, 31), Vector2(50, 14)]]
 		&"finish_drive":
 			return [["run", Vector2(57, 38), Vector2(63, 25), Vector2(53, 15)]]
 		&"post_up":

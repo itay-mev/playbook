@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/home.gd" id="1_home"]
+[ext_resource type="Script" path="res://scripts/menu_diagram.gd" id="2_diagram"]
 
 [node name="Playbook" type="Control"]
 layout_mode = 3
@@ -26,23 +27,46 @@ offset_left = 70.0
 offset_top = 178.0
 offset_right = 505.0
 offset_bottom = 272.0
+theme_override_colors/font_color = Color(0.956863, 0.909804, 0.835294, 1)
 theme_override_font_sizes/font_size = 123
 text = "Playbook"
+
+[node name="TeamRecord" type="Label" parent="HomeMenu"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 74.0
+offset_top = 274.0
+offset_right = 505.0
+offset_bottom = 304.0
+theme_override_colors/font_color = Color(0.956863, 0.909804, 0.835294, 1)
+theme_override_font_sizes/font_size = 30
+text = "Home  0-0"
 
 [node name="Buttons" type="VBoxContainer" parent="HomeMenu"]
 layout_mode = 0
 offset_left = 74.0
 offset_top = 306.0
 offset_right = 372.0
-offset_bottom = 494.0
+offset_bottom = 560.0
 theme_override_constants/separation = 10
+
+[node name="Continue" type="Button" parent="HomeMenu/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+focus_neighbor_top = NodePath("../Exit")
+focus_neighbor_bottom = NodePath("../Play")
+theme_type_variation = &"PrimaryButton"
+text = "Continue"
+alignment = 0
 
 [node name="Play" type="Button" parent="HomeMenu/Buttons"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 mouse_default_cursor_shape = 2
-focus_neighbor_top = NodePath("../Exit")
+focus_neighbor_top = NodePath("../Continue")
 focus_neighbor_bottom = NodePath("../Settings")
 theme_type_variation = &"PrimaryButton"
 text = "Play"
@@ -64,9 +88,19 @@ custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 mouse_default_cursor_shape = 2
 focus_neighbor_top = NodePath("../Settings")
-focus_neighbor_bottom = NodePath("../Play")
+focus_neighbor_bottom = NodePath("../Continue")
 text = "Exit"
 alignment = 0
+
+[node name="MenuDiagram" type="Control" parent="HomeMenu"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 559.0
+offset_top = 64.0
+offset_right = 1078.0
+offset_bottom = 584.0
+mouse_filter = 2
+script = ExtResource("2_diagram")
 
 [node name="SettingsMenu" type="Control" parent="."]
 unique_name_in_owner = true
@@ -83,6 +117,7 @@ offset_left = 72.0
 offset_top = 83.0
 offset_right = 600.0
 offset_bottom = 148.0
+theme_override_colors/font_color = Color(0.956863, 0.909804, 0.835294, 1)
 theme_override_font_sizes/font_size = 76
 text = "Settings"
 

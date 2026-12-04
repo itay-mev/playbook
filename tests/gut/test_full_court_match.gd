@@ -189,14 +189,14 @@ func test_quarter_break_actions_stay_outside_scrolling_content_and_tab_reaches_c
 	add_child_autofree(match_scene)
 	match_scene._enter_quarter_break()
 	var panel: RosterPanel = match_scene._roster_panel
-	var content_scroll: ScrollContainer = panel.get_node("Frame/ContentScroll")
-	var action_row: HBoxContainer = panel.get_node("Frame/ActionRow")
-	var substitute: Button = panel.get_node("Frame/ActionRow/SubstituteButton")
-	var continue_button: Button = panel.get_node("Frame/ActionRow/ContinueButton")
-	var starters: HFlowContainer = panel.get_node("Frame/ContentScroll/Content/StarterBoxes")
-	var bench: HFlowContainer = panel.get_node("Frame/ContentScroll/Content/BenchScroll/BenchBoxes")
+	var content_scroll: ScrollContainer = panel.get_node("RosterModal/Frame/ContentScroll")
+	var action_row: HBoxContainer = panel.get_node("RosterModal/Frame/ActionRow")
+	var substitute: Button = panel.get_node("RosterModal/Frame/ActionRow/SubstituteButton")
+	var continue_button: Button = panel.get_node("RosterModal/Frame/ActionRow/ContinueButton")
+	var starters: HFlowContainer = panel.get_node("RosterModal/Frame/ContentScroll/Content/StarterBoxes")
+	var bench: HFlowContainer = panel.get_node("RosterModal/Frame/ContentScroll/Content/BenchScroll/BenchBoxes")
 
-	assert_same(action_row.get_parent(), panel.get_node("Frame"))
+	assert_same(action_row.get_parent(), panel.get_node("RosterModal/Frame"))
 	assert_ne(action_row.get_parent(), content_scroll)
 	assert_eq(substitute.focus_next, substitute.get_path_to(continue_button))
 	assert_eq(continue_button.focus_mode, Control.FOCUS_ALL)
@@ -217,8 +217,8 @@ func test_quarter_break_takes_focus_on_first_open_without_stealing_it_after_a_su
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
 	var panel: RosterPanel = match_scene._roster_panel
-	var starters: HFlowContainer = panel.get_node("Frame/ContentScroll/Content/StarterBoxes")
-	var continue_button: Button = panel.get_node("Frame/ActionRow/ContinueButton")
+	var starters: HFlowContainer = panel.get_node("RosterModal/Frame/ContentScroll/Content/StarterBoxes")
+	var continue_button: Button = panel.get_node("RosterModal/Frame/ActionRow/ContinueButton")
 
 	match_scene._enter_quarter_break()
 	await get_tree().process_frame
@@ -269,10 +269,13 @@ func test_roster_panel_fits_reference_viewports_and_accepts_mouse_drag() -> void
 		match_scene._enter_quarter_break()
 		await wait_process_frames(2)
 		var panel: RosterPanel = match_scene._roster_panel
-		var continue_button: Button = panel.get_node("Frame/ActionRow/ContinueButton")
-		var substitute_button: Button = panel.get_node("Frame/ActionRow/SubstituteButton")
+		var continue_button: Button = panel.get_node("RosterModal/Frame/ActionRow/ContinueButton")
+		var substitute_button: Button = panel.get_node("RosterModal/Frame/ActionRow/SubstituteButton")
 		var bounds := Rect2(Vector2.ZERO, Vector2(viewport_size))
-		assert_true(bounds.encloses(panel.get_global_rect()), "panel is clipped at %s" % viewport_size)
+		# The panel root is full-rect by design (#161); the cream modal is
+		# what must fit inside the viewport.
+		var modal: Control = panel.get_node("RosterModal")
+		assert_true(bounds.encloses(modal.get_global_rect()), "roster modal is clipped at %s" % viewport_size)
 		assert_true(bounds.encloses(continue_button.get_global_rect()),
 			"Continue is unreachable at %s" % viewport_size)
 		assert_true(bounds.encloses(substitute_button.get_global_rect()),
@@ -829,7 +832,7 @@ func test_clipboard_role_choices_follow_post_entry_and_pick_and_pop_assignments(
 	assert_true("Shooter" in pop_roles)
 
 
-func test_make_chance_meter_replaces_percentage_in_hand() -> void:
+func test_make_chance_uses_black_card_pips_and_hides_for_setups() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
 	var game: GameState = match_scene.game
@@ -844,25 +847,43 @@ func test_make_chance_meter_replaces_percentage_in_hand() -> void:
 		var offer: GameState.CallOffer = match_scene._clipboard._offer
 		assert_not_null(offer)
 		assert_gte(offer.make_percentage, 0, "A shot play must carry a make chance.")
-		var meter_row: HBoxContainer = match_scene.get_node("%MakeChanceRow")
-		var meter: ProgressBar = match_scene.get_node("%MakeChanceMeter")
-		assert_true(meter_row.visible, "A shot play shows the make-chance meter.")
-		assert_eq(meter.value, offer.make_percentage)
-		assert_eq(meter.max_value, 100.0)
-		assert_false(meter.show_percentage, "The meter must not print the number.")
-		var tile_cost: String = match_scene.get_node("%PlayTiles").get_child(0).get_node("Cost").text
-		assert_false("%" in tile_cost)
-		assert_false("make chance" in tile_cost)
-		for button: Button in match_scene.get_node("%PlayTiles").get_children():
-			assert_false("%" in (button.get_node("Cost") as Label).text)
+		var tile := (match_scene.get_node("%PlayTiles") as HBoxContainer).get_child(0) as Button
+		var pips := tile.get_node("MakePips") as Control
+		assert_true(pips.visible, "A shot play shows its make chance as pips.")
+		assert_false(tile.find_child("MakeChanceMeter", true, false) != null,
+			"No make-chance bar remains on a card.")
+		offer.make_percentage = 100
+		match_scene._clipboard._refresh_tile_offer(tile, offer)
+		assert_eq(pips.get("count"), 5)
+		offer.make_percentage = 80
+		match_scene._clipboard._refresh_tile_offer(tile, offer)
+		assert_eq(pips.get("count"), 4, "80 percent rounds to four black pips.")
+		assert_false("%" in (tile.get_node("Cost") as Label).text)
 
 	game._hand = [load("res://resources/plays/pick_and_roll.tres") as Play]
 	match_scene._clipboard.present(
 		game.get_legal_call_offers(), 0, match_scene._picker_label, game.hand,
 	)
 	assert_eq(match_scene._clipboard._offer.make_percentage, -1)
-	assert_false(match_scene.get_node("%MakeChanceRow").visible,
-		"A setup with no shot hides the meter.")
+	var setup_tile := (match_scene.get_node("%PlayTiles") as HBoxContainer).get_child(0) as Button
+	assert_false((setup_tile.get_node("MakePips") as Control).visible,
+		"A setup with no shot hides the pips.")
+	assert_null(match_scene.get_node_or_null("%MakeChanceRow"),
+		"The clipboard has no make-chance bar anywhere.")
+	var tab: Button = match_scene.get_node("%ClipboardTab")
+	assert_true(tab.get_theme_stylebox("normal") is StyleBoxEmpty,
+		"Tab resting art comes from the drawn clipboard clamp.")
+	for state: String in ["hover", "focus", "pressed"]:
+		assert_true(tab.get_theme_stylebox(state) is StyleBoxEmpty,
+			"Tab %s adds no visible perimeter over the resting clamp." % state)
+	var content_scroll := match_scene.get_node("%ContentScroll") as ScrollContainer
+	var play_scroll := match_scene.get_node("%PlayScroll") as ScrollContainer
+	assert_eq(content_scroll.get_v_scroll_bar().custom_minimum_size.x, 7.0)
+	assert_eq(play_scroll.get_h_scroll_bar().custom_minimum_size.y, 7.0)
+	assert_eq((content_scroll.get_v_scroll_bar().get_theme_stylebox("grabber") as StyleBoxFlat).bg_color,
+		PlaybookTheme.INK)
+	assert_eq((play_scroll.get_h_scroll_bar().get_theme_stylebox("grabber") as StyleBoxFlat).bg_color,
+		PlaybookTheme.INK)
 
 
 func test_hand_tiles_show_diagram_title_cost_and_live_chain_state() -> void:
@@ -915,9 +936,15 @@ func test_hand_tiles_show_diagram_title_cost_and_live_chain_state() -> void:
 		"Squarer corners than the cards.")
 	var cost := tile.get_node("Cost") as Label
 	assert_eq(cost.text, "1")
+	var cost_backing := cost.get_theme_stylebox("normal") as StyleBoxFlat
+	assert_eq(cost_backing.bg_color, PlaybookTheme.PAPER,
+		"A solid paper backing separates the cost from basketball seams.")
 	assert_eq(cost.anchor_left, 1.0, "The cost sits bottom-right, over the background.")
 	assert_eq(cost.anchor_top, 1.0)
-	assert_eq(tile.get_child_count(), 4, "Diagram + Title + Cost, plus the live-chain edge.")
+	assert_eq(tile.get_child_count(), 6, "Diagram + Title + ball + cost + pips + chain edge.")
+	var cost_ball := tile.get_node("CostBall") as Control
+	assert_false((cost_ball.get_node("Count") as Label).visible,
+		"The reused basketball art has no indicator count behind the card cost.")
 	var retained_tile := tile
 	match_scene._clipboard.present(
 		offers, 0, match_scene._picker_label, hand,
@@ -1162,16 +1189,18 @@ func test_roster_break_flags_an_exhausted_starter_and_clears_the_flag_after_a_sw
 	var panel: RosterPanel = match_scene._roster_panel
 	assert_true(panel.is_open)
 	var row: RosterPanel.PlayerBox = panel._active_rows.get_child(0)
-	var status := row.get_node("Profile/Status") as Label
-	assert_true(status.visible)
-	assert_eq(status.text, "Exhausted")
+	assert_eq(row.exhausted_label.text, "EXHAUSTED")
+	# The break recovers 1 exhaustion before the panel opens, so the
+	# starter set to 4 arrives at exactly the exhausted threshold.
+	assert_eq(row.exhaustion_ring.value, RosterPanel.EXHAUSTED_AT)
 	assert_string_contains(row.tooltip_text, "Exhausted, consider a swap")
 
 	panel.substitute_requested.emit(0, 0)
 	row = panel._active_rows.get_child(0)
-	assert_false((row.get_node("Profile/Status") as Label).visible)
+	assert_eq(row.exhausted_label.text, "")
 	var bench_row: RosterPanel.PlayerBox = panel._bench_rows.get_child(0)
-	assert_string_contains(bench_row.text, "EXH ")
+	assert_eq(bench_row.exhaustion_ring.value, RosterPanel.EXHAUSTED_AT)
+	assert_eq(bench_row.exhausted_label.text, "EXHAUSTED")
 
 func test_pass_to_pg_uses_the_same_clipboard_submit_as_any_other_play() -> void:
 	var match_scene := Match.instantiate()

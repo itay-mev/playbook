@@ -13,6 +13,7 @@ const RosterPanelScript := preload("res://scripts/presentation/roster_panel.gd")
 const EndOfQuarterCard := preload("res://scripts/presentation/end_of_quarter_card.gd")
 const CoachCatalog := preload("res://scripts/coach_catalog.gd")
 const PlayCallIndicator := preload("res://scripts/presentation/play_call_indicator.gd")
+const PossessionPips := preload("res://scripts/presentation/possession_pips.gd")
 
 signal quarter_break_started(quarter: int)
 signal quarter_break_continued(quarter: int)
@@ -43,15 +44,17 @@ var preferences: CoachPreferences
 
 @onready var _area: Control = %CourtArea
 @onready var _clipboard: Clipboard = %Clipboard
+@onready var _pips: PossessionPips = %PossessionPips
+@onready var _ball_label: Label = %BallLabel
 @onready var _pause: PauseOverlay = %Pause
 @onready var _pause_button: Button = %PauseButton
 @onready var _timeout_button: Button = %TimeoutButton
-@onready var _roster_recovery: RosterRecoveryOverlay = $OverlayLayer/Overlay/Clipboard/RosterRecoveryOverlay
+@onready var _roster_recovery: RosterRecoveryOverlay = $OverlayLayer/Overlay/RosterRecoveryOverlay
 
 var _arena: Arena
 var _shooter: PlayerArt
 var _roster_panel: RosterPanel
-var _roster_backdrop: ColorRect
+var _roster_button: Button
 var _quarter_card: EndOfQuarterCard
 var _quarter_card_open: bool = false
 var _call_indicator: PlayCallIndicator
@@ -62,6 +65,10 @@ var _campaign_result_reported := false
 
 
 func _ready() -> void:
+	# The ticker shows the last play result only (Q5); set before the base
+	# _ready starts the game so no narration line ever reaches it.
+	ticker_results_only = true
+	_apply_scoreboard_theme()
 	_court.full_court = true
 	_court.ball.uses_floor_projection = true
 	_court.hide()
@@ -76,6 +83,7 @@ func _ready() -> void:
 	_area.add_child(_arena)
 	_area.resized.connect(_fit_arena)
 	_fit_arena()
+	_roster_recovery.opened.connect(_clipboard.close_drawer)
 	_clipboard.play_committed.connect(_on_play_committed)
 	_clipboard.audible_requested.connect(_on_audible_requested)
 	_clipboard.hard_foul_toggle_requested.connect(_on_hard_foul_toggle_requested)
@@ -88,25 +96,31 @@ func _ready() -> void:
 	_timeout_button.pressed.connect(_on_timeout_pressed)
 	%ReturnToBracket.pressed.connect(func() -> void: return_to_bracket.emit())
 	%ReturnToBracket.visible = campaign_mode
-	# Click-off backdrop for the quarter-break / timeout panel: opaque
-	# BACKDROP tint, click anywhere outside the panel to Continue (#162).
-	_roster_backdrop = ColorRect.new()
-	_roster_backdrop.name = "RosterBackdrop"
-	_roster_backdrop.color = PlaybookTheme.BACKDROP
-	_roster_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_roster_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
-	_roster_backdrop.visible = false
-	_roster_backdrop.gui_input.connect(_on_roster_backdrop_input)
-	get_node("OverlayLayer/Overlay").add_child(_roster_backdrop)
+	# The roster panel is a full-rect modal (DeckViewer pattern): it sizes
+	# and centers itself, so the host only adds it.
 	_roster_panel = RosterPanelScript.new() as RosterPanel
 	_roster_panel.name = "RosterPanel"
-	_roster_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_roster_panel.offset_left = -430.0
-	_roster_panel.offset_top = -260.0
-	_roster_panel.offset_right = 430.0
-	_roster_panel.offset_bottom = 260.0
-	_roster_panel.visible = false
 	get_node("OverlayLayer/Overlay").add_child(_roster_panel)
+	# In-game Roster button (#161): top-left, mirroring Pause/Timeout on
+	# the right. Bottom-left is the clipboard sheet's home once #159 lands,
+	# so the button lives here until that ticket places it.
+	_roster_button = Button.new()
+	_roster_button.name = "RosterButton"
+	_roster_button.text = "Roster"
+	_roster_button.visible = false
+	_roster_button.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_roster_button.offset_left = 16.0
+	_roster_button.offset_top = 12.0
+	_roster_button.offset_right = 116.0
+	_roster_button.offset_bottom = 48.0
+	_roster_button.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
+	_roster_button.add_theme_color_override("font_color", PlaybookTheme.INK)
+	_roster_button.add_theme_stylebox_override("normal", _paper_button_box(PlaybookTheme.PAPER_TILE))
+	_roster_button.add_theme_stylebox_override("hover", _paper_button_box(PlaybookTheme.PAPER_POPUP_HOVER))
+	_roster_button.add_theme_stylebox_override("pressed", _paper_button_box(PlaybookTheme.PAPER_TILE_DEEP))
+	_roster_button.add_theme_stylebox_override("disabled", _paper_button_box(PlaybookTheme.PAPER_DISABLED))
+	_roster_button.pressed.connect(_on_roster_button_pressed)
+	get_node("OverlayLayer/Overlay").add_child(_roster_button)
 	_quarter_card = EndOfQuarterCard.new()
 	_quarter_card.name = "QuarterCard"
 	_quarter_card.visible = false
@@ -196,12 +210,8 @@ func _enter_quarter_break() -> void:
 	game.recover_active_exhaustion(game.intermission_recovery_amount())
 	team_roster.open_between_quarters()
 	_clipboard.set_active(false)
-	_roster_panel.open_roster(
-		team_roster, game, "Quarter break · Roster", _recovered_map(pre_recovery),
-		starter_appearances if starter_appearances != null else Appearances.new(),
-		drafted_appearances,
-	)
-	_roster_backdrop.visible = true
+	_roster_panel.open_roster(team_roster, game, "Quarter break · Roster", false, false,
+		_recovered_map(pre_recovery))
 	_intermission_tween = _court.move_to_bench_huddles()
 	_arena.set_crowd_reacting(true)
 	quarter_break_started.emit(game.quarter)
@@ -237,7 +247,6 @@ func continue_after_quarter_break() -> void:
 		return
 	team_roster.close_window()
 	_roster_panel.close_roster()
-	_roster_backdrop.visible = false
 	quarter_break_continued.emit(game.quarter)
 	_court.reset_formation(_court_player(game.ball_handler, GameState.Side.PLAYER))
 	_refresh()
@@ -254,14 +263,18 @@ func _on_timeout_pressed() -> void:
 	_timeout_open = true
 	team_roster.open_for_timeout()
 	_clipboard.set_active(false)
-	_roster_panel.open_roster(
-		team_roster, game, "Timeout · Roster", game.get_last_timeout_recovery(),
-		starter_appearances if starter_appearances != null else Appearances.new(),
-		drafted_appearances,
-	)
-	_roster_backdrop.visible = true
-	_feedback.text = "Timeout called. Rest up and make your substitutions."
+	_roster_panel.open_roster(team_roster, game, "Timeout · Roster", true)
 	_refresh()
+
+
+## View-only roster (#161): no substitutions, no window opened — the panel
+## closes itself with Close, click-off, or Esc. The clipboard drawer
+## closes first so it never sits under the modal.
+func _on_roster_button_pressed() -> void:
+	if get_tree().paused or _roster_panel.is_open or team_roster == null or game == null:
+		return
+	_clipboard.close_drawer()
+	_roster_panel.open_roster(team_roster, game, "Roster", false, true)
 
 
 func _on_roster_continue_requested() -> void:
@@ -277,7 +290,6 @@ func continue_after_timeout() -> void:
 	_timeout_open = false
 	team_roster.close_window()
 	_roster_panel.close_roster()
-	_roster_backdrop.visible = false
 	_court.reset_formation(_court_player(game.ball_handler, GameState.Side.PLAYER))
 	_refresh()
 	_focus_coaching_entry()
@@ -303,13 +315,8 @@ func _on_substitute_requested(starter_index: int, bench_index: int) -> void:
 	_bind_replay_rosters()
 	_refresh_heat_auras()
 	var title := "Timeout · Roster" if _timeout_open else "Quarter break · Roster"
-	_roster_panel.reopen_roster(title)
-
-
-func _on_roster_backdrop_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed \
-		and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
-		_on_roster_continue_requested()
+	_roster_panel.open_roster(team_roster, game, title, _timeout_open)
+	_roster_panel.stop_recovery_animation()
 
 
 func _on_quarter_break_continued(_quarter: int) -> void:
@@ -317,6 +324,33 @@ func _on_quarter_break_continued(_quarter: int) -> void:
 		_intermission_tween.kill()
 	_intermission_tween = null
 	_arena.set_crowd_reacting(false)
+
+
+## Broadcast bug in the one card language (#159): cream paper, thick ink
+## outline, opaque, card shadow. The HOME/AWAY legends keep their kit-trim
+## colors (jersey colors read on paper); the score and meta rows go ink.
+## The "Set Offense" court read moved inside the bug (see the scene), so it
+## loses the dark outline it needed over the arena.
+func _apply_scoreboard_theme() -> void:
+	var panel := StyleBoxFlat.new()
+	panel.bg_color = PlaybookTheme.PAPER
+	panel.border_color = PlaybookTheme.INK
+	panel.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
+	panel.set_corner_radius_all(PlaybookTheme.CORNER_CARD)
+	panel.shadow_color = PlaybookTheme.SHADOW
+	panel.shadow_size = 4
+	panel.shadow_offset = Vector2(2, 3)
+	panel.content_margin_left = 18
+	panel.content_margin_right = 18
+	panel.content_margin_top = 8
+	panel.content_margin_bottom = 8
+	%Scoreboard.add_theme_stylebox_override("panel", panel)
+	%Score.add_theme_color_override("font_color", PlaybookTheme.INK)
+	%Possession.add_theme_color_override("font_color", PlaybookTheme.INK)
+	%BallLabel.add_theme_color_override("font_color", PlaybookTheme.INK)
+	PlaybookTheme.apply_scoreboard_font(%BallLabel)
+	%CourtRead.add_theme_color_override("font_color", PlaybookTheme.INK)
+	%CourtRead.add_theme_constant_override("outline_size", 0)
 
 
 func _fit_arena() -> void:
@@ -328,6 +362,21 @@ func _fit_arena() -> void:
 		(_area.size.x - frame.x * zoom) * 0.5,
 		_area.size.y * 0.48 - Arena.CameraProjection.FRAME_CENTER.y * zoom,
 	).round()
+
+
+## Paper button in the one card language (cream fill, thick ink outline)
+## for the code-created match buttons.
+func _paper_button_box(fill: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.border_color = PlaybookTheme.INK
+	box.set_border_width_all(PlaybookTheme.OUTLINE_MEDIUM)
+	box.set_corner_radius_all(PlaybookTheme.CORNER_BUTTON)
+	box.content_margin_left = 16
+	box.content_margin_right = 16
+	box.content_margin_top = 6
+	box.content_margin_bottom = 6
+	return box
 
 
 ## Esc pauses a live match instead of dropping it — unless a break panel
@@ -383,27 +432,32 @@ func _refresh(selection: int = 0) -> void:
 	%CoachInfo.add_theme_color_override("font_color", PlaybookTheme.COACH_LABEL)
 	# CoachInfo keeps its 15px Wallpoet size from the scene: at 20px the
 	# longest "Name · Effect" line overflows the 354px scoreboard bar.
-	# The scoreboard grows a second meta row for the coach line (#190):
-	# keep the bar tight in standalone, where the coach line is hidden.
-	%Scoreboard.offset_bottom = 101.0 if %CoachInfo.visible else 79.0
-	%LiveRead.offset_top = 103.0 if %CoachInfo.visible else 81.0
+	# The scoreboard grows a second meta row for the coach line (#190) and
+	# a "Set Offense" court-read row (#159): keep the bug tight in
+	# standalone, where the coach line is hidden. The read row budgets two
+	# wrapped lines, so the bug never resizes mid-possession.
+	%Scoreboard.offset_bottom = 174.0 if %CoachInfo.visible else 150.0
+	%LiveRead.offset_top = 176.0 if %CoachInfo.visible else 152.0
 	if %CoachInfo.visible:
 		%CoachInfo.text = "%s · %s" % [coach.name, coach.effect]
 		%CoachInfo.tooltip_text = "%s — %s" % [coach.effect, coach.description]
 	_timeout_button.visible = not game.is_final
 	_timeout_button.text = "Timeout (%d left)" % game.timeouts_remaining()
 	_timeout_button.disabled = not _coach_can_act() or not game.can_call_timeout()
+	_roster_button.visible = not game.is_final
+	_roster_button.disabled = not _coach_can_act()
 	_roster_recovery.set_roster(
 		game, starter_appearances if starter_appearances != null else Appearances.new(),
 		drafted_appearances,
 	)
-	_roster_recovery.set_view_enabled(team_roster == null or not team_roster.substitution_window_open)
-	_clipboard.set_active(_coach_can_act())
+	var can_coach := _coach_can_act()
+	_roster_recovery.set_view_enabled(can_coach)
+	_clipboard.set_active(can_coach)
 	_clipboard.set_hard_foul_option(
 		game.get_armable_hard_foul_player() != null,
 		game.get_armed_hard_foul() != null,
 	)
-	if _coach_can_act():
+	if can_coach:
 		_clipboard.present(game.get_legal_call_offers(), selection, _picker_label, game.hand)
 	if campaign_mode and game.is_final and not _playback_locked and not _campaign_result_reported:
 		_campaign_result_reported = true
@@ -419,6 +473,7 @@ func _focus_coaching_entry() -> void:
 func _set_playback_input(locked: bool) -> void:
 	super._set_playback_input(locked)
 	if locked:
+		_roster_recovery.set_view_enabled(false)
 		_clipboard.set_active(false)
 
 
@@ -445,7 +500,7 @@ func _on_play_committed(offer: GameState.CallOffer) -> void:
 
 func _on_audible_requested(audible_hand_index: int, discard_hand_index: int) -> void:
 	if game.use_audible(audible_hand_index, discard_hand_index):
-		_feedback.text = "Audible: card discarded and a replacement drawn."
+		# No ticker line here (Q5): the redrawn hand is the confirmation.
 		_refresh()
 		_resolve_empty_player_possession()
 
@@ -456,18 +511,27 @@ func _on_hard_foul_toggle_requested() -> void:
 		game.get_armable_hard_foul_player(),
 	)
 	if success:
-		_feedback.text = "Hard Foul armed for the next opponent possession." \
-			if armed == null else "Hard Foul disarmed."
+		# No ticker line here (Q5): the button flipping to
+		# "Disarm Hard Foul" is the confirmation.
 		_refresh()
 
 
+## Broadcast bug (#159, Q6): the quarter reads as "Q1"/"OT1", the
+## possessions remaining in the quarter read as pips (5 in regulation, 3 in
+## overtime), and the ball side reads as HOME/AWAY BALL. No "1 of 5" text.
 func _show_possession(quarter: int, quarter_possession_number: int, side: int) -> void:
 	if game.is_final and not _playback_locked:
 		_possession.text = "FINAL"
+		_pips.visible = false
+		_ball_label.text = ""
 		return
-	_possession.text = "%s  ·  %s ball  ·  %d/%d" % [
-		game.period_label_for(quarter), _side_name(side), quarter_possession_number, game.possessions_in_period(quarter),
-	]
+	_possession.text = game.period_label_for(quarter)
+	var total := game.possessions_in_period(quarter)
+	_pips.set_possessions(
+		PossessionPips.remaining_possessions(quarter_possession_number, total), total,
+	)
+	_pips.visible = true
+	_ball_label.text = "HOME BALL" if side == GameState.Side.PLAYER else "AWAY BALL"
 
 
 func _side_name(side: int) -> String:

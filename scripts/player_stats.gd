@@ -17,6 +17,33 @@ enum Stat {
 
 const NEUTRAL: int = 50
 
+## The six 2K attribute categories, as [category name, stat indices]. The
+## draft screen carries the same grouping in its own STAT_GROUPS constant;
+## this is the shared home for screens that did not originate it (the roster
+## popup shows the selected player's attributes grouped this way, never as
+## a raw dump). Every stat appears exactly once.
+const STAT_GROUPS: Array = [
+	["Shooting", [0, 1, 2, 3, 4]], ["Playmaking", [5, 6, 7]],
+	["Defense", [8, 9, 10, 11, 18]], ["Rebounding", [12, 13]],
+	["Athleticism", [14, 15, 16]], ["Stamina", [17]],
+]
+## Short labels for the grouped display, in Stat enum order.
+const STAT_SHORT_LABELS: Array[String] = ["Close", "Layup", "Mid", "3PT", "FT", "Pass", "Handle",
+	"Speed w/ball", "Interior", "Perimeter", "Steal", "Block", "Off. reb.", "Def. reb.",
+	"Speed", "Strength", "Vertical", "Stamina", "Aggression"]
+
+
+## Overall rating: the rounded arithmetic mean of all 19 attributes (the
+## same formula the draft screen and the free-agent offer use). A player
+## without an attribute sheet reads as neutral 50 in every attribute.
+static func overall_for(player: Player) -> int:
+	if player == null:
+		return NEUTRAL
+	var total := 0
+	for stat: int in Stat.values():
+		total += player.stat_value(stat)
+	return roundi(float(total) / Stat.size())
+
 @export_range(0, 99, 1) var close_shot: int = NEUTRAL:
 	set(value):
 		close_shot = clampi(value, 0, 99)
