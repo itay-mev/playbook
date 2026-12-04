@@ -1,10 +1,8 @@
 class_name RosterRecoveryOverlay
 extends Control
-## In-match roster check. This remains a child of the clipboard so it can
-## reach the match context, but the "Roster" button lives in the
-## bottom-left corner of the viewport, separate from the clipboard.
-## Opening the roster modal closes the clipboard first, so the drawer can
-## never render over the modal.
+## Viewport-aligned roster controls for the live match.
+
+signal opened
 
 const Portrait := preload("res://scripts/presentation/roster_recovery_portrait.gd")
 const STAT_GROUPS: Array[Dictionary] = [
@@ -22,7 +20,6 @@ var _game: GameState
 var _appearances: StarterAppearances
 var _drafted_appearances: Dictionary = {}
 var _open := false
-var _parent_clipboard: Control
 var _bench_button: Button
 var _deck_viewer: DeckViewer
 var _playbook_button: Button
@@ -54,7 +51,6 @@ class BenchGlyph extends Control:
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_parent_clipboard = get_parent() as Control
 	_make_bench_button()
 	_make_modal()
 	_deck_viewer = DeckViewer.new()
@@ -62,14 +58,7 @@ func _ready() -> void:
 	add_child(_deck_viewer)
 	get_viewport().size_changed.connect(_fit_to_viewport)
 	_fit_to_viewport()
-	set_process(true)
 	set_process_input(false)
-
-
-func _process(_delta: float) -> void:
-	# Clipboard slides its root between closed and open positions. Counter that
-	# parent transform so the roster controls stay aligned to the viewport.
-	_fit_to_viewport()
 
 
 func set_roster(state: GameState, appearances: StarterAppearances, profiles: Dictionary) -> void:
@@ -222,8 +211,6 @@ func _fit_to_viewport() -> void:
 	if not is_inside_tree():
 		return
 	var viewport_size := get_viewport_rect().size
-	if _parent_clipboard != null:
-		position = -_parent_clipboard.position
 	size = viewport_size
 	if _bench_button != null:
 		_bench_button.position = Vector2(16.0,
@@ -250,8 +237,7 @@ func _open_modal() -> void:
 	set_process_input(true)
 	_backdrop.show()
 	_modal.show()
-	if _parent_clipboard != null:
-		_parent_clipboard.call("close_drawer")
+	opened.emit()
 	_close_button.grab_focus()
 
 

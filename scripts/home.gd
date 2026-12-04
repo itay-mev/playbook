@@ -177,6 +177,7 @@ func _show_bracket() -> void:
 		return
 	var bracket := CampaignBracketScene.instantiate()
 	bracket.run = campaign
+	bracket.preferences = preferences
 	bracket.encounter_selected.connect(_launch_campaign_match)
 	bracket.back_requested.connect(_show_home.bind(_play))
 	_screen = Screen.CAMPAIGN_BRACKET

@@ -45,7 +45,7 @@ var preferences: CoachPreferences
 @onready var _pause: PauseOverlay = %Pause
 @onready var _pause_button: Button = %PauseButton
 @onready var _timeout_button: Button = %TimeoutButton
-@onready var _roster_recovery: RosterRecoveryOverlay = $OverlayLayer/Overlay/Clipboard/RosterRecoveryOverlay
+@onready var _roster_recovery: RosterRecoveryOverlay = $OverlayLayer/Overlay/RosterRecoveryOverlay
 
 var _arena: Arena
 var _shooter: PlayerArt
@@ -72,6 +72,7 @@ func _ready() -> void:
 	_area.add_child(_arena)
 	_area.resized.connect(_fit_arena)
 	_fit_arena()
+	_roster_recovery.opened.connect(_clipboard.close_drawer)
 	_clipboard.play_committed.connect(_on_play_committed)
 	_clipboard.audible_requested.connect(_on_audible_requested)
 	_clipboard.hard_foul_toggle_requested.connect(_on_hard_foul_toggle_requested)
@@ -307,13 +308,14 @@ func _refresh(selection: int = 0) -> void:
 		game, starter_appearances if starter_appearances != null else Appearances.new(),
 		drafted_appearances,
 	)
-	_roster_recovery.set_view_enabled(team_roster == null or not team_roster.substitution_window_open)
-	_clipboard.set_active(_coach_can_act())
+	var can_coach := _coach_can_act()
+	_roster_recovery.set_view_enabled(can_coach)
+	_clipboard.set_active(can_coach)
 	_clipboard.set_hard_foul_option(
 		game.get_armable_hard_foul_player() != null,
 		game.get_armed_hard_foul() != null,
 	)
-	if _coach_can_act():
+	if can_coach:
 		_clipboard.present(game.get_legal_call_offers(), selection, _picker_label, game.hand)
 	if campaign_mode and game.is_final and not _playback_locked and not _campaign_result_reported:
 		_campaign_result_reported = true
@@ -329,6 +331,7 @@ func _focus_coaching_entry() -> void:
 func _set_playback_input(locked: bool) -> void:
 	super._set_playback_input(locked)
 	if locked:
+		_roster_recovery.set_view_enabled(false)
 		_clipboard.set_active(false)
 
 

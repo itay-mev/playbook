@@ -1,5 +1,7 @@
 extends Control
 
+const PauseOverlayScene := preload("res://scenes/pause_overlay.tscn")
+
 signal encounter_selected(round_index: int)
 signal back_requested
 
@@ -7,6 +9,7 @@ signal back_requested
 const CARD_HEIGHT := 44.0
 
 var run: CampaignRun
+var preferences: CoachPreferences
 var _round_columns: Array[VBoxContainer] = []
 var _round_areas: Array[Control] = []
 var _round_buttons: Array[Array] = []
@@ -14,6 +17,8 @@ var _status: Label
 var _title: Label
 var _continue: Button
 var _back: Button
+var _pause_button: Button
+var _pause: PauseOverlay
 var _layout_queued := false
 
 
@@ -21,6 +26,7 @@ func _ready() -> void:
 	PlaybookTheme.apply_default_font()
 	anchors_preset = Control.PRESET_FULL_RECT
 	_build()
+	_setup_pause()
 	_refresh()
 	resized.connect(_queue_layout)
 	call_deferred("_layout_bracket")
@@ -50,6 +56,11 @@ func _build() -> void:
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.add_theme_font_size_override("font_size", 30)
 	top.add_child(_title)
+	_pause_button = Button.new()
+	_pause_button.name = "PauseButton"
+	_pause_button.text = "Pause"
+	_pause_button.pressed.connect(open_pause)
+	top.add_child(_pause_button)
 	var rounds := HBoxContainer.new()
 	rounds.name = "BracketRounds"
 	rounds.add_theme_constant_override("separation", 10)
@@ -104,13 +115,35 @@ func _build() -> void:
 	_status.add_theme_color_override("font_color", PlaybookTheme.ARENA_MUTED)
 	bottom.add_child(_status)
 	_continue = Button.new()
+	_continue.name = "ContinueToMatch"
 	_continue.text = "Continue to Match"
 	_continue.pressed.connect(_continue_match)
 	bottom.add_child(_continue)
 	_back = Button.new()
+	_back.name = "ExitToLobby"
 	_back.text = "Exit to Lobby"
 	_back.pressed.connect(func() -> void: back_requested.emit())
 	bottom.add_child(_back)
+
+
+func _setup_pause() -> void:
+	_pause = PauseOverlayScene.instantiate() as PauseOverlay
+	_pause.name = "Pause"
+	_pause.preferences = preferences
+	_pause.exit_requested.connect(func() -> void: back_requested.emit())
+	add_child(_pause)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("ui_cancel") or _pause.is_open():
+		return
+	get_viewport().set_input_as_handled()
+	open_pause()
+
+
+func open_pause() -> void:
+	if _pause != null:
+		_pause.open_pause()
 
 
 func _refresh() -> void:
