@@ -39,7 +39,8 @@ jobs:
       - name: Install the virtual X display
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends xvfb xauth libfontconfig1 libgl1-mesa-dri libglx-mesa0
+          apt-get install -y --no-install-recommends xvfb xauth libfontconfig1 libgl1-mesa-dri libglx-mesa0 \
+            libxcursor1 libxinerama1 libxi6 libxrandr2 libxrender1 libxss1 libxkbcommon0 libxkbcommon-x11-0
       - name: Import and capture
         shell: bash
         working-directory: playbook
@@ -60,7 +61,7 @@ jobs:
             args=(1152 648 "$out")
           fi
           timeout 55s xvfb-run -a -s "-screen 0 1280x720x24" \
-            godot --path . --windowed --resolution 1152x648 --max-fps 60 \
+            godot --path . --display-driver x11 --windowed --resolution 1152x648 --max-fps 60 \
             --audio-driver Dummy --script build/visual/review.gd \
             -- "${args[@]}" 2>&1 | tee "$out/xvfb.log"
           test "$(find "$out" -maxdepth 1 -name '*.png' -size +0c | wc -l)" -eq "$EXPECTED_COUNT"
