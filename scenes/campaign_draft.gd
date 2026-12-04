@@ -42,6 +42,7 @@ var _run: CampaignRun
 var _slot := -1
 var _pending_overwrite := -1
 var save_directory := Run.SAVE_DIRECTORY
+var _arena_backdrop: ArenaBackdrop
 var _slot_screen: VBoxContainer
 var _coach_screen: VBoxContainer
 var _draft_screen: VBoxContainer
@@ -73,11 +74,8 @@ func _ready() -> void:
 
 
 func _build_screens() -> void:
-	var background := ColorRect.new()
-	background.color = PlaybookTheme.ARENA
-	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(background)
+	_arena_backdrop = ArenaBackdrop.new()
+	add_child(_arena_backdrop)
 	var margins := MarginContainer.new()
 	margins.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margins.add_theme_constant_override("margin_left", 56)
@@ -112,6 +110,7 @@ func _build_screens() -> void:
 	_back.text = "Back"
 	_back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_back.pressed.connect(func() -> void: back_requested.emit())
+	_style_card_button(_back)
 	root.add_child(_back)
 	_draft_screen = VBoxContainer.new()
 	_draft_screen.add_theme_constant_override("separation", 12)
@@ -134,7 +133,11 @@ func _build_screens() -> void:
 	_candidate_scroll.add_child(candidates)
 	for index: int in 3:
 		var card := VBoxContainer.new()
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		# Q13: two candidates side by side. The columns keep their
+		# designed 260px card width instead of stretching across the arena,
+		# and the centered row leaves the arena visible on both sides. The
+		# third column only shows for the Developer coach's three-candidate pick.
+		card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		candidates.add_child(card)
 		var button := Button.new()
 		button.custom_minimum_size = Vector2(260, 285)
@@ -150,11 +153,8 @@ func _build_screens() -> void:
 		card.add_child(stats_toggle)
 		_candidate_stats_toggles.append(stats_toggle)
 		_candidate_buttons.append(button)
-	var cancel := Button.new()
-	cancel.text = "Cancel draft"
-	cancel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	cancel.pressed.connect(_cancel_draft)
-	_draft_screen.add_child(cancel)
+	# No Cancel Draft button (locked Dec 3): there is no way to cancel a
+	# draft once started. Esc still returns to the home menu via home.gd.
 	_status = Label.new()
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.add_theme_color_override("font_color", PlaybookTheme.PAPER)
@@ -239,21 +239,35 @@ func _show_slots() -> void:
 		_slot_screen.remove_child(child)
 		child.queue_free()
 	for slot: int in Run.SLOT_COUNT:
+		var saved := _slot_exists(slot)
+		# One card language: each slot is a cream card with ink text; the
+		# primary action on the card is ember, the secondary a paper tile.
+		var card := PanelContainer.new()
+		card.custom_minimum_size = Vector2(600, 0)
+		card.add_theme_stylebox_override("panel", _card_box(PlaybookTheme.PAPER, PlaybookTheme.INK))
+		_slot_screen.add_child(card)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 14)
-		_slot_screen.add_child(row)
+		card.add_child(row)
 		var label := Label.new()
-		label.text = "SLOT %d  ·  %s" % [slot + 1, "Saved roster" if _slot_exists(slot) else "Empty"]
+		label.text = "SLOT %d  ·  %s" % [slot + 1, "Saved roster" if saved else "Empty"]
 		label.custom_minimum_size = Vector2(360, 54)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.add_theme_color_override("font_color", PlaybookTheme.INK)
 		row.add_child(label)
-		if _slot_exists(slot):
+		if saved:
 			var resume := Button.new()
 			resume.text = "Continue"
+			_style_accent_button(resume)
 			resume.pressed.connect(_continue_slot.bind(slot))
 			row.add_child(resume)
 		var new_run := Button.new()
 		new_run.text = "New draft"
+		if saved:
+			_style_tile_button(new_run)
+		else:
+			_style_accent_button(new_run)
 		new_run.pressed.connect(_request_new_slot.bind(slot))
 		row.add_child(new_run)
 
@@ -364,11 +378,6 @@ func _show_coach_pick() -> void:
 		details.add_child(button)
 		if first_choice == null:
 			first_choice = button
-	var cancel := Button.new()
-	cancel.text = "Cancel"
-	cancel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	cancel.pressed.connect(_cancel_draft)
-	_coach_screen.add_child(cancel)
 	if first_choice != null:
 		first_choice.grab_focus()
 
@@ -434,6 +443,9 @@ func _choose(candidate_index: int) -> void:
 	_show_pick()
 
 
+## Abandon the in-progress draft and return to the slot screen. No UI
+## button wires to this anymore (Cancel was removed Dec 3); it stays as the
+## draft screen's reset path, covered by test_home_settings.
 func _cancel_draft() -> void:
 	_run = null
 	_slot = -1
@@ -659,6 +671,18 @@ func _style_card_button(button: Button) -> void:
 	button.add_theme_stylebox_override("normal", _card_box(PlaybookTheme.PAPER, PlaybookTheme.INK))
 	button.add_theme_stylebox_override("hover", _card_box(PlaybookTheme.PAPER.lightened(0.035), PlaybookTheme.ACCENT))
 	button.add_theme_stylebox_override("pressed", _card_box(PlaybookTheme.PAPER.darkened(0.04), PlaybookTheme.ACCENT))
+	button.add_theme_color_override("font_color", PlaybookTheme.INK)
+	button.add_theme_color_override("font_hover_color", PlaybookTheme.INK)
+	button.add_theme_color_override("font_pressed_color", PlaybookTheme.INK)
+	button.add_theme_stylebox_override("focus", _card_box(Color.TRANSPARENT, PlaybookTheme.ACCENT))
+
+
+## Secondary action sitting ON a cream card: a slightly lighter paper tile
+## with the same thick ink outline, so it reads as a button on the card.
+func _style_tile_button(button: Button) -> void:
+	button.add_theme_stylebox_override("normal", _card_box(PlaybookTheme.PAPER_TILE, PlaybookTheme.INK))
+	button.add_theme_stylebox_override("hover", _card_box(PlaybookTheme.PAPER_TILE.lightened(0.03), PlaybookTheme.INK))
+	button.add_theme_stylebox_override("pressed", _card_box(PlaybookTheme.PAPER_TILE.darkened(0.05), PlaybookTheme.INK))
 	button.add_theme_color_override("font_color", PlaybookTheme.INK)
 	button.add_theme_color_override("font_hover_color", PlaybookTheme.INK)
 	button.add_theme_color_override("font_pressed_color", PlaybookTheme.INK)
