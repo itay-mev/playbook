@@ -53,19 +53,27 @@ func _build() -> void:
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 10)
 	margin.add_child(root)
-	var top := HBoxContainer.new()
+	var top := Control.new()
 	root.add_child(top)
 	_title = Label.new()
 	_title.text = "TOURNAMENT BRACKET"
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.add_theme_font_size_override("font_size", 30)
 	top.add_child(_title)
+	_title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pause_button = Button.new()
 	_pause_button.name = "PauseButton"
 	_pause_button.text = "Pause"
 	_pause_button.pressed.connect(open_pause)
 	top.add_child(_pause_button)
+	var pause_size := _pause_button.get_combined_minimum_size()
+	top.custom_minimum_size.y = maxf(pause_size.y, _title.get_combined_minimum_size().y)
+	_pause_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	_pause_button.offset_left = -pause_size.x
+	_pause_button.offset_top = -pause_size.y * 0.5
+	_pause_button.offset_bottom = pause_size.y * 0.5
 	var rounds := HBoxContainer.new()
 	rounds.name = "BracketRounds"
 	rounds.add_theme_constant_override("separation", 10)
