@@ -653,8 +653,11 @@ func test_clipboard_opens_and_encloses_legal_controls_at_reference_sizes() -> vo
 			var key := str(offer.hand_index) if offer.hand_index >= 0 else String(offer.play.id)
 			expected_cards[key] = true
 		assert_eq(match_scene.get_node("%PlayTiles").get_child_count(), expected_cards.size())
-		assert_string_contains(match_scene.get_node("%CallCost").text, "Play Call")
-		assert_false("make chance" in match_scene.get_node("%CallCost").text)
+		assert_null(match_scene.get_node_or_null("%CallCost"),
+			"The cost lives on the card face now, not in the detail panel.")
+		var selected_cost: String = match_scene.get_node("%PlayTiles").get_child(0).get_node("Cost").text
+		assert_true(selected_cost.is_valid_int(), "The card cost is just a number: %s" % selected_cost)
+		assert_false("make chance" in selected_cost)
 		var slide: Tween = match_scene._clipboard._slide
 		slide.pause()
 		slide.custom_step(0.24)
@@ -842,10 +845,11 @@ func test_make_chance_meter_replaces_percentage_in_hand() -> void:
 		assert_eq(meter.value, offer.make_percentage)
 		assert_eq(meter.max_value, 100.0)
 		assert_false(meter.show_percentage, "The meter must not print the number.")
-		assert_false("%" in match_scene.get_node("%CallCost").text)
-		assert_false("make chance" in match_scene.get_node("%CallCost").text)
+		var tile_cost: String = match_scene.get_node("%PlayTiles").get_child(0).get_node("Cost").text
+		assert_false("%" in tile_cost)
+		assert_false("make chance" in tile_cost)
 		for button: Button in match_scene.get_node("%PlayTiles").get_children():
-			assert_false("%" in button.text)
+			assert_false("%" in (button.get_node("Cost") as Label).text)
 
 	game._hand = [load("res://resources/plays/pick_and_roll.tres") as Play]
 	match_scene._clipboard.present(
@@ -856,7 +860,7 @@ func test_make_chance_meter_replaces_percentage_in_hand() -> void:
 		"A setup with no shot hides the meter.")
 
 
-func test_hand_tiles_show_cost_title_body_and_live_chain_state() -> void:
+func test_hand_tiles_show_diagram_title_cost_and_live_chain_state() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
 	var play := load("res://resources/plays/kick_out_three.tres") as Play
@@ -875,12 +879,20 @@ func test_hand_tiles_show_cost_title_body_and_live_chain_state() -> void:
 	var tiles: HBoxContainer = match_scene.get_node("%PlayTiles")
 	assert_eq(tiles.get_child_count(), 1)
 	var tile := tiles.get_child(0) as Button
-	var face := tile.get_child(0) as VBoxContainer
-	assert_eq(face.get_child(1).text, play.display_name)
-	assert_eq(face.get_child(2).text, play.description)
-	assert_true(face.get_child(3).text.begins_with("1 Call"))
-	assert_true(face.get_child(4).visible, "The current kick-out chain is shown on the card.")
-	assert_eq(tile.get_child_count(), 2, "A live chain gets the Deep Ember inner edge.")
+	# Face (#187): the diagram fills the tile, name at the top, cost number
+	# at the bottom-right — no description node on the face.
+	var diagram := tile.get_node_or_null("Diagram") as Control
+	assert_not_null(diagram, "The diagram is the card background.")
+	assert_eq(diagram.anchor_right, 1.0)
+	assert_eq(diagram.anchor_bottom, 1.0)
+	assert_eq((tile.get_node("Title") as Label).text, play.display_name)
+	assert_null(tile.get_node_or_null("Body"), "The description moved to the hover hint bubble.")
+	assert_eq(tile.tooltip_text, play.description)
+	var cost := tile.get_node("Cost") as Label
+	assert_eq(cost.text, "1")
+	assert_eq(cost.anchor_left, 1.0, "The cost sits bottom-right, over the background.")
+	assert_eq(cost.anchor_top, 1.0)
+	assert_eq(tile.get_child_count(), 4, "Diagram + Title + Cost, plus the live-chain edge.")
 	var retained_tile := tile
 	match_scene._clipboard.present(
 		offers, 0, match_scene._picker_label, hand,
@@ -893,9 +905,9 @@ func test_hand_tiles_show_cost_title_body_and_live_chain_state() -> void:
 	alternate.cost = 2
 	alternate.hand_index = 0
 	match_scene._clipboard._select_offer(alternate)
-	assert_eq(face.get_child(2).text, alternate.description)
-	assert_eq(face.get_child(3).text, "2 Calls")
-	assert_false(face.get_child(4).visible,
+	assert_eq(tile.tooltip_text, alternate.description)
+	assert_eq((tile.get_node("Cost") as Label).text, "2")
+	assert_null(tile.get_node_or_null("ChainEdge"),
 		"Role changes clear a chain bonus that no longer applies.")
 	var restored_chain := GameState.CallOffer.new()
 	restored_chain.play = play
@@ -1135,7 +1147,11 @@ func test_pass_to_pg_uses_the_same_clipboard_submit_as_any_other_play() -> void:
 	assert_same(court.ball.handler, court.get_player(&"SG"))
 	assert_null(match_scene.find_child("PGHandoff", true, false))
 	assert_true(_select_play(match_scene, "Pass to PG"))
-	assert_string_contains(match_scene.get_node("%CallCost").text, "1 Play Call")
+	var pass_cost := ""
+	for tile: Button in match_scene.get_node("%PlayTiles").get_children():
+		if (tile.get_node("Title") as Label).text == "Pass to PG":
+			pass_cost = (tile.get_node("Cost") as Label).text
+	assert_eq(pass_cost, "1", "Pass to PG costs 1 call.")
 	match_scene.get_node("%CallPlay").pressed.emit()
 	assert_same(game.ball_handler, game.roster[Player.Position.PG])
 	assert_same(court.ball.handler, court.get_player(&"SG"))
@@ -1149,7 +1165,7 @@ func _select_play(match_scene: Node, name: String) -> bool:
 	if not sheet.visible:
 		match_scene.get_node("%ClipboardTab").pressed.emit()
 	for button: Button in match_scene.get_node("%PlayTiles").get_children():
-		if button.text == name:
+		if (button.get_node("Title") as Label).text == name:
 			button.set_pressed_no_signal(true)
 			button.pressed.emit()
 			return true

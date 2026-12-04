@@ -8,7 +8,6 @@ var game: GameState
 @onready var _score: Label = %Score
 @onready var _court: CourtView = %Court
 @onready var _possession: Label = %Possession
-@onready var _calls: Label = %Calls
 @onready var _court_read: Label = %CourtRead
 @onready var _end_possession: Button = get_node_or_null("%EndPossession") as Button
 @onready var _feedback: Label = %Feedback
@@ -41,9 +40,7 @@ func _ready() -> void:
 func _refresh(_selection: int = 0) -> void:
 	_update_score(game.player_score, game.opponent_score)
 	_show_possession(game.quarter, game.quarter_possession_number, game.active_side)
-	_calls.text = "Play Calls left: %d" % game.play_calls
 	_score.visible = not game.is_final
-	_calls.visible = not game.is_final
 	_court_read.visible = not game.is_final
 	if _end_possession != null:
 		_end_possession.visible = not game.is_final
@@ -250,7 +247,6 @@ func _show_handoff(event: GameState.PossessionEvent) -> void:
 	_show_possession(event.quarter, event.quarter_possession_number, event.side)
 	if event.side == GameState.Side.OPPONENT:
 		_court_read.text = ""
-		_calls.hide()
 
 
 func _on_sequence_completed(_play_id: StringName) -> void:

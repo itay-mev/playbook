@@ -15,17 +15,26 @@ const UI_FILES: Array[String] = [
 	"res://scripts/presentation/roster_panel.gd",
 	"res://scripts/presentation/deck_viewer.gd",
 	"res://scripts/presentation/roster_recovery_overlay.gd",
+	"res://scripts/presentation/play_call_indicator.gd",
 	"res://scenes/campaign_draft.gd",
 	"res://scenes/campaign_bracket.gd",
 	"res://scripts/presentation/play_diagram.gd",
 ]
 
 ## The only non-draw color literals allowed in the UI files: the play
-## diagram's route/team colors are drawing content, not UI theme.
+## diagram's route/team colors are drawing content, not UI theme, and the
+## play-call basketball's grayscale is its own picture (issue #187).
 const ALLOWED_LITERAL_LINES: Array[String] = [
 	"res://scripts/presentation/play_diagram.gd|const LINE",
 	"res://scripts/presentation/play_diagram.gd|const DEFENSE",
 	"res://scripts/presentation/play_diagram.gd|const OFFENSE",
+	"res://scripts/presentation/play_call_indicator.gd|const BALL_FILL",
+	"res://scripts/presentation/play_call_indicator.gd|const SEAM",
+	"res://scripts/presentation/play_call_indicator.gd|const OUTLINE",
+	"res://scripts/presentation/play_call_indicator.gd|const MISSING",
+	"res://scripts/presentation/play_call_indicator.gd|const TORN_EDGE",
+	"res://scripts/presentation/play_call_indicator.gd|const TEXT_COLOR",
+	"res://scripts/presentation/play_call_indicator.gd|const TEXT_OUTLINE",
 ]
 
 

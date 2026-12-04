@@ -1,0 +1,80 @@
+extends GutTest
+## Play-call basketball indicator (issue #187, approved mockups Dec 3):
+## the wedge removed is (used / total) * 360 degrees, sweeping clockwise
+## from the top, so the slice is a percentage — it works for any total,
+## including buffs that raise total calls.
+
+const PlayCallIndicator := preload("res://scripts/presentation/play_call_indicator.gd")
+const Match := preload("res://scenes/full_court_match.tscn")
+
+
+func test_wedge_angle_is_used_over_total_times_360() -> void:
+	assert_eq(PlayCallIndicator.wedge_angle_degrees(3, 3), 0.0, "A full ball loses nothing.")
+	assert_eq(PlayCallIndicator.wedge_angle_degrees(2, 3), 120.0, "One of three calls used.")
+	assert_eq(PlayCallIndicator.wedge_angle_degrees(4, 7), 3.0 / 7.0 * 360.0,
+		"A buffed total slices by percentage, not by fixed thirds.")
+	assert_eq(PlayCallIndicator.wedge_angle_degrees(0, 3), 360.0, "No calls left, whole ball gone.")
+	assert_eq(PlayCallIndicator.wedge_angle_degrees(1, 1), 0.0)
+	assert_eq(PlayCallIndicator.WEDGE_START_DEGREES, -90.0,
+		"The wedge always starts at the top and sweeps clockwise.")
+
+
+func test_used_fraction_clamps() -> void:
+	assert_eq(PlayCallIndicator.used_fraction(3, 3), 0.0)
+	assert_eq(PlayCallIndicator.used_fraction(0, 3), 1.0)
+	assert_eq(PlayCallIndicator.used_fraction(5, 3), 0.0, "More remaining than total is still full.")
+	assert_eq(PlayCallIndicator.used_fraction(0, 0), 0.0, "No total means no wedge.")
+
+
+func test_set_calls_shows_n_over_x_and_clamps() -> void:
+	var indicator := PlayCallIndicator.new()
+	add_child_autofree(indicator)
+	indicator.set_calls(3, 3)
+	assert_eq(indicator.get_node("Count").text, "3/3")
+	indicator.set_calls(2, 3)
+	assert_eq(indicator.get_node("Count").text, "2/3")
+	indicator.set_calls(4, 7)
+	assert_eq(indicator.get_node("Count").text, "4/7")
+	indicator.set_calls(9, 3)
+	assert_eq(indicator.get_node("Count").text, "3/3", "Remaining never exceeds the total.")
+	indicator.set_calls(-1, 3)
+	assert_eq(indicator.get_node("Count").text, "0/3", "Remaining never goes below zero.")
+
+
+func test_indicator_grayscale_matches_approved_mockups() -> void:
+	assert_eq(PlayCallIndicator.BALL_FILL, Color("#c9c9c9"))
+	assert_eq(PlayCallIndicator.SEAM, Color("#464646"))
+	assert_eq(PlayCallIndicator.OUTLINE, Color("#2b2b2b"))
+	assert_eq(PlayCallIndicator.MISSING, Color("#1c1c1c"),
+		"The missing piece is very dark gray so it is obvious it is gone.")
+
+
+func test_match_scene_shows_indicator_not_scoreboard_calls() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	assert_null(match_scene.get_node_or_null("%Calls"),
+		"The scoreboard no longer has a Calls label.")
+	var indicator: PlayCallIndicator = match_scene.get_node("OverlayLayer/Overlay/PlayCallIndicator")
+	assert_not_null(indicator, "The basketball lives bottom-right of the match screen.")
+	assert_eq(indicator.get_node("Count").text, "3/3")
+	assert_eq(match_scene.game.play_calls_total, GameState.CALLS_PER_POSSESSION)
+	match_scene.game._play_calls = 1
+	match_scene._refresh()
+	assert_eq(indicator.get_node("Count").text, "1/3",
+		"The indicator follows the remaining calls.")
+	assert_true(indicator.visible, "The indicator shows while the game is live.")
+
+
+func test_buffed_total_after_banked_extra_call() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var game: GameState = match_scene.game
+	game._bank_next_possession_call(GameState.Side.PLAYER, 1)
+	assert_eq(game.get_pending_play_calls(GameState.Side.PLAYER), 1)
+	game._start_possession()
+	assert_eq(game.play_calls, 4, "Fast Break banks +1 for the next possession.")
+	assert_eq(game.play_calls_total, 4)
+	match_scene._refresh()
+	var indicator: PlayCallIndicator = match_scene.get_node("OverlayLayer/Overlay/PlayCallIndicator")
+	assert_eq(indicator.get_node("Count").text, "4/4")
+	assert_eq(PlayCallIndicator.wedge_angle_degrees(4, 4), 0.0)

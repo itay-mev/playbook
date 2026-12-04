@@ -11,6 +11,7 @@ const PlayerArt := preload("res://scripts/presentation/broadcast_player.gd")
 const OpponentAppearanceGenerator := preload("res://scripts/opponent_appearance_generator.gd")
 const RosterPanelScript := preload("res://scripts/presentation/roster_panel.gd")
 const CoachCatalog := preload("res://scripts/coach_catalog.gd")
+const PlayCallIndicator := preload("res://scripts/presentation/play_call_indicator.gd")
 
 signal quarter_break_started(quarter: int)
 signal quarter_break_continued(quarter: int)
@@ -49,6 +50,7 @@ var preferences: CoachPreferences
 var _arena: Arena
 var _shooter: PlayerArt
 var _roster_panel: RosterPanel
+var _call_indicator: PlayCallIndicator
 var _timeout_open: bool = false
 var _last_presented_quarter: int = 1
 var _intermission_tween: Tween
@@ -91,6 +93,16 @@ func _ready() -> void:
 	_roster_panel.offset_bottom = 205.0
 	_roster_panel.visible = false
 	get_node("OverlayLayer/Overlay").add_child(_roster_panel)
+	# The play-call basketball lives bottom-right of the match screen (#187):
+	# it replaces the scoreboard "N Calls" text.
+	_call_indicator = PlayCallIndicator.new()
+	_call_indicator.name = "PlayCallIndicator"
+	_call_indicator.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_call_indicator.offset_left = -140.0
+	_call_indicator.offset_top = -140.0
+	_call_indicator.offset_right = -16.0
+	_call_indicator.offset_bottom = -16.0
+	get_node("OverlayLayer/Overlay").add_child(_call_indicator)
 	_roster_panel.substitute_requested.connect(_on_substitute_requested)
 	_roster_panel.continue_requested.connect(_on_roster_continue_requested)
 	quarter_break_continued.connect(_on_quarter_break_continued)
@@ -274,7 +286,8 @@ func _refresh(selection: int = 0) -> void:
 	super._refresh(selection)
 	_refresh_heat_auras()
 	_score.show()
-	_calls.text = "%d Call%s" % [game.play_calls, "" if game.play_calls == 1 else "s"]
+	_call_indicator.set_calls(game.play_calls, game.play_calls_total)
+	_call_indicator.visible = not game.is_final
 	var coach := CoachCatalog.find(String(campaign_coach_id))
 	%CoachInfo.visible = campaign_mode and not coach.is_empty()
 	%CoachInfo.add_theme_color_override("font_color", PlaybookTheme.COACH_LABEL)
