@@ -222,11 +222,11 @@ func test_campaign_slot_screen_has_three_independent_slots_and_draft_choices() -
 	assert_eq(screen._candidate_buttons.size(), 3)
 	var option_count := 3 if selected_coach_id == Coaches.DEVELOPER else 2
 	assert_eq(screen._run.draft_candidates[0].candidates.size(), option_count)
-	assert_eq(screen._candidate_buttons[2].visible, option_count == 3)
+	assert_eq(screen._candidate_columns[2].visible, option_count == 3)
 	for _pick: int in 5:
 		screen._choose(0)
 	assert_eq(screen._run.draft_candidates[5].candidates.size(), option_count)
-	assert_eq(screen._candidate_buttons[2].visible, option_count == 3)
+	assert_eq(screen._candidate_columns[2].visible, option_count == 3)
 	screen._choose(option_count - 1)
 	screen._choose(0)
 	assert_true(FileAccess.file_exists(ProjectSettings.globalize_path("%s/slot_1.json" % _save_directory)))

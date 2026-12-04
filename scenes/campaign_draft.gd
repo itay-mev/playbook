@@ -110,7 +110,7 @@ func _build_screens() -> void:
 	_candidate_scroll = ScrollContainer.new()
 	_candidate_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_candidate_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_candidate_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_candidate_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_draft_screen.add_child(_candidate_scroll)
 	var candidates := HBoxContainer.new()
 	candidates.add_theme_constant_override("separation", 18)
@@ -122,7 +122,7 @@ func _build_screens() -> void:
 		candidates.add_child(card)
 		_candidate_columns.append(card)
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(260, 220)
+		button.custom_minimum_size = Vector2(260, 245)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(_choose.bind(index))
@@ -346,7 +346,7 @@ func _show_checkpoint() -> void:
 
 
 func _choose(candidate_index: int) -> void:
-	get_viewport().gui_release_focus()
+	get_viewport().call_deferred("gui_release_focus")
 	var result := _run.choose_draft_candidate(candidate_index)
 	if result != OK:
 		_status.text = "That player could not be added to the roster."
