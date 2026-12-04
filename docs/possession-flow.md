@@ -50,7 +50,7 @@ A player may carry an optional `PlayerStats` resource with 19 attributes on the 
 | Trail Three | First call in transition | The break handler drives ahead and passes back to a trailing perimeter teammate for three. |
 | Logo Three | Set Heat Check | The current handler must have full heat. The handler moves to logo range, spends the heat when attempting the shot, and attempts three. |
 | Backdoor Cut | Deferred | Requires an off-ball defender denial read and a cut-behind-the-defender receiving lane. Both normal decks omit it. |
-| Alley-Oop | Deferred | Requires a lob to a moving target and a timed catch and finish near the rim. Both normal decks omit it. |
+| Alley-Oop | Deferred as a standalone regular card | Highlight Reel's alley-oop variant is implemented as a lob, catch, and two-point finish. Both normal decks still omit a standalone Alley-Oop card. |
 
 The starter opening hand stays Pick and Roll, Kick-Out Three, Finish Drive, Corner Three, and Reset Offense. Its later hands group transition cards with set options and Post Up with both post finishes. The opponent has its own deck with the Post Up and Baseline Reverse combo and the Pick and Roll follow-ups. Kick-Out Pass and Return Pass remain available for authored flows and GUT fixtures.
 
@@ -70,6 +70,13 @@ The alpha's default live screen moves the handler and roller into the paint and 
 | Defensive board | `CALL_ACCEPTED` → `SHOT_MISSED` → `REBOUND` → `POSSESSION_ENDED` → `POSSESSION_STARTED` or `BUZZER` |
 | Forced turnover | `CALL_ACCEPTED` → `TURNOVER` → `POSSESSION_ENDED` → `POSSESSION_STARTED` or `BUZZER` |
 | Relinquishment | `TURNOVER` → `POSSESSION_ENDED` → `POSSESSION_STARTED` or `BUZZER` |
+
+Highlight Reel's alley-oop is the exception to the direct-shot sequence: after
+`CALL_ACCEPTED` and `SPECIAL_SETUP`, a non-intercepted lob records `PASS` →
+`CATCH` → `SHOT_MADE` or `SHOT_MISSED`. The explicit events carry the same play,
+variant, passer, receiver, and shooter; a forced turnover happens before those
+events. The no-look variant remains a setup pass (`SETUP_RESOLVED`) and arms
+the existing next-made-shot heat bonus.
 
 Each event identifies its side and possession number. `CALL_ACCEPTED` carries the play ID, acting participant, optional partner, and optional defender. Setup and shot events carry the play ID and acting participant, and `SHOT_MADE.points` is the actual score delta. Play events also carry the resolved handler, screener, passer, receiver, and shooter when applicable. In a passing play, `CALL_ACCEPTED.ball_handler` is the passer, and the resolved setup or shot event carries the receiver as `ball_handler`. The shot event's `actor` and `shooter` identify the player who attempted the shot. `REBOUND` and `TURNOVER` identify the side taking the ball, the receiving player when available, and the play ID when a call caused the outcome. In a possession transition, `POSSESSION_ENDED` identifies the outgoing offense and `POSSESSION_STARTED` identifies the incoming offense and its starting `ball_handler`. `BUZZER` identifies the final scheduled offense and has no ball handler. Turnovers and transition events carry their reason.
 

@@ -619,7 +619,9 @@ func _role_slots(offer: GameState.CallOffer) -> Array:
 		slots.append({"role": "Screener", "player": preview.screener})
 	elif preview.partner != null:
 		slots.append({"role": "Partner", "player": preview.partner})
-	if preview.shooter != null:
+	if preview.shooter != null and not (
+		offer.play.special_effect == &"highlight_reel" and preview.receiver == preview.shooter
+	):
 		slots.append({"role": "Shooter", "player": preview.shooter})
 	return slots
 

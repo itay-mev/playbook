@@ -146,9 +146,12 @@ func test_huddle_once_gate_and_quarterback_transition_are_previewed() -> void:
 	var leader := _player_with_trait(&"leader")
 	var teammate := Player.new()
 	var huddle := SpecialPlayCatalog.find_play(&"captains_huddle")
-	var game := _game([leader, teammate], huddle)
+	var game := GameState.new([leader, teammate], _deck([huddle]), 2, 19,
+		_deck([]), [], false, 1, [], true)
 	assert_eq(game.preview_call(0, leader).reason, PlayContext.IllegalReason.NONE)
 	assert_eq(game.resolve_call(0, leader).result, GameState.PlayResult.SETUP)
+	assert_eq(game.get_team_heat(GameState.Side.PLAYER), 1,
+		"Captain's Huddle applies its described team heat on setup.")
 	game._hand.append(huddle)
 	assert_eq(game.preview_call(0, leader).reason, PlayContext.IllegalReason.TRAIT_REQUIRED)
 
@@ -158,6 +161,112 @@ func test_huddle_once_gate_and_quarterback_transition_are_previewed() -> void:
 	outlet_game.possession_context._transition_available = true
 	var outlet_preview := outlet_game.preview_call(0, teammate)
 	assert_eq(outlet_preview.reason, PlayContext.IllegalReason.NONE)
+
+
+func test_dagger_drains_the_hottest_opponent_only_after_a_make() -> void:
+	var assassin := _player_with_trait(&"silent_assassin")
+	var teammate := Player.new()
+	var hottest := Player.new()
+	var next_hottest := Player.new()
+	var dagger := SpecialPlayCatalog.find_play(&"dagger")
+	var game := GameState.new([assassin, teammate], _deck([dagger]), 2, 19,
+		_deck([]), [hottest, next_hottest], false, 1, [], true)
+	game._remaining_possessions = 2
+	game.player_score = 20
+	game.opponent_score = 20
+	game.add_player_heat(hottest, 3, GameState.Side.OPPONENT)
+	game.add_player_heat(next_hottest, 2, GameState.Side.OPPONENT)
+	var preview := game.preview_call(0, assassin)
+	assert_eq(preview.reason, PlayContext.IllegalReason.NONE)
+	preview.make_chance = 1.0
+	var events: Array[GameState.PossessionEvent] = []
+	game._resolve_context(preview, 0, events)
+	assert_eq(game.get_player_heat(hottest, GameState.Side.OPPONENT), 2)
+	assert_eq(game.get_player_heat(next_hottest, GameState.Side.OPPONENT), 2)
+
+
+func test_intimidator_halves_individual_heat_from_a_made_opponent_shot() -> void:
+	var shooter := Player.new()
+	shooter.exhaustion_make_penalty = 0.0
+	var enforcer := _player_with_trait(&"enforcer")
+	var play := Play.new()
+	play.make_chance = 1.0
+	var game := GameState.new([shooter], _deck([play]), 1, 3,
+		_deck([]), [enforcer], false, 1, [], true)
+	assert_true(game._has_opposing_intimidator(GameState.Side.PLAYER))
+	assert_eq(game.call_play(0, shooter), GameState.PlayResult.MAKE)
+	assert_eq(game.get_player_heat(shooter), 0)
+	assert_almost_eq(game._player_conditions[shooter].heat_fraction, 0.5, 0.0001)
+
+
+func test_highlight_reel_offers_lob_first_and_keeps_receiver_selection_across_variants() -> void:
+	var showman := _player_with_trait(&"showman")
+	var first_receiver := Player.new()
+	var selected_receiver := Player.new()
+	var highlight := SpecialPlayCatalog.find_play(&"highlight_reel")
+	var game := _game([showman, first_receiver, selected_receiver], highlight)
+	var offers := game.get_legal_call_offers()
+	assert_gte(offers.size(), 4)
+	assert_eq(offers[0].special_variant, &"alley_oop",
+		"The lob is the default when both variants are legal.")
+	assert_eq(offers[0].preview.receiver, first_receiver)
+	assert_eq(offers[1].special_variant, &"alley_oop")
+	assert_eq(offers[1].preview.receiver, selected_receiver)
+	assert_eq(offers[2].special_variant, &"no_look")
+	assert_eq(offers[2].preview.receiver, first_receiver)
+	var clipboard_script := load("res://scripts/presentation/coaching_clipboard.gd")
+	var clipboard: Variant = clipboard_script.new()
+	var lob_roles: Array = clipboard._role_slots(offers[1])
+	var pass_roles: Array = clipboard._role_slots(offers[3])
+	assert_eq(lob_roles, pass_roles,
+		"Both variants expose the same Passer/Receiver rows; Shooter duplicates Receiver.")
+	var outcome := game.resolve_offer(offers[1])
+	assert_ne(outcome.result, GameState.PlayResult.ILLEGAL)
+	assert_eq(outcome.events[0].kind, GameState.EventKind.CALL_ACCEPTED)
+	assert_eq(outcome.events[1].kind, GameState.EventKind.SPECIAL_SETUP)
+	assert_eq(outcome.events[1].actor, selected_receiver)
+	assert_eq(outcome.events[2].kind, GameState.EventKind.PASS)
+	assert_eq(outcome.events[3].kind, GameState.EventKind.CATCH)
+	assert_true(outcome.events[4].kind in [
+		GameState.EventKind.SHOT_MADE, GameState.EventKind.SHOT_MISSED,
+	])
+	var shot := _shot_event(outcome.events)
+	assert_not_null(shot)
+	assert_eq(shot.receiver, selected_receiver,
+		"The receiver selected in the playbook must be the resolved catch target.")
+	clipboard.free()
+
+
+func test_highlight_reel_no_look_sets_up_the_next_made_shot_bonus() -> void:
+	var showman := _player_with_trait(&"showman")
+	var receiver := Player.new()
+	var highlight := SpecialPlayCatalog.find_play(&"highlight_reel")
+	var followup := Play.new()
+	followup.make_chance = 1.0
+	var game := GameState.new([showman, receiver], _deck([highlight, followup]),
+		2, 19, _deck([]), [], false, 1, [], true)
+	var selected: GameState.CallOffer
+	for offer: GameState.CallOffer in game.get_legal_call_offers():
+		if offer.play == highlight and offer.special_variant == &"no_look":
+			selected = offer
+	assert_not_null(selected)
+	assert_eq(selected.preview.passer, showman)
+	assert_eq(selected.preview.receiver, receiver)
+	var setup_outcome := game.resolve_offer(selected)
+	assert_eq(setup_outcome.result, GameState.PlayResult.SETUP)
+	assert_true(_has_event(setup_outcome.events, GameState.EventKind.SETUP_RESOLVED))
+	assert_true(game._highlight_reel_pending)
+	var followup_index := game.hand.find(followup)
+	var followup_preview := game.preview_call(followup_index, receiver)
+	assert_eq(followup_preview.special_heat_on_make, 1)
+	assert_eq(followup_preview.special_team_heat_on_make, 1)
+	followup_preview.make_chance = 1.0
+	var followup_events: Array[GameState.PossessionEvent] = []
+	assert_eq(game._resolve_context(followup_preview, followup_index, followup_events),
+		GameState.PlayResult.MAKE)
+	assert_eq(game.get_player_heat(receiver), 2,
+		"The made follow-up gets normal heat plus Highlight Reel's one bonus heat.")
+	assert_eq(game.get_team_heat(GameState.Side.PLAYER), 1)
 
 
 func test_instant_offense_stays_available_after_first_possession_bonus_expires() -> void:
@@ -223,5 +332,25 @@ func _game(players: Array[Player], play: Play, opponents: Array[Player] = []) ->
 func _offers_play(game: GameState, play_id: StringName) -> bool:
 	for offer: GameState.CallOffer in game.get_legal_call_offers():
 		if offer.play.id == play_id:
+			return true
+	return false
+
+
+func _deck(plays: Array[Play]) -> Deck:
+	var deck := Deck.new()
+	deck.plays = plays
+	return deck
+
+
+func _shot_event(events: Array[GameState.PossessionEvent]) -> GameState.PossessionEvent:
+	for event: GameState.PossessionEvent in events:
+		if event.kind in [GameState.EventKind.SHOT_MADE, GameState.EventKind.SHOT_MISSED]:
+			return event
+	return null
+
+
+func _has_event(events: Array[GameState.PossessionEvent], kind: GameState.EventKind) -> bool:
+	for event: GameState.PossessionEvent in events:
+		if event.kind == kind:
 			return true
 	return false

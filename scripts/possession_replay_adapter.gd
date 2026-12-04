@@ -69,12 +69,27 @@ func build_beats(
 					# gets a distinct setup beat.
 					var setup := _beat(event, Action.SPECIAL_SETUP, setup_owner, destinations_for)
 					setup.setup_scenario = event.play.special_effect if event.play != null else &""
+					if event.play != null and event.play.special_effect == &"highlight_reel" \
+						and event.special_variant == &"alley_oop":
+						setup.setup_scenario = &"highlight_reel_alley_oop"
 					beats.append(setup)
 			EventKind.SETUP_RESOLVED:
 				_append_setup(beats, event, owner, destinations_for)
 				holder = owner
+			EventKind.PASS:
+				var passer := player_id(event.side, event.passer)
+				var receiver := player_id(event.side, event.receiver)
+				var pass_beat := _beat(event, Action.PASS, passer, destinations_for)
+				pass_beat.receiver = receiver
+				pass_beat.pass_variant = event.special_variant
+				beats.append(pass_beat)
+			EventKind.CATCH:
+				beats.append(_beat(event, Action.CATCH,
+					player_id(event.side, event.receiver), destinations_for))
+				holder = player_id(event.side, event.receiver)
 			EventKind.SHOT_MADE, EventKind.SHOT_MISSED, EventKind.FREE_THROW_MADE, EventKind.FREE_THROW_MISSED:
-				_append_pass(beats, event, destinations_for)
+				if event.special_variant != &"alley_oop":
+					_append_pass(beats, event, destinations_for)
 				var shooter := event.shooter if event.shooter != null else event.actor
 				if event.kind in [EventKind.FREE_THROW_MADE, EventKind.FREE_THROW_MISSED]:
 					beats.append(_beat(event, Action.REFEREE_HANDOFF,
@@ -164,6 +179,7 @@ func _append_pass(
 	if not passer.is_empty() and not receiver.is_empty():
 		var pass_beat := _beat(event, Action.PASS, passer, destinations_for)
 		pass_beat.receiver = receiver
+		pass_beat.pass_variant = event.special_variant
 		beats.append(pass_beat)
 	beats.append(_beat(event, Action.CATCH, receiver, destinations_for))
 

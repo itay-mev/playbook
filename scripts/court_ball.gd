@@ -47,6 +47,11 @@ func advance_pass(progress: float, receiver: CourtPlayer) -> void:
 	presentation_height = lerpf(_flight_height, HAND_HEIGHT, progress) + sin(progress * PI) * 2.3
 
 
+func advance_lob(progress: float, receiver: CourtPlayer) -> void:
+	global_position = _flight_origin.lerp(receiver.ball_position(), progress)
+	presentation_height = lerpf(_flight_height, HAND_HEIGHT, progress) + sin(progress * PI) * 13.0
+
+
 func advance_shot(progress: float, destination: Vector2) -> void:
 	var arc := sin(progress * PI)
 	var floor_position := _flight_origin.lerp(destination, progress)

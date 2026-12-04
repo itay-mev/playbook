@@ -50,20 +50,18 @@ func test_workhorse_shot_beat_drives_shooter_to_the_rim() -> void:
 		"Workhorse must finish at the rim, not shoot from the perimeter.")
 
 
-func test_hero_ball_and_highlight_reel_shot_beats_drive_to_the_rim() -> void:
-	for play_id: StringName in [&"hero_ball", &"highlight_reel"]:
-		var play := SpecialPlayCatalog.find_play(play_id)
-		var court: CourtView = await _court()
-		var markers := _markers(court)
-		var shooter: CourtPlayer = court.get_player(&"SG")
-		var variant := &"alley_oop" if play_id == &"highlight_reel" else &""
-		var beat := _shot_beat(play, variant)
-		court.play_replay([beat], play_id, markers, play, null)
-		var animation := court._sequence_tween
-		assert_not_null(animation)
-		animation.custom_step(0.85)
-		assert_eq(shooter.position, CourtView.DRIVE_FINISH,
-			"%s must finish at the rim so its 2 points read as a 2." % play_id)
+func test_hero_ball_shot_beats_drive_to_the_rim() -> void:
+	var play := SpecialPlayCatalog.find_play(&"hero_ball")
+	var court: CourtView = await _court()
+	var markers := _markers(court)
+	var shooter: CourtPlayer = court.get_player(&"SG")
+	var beat := _shot_beat(play, &"")
+	court.play_replay([beat], &"hero_ball", markers, play, null)
+	var animation := court._sequence_tween
+	assert_not_null(animation)
+	animation.custom_step(0.85)
+	assert_eq(shooter.position, CourtView.DRIVE_FINISH,
+		"Hero Ball must finish at the rim so its 2 points read as a 2.")
 
 
 func test_instant_offense_two_point_shot_drives_but_three_point_variant_stays_on_the_perimeter() -> void:
@@ -108,10 +106,76 @@ func test_shot_beats_carry_the_special_variant_from_the_event() -> void:
 		var beats := adapter.build_beats([event], shooter_id, _landing)
 		assert_eq(beats.size(), 1)
 		assert_eq(beats[0].action, Action.SHOT)
-		assert_eq(beats[0].shot_variant, variant,
-			"The court needs the variant to pick the shot movement.")
-		assert_eq(beats[0].finish_style, instant.special_effect,
-			"The replay must carry the resolved play's finish identity.")
+		assert_eq(beats[0].shot_variant, variant, "Special variant should be preserved.")
+		assert_eq(beats[0].finish_style, instant.special_effect, "Finish style should match the special effect.")
+
+
+func test_highlight_reel_alley_oop_is_a_lob_catch_and_two_point_shot() -> void:
+	var handler := Player.new()
+	var showman := _player_with_trait(&"showman")
+	var lob_play := (SpecialPlayCatalog.find_play(&"highlight_reel") as Play).duplicate() as Play
+	lob_play.make_chance = 1.0
+	var game := _game([handler, showman], lob_play)
+	var selected: GameState.CallOffer
+	for offer: GameState.CallOffer in game.get_legal_call_offers():
+		if offer.play.id == &"highlight_reel" and offer.special_variant == &"alley_oop":
+			selected = offer
+	assert_not_null(selected, "Highlight Reel should offer a distinct receiver for its lob.")
+	assert_eq(selected.preview.passer, handler)
+	assert_eq(selected.preview.receiver, showman)
+	assert_eq(selected.preview.shooter, showman)
+	var outcome := game.resolve_offer(selected)
+	assert_ne(outcome.result, GameState.PlayResult.ILLEGAL)
+	var shot := _shot_event(outcome.events)
+	assert_not_null(shot)
+	assert_eq(shot.special_variant, &"alley_oop")
+	assert_eq(shot.points, 2)
+	assert_eq(shot.shooter, showman)
+
+	var adapter := Adapter.new([handler, showman], [])
+	var first_holder := adapter.player_id(GameState.Side.PLAYER, handler)
+	var beats := adapter.build_beats(outcome.events, first_holder, _landing)
+	var actions: Array[int] = []
+	var lob: Timeline.Beat
+	var finish: Timeline.Beat
+	for beat: Timeline.Beat in beats:
+		actions.append(beat.action)
+		if beat.action == Action.PASS:
+			lob = beat
+		if beat.action == Action.SHOT:
+			finish = beat
+	assert_true(Action.SPECIAL_SETUP in actions)
+	assert_true(Action.PASS in actions)
+	assert_true(Action.CATCH in actions)
+	assert_not_null(lob)
+	assert_eq(lob.pass_variant, &"alley_oop")
+	assert_not_null(finish)
+	assert_eq(finish.shot_variant, &"alley_oop")
+	assert_eq(finish.finish_style, &"highlight_reel")
+
+
+func test_highlight_reel_lob_uses_visible_arc_before_receiver_catches() -> void:
+	var court: CourtView = await _court()
+	var markers := _markers(court)
+	var handler := markers[&"home_0"]
+	var receiver := markers[&"home_1"]
+	court.ball.attach_to(handler)
+	var lob := Timeline.Beat.new(Action.PASS, &"home_0", 0.50)
+	lob.receiver = &"home_1"
+	lob.pass_variant = &"alley_oop"
+	var catch_beat := Timeline.Beat.new(Action.CATCH, &"home_1", 0.25)
+	var shot := _shot_beat(SpecialPlayCatalog.find_play(&"highlight_reel"), &"alley_oop")
+	court.play_replay([lob, catch_beat, shot], &"highlight_reel", markers,
+		SpecialPlayCatalog.find_play(&"highlight_reel"), null)
+	court._sequence_tween.custom_step(0.25)
+	assert_gt(court.ball.presentation_height, CourtBall.HAND_HEIGHT + 8.0,
+		"The lob must rise visibly above a normal pass before the catch.")
+	court._sequence_tween.custom_step(0.25)
+	await get_tree().process_frame
+	court._sequence_tween.custom_step(0.10)
+	await get_tree().process_frame
+	assert_eq(court.ball.handler, receiver,
+		"The lob must transfer possession to its receiver before the shot.")
 
 
 func test_standard_and_two_hand_dunks_have_distinct_lift_and_hang() -> void:

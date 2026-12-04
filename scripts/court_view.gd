@@ -143,11 +143,14 @@ func play_replay(
 				if receiver == null:
 					_append_transfer(null, beat.duration)
 				else:
-					if play != null and actor != null:
+					if play != null and actor != null and beat.pass_variant != &"alley_oop":
 						_append_call_movement(play.motion, actor, receiver)
 					if play_id == &"workhorse" and actor != null:
 						_append_workhorse_setup_run_up(actor, receiver)
-					_append_ball_flight(receiver, beat.duration)
+					if beat.pass_variant == &"alley_oop":
+						_append_lob_flight(receiver, beat.duration)
+					else:
+						_append_ball_flight(receiver, beat.duration)
 			Action.EXCHANGE:
 				var receiver := markers.get(beat.receiver) as CourtPlayer
 				_append_call_movement(Play.Motion.HANDOFF, actor, receiver)
@@ -207,6 +210,8 @@ func _append_special_setup(beat: Timeline.Beat, actor: CourtPlayer) -> void:
 	match beat.setup_scenario:
 		&"poster_attempt", &"second_chance":
 			_append_move(actor, DRIVE_FINISH, move_time)
+		&"highlight_reel_alley_oop":
+			_append_move(actor, DRIVE_FINISH, move_time)
 		&"ice_in_his_veins":
 			_append_move(actor, FREE_THROW_LINE, move_time)
 		&"logo_three":
@@ -221,7 +226,8 @@ func _append_special_setup(beat: Timeline.Beat, actor: CourtPlayer) -> void:
 				_sequence_tween.tween_property(actor, "position", handler.position, move_time)
 			else:
 				_sequence_tween.tween_interval(move_time)
-	_sequence_tween.tween_callback(ball.attach_to.bind(actor))
+	if beat.setup_scenario != &"highlight_reel_alley_oop":
+		_sequence_tween.tween_callback(ball.attach_to.bind(actor))
 	_sequence_tween.tween_interval(beat.duration * 0.3)
 
 
@@ -445,7 +451,9 @@ func _append_shot(
 		finish_style = &"bully"
 	elif finish_style.is_empty() and play != null and play.id in [&"finish_drive", &"fast_break"]:
 		finish_style = &"standard"
-	if play != null and play.shot_motion != Play.Motion.NONE:
+	var alley_oop_finish := play != null and play.special_effect == &"highlight_reel" \
+		and beat.shot_variant == &"alley_oop"
+	if play != null and play.shot_motion != Play.Motion.NONE and not alley_oop_finish:
 		# Presentation-only shot movement (#125): the play reads as a drive
 		# finish without becoming a drive for the rules (drive fouls, drive
 		# skills, turnover protection all key off `motion`/`tags`).
@@ -453,6 +461,10 @@ func _append_shot(
 	if play != null and play.special_effect == &"instant_offense" and beat.shot_variant == &"three":
 		# The three-point variant is a perimeter shot; only the default
 		# two-point attempt drives to the rim.
+		motion = Play.Motion.NONE
+	if alley_oop_finish:
+		# The catch already brings the receiver to the rim; starting the generic
+		# presentation drive here would pull them away from the lob finish.
 		motion = Play.Motion.NONE
 	if motion in [Play.Motion.DRIVE, Play.Motion.RUNOUT, Play.Motion.FADEAWAY,
 		Play.Motion.REVERSE, Play.Motion.LOGO]:
@@ -752,6 +764,11 @@ func _append_pass(receiver: CourtPlayer, duration: float) -> void:
 func _append_ball_flight(receiver: CourtPlayer, duration: float) -> void:
 	_sequence_tween.tween_callback(ball.begin_flight.bind(self))
 	_sequence_tween.tween_method(ball.advance_pass.bind(receiver), 0.0, 1.0, duration)
+
+
+func _append_lob_flight(receiver: CourtPlayer, duration: float) -> void:
+	_sequence_tween.tween_callback(ball.begin_flight.bind(self))
+	_sequence_tween.tween_method(ball.advance_lob.bind(receiver), 0.0, 1.0, duration)
 
 
 func _can_play(
