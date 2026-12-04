@@ -7,7 +7,7 @@ signal hard_foul_toggle_requested
 
 const Diagram := preload("res://scripts/presentation/play_diagram.gd")
 const BOARD_WIDTH := 720.0
-const BOARD_HEIGHT := 391.0
+const BOARD_HEIGHT := 415.0
 const CLOSED_PEEK := 56.0
 const OPEN_BOTTOM_GAP := 14.0
 # Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).

@@ -292,7 +292,12 @@ func _refresh(selection: int = 0) -> void:
 	var coach := CoachCatalog.find(String(campaign_coach_id))
 	%CoachInfo.visible = campaign_mode and not coach.is_empty()
 	%CoachInfo.add_theme_color_override("font_color", PlaybookTheme.COACH_LABEL)
-	%CoachInfo.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
+	# CoachInfo keeps its 15px Wallpoet size from the scene: at 20px the
+	# longest "Name · Effect" line overflows the 354px scoreboard bar.
+	# The scoreboard grows a second meta row for the coach line (#190):
+	# keep the bar tight in standalone, where the coach line is hidden.
+	%Scoreboard.offset_bottom = 101.0 if %CoachInfo.visible else 79.0
+	%LiveRead.offset_top = 103.0 if %CoachInfo.visible else 81.0
 	if %CoachInfo.visible:
 		%CoachInfo.text = "%s · %s" % [coach.name, coach.effect]
 		%CoachInfo.tooltip_text = "%s — %s" % [coach.effect, coach.description]

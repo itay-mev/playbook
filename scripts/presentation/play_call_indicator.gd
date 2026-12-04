@@ -60,7 +60,7 @@ func _init() -> void:
 	_count.add_theme_color_override("font_outline_color", TEXT_OUTLINE)
 	# Thick paper outline so the count reads over the seams underneath it.
 	_count.add_theme_constant_override("outline_size", 6)
-	_count.add_theme_font_size_override("font_size", 30)
+	_count.add_theme_font_size_override("font_size", 42)
 	add_child(_count)
 	_update_count_text()
 
