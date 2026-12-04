@@ -6,6 +6,7 @@ signal audible_requested(audible_hand_index: int, discard_hand_index: int)
 signal hard_foul_toggle_requested
 
 const Diagram := preload("res://scripts/presentation/play_diagram.gd")
+const CallIndicator := preload("res://scripts/presentation/play_call_indicator.gd")
 const BOARD_WIDTH := 720.0
 const BOARD_HEIGHT := 415.0
 const CLOSED_PEEK := 56.0
@@ -17,8 +18,6 @@ const OPEN_BOTTOM_GAP := 14.0
 @onready var _scroll: ScrollContainer = %PlayScroll
 @onready var _tiles: HBoxContainer = %PlayTiles
 @onready var _detail: Label = %PlayDetail
-@onready var _meter_row: HBoxContainer = %MakeChanceRow
-@onready var _meter: ProgressBar = %MakeChanceMeter
 @onready var _role_rows: VBoxContainer = %RoleRows
 @onready var _variant: OptionButton = %VariantPicker
 @onready var _submit: Button = %CallPlay
@@ -33,7 +32,6 @@ var _player_label: Callable
 var _open := false
 var _active := false
 var _slide: Tween
-var _clip_hovered := false
 var _role_row_controls: Array[OptionButton] = []
 var _role_row_names: Array[String] = []
 var _present_signature := ""
@@ -74,11 +72,13 @@ func _ready() -> void:
 	_hint_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_LABEL)
 	_hint_bubble.add_child(_hint_label)
 	add_child(_hint_bubble)
-	# The tile row's horizontal scrollbar is thin and ink, not the old
-	# thick ember bar.
-	_scroll.get_h_scroll_bar().custom_minimum_size = Vector2(0, 8)
-	_tab.mouse_entered.connect(_on_tab_hovered)
-	_tab.mouse_exited.connect(_clear_clip_hover)
+	_style_scrollbar(_scroll.get_h_scroll_bar(), true)
+	_style_scrollbar((get_node("%ContentScroll") as ScrollContainer).get_v_scroll_bar(), false)
+	# The drawn clamp is the tab's resting art. Keep hover and focus styling
+	# empty so the button adds no perimeter around its hit target.
+	var tab_resting_style := _tab.get_theme_stylebox("normal", "Button").duplicate() as StyleBox
+	for state: String in ["hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		_tab.add_theme_stylebox_override(state, tab_resting_style)
 	_tab.pressed.connect(_toggle_open)
 	_variant.item_selected.connect(_select_variant)
 	_submit.pressed.connect(_commit)
@@ -184,7 +184,6 @@ func present(
 	_scroll.visible = not _groups.is_empty()
 	if _groups.is_empty():
 		_detail.text = "No legal calls"
-		_meter_row.hide()
 		_offer = null
 		_rebuild_role_rows()
 		_variant.hide()
@@ -268,19 +267,43 @@ func _make_tile(offer: GameState.CallOffer, group: ButtonGroup) -> Button:
 	title.add_theme_color_override("font_color", PlaybookTheme.INK)
 	title.add_theme_font_size_override("font_size", PlaybookTheme.FONT_LABEL)
 	button.add_child(title)
+	var cost_ball := CallIndicator.new()
+	cost_ball.name = "CostBall"
+	cost_ball.custom_minimum_size = Vector2(26, 26)
+	cost_ball.set_calls(1, 1)
+	cost_ball.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	cost_ball.offset_left = -36
+	cost_ball.offset_right = -6
+	cost_ball.offset_top = -34
+	cost_ball.offset_bottom = -4
+	button.add_child(cost_ball)
+	(cost_ball.get_node("Count") as Label).hide()
 	var cost := Label.new()
 	cost.text = str(offer.cost)
 	cost.name = "Cost"
-	cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cost.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cost.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	cost.offset_left = -44
-	cost.offset_right = -8
+	cost.offset_left = -28
+	cost.offset_right = -14
 	cost.offset_top = -28
-	cost.offset_bottom = -6
+	cost.offset_bottom = -10
+	var cost_backing := StyleBoxFlat.new()
+	cost_backing.bg_color = PlaybookTheme.PAPER
+	cost_backing.set_corner_radius_all(4)
+	cost.add_theme_stylebox_override("normal", cost_backing)
 	cost.add_theme_color_override("font_color", PlaybookTheme.INK)
 	cost.add_theme_font_size_override("font_size", PlaybookTheme.FONT_LABEL)
 	button.add_child(cost)
+	var pips := MakeChancePips.new()
+	pips.name = "MakePips"
+	pips.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	pips.offset_left = 7
+	pips.offset_right = 57
+	pips.offset_top = -19
+	pips.offset_bottom = -7
+	button.add_child(pips)
 	_refresh_tile_offer(button, offer)
 	return button
 
@@ -458,10 +481,6 @@ func _select_offer(offer: GameState.CallOffer) -> void:
 	# stays in the detail line.
 	if _offer.play.grants_next_possession_call:
 		_detail.text += "  ·  +1 next possession"
-	# The make chance reads as a meter, not a number: the bar fills to the
-	# real percentage but never prints it. Setups with no shot hide it.
-	_meter_row.visible = _offer.make_percentage >= 0
-	_meter.value = clampf(_offer.make_percentage, 0.0, 100.0)
 	_rebuild_role_rows()
 	_rebuild_variant_picker()
 
@@ -469,6 +488,9 @@ func _select_offer(offer: GameState.CallOffer) -> void:
 func _refresh_tile_offer(button: Button, offer: GameState.CallOffer) -> void:
 	(button.get_node("Title") as Label).text = offer.play.display_name
 	(button.get_node("Cost") as Label).text = str(offer.cost)
+	var pips := button.get_node("MakePips") as MakeChancePips
+	pips.visible = offer.make_percentage >= 0
+	pips.set_count(roundi(clampf(offer.make_percentage, 0.0, 100.0) / 20.0))
 	_tile_offers[button] = offer
 	if _hint_button == button and _hint_bubble.visible:
 		_show_hint(button)
@@ -692,17 +714,6 @@ func _commit() -> void:
 		play_committed.emit(_offer)
 
 
-## Hovering the clamp only highlights it. The drawer opens on click.
-func _on_tab_hovered() -> void:
-	_clip_hovered = true
-	queue_redraw()
-
-
-func _clear_clip_hover() -> void:
-	_clip_hovered = false
-	queue_redraw()
-
-
 func _toggle_open() -> void:
 	if not _active:
 		return
@@ -788,7 +799,7 @@ func _draw() -> void:
 
 func _draw_clip(center: float) -> void:
 	var charcoal := Color("#302a2a")
-	var steel := Color("#6f7370").lightened(0.14) if _clip_hovered else Color("#6f7370")
+	var steel := Color("#6f7370")
 	var light := Color("#b3b2a3")
 	var plate := PackedVector2Array([Vector2(-76, 28), Vector2(-67, 18), Vector2(-47, 15),
 		Vector2(-37, 4), Vector2(-28, 0), Vector2(28, 0), Vector2(37, 4), Vector2(47, 15),
@@ -866,6 +877,35 @@ func _make_theme() -> Theme:
 	result.set_stylebox("background", "ProgressBar", _box(PlaybookTheme.PAPER_TILE_DEEP, PlaybookTheme.PAPER_BORDER, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_TILE))
 	result.set_stylebox("fill", "ProgressBar", _box(PlaybookTheme.ACCENT, PlaybookTheme.ACCENT_DARK, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_TILE))
 	return result
+
+
+func _style_scrollbar(bar: ScrollBar, horizontal: bool) -> void:
+	bar.custom_minimum_size = Vector2(0, 7) if horizontal else Vector2(7, 0)
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(PlaybookTheme.INK, 0.18)
+	track.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("scroll", track)
+	for style_name: String in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		var grabber := StyleBoxFlat.new()
+		grabber.bg_color = PlaybookTheme.INK
+		grabber.set_corner_radius_all(3)
+		bar.add_theme_stylebox_override(style_name, grabber)
+
+
+class MakeChancePips extends Control:
+	var count := 0
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(50, 12)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func set_count(value: int) -> void:
+		count = clampi(value, 0, 5)
+		queue_redraw()
+
+	func _draw() -> void:
+		for index in count:
+			draw_circle(Vector2(5.0 + index * 9.0, size.y * 0.5), 3.0, PlaybookTheme.INK)
 
 
 func _box(fill: Color, border: Color, width: int, radius: int) -> StyleBoxFlat:
