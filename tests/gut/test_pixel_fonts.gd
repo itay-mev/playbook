@@ -39,7 +39,7 @@ func test_default_font_is_vt323_everywhere() -> void:
 func test_scoreboard_labels_use_wallpoet() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
-	for unique_name in ["Score", "HomeLegend", "AwayLegend", "Possession", "CoachInfo"]:
+	for unique_name in ["Score", "HomeLegend", "AwayLegend", "Possession", "BallLabel", "CoachInfo"]:
 		var label := match_scene.get_node("%" + unique_name) as Label
 		assert_eq(label.get_theme_font("font"), PlaybookTheme.SCOREBOARD_FONT,
 			"%s must use the Wallpoet scoreboard face." % unique_name)
@@ -49,22 +49,29 @@ func test_scoreboard_meta_is_two_rows() -> void:
 	# The long Q1 line ("Q1 · Home ball · 1/5 · The Old-School Grinder ·
 	# Two Timeouts") squeezes faint at 11px in dot-matrix faces, so the
 	# meta row is split: possession on one line, coach info on the next.
+	# The possession row (#159) holds the quarter label, the pips, and the
+	# ball side, so the quarter label keeps its name inside the row.
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
 	var meta := match_scene.get_node("%Meta") as VBoxContainer
-	assert_not_null(meta, "Meta must be a VBoxContainer with one label per row.")
-	assert_eq(meta.get_child(0).name, "Possession")
+	assert_not_null(meta, "Meta must be a VBoxContainer with one row per line.")
+	assert_eq(meta.get_child(0).name, "PossessionRow")
 	assert_eq(meta.get_child(1).name, "CoachInfo")
+	var row := meta.get_child(0) as HBoxContainer
+	assert_eq(row.get_child(0).name, "Possession")
+	assert_eq(row.get_child(1).name, "PossessionPips")
+	assert_eq(row.get_child(2).name, "BallLabel")
 
 
 func test_scoreboard_bar_stays_tight_without_the_coach_line() -> void:
-	# Standalone has no coach line, so the bar keeps its old 68px height
-	# instead of carrying 22px of empty space at the bottom.
+	# Standalone has no coach line, so the bar keeps its short height
+	# instead of carrying the coach row's empty space at the bottom.
+	# The "Set Offense" court-read row (#159) is part of both heights.
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
 	assert_false(match_scene.get_node("%CoachInfo").visible)
-	assert_eq(match_scene.get_node("%Scoreboard").offset_bottom, 79.0)
-	assert_eq(match_scene.get_node("%LiveRead").offset_top, 81.0)
+	assert_eq(match_scene.get_node("%Scoreboard").offset_bottom, 150.0)
+	assert_eq(match_scene.get_node("%LiveRead").offset_top, 152.0)
 
 
 func test_scoreboard_bar_grows_for_the_coach_line() -> void:
@@ -73,8 +80,8 @@ func test_scoreboard_bar_grows_for_the_coach_line() -> void:
 	match_scene.campaign_coach_id = &"old_school_grinder"
 	add_child_autofree(match_scene)
 	assert_true(match_scene.get_node("%CoachInfo").visible)
-	assert_eq(match_scene.get_node("%Scoreboard").offset_bottom, 101.0)
-	assert_eq(match_scene.get_node("%LiveRead").offset_top, 103.0)
+	assert_eq(match_scene.get_node("%Scoreboard").offset_bottom, 174.0)
+	assert_eq(match_scene.get_node("%LiveRead").offset_top, 176.0)
 
 
 func test_apply_scoreboard_font_routes_through_the_theme() -> void:

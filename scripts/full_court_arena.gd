@@ -9,6 +9,10 @@ const Appearances := preload("res://scripts/starter_appearances.gd")
 
 const INK := Color("#211c26")
 const COURT_LINE := Color("#fff2cf")
+## One outline width for every court marking (#159) — the same thick
+## construction as the UI cards. 1.7 court units render at ~3 screen
+## pixels at 1152x648 (the arena scale there is ~1.9x).
+const COURT_OUTLINE_WIDTH := 1.7
 const SCARLET := Color("#963e4a")
 const RIM := Color("#ff8750")
 const NET := Color("#ead9c0b0")
@@ -158,9 +162,9 @@ func _draw() -> void:
 	_draw_wood()
 	_draw_end(LEFT_RIM, 1.0)
 	_draw_end(RIGHT_RIM, -1.0)
-	_ground_path(_rectangle(CameraProjection.FLOOR), COURT_LINE, 1.7, true)
-	_ground_path([Vector2(0, -25), Vector2(0, 25)], COURT_LINE, 1.45)
-	_ground_path(_arc(Vector2.ZERO, 6.0), COURT_LINE, 1.45)
+	_ground_path(_rectangle(CameraProjection.FLOOR), COURT_LINE, COURT_OUTLINE_WIDTH, true)
+	_ground_path([Vector2(0, -25), Vector2(0, 25)], COURT_LINE, COURT_OUTLINE_WIDTH)
+	_ground_path(_arc(Vector2.ZERO, 6.0), COURT_LINE, COURT_OUTLINE_WIDTH)
 	_draw_center_mark()
 
 
@@ -313,29 +317,29 @@ func _draw_end(rim: Vector2, inward: float) -> void:
 	for row: int in range(10):
 		var y := -7.6 + row * 1.6
 		_ground_path([Vector2(lane.position.x, y), Vector2(lane.end.x, y)], Color("#ae6c7059"))
-	_ground_path(_rectangle(lane), COURT_LINE, 1.4, true)
-	_ground_path(_arc(lane_center, 6.0, forward - PI / 2.0, forward + PI / 2.0), COURT_LINE, 1.4)
+	_ground_path(_rectangle(lane), COURT_LINE, COURT_OUTLINE_WIDTH, true)
+	_ground_path(_arc(lane_center, 6.0, forward - PI / 2.0, forward + PI / 2.0), COURT_LINE, COURT_OUTLINE_WIDTH)
 	for dash: int in range(7):
 		var angle := forward + PI / 2.0 + dash * PI / 7.0
-		_ground_path(_arc(lane_center, 6.0, angle, angle + 0.23), COURT_LINE, 1.25)
-	_ground_path(_arc(rim, 4.0, forward - PI / 2.0, forward + PI / 2.0), COURT_LINE, 1.25)
+		_ground_path(_arc(lane_center, 6.0, angle, angle + 0.23), COURT_LINE, COURT_OUTLINE_WIDTH)
+	_ground_path(_arc(rim, 4.0, forward - PI / 2.0, forward + PI / 2.0), COURT_LINE, COURT_OUTLINE_WIDTH)
 	for side: float in [-1.0, 1.0]:
 		_ground_path([rim + Vector2(0, side * 4.0),
-			rim + Vector2(-2.4 * inward, side * 4.0)], COURT_LINE, 1.25)
+			rim + Vector2(-2.4 * inward, side * 4.0)], COURT_LINE, COURT_OUTLINE_WIDTH)
 	const THREE_RADIUS := 23.75
 	const CORNER_DISTANCE := 22.0
 	var span := asin(CORNER_DISTANCE / THREE_RADIUS)
 	var corner_x := rim.x + cos(span) * THREE_RADIUS * inward
 	var three_line := _arc(rim, THREE_RADIUS, forward - span, forward + span)
-	_ground_path(three_line, SCARLET, 1.9)
+	_ground_path(three_line, SCARLET, COURT_OUTLINE_WIDTH)
 	for side: float in [-1.0, 1.0]:
 		_ground_path([Vector2(baseline, side * CORNER_DISTANCE), Vector2(corner_x, side * CORNER_DISTANCE)],
-			SCARLET, 1.9)
+			SCARLET, COURT_OUTLINE_WIDTH)
 		for mark: float in [7.0, 11.0, 14.0, 17.0]:
 			var x := baseline + mark * inward
-			_ground_path([Vector2(x, side * 8.0), Vector2(x, side * 8.75)], COURT_LINE, 1.6)
+			_ground_path([Vector2(x, side * 8.0), Vector2(x, side * 8.75)], COURT_LINE, COURT_OUTLINE_WIDTH)
 		_ground_path([Vector2(baseline + 28.0 * inward, side * 25.0),
-			Vector2(baseline + 28.0 * inward, side * 22.0)], COURT_LINE, 1.6)
+			Vector2(baseline + 28.0 * inward, side * 22.0)], COURT_LINE, COURT_OUTLINE_WIDTH)
 
 
 func _draw_center_mark() -> void:

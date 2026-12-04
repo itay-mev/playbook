@@ -91,6 +91,7 @@ func reset_formation(handler: CourtPlayer = null) -> void:
 		player.position = destinations[player]
 		player.presentation_height = 0.0
 		player.dunk_pose = &""
+		player.dunk_progress = 0.0
 	ball.attach_to(_formation_handler)
 
 
@@ -143,9 +144,14 @@ func play_replay(
 				if receiver == null:
 					_append_transfer(null, beat.duration)
 				else:
-					if play != null and actor != null:
+					if play != null and actor != null and beat.pass_variant != &"alley_oop":
 						_append_call_movement(play.motion, actor, receiver)
-					_append_ball_flight(receiver, beat.duration)
+					if play_id == &"workhorse" and actor != null:
+						_append_workhorse_setup_run_up(actor, receiver)
+					if beat.pass_variant == &"alley_oop":
+						_append_lob_flight(receiver, beat.duration)
+					else:
+						_append_ball_flight(receiver, beat.duration)
 			Action.EXCHANGE:
 				var receiver := markers.get(beat.receiver) as CourtPlayer
 				_append_call_movement(Play.Motion.HANDOFF, actor, receiver)
@@ -194,6 +200,9 @@ func _begin_replay_beat(beat: Timeline.Beat, actor: CourtPlayer) -> void:
 ## The special-play owner comes to the ball and takes it before the play
 ## resolves (#114). Each special has its own destination; anything without
 ## one walks up to the current ball handler and takes the ball.
+## The Workhorse is the exception: he runs up to meet a pass instead (#198),
+## so his setup is a PASS beat (see the PASS branch in play_replay) and never
+## reaches this default walk-up.
 func _append_special_setup(beat: Timeline.Beat, actor: CourtPlayer) -> void:
 	if actor == null:
 		_sequence_tween.tween_interval(beat.duration)
@@ -201,6 +210,8 @@ func _append_special_setup(beat: Timeline.Beat, actor: CourtPlayer) -> void:
 	var move_time := beat.duration * 0.7
 	match beat.setup_scenario:
 		&"poster_attempt", &"second_chance":
+			_append_move(actor, DRIVE_FINISH, move_time)
+		&"highlight_reel_alley_oop":
 			_append_move(actor, DRIVE_FINISH, move_time)
 		&"ice_in_his_veins":
 			_append_move(actor, FREE_THROW_LINE, move_time)
@@ -216,8 +227,17 @@ func _append_special_setup(beat: Timeline.Beat, actor: CourtPlayer) -> void:
 				_sequence_tween.tween_property(actor, "position", handler.position, move_time)
 			else:
 				_sequence_tween.tween_interval(move_time)
-	_sequence_tween.tween_callback(ball.attach_to.bind(actor))
+	if beat.setup_scenario != &"highlight_reel_alley_oop":
+		_sequence_tween.tween_callback(ball.attach_to.bind(actor))
 	_sequence_tween.tween_interval(beat.duration * 0.3)
+
+
+## The Workhorse runs up to meet the setup pass instead of taking the ball
+## (#198). He closes half the gap to the ball handler, then the pass comes
+## to him at the meeting spot.
+func _append_workhorse_setup_run_up(handler: CourtPlayer, receiver: CourtPlayer) -> void:
+	var meet := handler.position.lerp(receiver.position, 0.5)
+	_sequence_tween.tween_property(receiver, "position", meet, 0.35)
 
 
 func _append_screen_route(
@@ -432,7 +452,9 @@ func _append_shot(
 		finish_style = &"bully"
 	elif finish_style.is_empty() and play != null and play.id in [&"finish_drive", &"fast_break"]:
 		finish_style = &"standard"
-	if play != null and play.shot_motion != Play.Motion.NONE:
+	var alley_oop_finish := play != null and play.special_effect == &"highlight_reel" \
+		and beat.shot_variant == &"alley_oop"
+	if play != null and play.shot_motion != Play.Motion.NONE and not alley_oop_finish:
 		# Presentation-only shot movement (#125): the play reads as a drive
 		# finish without becoming a drive for the rules (drive fouls, drive
 		# skills, turnover protection all key off `motion`/`tags`).
@@ -440,6 +462,10 @@ func _append_shot(
 	if play != null and play.special_effect == &"instant_offense" and beat.shot_variant == &"three":
 		# The three-point variant is a perimeter shot; only the default
 		# two-point attempt drives to the rim.
+		motion = Play.Motion.NONE
+	if alley_oop_finish:
+		# The catch already brings the receiver to the rim; starting the generic
+		# presentation drive here would pull them away from the lob finish.
 		motion = Play.Motion.NONE
 	if motion in [Play.Motion.DRIVE, Play.Motion.RUNOUT, Play.Motion.FADEAWAY,
 		Play.Motion.REVERSE, Play.Motion.LOGO]:
@@ -466,7 +492,8 @@ func _append_shot(
 		elif finish_style == &"two_hand":
 			_append_signature_dunk(beat, shooter, defender, &"two_hand")
 		elif finish_style == &"standard":
-			_append_signature_dunk(beat, shooter, defender, &"standard")
+			var style := &"windmill" if play != null and play.id == &"fast_break" else &"standard"
+			_append_signature_dunk(beat, shooter, defender, style)
 		else:
 			_append_standard_shot_flight(beat, preparation)
 	else:
@@ -498,22 +525,36 @@ func _append_standard_shot_flight(beat: Timeline.Beat, preparation: float) -> vo
 func _append_signature_dunk(
 	beat: Timeline.Beat, shooter: CourtPlayer, defender: CourtPlayer, style: StringName,
 ) -> void:
-	var jump_height := 8.0 if style == &"two_hand" else 6.0
-	var hang := 0.20 if style == &"two_hand" else 0.04
+	var pose: StringName = &"tomahawk" if style == &"poster" else style
+	if pose == &"bully":
+		pose = &"standard"
+	var sweep := pose in [&"tomahawk", &"windmill"]
+	var rise := 0.32 if pose == &"windmill" else 0.24 if sweep else 0.12
+	var jump_height := 9.0 if sweep else 8.0 if pose == &"two_hand" else 6.0
+	var hang := 0.20 if pose == &"two_hand" else 0.13 if sweep else 0.04
+	var landing := 0.24 if sweep else 0.20
 	if style == &"poster" and defender != null:
 		_sequence_tween.tween_callback(_capture_finish_contact.bind(shooter, defender, &"poster"))
 		_sequence_tween.tween_method(_advance_finish_contact.bind(shooter, defender, &"poster"),
 			0.0, 1.0, 0.16)
 	_sequence_tween.tween_callback(ball.begin_flight.bind(self))
-	_sequence_tween.tween_callback(_set_dunk_pose.bind(
-		shooter, &"two_hand" if style == &"two_hand" else &"standard"))
-	_sequence_tween.tween_method(ball.advance_dunk.bind(
-		to_global(_at_attack_end(HOOP)), CourtBall.RIM_HEIGHT), 0.0, 1.0, 0.12)
-	_sequence_tween.parallel().tween_property(shooter, "presentation_height", jump_height, 0.12)
+	_sequence_tween.tween_callback(_set_dunk_pose.bind(shooter, pose))
+	var rim := to_global(_at_attack_end(HOOP))
+	if sweep:
+		var sweep_direction := global_transform.basis_xform(Vector2.DOWN).normalized() * attack_direction
+		_sequence_tween.tween_method(ball.advance_signature_dunk.bind(
+			rim, CourtBall.RIM_HEIGHT, pose, sweep_direction), 0.0, 1.0, rise)
+		_sequence_tween.parallel().tween_property(shooter, "dunk_progress", 1.0, rise)
+	else:
+		_sequence_tween.tween_method(ball.advance_dunk.bind(
+			rim, CourtBall.RIM_HEIGHT), 0.0, 1.0, rise)
+	var lift := _sequence_tween.parallel().tween_property(shooter, "presentation_height", jump_height, rise)
+	if sweep:
+		lift.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	_sequence_tween.tween_interval(hang)
 	_sequence_tween.tween_callback(shot_landed.emit.bind(beat))
-	_sequence_tween.tween_method(ball.drop_through_rim, 0.0, 1.0, 0.20)
-	_sequence_tween.parallel().tween_property(shooter, "presentation_height", 0.0, 0.20)
+	_sequence_tween.tween_method(ball.drop_through_rim, 0.0, 1.0, landing)
+	_sequence_tween.parallel().tween_property(shooter, "presentation_height", 0.0, landing)
 	_sequence_tween.tween_callback(_set_dunk_pose.bind(shooter, &""))
 	if defender != null and style in [&"poster", &"bully"]:
 		_sequence_tween.parallel().tween_property(defender, "presentation_height", 0.0, 0.24)
@@ -552,6 +593,7 @@ func _advance_finish_contact(
 
 func _set_dunk_pose(shooter: CourtPlayer, pose: StringName) -> void:
 	shooter.dunk_pose = pose
+	shooter.dunk_progress = 0.0
 
 
 func _append_referee_handoff(beat: Timeline.Beat, shooter: CourtPlayer) -> void:
@@ -741,6 +783,11 @@ func _append_ball_flight(receiver: CourtPlayer, duration: float) -> void:
 	_sequence_tween.tween_method(ball.advance_pass.bind(receiver), 0.0, 1.0, duration)
 
 
+func _append_lob_flight(receiver: CourtPlayer, duration: float) -> void:
+	_sequence_tween.tween_callback(ball.begin_flight.bind(self))
+	_sequence_tween.tween_method(ball.advance_lob.bind(receiver), 0.0, 1.0, duration)
+
+
 func _can_play(
 	sequence: PlayAnimationSequence, role_bindings: Dictionary[StringName, CourtPlayer]
 ) -> bool:
@@ -787,14 +834,17 @@ func _finish_sequence(play_id: StringName) -> void:
 func _draw() -> void:
 	var floor_rect := Rect2(40.0, 40.0, 700.0, 540.0)
 	var markings := Color(0.9, 0.86, 0.77)
+	# Same outline treatment as the UI (#159): the thick ink width
+	# (PlaybookTheme.OUTLINE_THICK), not thin 2px lines.
+	var outline := float(PlaybookTheme.OUTLINE_THICK)
 	draw_rect(floor_rect, Color("#9c6546"))
 	draw_rect(Rect2(275.0, 40.0, 230.0, 220.0), Color("#805039"))
-	draw_rect(floor_rect, markings, false, 2.0)
-	draw_rect(Rect2(275.0, 40.0, 230.0, 220.0), markings, false, 2.0)
-	draw_arc(Vector2(390.0, 260.0), 64.0, 0.0, PI, 32, markings, 2.0, true)
-	draw_arc(Vector2(390.0, 95.0), 285.0, 0.0, PI, 64, markings, 2.0, true)
-	draw_line(Vector2(105.0, 40.0), Vector2(105.0, 95.0), markings, 2.0)
-	draw_line(Vector2(675.0, 40.0), Vector2(675.0, 95.0), markings, 2.0)
-	draw_line(Vector2(365.0, 77.0), Vector2(415.0, 77.0), markings, 3.0)
-	draw_arc(HOOP, 10.0, 0.0, TAU, 24, markings, 2.0, true)
-	draw_arc(Vector2(390.0, 580.0), 64.0, PI, TAU, 32, markings, 2.0, true)
+	draw_rect(floor_rect, markings, false, outline)
+	draw_rect(Rect2(275.0, 40.0, 230.0, 220.0), markings, false, outline)
+	draw_arc(Vector2(390.0, 260.0), 64.0, 0.0, PI, 32, markings, outline, true)
+	draw_arc(Vector2(390.0, 95.0), 285.0, 0.0, PI, 64, markings, outline, true)
+	draw_line(Vector2(105.0, 40.0), Vector2(105.0, 95.0), markings, outline)
+	draw_line(Vector2(675.0, 40.0), Vector2(675.0, 95.0), markings, outline)
+	draw_line(Vector2(365.0, 77.0), Vector2(415.0, 77.0), markings, outline)
+	draw_arc(HOOP, 10.0, 0.0, TAU, 24, markings, outline, true)
+	draw_arc(Vector2(390.0, 580.0), 64.0, PI, TAU, 32, markings, outline, true)

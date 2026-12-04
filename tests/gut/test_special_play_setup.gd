@@ -207,6 +207,90 @@ func test_setup_beat_walks_owner_to_the_ball_handler_by_default() -> void:
 	assert_true(owner.has_ball)
 
 
+func test_workhorse_setup_is_a_pass_from_the_ball_handler() -> void:
+	var handler := Player.new()
+	handler.position = Player.Position.PG
+	var iron_man := _player_with_trait(&"iron_man")
+	iron_man.position = Player.Position.PF
+	var workhorse := SpecialPlayCatalog.find_play(&"workhorse")
+	var game := _game([handler, iron_man], workhorse, [Player.new()])
+	game._hand = [workhorse]
+	var outcome := game.resolve_call(0, iron_man)
+	assert_ne(outcome.result, GameState.PlayResult.ILLEGAL)
+	var setup := _setup_event(outcome.events)
+	assert_ne(setup, null, "No setup event for Workhorse.")
+	assert_eq(setup.actor, iron_man)
+	var adapter := Adapter.new(game.roster, game.opponent_roster)
+	var handler_id := adapter.player_id(GameState.Side.PLAYER, handler)
+	var owner_id := adapter.player_id(GameState.Side.PLAYER, iron_man)
+	var beats := adapter.build_beats(outcome.events, handler_id, _landing)
+	assert_gt(beats.size(), 2)
+	assert_eq(beats[0].action, Action.PASS,
+		"The Workhorse must receive a pass, not take the ball (#198).")
+	assert_eq(beats[0].actor, handler_id,
+		"The pass must come from the ball handler.")
+	assert_eq(beats[0].receiver, owner_id)
+	assert_eq(beats[1].action, Action.CATCH)
+	assert_eq(beats[1].actor, owner_id)
+	assert_eq(beats[2].action, Action.SHOT,
+		"The pass must be followed by the Workhorse shot.")
+	assert_eq(beats[2].points, 2,
+		"Workhorse still awards its automatic two points (#125).")
+
+	var starts: Dictionary[StringName, Vector2] = {}
+	for id in adapter.teams:
+		starts[id] = Vector2(250 + 25 * starts.size(), 150)
+	var replay := Timeline.new(starts, adapter.teams, handler_id, beats)
+	replay.advance_to_next_beat()
+	assert_eq(replay.holder, &"", "The ball must be in flight during the setup pass.")
+	replay.advance_to_next_beat()
+	assert_eq(replay.holder, owner_id, "The Workhorse must have the ball after the catch.")
+
+
+func test_workhorse_setup_falls_back_to_walk_up_when_he_already_has_the_ball() -> void:
+	var iron_man := _player_with_trait(&"iron_man")
+	var workhorse := SpecialPlayCatalog.find_play(&"workhorse")
+	var game := _game([iron_man, Player.new()], workhorse, [Player.new()])
+	game._hand = [workhorse]
+	var outcome := game.resolve_call(0, iron_man)
+	assert_ne(outcome.result, GameState.PlayResult.ILLEGAL)
+	var adapter := Adapter.new(game.roster, game.opponent_roster)
+	var owner_id := adapter.player_id(GameState.Side.PLAYER, iron_man)
+	var beats := adapter.build_beats(outcome.events, owner_id, _landing)
+	assert_gt(beats.size(), 0)
+	assert_eq(beats[0].action, Action.SPECIAL_SETUP,
+		"No pass to make when the Workhorse already has the ball.")
+	assert_eq(beats[0].actor, owner_id)
+	assert_eq(beats[0].setup_scenario, &"workhorse")
+
+
+func test_workhorse_setup_pass_runs_owner_up_and_hands_him_the_ball() -> void:
+	var court: CourtView = COURT.instantiate() as CourtView
+	add_child_autofree(court)
+	await get_tree().process_frame
+	var markers := _markers(court)
+	var owner: CourtPlayer = court.get_player(&"SG")
+	var handler: CourtPlayer = court.get_player(&"PG")
+	var owner_start := owner.position
+	var handler_spot := handler.position
+	assert_eq(court.ball.handler, handler)
+	var workhorse := SpecialPlayCatalog.find_play(&"workhorse")
+	var pass_beat := Timeline.Beat.new(Action.PASS, &"home_0", 0.50, {}, &"home_1")
+	var catch_beat := Timeline.Beat.new(Action.CATCH, &"home_1", 0.25)
+	court.play_replay([pass_beat, catch_beat], &"workhorse", markers, workhorse, null)
+	var animation := court._sequence_tween
+	assert_not_null(animation)
+	animation.custom_step(1.10)
+	assert_gt(owner.position.distance_to(owner_start), 10.0,
+		"The Workhorse must run up to meet the pass.")
+	assert_gt(owner.position.distance_to(handler_spot), 10.0,
+		"The Workhorse must meet the pass, not walk all the way to the handler.")
+	assert_lt(owner.position.distance_to(handler_spot), owner_start.distance_to(handler_spot),
+		"The Workhorse must close the gap to the ball handler.")
+	assert_eq(court.ball.handler, owner)
+	assert_true(owner.has_ball)
+
+
 func _markers(court: CourtView) -> Dictionary[StringName, CourtPlayer]:
 	var markers: Dictionary[StringName, CourtPlayer] = {}
 	for slot in Player.Position.keys():

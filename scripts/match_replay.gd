@@ -25,6 +25,10 @@ var _pending_selection: int
 var _displayed_player_score: int
 var _displayed_opponent_score: int
 var _playback_locked := false
+## The full-court match sets this: its ticker shows the last play result
+## only (Q5), not the beat-by-beat narration. The legacy scene keeps the
+## narration, and the existing tests assert it there.
+var ticker_results_only := false
 
 
 func _ready() -> void:
@@ -153,6 +157,19 @@ func _shot_target(event: GameState.PossessionEvent) -> Vector2:
 		else CourtView.HOOP + Vector2(22, -10)
 
 
+## Result lines (makes, misses, turnovers, fouls, rebounds) always reach
+## the ticker; narration lines (screens, passes, resets, setups) only when
+## the scene is not in results-only ticker mode.
+func _set_feedback(text: String, is_result: bool) -> void:
+	if is_result or not ticker_results_only:
+		_feedback.text = text
+
+
+func _append_feedback(text: String, is_result: bool) -> void:
+	if is_result or not ticker_results_only:
+		_feedback.text += text
+
+
 func _on_beat_started(beat: Timeline.Beat) -> void:
 	var event := _playing_event
 	var side := event.side
@@ -162,48 +179,48 @@ func _on_beat_started(beat: Timeline.Beat) -> void:
 			if side == GameState.Side.PLAYER:
 				AlphaMatch.apply_demo_screen_coverage(game)
 			var holder: StringName = _replay_ids.get(_court.ball.handler, &"")
-			_feedback.text = "%s sets a screen for %s." % [actor, _replay_label(holder, side)]
+			_set_feedback("%s sets a screen for %s." % [actor, _replay_label(holder, side)], false)
 		Action.PASS:
-			_feedback.text = "%s passes to %s." % [actor, _replay_label(beat.receiver, side)]
+			_set_feedback("%s passes to %s." % [actor, _replay_label(beat.receiver, side)], false)
 		Action.EXCHANGE:
-			_feedback.text = "%s hands off to %s." % [actor, _replay_label(beat.receiver, side)]
+			_set_feedback("%s hands off to %s." % [actor, _replay_label(beat.receiver, side)], false)
 		Action.CATCH:
 			var shooting := event.play.resolution == Play.Resolution.SHOT
-			_feedback.text = "%s catches and shoots." % actor if shooting else "%s catches the pass." % actor
+			_set_feedback("%s catches and shoots." % actor if shooting else "%s catches the pass." % actor, false)
 		Action.SHOT:
 			if event.kind in [GameState.EventKind.FREE_THROW_MADE, GameState.EventKind.FREE_THROW_MISSED]:
-				_feedback.text = "%s shoots free throw %d of %d." % [
+				_set_feedback("%s shoots free throw %d of %d." % [
 					_starter_label(event.shooter, event.side), event.attempt_number, event.attempt_count,
-				]
+				], false)
 			elif event.passer == null:
-				_feedback.text = "%s runs %s." % [actor, event.play.display_name]
+				_set_feedback("%s runs %s." % [actor, event.play.display_name], false)
 		Action.REBOUND:
 			if not beat.actor.is_empty():
-				_feedback.text += " %s grabbed the rebound." % actor
+				_append_feedback(" %s grabbed the rebound." % actor, true)
 		Action.TURNOVER:
 			var loser := GameState.Side.PLAYER if beat.team == Timeline.Team.AWAY else GameState.Side.OPPONENT
-			_feedback.text = "%s turned the ball over." % _side_name(loser)
+			_set_feedback("%s turned the ball over." % _side_name(loser), true)
 		Action.HANDOFF:
 			_show_handoff(event)
 		Action.RESET:
 			if event.kind == GameState.EventKind.SETUP_RESOLVED and event.play.motion != Play.Motion.HANDOFF:
-				_feedback.text = "%s resets the offense." % actor
+				_set_feedback("%s resets the offense." % actor, false)
 		Action.FOUL:
-			_feedback.text = "%s committed a foul (%d total)." % [
+			_set_feedback("%s committed a foul (%d total)." % [
 				_starter_label(event.actor, event.side), event.personal_fouls,
-			]
+			], true)
 		Action.SPECIAL_SETUP:
-			_feedback.text = _special_setup_feedback(event)
+			_set_feedback(_special_setup_feedback(event), false)
 
 
 func _on_shot_landed(shot: Timeline.Beat) -> void:
 	var shooter := _starter_label(_playing_event.shooter, _playing_event.side)
 	if _playing_event.kind in [GameState.EventKind.FREE_THROW_MADE, GameState.EventKind.FREE_THROW_MISSED]:
-		_feedback.text = "%s %s free throw %d of %d." % [
+		_set_feedback("%s %s free throw %d of %d." % [
 			shooter,
 			"made" if shot.shot_result == Timeline.ShotResult.MAKE else "missed",
 			_playing_event.attempt_number, _playing_event.attempt_count,
-		]
+		], true)
 		return
 	var play_name := _playing_event.play.display_name
 	if shot.shot_result == Timeline.ShotResult.MAKE:
@@ -212,11 +229,11 @@ func _on_shot_landed(shot: Timeline.Beat) -> void:
 		else:
 			_displayed_opponent_score += shot.points
 		_update_score(_displayed_player_score, _displayed_opponent_score)
-		_feedback.text = "%s made %s for %d points." % [shooter, play_name, shot.points]
+		_set_feedback("%s made %s for %d points." % [shooter, play_name, shot.points], true)
 	elif _playing_event.blocked:
-		_feedback.text = "%s's %s was blocked." % [shooter, play_name]
+		_set_feedback("%s's %s was blocked." % [shooter, play_name], true)
 	else:
-		_feedback.text = "%s missed %s." % [shooter, play_name]
+		_set_feedback("%s missed %s." % [shooter, play_name], true)
 
 
 ## The setup beat names the special's owner and the moment (#114). Each
@@ -250,7 +267,7 @@ func _special_setup_feedback(event: GameState.PossessionEvent) -> String:
 		&"quarterback":
 			return "%s looks deep for the Quarterback outlet." % owner
 		&"workhorse":
-			return "%s takes the ball and goes to work." % owner
+			return "%s goes to work." % owner
 	if event.play != null:
 		return "%s steps up for %s." % [owner, event.play.display_name]
 	return "%s steps up." % owner

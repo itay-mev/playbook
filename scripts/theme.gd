@@ -29,9 +29,9 @@ extends RefCounted
 ## template for every panel), Ink is near-black (#17191b), Arena is the same
 ## near-black as the draft/bracket background. The deck viewer's paper
 ## (#f5ead2) and ink (#191411) and the home background (#161719) shift to
-## those values; the shifts are sub-perceptual. The roster's blue boxes and
-## the hand's gray-blue disabled color are preserved as-is and flagged below
-## for the roster polish ticket (#161) to recolor.
+## those values; the shifts are sub-perceptual. The roster's boxes were
+## recolored into the one card language by the roster polish ticket (#161);
+## the hand's gray-blue disabled color is preserved as-is for now.
 
 ## Core palette — the style guide roles.
 ## Ink: near-black, text and outlines on paper.
@@ -56,6 +56,9 @@ const ACCENT_DARK := Color("#8e6237")
 const HEAT := Color("#f0a052")
 ## Amber exhaustion warning.
 const WARNING := Color("#ffbb70")
+## Lightish blue exhaustion ring (questionnaire Q21, Dec 3). The recovery
+## portrait's ring uses the same hue; this is its theme home.
+const EXHAUSTION := Color("#9bc8e0")
 
 ## Dark chrome — panels, buttons, and text on the arena.
 const ARENA_PANEL := Color("#242528")
@@ -73,11 +76,13 @@ const CARD_DARK := Color("#302a2b")
 const ROSTER_BUTTON := Color("#49342a")
 const ROSTER_BUTTON_HOVER := Color("#624433")
 const ROSTER_BUTTON_PRESSED := Color("#34251f")
-## Roster player boxes. Blue chrome, preserved as-is for now — the roster
-## polish ticket (#161) recolors these; do not spread them to new screens.
-const ROSTER_STARTER := Color("#273344")
-const ROSTER_BENCH := Color("#354252")
-const ROSTER_BORDER := Color("#77869a")
+## Roster player boxes. Recolored by the roster polish ticket (#161) into
+## the one card language: cream tiles on the same paper as every other
+## card, thick ink border. Starters sit on the lighter tile, bench on the
+## deeper cream, so the two sections read apart at a glance.
+const ROSTER_STARTER := Color("#f3e7c7")
+const ROSTER_BENCH := Color("#efe2c4")
+const ROSTER_BORDER := Color("#17191b")
 ## Modal backdrop tint (near-black at 68% alpha).
 const BACKDROP := Color(0.035, 0.029, 0.038, 0.68)
 
