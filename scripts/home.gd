@@ -5,11 +5,12 @@ const LineupEditor := preload("res://scenes/previews/player_variations.gd")
 const LineupScene := preload("res://scenes/previews/player_variations.tscn")
 const CampaignDraftScene := preload("res://scenes/campaign_draft.tscn")
 const CampaignBracketScene := preload("res://scenes/campaign_bracket.tscn")
+const FreeAgentOfferView := preload("res://scripts/presentation/campaign_free_agent_offer.gd")
 const FullCourtMatchScene := preload("res://scenes/full_court_match.tscn")
 
 # Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
 
-enum Screen { HOME, SETTINGS, SETTINGS_LINEUP, CAMPAIGN_DRAFT, CAMPAIGN_BRACKET, MATCH }
+enum Screen { HOME, SETTINGS, SETTINGS_LINEUP, CAMPAIGN_DRAFT, CAMPAIGN_BRACKET, MATCH, FREE_AGENT }
 
 var preferences := Preferences.new()
 var campaign: CampaignRun
@@ -115,6 +116,28 @@ func _show_campaign() -> void:
 func _on_campaign_ready(run: CampaignRun) -> void:
 	campaign = run
 	_campaign_slot = _find_campaign_slot(run)
+	_show_campaign_progress()
+
+
+func _show_campaign_progress() -> void:
+	if campaign == null or not campaign.has_free_agent_offer():
+		_show_bracket()
+		return
+	var offer := FreeAgentOfferView.new()
+	offer.decided.connect(_on_free_agent_decided.bind(offer))
+	_screen = Screen.FREE_AGENT
+	_replace_content(offer)
+	offer.show_offer(campaign.free_agent_player(), campaign.can_sign_free_agent())
+	queue_redraw()
+
+
+func _on_free_agent_decided(sign_player: bool, offer: FreeAgentOfferView) -> void:
+	if campaign == null or offer != _active_content:
+		return
+	var result := campaign.resolve_free_agent_offer(sign_player)
+	if result != OK:
+		offer.show_save_error(result)
+		return
 	_show_bracket()
 
 
@@ -175,7 +198,7 @@ func _return_to_bracket() -> void:
 			if active_match != null:
 				active_match.call("show_campaign_save_error", saved)
 			return
-	_show_bracket()
+	_show_campaign_progress()
 
 
 func _on_match_exit(round_index: int) -> void:
@@ -197,7 +220,7 @@ func _go_back() -> void:
 			_show_home(_settings_button)
 		Screen.SETTINGS_LINEUP:
 			_show_settings(_lineup)
-		Screen.CAMPAIGN_DRAFT, Screen.CAMPAIGN_BRACKET, Screen.MATCH:
+		Screen.CAMPAIGN_DRAFT, Screen.CAMPAIGN_BRACKET, Screen.MATCH, Screen.FREE_AGENT:
 			_show_home(_play)
 
 
@@ -234,7 +257,8 @@ func _save_preferences() -> void:
 
 
 func _draw() -> void:
-	if _screen in [Screen.SETTINGS_LINEUP, Screen.CAMPAIGN_DRAFT, Screen.CAMPAIGN_BRACKET, Screen.MATCH]:
+	if _screen in [Screen.SETTINGS_LINEUP, Screen.CAMPAIGN_DRAFT, Screen.CAMPAIGN_BRACKET,
+			Screen.MATCH, Screen.FREE_AGENT]:
 		return
 	draw_rect(Rect2(Vector2.ZERO, size), PlaybookTheme.ARENA)
 	if _screen == Screen.HOME:
