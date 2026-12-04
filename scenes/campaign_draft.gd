@@ -86,6 +86,7 @@ func _build_screens() -> void:
 	add_child(margins)
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 12)
+	root.alignment = BoxContainer.ALIGNMENT_CENTER
 	margins.add_child(root)
 	_campaign_heading = Label.new()
 	_campaign_heading.text = "CAMPAIGN"
