@@ -86,17 +86,21 @@ func _build_screens() -> void:
 	add_child(margins)
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 12)
+	root.alignment = BoxContainer.ALIGNMENT_CENTER
 	margins.add_child(root)
 	_campaign_heading = Label.new()
 	_campaign_heading.text = "CAMPAIGN"
+	_campaign_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_campaign_heading.add_theme_font_size_override("font_size", 15)
 	_campaign_heading.add_theme_color_override("font_color", PlaybookTheme.ACCENT)
 	root.add_child(_campaign_heading)
 	_screen_title = Label.new()
 	_screen_title.text = "Choose your roster"
+	_screen_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_screen_title.add_theme_font_size_override("font_size", 34)
 	root.add_child(_screen_title)
 	_slot_screen = VBoxContainer.new()
+	_slot_screen.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_slot_screen.add_theme_constant_override("separation", 12)
 	root.add_child(_slot_screen)
 	_coach_screen = VBoxContainer.new()
@@ -105,6 +109,7 @@ func _build_screens() -> void:
 	root.add_child(_coach_screen)
 	_back = Button.new()
 	_back.text = "Back"
+	_back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_back.pressed.connect(func() -> void: back_requested.emit())
 	root.add_child(_back)
 	_draft_screen = VBoxContainer.new()
@@ -112,6 +117,7 @@ func _build_screens() -> void:
 	_draft_screen.visible = false
 	root.add_child(_draft_screen)
 	_pick_title = Label.new()
+	_pick_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pick_title.add_theme_font_size_override("font_size", 24)
 	_draft_screen.add_child(_pick_title)
 	_candidate_scroll = ScrollContainer.new()
@@ -121,6 +127,7 @@ func _build_screens() -> void:
 	_draft_screen.add_child(_candidate_scroll)
 	_build_stats_popup()
 	var candidates := HBoxContainer.new()
+	candidates.alignment = BoxContainer.ALIGNMENT_CENTER
 	candidates.add_theme_constant_override("separation", 18)
 	candidates.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_candidate_scroll.add_child(candidates)
@@ -144,9 +151,11 @@ func _build_screens() -> void:
 		_candidate_buttons.append(button)
 	var cancel := Button.new()
 	cancel.text = "Cancel draft"
+	cancel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	cancel.pressed.connect(_cancel_draft)
 	_draft_screen.add_child(cancel)
 	_status = Label.new()
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.add_theme_color_override("font_color", PlaybookTheme.PAPER)
 	root.add_child(_status)
 	_overwrite_dialog = ConfirmationDialog.new()
@@ -305,12 +314,15 @@ func _show_coach_pick() -> void:
 		child.queue_free()
 	var title := Label.new()
 	title.text = "Choose your coach"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 34)
 	_coach_screen.add_child(title)
 	var intro := Label.new()
 	intro.text = "Pick one system-level edge for the whole run."
+	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_coach_screen.add_child(intro)
 	var cards := HBoxContainer.new()
+	cards.alignment = BoxContainer.ALIGNMENT_CENTER
 	cards.add_theme_constant_override("separation", 16)
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_coach_screen.add_child(cards)
@@ -350,6 +362,7 @@ func _show_coach_pick() -> void:
 			first_choice = button
 	var cancel := Button.new()
 	cancel.text = "Cancel"
+	cancel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	cancel.pressed.connect(_cancel_draft)
 	_coach_screen.add_child(cancel)
 	if first_choice != null:
@@ -384,6 +397,7 @@ func _show_pick() -> void:
 	var candidates: Array = pick.get("candidates", [])
 	for index: int in _candidate_buttons.size():
 		var available := index < candidates.size()
+		(_candidate_buttons[index].get_parent() as Control).visible = available
 		_candidate_buttons[index].visible = available
 		_candidate_stats_toggles[index].visible = available
 		if not available:
