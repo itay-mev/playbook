@@ -111,11 +111,10 @@ func test_timeout_button_opens_the_panel_and_is_spent_afterwards() -> void:
 	match_scene._on_timeout_pressed()
 	assert_true(match_scene._roster_panel.is_open)
 	assert_eq(match_scene._roster_panel._title_label.text, "Timeout · Roster")
-	# Recovery now shows per player: the bench box carries its "-1 EXH" badge
-	# (the old TimeoutRecovery summary label is gone — see #162).
-	var bench: HFlowContainer = match_scene._roster_panel.get_node(
-		"Frame/ContentScroll/Content/BenchScroll/BenchBoxes")
-	assert_string_contains((bench.get_child(0) as RosterPanel.PlayerBox).text, "-1 EXH")
+	var bench_row := match_scene._roster_panel._bench_rows.get_child(0) as RosterPanel.PlayerBox
+	var badge := bench_row.find_child("RecoveredExhaustion", true, false) as Label
+	assert_not_null(badge)
+	assert_string_contains(badge.text, "1 EXH")
 	assert_true(match_scene.team_roster.substitution_window_open)
 	assert_eq(button.text, "Timeout (0 left)")
 	assert_true(button.disabled)

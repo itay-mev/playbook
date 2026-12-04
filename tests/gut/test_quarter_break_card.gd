@@ -131,35 +131,31 @@ func test_timeout_panel_shows_mini_profiles_with_recovery_badges() -> void:
 	match_scene._on_timeout_pressed()
 	assert_true(panel.is_open)
 	assert_eq(panel._title_label.text, "Timeout · Roster")
-	var starters: HFlowContainer = panel.get_node("Frame/ContentScroll/Content/StarterBoxes")
+	var starters := panel._active_rows
 	assert_eq(starters.get_child_count(), 5)
 	var recovered := game.get_last_timeout_recovery()
 	for index in game.roster.size():
 		var player := game.roster[index]
 		var box := starters.get_child(index) as RosterPanel.PlayerBox
-		var profile := box.get_node("Profile")
-		assert_not_null(profile.get_node("Top/Portrait"), "Starter %d has a face." % index)
-		var name_label := profile.get_node("Top/Identity/Name") as Label
-		assert_eq(name_label.text, player.display_name)
-		assert_string_contains((profile.get_node("Top/Identity/PositionOverall") as Label).text, "OVR")
-		assert_eq((profile.get_node("Top/Identity/Ability") as Label).text, RosterPanel.ability_name(player))
-		assert_not_null(profile.get_node("HeatRow/Pips"))
-		assert_not_null(profile.get_node("ExhRow/Pips"))
-		var badge := profile.get_node("ExhRow/RecoveryBadge") as Label
-		if int(recovered.get(player, 0)) > 0:
-			assert_true(badge.visible, "%s recovered, badge shows." % player.display_name)
-			assert_eq(badge.text, "-1 EXH")
+		assert_eq(box.name_label.text, player.display_name)
+		assert_string_contains(box.meta_label.text, "OVR")
+		assert_not_null(box.heat_ring)
+		var recovered_amount := int(recovered.get(player, 0))
+		var badge := box.find_child("RecoveredExhaustion", true, false) as Label
+		if recovered_amount > 0:
+			assert_not_null(badge)
+			assert_string_contains(badge.text, "%d EXH" % recovered_amount)
 		else:
-			assert_false(badge.visible, "%s did not recover, no badge." % player.display_name)
-	var bench: HFlowContainer = panel.get_node("Frame/ContentScroll/Content/BenchScroll/BenchBoxes")
-	assert_string_contains((bench.get_child(0) as RosterPanel.PlayerBox).text, "-1 EXH")
+			assert_null(badge)
+		assert_eq(box.exhaustion_ring.displayed_value,
+			float(game.get_player_exhaustion(player) + recovered_amount))
 
-	# The exhaustion pips tick down to the post-recovery value.
-	await get_tree().create_timer(0.5).timeout
+	if panel._recovery_tween != null:
+		panel._recovery_tween.custom_step(1.0)
 	for index in game.roster.size():
 		var player := game.roster[index]
-		var pips: RosterPanel.PipRow = starters.get_child(index).get_node("Profile/ExhRow/Pips")
-		assert_eq(pips.filled, game.get_player_exhaustion(player))
+		var box := starters.get_child(index) as RosterPanel.PlayerBox
+		assert_eq(box.exhaustion_ring.displayed_value, float(game.get_player_exhaustion(player)))
 	match_scene.continue_after_timeout()
 
 
