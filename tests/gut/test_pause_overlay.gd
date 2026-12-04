@@ -51,6 +51,7 @@ func test_pause_button_opens_the_overlay_for_a_mouse_only_player() -> void:
 	var pause_button: Button = match_view.get_node("%PauseButton")
 
 	assert_false(overlay.visible)
+	assert_null(overlay.find_child("Hint", true, false))
 	pause_button.pressed.emit()
 	assert_true(overlay.visible)
 	assert_true(get_tree().paused)
@@ -66,6 +67,7 @@ func test_bracket_escape_and_pause_button_open_the_shared_pause_overlay() -> voi
 	bracket.run.begin_draft()
 	add_child_autofree(bracket)
 	var overlay: Control = bracket.get_node("Pause")
+	assert_null(overlay.find_child("Hint", true, false))
 
 	get_viewport().push_input(_escape())
 	assert_true(overlay.visible)
@@ -83,15 +85,19 @@ func test_bracket_escape_and_pause_button_open_the_shared_pause_overlay() -> voi
 
 
 func test_bracket_pause_exit_uses_the_lobby_return_signal() -> void:
-	var bracket := Bracket.instantiate()
-	bracket.run = CampaignRun.new(null, 824)
-	bracket.run.begin_draft()
-	add_child_autofree(bracket)
-	var exit_requests := [0]
-	bracket.back_requested.connect(func() -> void: exit_requests[0] += 1)
+	var app := Home.instantiate()
+	app.preferences = Preferences.new(_settings_path)
+	add_child_autofree(app)
+	var run := CampaignRun.new(null, 824)
+	run.begin_draft()
+	app.campaign = run
+	app._show_bracket()
+	var bracket: Node = app.get("_active_content")
+	assert_not_null(bracket)
 	bracket.open_pause()
 	bracket.get_node("Pause").get_node("%PauseExit").pressed.emit()
-	assert_eq(exit_requests[0], 1)
+	assert_null(app.get("_active_content"))
+	assert_true(app.get_node("%HomeMenu").visible)
 	assert_false(get_tree().paused)
 
 
