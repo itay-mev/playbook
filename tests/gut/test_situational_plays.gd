@@ -2,6 +2,8 @@ extends GutTest
 
 const SCREEN: Play = preload("res://resources/plays/pick_and_roll.tres")
 const ISOLATION: Play = preload("res://resources/plays/isolation_drive.tres")
+const MID_RANGE_PULLUP: Play = preload("res://resources/plays/mid_range_pullup.tres")
+const HANDOFF: Play = preload("res://resources/plays/dribble_handoff.tres")
 const KICK_OUT_THREE: Play = preload("res://resources/plays/kick_out_three.tres")
 const KICK_OUT_PASS: Play = preload("res://resources/plays/kick_out_pass.tres")
 const RETURN_PASS: Play = preload("res://resources/plays/return_pass.tres")
@@ -39,9 +41,9 @@ func test_set_openers_become_unavailable_in_a_live_screen_until_a_paid_reset() -
 	assert_null(screen.events[1].shooter)
 	assert_eq(game.possession_context.phase, PossessionContext.Phase.SCREEN)
 	assert_eq(game.possession_context.location_of(_point_guard), PossessionContext.Location.PAINT)
-	assert_eq(game.preview_call(0, _point_guard).reason, PlayContext.IllegalReason.WRONG_PHASE)
-	assert_eq(game.call_play(0, _point_guard), GameState.PlayResult.ILLEGAL)
+	assert_eq(game.preview_call(0, _point_guard).reason, PlayContext.IllegalReason.NONE)
 	assert_eq(game.preview_call(2).reason, PlayContext.IllegalReason.WRONG_PHASE)
+	assert_eq(game.call_play(2, _point_guard), GameState.PlayResult.ILLEGAL)
 
 	var before_reset := game.play_calls
 	var reset_preview := game.preview_call(1)
@@ -473,7 +475,7 @@ func _make_game(plays: Array[Play]) -> GameState:
 func test_legal_offers_cover_set_screen_and_outlet_after_hand_exhaustion() -> void:
 	_point_guard.ability = FloorGeneral.new()
 	var game := _make_game([SCREEN, CORNER_THREE, SCREEN])
-	assert_eq(_offer_ids(game), [&"pick_and_roll", &"corner_three", &"isolation_drive", &"post_up"])
+	assert_eq(_offer_ids(game), [&"pick_and_roll", &"corner_three", &"isolation_drive", &"mid_range_pullup", &"post_up"])
 	var screen_offers := _offers_for(game, &"pick_and_roll")
 	assert_eq(screen_offers.size(), 6)
 	var chosen := screen_offers[5]
@@ -494,14 +496,14 @@ func test_legal_offers_cover_set_screen_and_outlet_after_hand_exhaustion() -> vo
 	assert_eq(game.hand, [SCREEN, CORNER_THREE])
 	assert_eq(game.play_calls, 3)
 	assert_eq(game.resolve_offer(chosen).result, GameState.PlayResult.ILLEGAL)
-	assert_eq(_offer_ids(game), [&"finish_drive", &"kick_out_pass", &"reset_offense"])
+	assert_eq(_offer_ids(game), [&"isolation_drive", &"mid_range_pullup", &"finish_drive", &"kick_out_pass", &"reset_offense"])
 	var kick_out := _offers_for(game, &"kick_out_pass")[0]
 	assert_eq(kick_out.preview.passer, _point_guard)
 	assert_eq(kick_out.participant, _wing)
 	assert_eq(kick_out.cost, 1)
 	assert_eq(game.resolve_offer(kick_out).result, GameState.PlayResult.SETUP)
 	assert_eq(game.ball_handler, _wing)
-	assert_eq(_offer_ids(game), [&"return_pass", &"outlet_jumper"])
+	assert_eq(_offer_ids(game), [&"isolation_drive", &"mid_range_pullup", &"return_pass", &"outlet_jumper"])
 	var jumper := _offers_for(game, &"outlet_jumper")[0]
 	assert_eq(jumper.preview.shooter, _wing)
 	assert_eq(jumper.participant, _wing)
@@ -511,15 +513,92 @@ func test_legal_offers_cover_set_screen_and_outlet_after_hand_exhaustion() -> vo
 	var empty_hand := _make_game([SCREEN])
 	assert_eq(empty_hand.call_play(0), GameState.PlayResult.SETUP)
 	assert_true(empty_hand.hand.is_empty())
-	assert_eq(_offer_ids(empty_hand), [&"finish_drive", &"kick_out_pass", &"reset_offense"])
+	assert_eq(_offer_ids(empty_hand), [&"isolation_drive", &"mid_range_pullup", &"finish_drive", &"kick_out_pass", &"reset_offense"])
 	assert_eq(empty_hand.resolve_end_possession()[0].reason, GameState.EndReason.COACH_ENDED)
+
+
+func test_basic_scoring_options_follow_handler_and_return_after_offensive_rebound() -> void:
+	var handoff_game := _make_game([HANDOFF])
+	var handoff_index := handoff_game.hand.find(HANDOFF)
+	assert_eq(handoff_game.resolve_call(handoff_index, _wing).result, GameState.PlayResult.SETUP)
+	for play_id: StringName in [&"isolation_drive", &"mid_range_pullup"]:
+		var options := _offers_for(handoff_game, play_id)
+		assert_eq(options.size(), 1)
+		assert_eq(options[0].participant, _wing, "%s must follow the changed handler." % play_id)
+		assert_eq(options[0].preview.handler, _wing)
+
+	var hand_with_equivalents := _make_game([ISOLATION, MID_RANGE_PULLUP])
+	for play_id: StringName in [&"isolation_drive", &"mid_range_pullup"]:
+		var options := _offers_for(hand_with_equivalents, play_id)
+		assert_eq(options.size(), 1, "%s must not appear twice." % play_id)
+		assert_gte(options[0].hand_index, 0, "The hand copy is the only offer.")
+
+	var guaranteed_miss := ISOLATION.duplicate() as Play
+	guaranteed_miss.make_chance = 0.0
+	var glass_cleaner := GlassCleaner.new()
+	glass_cleaner.rebound_chance = 1.0
+	_point_guard.ability = glass_cleaner
+	var rebound_game := _make_game([guaranteed_miss])
+	var calls_before := rebound_game.play_calls
+	var rebound := rebound_game.resolve_call(0, _point_guard)
+	assert_eq(rebound.result, GameState.PlayResult.REBOUND)
+	assert_eq(rebound_game.active_side, GameState.Side.PLAYER)
+	assert_eq(rebound_game.ball_handler, _point_guard)
+	assert_eq(rebound_game.play_calls, calls_before - 1)
+	for play_id: StringName in [&"isolation_drive", &"mid_range_pullup"]:
+		assert_eq(_offers_for(rebound_game, play_id).size(), 1,
+			"%s must remain available after a retained-ball shot." % play_id)
+
+
+func test_basic_shot_quality_uses_the_existing_defensive_matchup() -> void:
+	var pullup := MID_RANGE_PULLUP.duplicate() as Play
+	var drive := ISOLATION.duplicate() as Play
+	var game := _make_game([pullup, drive])
+	var strong_defender_stats := PlayerStats.new()
+	strong_defender_stats.interior_defense = 99
+	strong_defender_stats.perimeter_defense = 99
+	_helper.stats = strong_defender_stats
+	for index: int in range(game.hand.size()):
+		var play := game.hand[index]
+		if play.id not in [&"isolation_drive", &"mid_range_pullup"]:
+			continue
+		var open_preview := game.preview_call(index, _point_guard)
+		var contested_preview := game.preview_call(index, _point_guard, null, _helper)
+		assert_eq(open_preview.reason, PlayContext.IllegalReason.NONE)
+		assert_eq(contested_preview.reason, PlayContext.IllegalReason.NONE)
+		assert_lt(contested_preview.make_chance, open_preview.make_chance,
+			"The existing perimeter contest should make an unprepared jumper less attractive.")
+
+	var prepared_game := _make_game([SCREEN, pullup, drive])
+	var unprepared_pullup := prepared_game.preview_call(1, _point_guard, null, _helper)
+	var unprepared_drive := prepared_game.preview_call(2, _point_guard, null, _helper)
+	assert_almost_eq(unprepared_pullup.make_chance, 0.55 - 0.15 - 0.1715, 0.001)
+	assert_almost_eq(unprepared_drive.make_chance, 0.55 - 0.15 - 0.1715, 0.001)
+	assert_eq(prepared_game.resolve_call(0, _point_guard, _center).result, GameState.PlayResult.SETUP)
+	var prepared_pullup := prepared_game.preview_call(0, _point_guard, null, _helper)
+	var prepared_drive := prepared_game.preview_call(1, _point_guard, null, _helper)
+	assert_almost_eq(prepared_pullup.make_chance, unprepared_pullup.make_chance + 0.15, 0.001)
+	assert_almost_eq(prepared_drive.make_chance, unprepared_drive.make_chance + 0.15, 0.001)
+
+
+func test_basic_scoring_cards_have_distinct_midrange_and_drive_identity() -> void:
+	assert_eq(MID_RANGE_PULLUP.display_name, "Mid-Range Pull-Up")
+	assert_eq(ISOLATION.display_name, "Isolation Drive")
+	var diagram_script: Script = load("res://scripts/presentation/play_diagram.gd")
+	var diagram: Variant = diagram_script.new()
+	diagram.play_id = &"mid_range_pullup"
+	var pullup_routes: Array = diagram._routes()
+	diagram.play_id = &"isolation_drive"
+	var drive_routes: Array = diagram._routes()
+	assert_ne(pullup_routes, drive_routes, "The card diagrams should show distinct actions.")
+	diagram.free()
 
 
 func test_legal_post_offers_respect_available_receivers_and_per_possession_uses() -> void:
 	var game := _make_game([])
 	var court := game.possession_context
 	assert_true(court.set_passing_lane_blocked(_center, true))
-	assert_eq(_offer_ids(game), [&"isolation_drive"])
+	assert_eq(_offer_ids(game), [&"isolation_drive", &"mid_range_pullup"])
 	assert_true(court.set_passing_lane_blocked(_center, false))
 	var entry := _offers_for(game, &"post_up")[0]
 	assert_eq(entry.preview.passer, _point_guard)
@@ -532,7 +611,7 @@ func test_legal_post_offers_respect_available_receivers_and_per_possession_uses(
 	assert_eq(entry_outcome.events[1].receiver, entry.preview.receiver)
 	assert_eq(game.ball_handler, _center)
 	assert_eq(court.phase, PossessionContext.Phase.POST)
-	assert_eq(_offer_ids(game), [&"baseline_reverse", &"reset_offense"])
+	assert_eq(_offer_ids(game), [&"isolation_drive", &"mid_range_pullup", &"baseline_reverse", &"reset_offense"])
 	assert_true(court.set_location(_point_guard, PossessionContext.Location.UNAVAILABLE))
 	var resets := _offers_for(game, &"reset_offense")
 	for reset in resets:
@@ -637,7 +716,7 @@ func test_transition_offers_pg_pass_with_real_playback_and_preserve_restrictions
 	_point_guard.ability = FloorGeneral.new()
 	var game := _game_after_wing_defensive_rebound([])
 	assert_eq(_offer_ids(game), [
-		&"isolation_drive", &"post_up", &"fast_break", &"trail_three", GameState.PG_HANDOFF_ID,
+		&"isolation_drive", &"mid_range_pullup", &"post_up", &"fast_break", &"trail_three", GameState.PG_HANDOFF_ID,
 	])
 	var handoff := _offers_for(game, GameState.PG_HANDOFF_ID)[0]
 	assert_eq(handoff.play.display_name, "Pass to PG")
@@ -657,7 +736,7 @@ func test_transition_offers_pg_pass_with_real_playback_and_preserve_restrictions
 	assert_eq(game.ball_handler, _point_guard)
 	assert_eq(game.play_calls, 2)
 	assert_eq(game.get_player_exhaustion(_point_guard), 0)
-	assert_eq(_offer_ids(game), [&"isolation_drive", &"post_up"])
+	assert_eq(_offer_ids(game), [&"isolation_drive", &"mid_range_pullup", &"post_up"])
 	assert_eq(game._rng.state, rng_before)
 
 

@@ -50,8 +50,10 @@ const OFFENSIVE_REBOUND_WEIGHT: float = 0.004
 const DEFENSIVE_REBOUND_WEIGHT: float = 0.005
 const DEFENSIVE_VERTICAL_REBOUND_WEIGHT: float = 0.002
 const PG_HANDOFF_ID := &"handoff_to_pg"
+const ALWAYS_AVAILABLE_SCORING_IDS: Array[StringName] = [&"isolation_drive", &"mid_range_pullup"]
 const SITUATIONAL_PLAY_PATHS: PackedStringArray = [
 	"res://resources/plays/isolation_drive.tres",
+	"res://resources/plays/mid_range_pullup.tres",
 	"res://resources/plays/post_up.tres",
 	"res://resources/plays/finish_drive.tres",
 	"res://resources/plays/kick_out_pass.tres",
@@ -606,7 +608,7 @@ func resolve_offer(offer: CallOffer) -> CallOutcome:
 
 
 func _can_use_situational_play(play: Play) -> bool:
-	if _called_play_ids.has(play.id):
+	if _called_play_ids.has(play.id) and play.id not in ALWAYS_AVAILABLE_SCORING_IDS:
 		return false
 	for in_hand in _hand:
 		if in_hand != null and in_hand.id == play.id:
@@ -809,6 +811,8 @@ func _preview_play(
 	if previous_play_has_tag(play.previous_play_tag):
 		context.make_chance += play.chain_make_bonus
 		context.chain_make_bonus_applied = play.chain_make_bonus > 0.0
+	if play.id in ALWAYS_AVAILABLE_SCORING_IDS and _is_unprepared_set_look():
+		context.make_chance -= 0.15
 	if shooter_condition != null:
 		context.make_chance -= (
 			shooter_condition.exhaustion * shooter_condition.exhaustion_make_penalty
@@ -889,6 +893,11 @@ func _preview_play(
 	if context.call_cost > _play_calls:
 		context.reason = PlayContext.IllegalReason.INSUFFICIENT_CALLS
 	return context
+
+
+func _is_unprepared_set_look() -> bool:
+	return _possession.phase == PossessionContext.Phase.SET \
+		and not _possession.transition_available and _possession.helping_defender == null
 
 
 func _validate_special_play(context: PlayContext) -> PlayContext.IllegalReason:
