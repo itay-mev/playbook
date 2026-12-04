@@ -223,7 +223,7 @@ theme_override_constants/separation = 6
 
 [node name="PlayScroll" type="ScrollContainer" parent="OverlayLayer/Overlay/Clipboard/Sheet/ContentScroll/Content"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 110)
+custom_minimum_size = Vector2(0, 130)
 layout_mode = 2
 follow_focus = true
 vertical_scroll_mode = 0

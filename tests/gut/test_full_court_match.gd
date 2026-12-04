@@ -856,6 +856,97 @@ func test_make_chance_meter_replaces_percentage_in_hand() -> void:
 		"A setup with no shot hides the meter.")
 
 
+func test_hand_tiles_show_cost_title_body_and_live_chain_state() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var play := load("res://resources/plays/kick_out_three.tres") as Play
+	var offer := GameState.CallOffer.new()
+	offer.play = play
+	offer.description = play.description
+	offer.cost = 1
+	offer.hand_index = 0
+	offer.chain_make_bonus_applied = true
+	var offers: Array[GameState.CallOffer] = [offer]
+	var hand: Array[Play] = [play]
+	match_scene._clipboard.set_active(true)
+	match_scene._clipboard.present(
+		offers, 0, match_scene._picker_label, hand,
+	)
+	var tiles: HBoxContainer = match_scene.get_node("%PlayTiles")
+	assert_eq(tiles.get_child_count(), 1)
+	var tile := tiles.get_child(0) as Button
+	var face := tile.get_child(0) as VBoxContainer
+	assert_eq(face.get_child(1).text, play.display_name)
+	assert_eq(face.get_child(2).text, play.description)
+	assert_true(face.get_child(3).text.begins_with("1 Call"))
+	assert_true(face.get_child(4).visible, "The current kick-out chain is shown on the card.")
+	assert_eq(tile.get_child_count(), 2, "A live chain gets the Deep Ember inner edge.")
+	var retained_tile := tile
+	match_scene._clipboard.present(
+		offers, 0, match_scene._picker_label, hand,
+	)
+	assert_same(tiles.get_child(0), retained_tile,
+		"An unchanged refresh keeps the tile in place and does not replay its entrance.")
+	var alternate := GameState.CallOffer.new()
+	alternate.play = play
+	alternate.description = "The receiver catches and shoots."
+	alternate.cost = 2
+	alternate.hand_index = 0
+	match_scene._clipboard._select_offer(alternate)
+	assert_eq(face.get_child(2).text, alternate.description)
+	assert_eq(face.get_child(3).text, "2 Calls")
+	assert_false(face.get_child(4).visible,
+		"Role changes clear a chain bonus that no longer applies.")
+	var restored_chain := GameState.CallOffer.new()
+	restored_chain.play = play
+	restored_chain.description = play.description
+	restored_chain.cost = 1
+	restored_chain.hand_index = 0
+	restored_chain.chain_make_bonus_applied = true
+	match_scene._clipboard._select_offer(restored_chain)
+	var chain_edge := tile.get_node("ChainEdge") as Panel
+	assert_eq(chain_edge.modulate.a, 0.0,
+		"A newly active chain fades its border and glow in over 200ms.")
+	match_scene._clipboard._select_offer(restored_chain)
+	assert_same(tile.get_node("ChainEdge"), chain_edge,
+		"Selecting another offer in the same active chain does not restart the glow.")
+	offer._revision += 1
+	offer.chain_make_bonus_applied = false
+	match_scene._clipboard.present(offers, 0, match_scene._picker_label, hand)
+	assert_ne(tiles.get_child(0), retained_tile,
+		"A changed GameState revision refreshes executable offers.")
+
+
+func test_heat_check_tile_uses_warm_paper_and_amber_glow() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var play := Play.new()
+	play.id = &"gut_heat_card"
+	play.display_name = "Heat Check"
+	play.description = "Take the deep three."
+	play.is_heat_check = true
+	play.make_chance = 0.4
+	play.points = 3
+	play.court_roles = Play.CourtRoles.LEGACY
+	var offer := GameState.CallOffer.new()
+	offer.play = play
+	offer.description = play.description
+	offer.cost = 2
+	offer.hand_index = 0
+	var offers: Array[GameState.CallOffer] = [offer]
+	var hand: Array[Play] = [play]
+	match_scene._clipboard.set_active(true)
+	match_scene._clipboard.present(
+		offers, 0, match_scene._picker_label, hand,
+	)
+	var tile: Button = match_scene.get_node("%PlayTiles").get_child(0)
+	var style := tile.get_theme_stylebox("normal") as StyleBoxFlat
+	assert_eq(style.border_color, PlaybookTheme.INK,
+		"The Heat Check retains the thick ink outline.")
+	assert_eq(style.shadow_color, PlaybookTheme.HEAT,
+		"The Heat Check uses amber glow without a new UI accent color.")
+
+
 func test_role_row_band_opens_picker_without_a_gap() -> void:
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(1152, 648)
