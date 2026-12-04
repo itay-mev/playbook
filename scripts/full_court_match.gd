@@ -12,6 +12,7 @@ const OpponentAppearanceGenerator := preload("res://scripts/opponent_appearance_
 const RosterPanelScript := preload("res://scripts/presentation/roster_panel.gd")
 const CoachCatalog := preload("res://scripts/coach_catalog.gd")
 const PlayCallIndicator := preload("res://scripts/presentation/play_call_indicator.gd")
+const PossessionPips := preload("res://scripts/presentation/possession_pips.gd")
 
 signal quarter_break_started(quarter: int)
 signal quarter_break_continued(quarter: int)
@@ -42,6 +43,8 @@ var preferences: CoachPreferences
 
 @onready var _area: Control = %CourtArea
 @onready var _clipboard: Clipboard = %Clipboard
+@onready var _pips: PossessionPips = %PossessionPips
+@onready var _ball_label: Label = %BallLabel
 @onready var _pause: PauseOverlay = %Pause
 @onready var _pause_button: Button = %PauseButton
 @onready var _timeout_button: Button = %TimeoutButton
@@ -58,6 +61,10 @@ var _campaign_result_reported := false
 
 
 func _ready() -> void:
+	# The ticker shows the last play result only (Q5); set before the base
+	# _ready starts the game so no narration line ever reaches it.
+	ticker_results_only = true
+	_apply_scoreboard_theme()
 	_court.full_court = true
 	_court.ball.uses_floor_projection = true
 	_court.hide()
@@ -184,7 +191,8 @@ func _on_timeout_pressed() -> void:
 	team_roster.open_for_timeout()
 	_clipboard.set_active(false)
 	_roster_panel.open_roster(team_roster, game, "Timeout · Roster", true)
-	_feedback.text = "Timeout called. Rest up and make your substitutions."
+	# No ticker line here (Q5): the ticker shows the last play result only,
+	# and the open roster panel is the timeout confirmation.
 	_refresh()
 
 
@@ -234,6 +242,33 @@ func _on_quarter_break_continued(_quarter: int) -> void:
 		_intermission_tween.kill()
 	_intermission_tween = null
 	_arena.set_crowd_reacting(false)
+
+
+## Broadcast bug in the one card language (#159): cream paper, thick ink
+## outline, opaque, card shadow. The HOME/AWAY legends keep their kit-trim
+## colors (jersey colors read on paper); the score and meta rows go ink.
+## The "Set Offense" court read moved inside the bug (see the scene), so it
+## loses the dark outline it needed over the arena.
+func _apply_scoreboard_theme() -> void:
+	var panel := StyleBoxFlat.new()
+	panel.bg_color = PlaybookTheme.PAPER
+	panel.border_color = PlaybookTheme.INK
+	panel.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
+	panel.set_corner_radius_all(PlaybookTheme.CORNER_CARD)
+	panel.shadow_color = PlaybookTheme.SHADOW
+	panel.shadow_size = 4
+	panel.shadow_offset = Vector2(2, 3)
+	panel.content_margin_left = 18
+	panel.content_margin_right = 18
+	panel.content_margin_top = 8
+	panel.content_margin_bottom = 8
+	%Scoreboard.add_theme_stylebox_override("panel", panel)
+	%Score.add_theme_color_override("font_color", PlaybookTheme.INK)
+	%Possession.add_theme_color_override("font_color", PlaybookTheme.INK)
+	%BallLabel.add_theme_color_override("font_color", PlaybookTheme.INK)
+	PlaybookTheme.apply_scoreboard_font(%BallLabel)
+	%CourtRead.add_theme_color_override("font_color", PlaybookTheme.INK)
+	%CourtRead.add_theme_constant_override("outline_size", 0)
 
 
 func _fit_arena() -> void:
@@ -293,10 +328,12 @@ func _refresh(selection: int = 0) -> void:
 	%CoachInfo.add_theme_color_override("font_color", PlaybookTheme.COACH_LABEL)
 	# CoachInfo keeps its 15px Wallpoet size from the scene: at 20px the
 	# longest "Name · Effect" line overflows the 354px scoreboard bar.
-	# The scoreboard grows a second meta row for the coach line (#190):
-	# keep the bar tight in standalone, where the coach line is hidden.
-	%Scoreboard.offset_bottom = 101.0 if %CoachInfo.visible else 79.0
-	%LiveRead.offset_top = 103.0 if %CoachInfo.visible else 81.0
+	# The scoreboard grows a second meta row for the coach line (#190) and
+	# a "Set Offense" court-read row (#159): keep the bug tight in
+	# standalone, where the coach line is hidden. The read row budgets two
+	# wrapped lines, so the bug never resizes mid-possession.
+	%Scoreboard.offset_bottom = 174.0 if %CoachInfo.visible else 150.0
+	%LiveRead.offset_top = 176.0 if %CoachInfo.visible else 152.0
 	if %CoachInfo.visible:
 		%CoachInfo.text = "%s · %s" % [coach.name, coach.effect]
 		%CoachInfo.tooltip_text = "%s — %s" % [coach.effect, coach.description]
@@ -354,7 +391,7 @@ func _on_play_committed(offer: GameState.CallOffer) -> void:
 
 func _on_audible_requested(audible_hand_index: int, discard_hand_index: int) -> void:
 	if game.use_audible(audible_hand_index, discard_hand_index):
-		_feedback.text = "Audible: card discarded and a replacement drawn."
+		# No ticker line here (Q5): the redrawn hand is the confirmation.
 		_refresh()
 		_resolve_empty_player_possession()
 
@@ -365,18 +402,27 @@ func _on_hard_foul_toggle_requested() -> void:
 		game.get_armable_hard_foul_player(),
 	)
 	if success:
-		_feedback.text = "Hard Foul armed for the next opponent possession." \
-			if armed == null else "Hard Foul disarmed."
+		# No ticker line here (Q5): the button flipping to
+		# "Disarm Hard Foul" is the confirmation.
 		_refresh()
 
 
+## Broadcast bug (#159, Q6): the quarter reads as "Q1"/"OT1", the
+## possessions remaining in the quarter read as pips (5 in regulation, 3 in
+## overtime), and the ball side reads as HOME/AWAY BALL. No "1 of 5" text.
 func _show_possession(quarter: int, quarter_possession_number: int, side: int) -> void:
 	if game.is_final and not _playback_locked:
 		_possession.text = "FINAL"
+		_pips.visible = false
+		_ball_label.text = ""
 		return
-	_possession.text = "%s  ·  %s ball  ·  %d/%d" % [
-		game.period_label_for(quarter), _side_name(side), quarter_possession_number, game.possessions_in_period(quarter),
-	]
+	_possession.text = game.period_label_for(quarter)
+	var total := game.possessions_in_period(quarter)
+	_pips.set_possessions(
+		PossessionPips.remaining_possessions(quarter_possession_number, total), total,
+	)
+	_pips.visible = true
+	_ball_label.text = "HOME BALL" if side == GameState.Side.PLAYER else "AWAY BALL"
 
 
 func _side_name(side: int) -> String:
