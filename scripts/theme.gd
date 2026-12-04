@@ -56,6 +56,9 @@ const ACCENT_DARK := Color("#8e6237")
 const HEAT := Color("#f0a052")
 ## Amber exhaustion warning.
 const WARNING := Color("#ffbb70")
+## Lightish blue exhaustion signal (questionnaire Q21): exhaustion pips and
+## rings use this, never a UI-chrome blue.
+const EXHAUSTION := Color("#9bc8e0")
 
 ## Dark chrome — panels, buttons, and text on the arena.
 const ARENA_PANEL := Color("#242528")
@@ -188,3 +191,53 @@ const SLIDE_DURATION := 0.23
 const CHAIN_GLOW_DURATION := 0.2
 ## Standard transition duration (~130ms) for polish tickets to use.
 const TRANSITION_DURATION := 0.13
+
+
+## The one card language as a stylebox: cream paper, thick ink outline.
+## Every panel/card on a polish screen builds from this, never its own box.
+static func paper_panel_box() -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = PAPER
+	box.border_color = INK
+	box.set_border_width_all(OUTLINE_THICK)
+	box.set_corner_radius_all(CORNER_PANEL)
+	box.content_margin_left = 16
+	box.content_margin_top = 12
+	box.content_margin_right = 16
+	box.content_margin_bottom = 12
+	return box
+
+
+## Primary action button: ember fill, thick ink border, cream text.
+static func primary_button_box() -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = ACCENT
+	box.border_color = INK
+	box.set_border_width_all(OUTLINE_MEDIUM)
+	box.set_corner_radius_all(CORNER_BUTTON)
+	box.content_margin_left = 16
+	box.content_margin_right = 16
+	box.content_margin_top = 6
+	box.content_margin_bottom = 6
+	return box
+
+
+## Primary action button, hovered: lighter ember, same construction.
+static func primary_button_hover_box() -> StyleBoxFlat:
+	var box := primary_button_box()
+	box.bg_color = ACCENT_HOVER
+	return box
+
+
+## Secondary button on paper: deep cream fill, thick ink border, ink text.
+static func secondary_button_box() -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = PAPER_DEEP
+	box.border_color = INK
+	box.set_border_width_all(OUTLINE_MEDIUM)
+	box.set_corner_radius_all(CORNER_BUTTON)
+	box.content_margin_left = 16
+	box.content_margin_right = 16
+	box.content_margin_top = 6
+	box.content_margin_bottom = 6
+	return box

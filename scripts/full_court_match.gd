@@ -10,6 +10,7 @@ const Arena := preload("res://scripts/full_court_arena.gd")
 const PlayerArt := preload("res://scripts/presentation/broadcast_player.gd")
 const OpponentAppearanceGenerator := preload("res://scripts/opponent_appearance_generator.gd")
 const RosterPanelScript := preload("res://scripts/presentation/roster_panel.gd")
+const EndOfQuarterCard := preload("res://scripts/presentation/end_of_quarter_card.gd")
 const CoachCatalog := preload("res://scripts/coach_catalog.gd")
 const PlayCallIndicator := preload("res://scripts/presentation/play_call_indicator.gd")
 
@@ -50,6 +51,9 @@ var preferences: CoachPreferences
 var _arena: Arena
 var _shooter: PlayerArt
 var _roster_panel: RosterPanel
+var _roster_backdrop: ColorRect
+var _quarter_card: EndOfQuarterCard
+var _quarter_card_open: bool = false
 var _call_indicator: PlayCallIndicator
 var _timeout_open: bool = false
 var _last_presented_quarter: int = 1
@@ -84,15 +88,30 @@ func _ready() -> void:
 	_timeout_button.pressed.connect(_on_timeout_pressed)
 	%ReturnToBracket.pressed.connect(func() -> void: return_to_bracket.emit())
 	%ReturnToBracket.visible = campaign_mode
+	# Click-off backdrop for the quarter-break / timeout panel: opaque
+	# BACKDROP tint, click anywhere outside the panel to Continue (#162).
+	_roster_backdrop = ColorRect.new()
+	_roster_backdrop.name = "RosterBackdrop"
+	_roster_backdrop.color = PlaybookTheme.BACKDROP
+	_roster_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_roster_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_roster_backdrop.visible = false
+	_roster_backdrop.gui_input.connect(_on_roster_backdrop_input)
+	get_node("OverlayLayer/Overlay").add_child(_roster_backdrop)
 	_roster_panel = RosterPanelScript.new() as RosterPanel
 	_roster_panel.name = "RosterPanel"
 	_roster_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_roster_panel.offset_left = -310.0
-	_roster_panel.offset_top = -205.0
-	_roster_panel.offset_right = 310.0
-	_roster_panel.offset_bottom = 205.0
+	_roster_panel.offset_left = -430.0
+	_roster_panel.offset_top = -260.0
+	_roster_panel.offset_right = 430.0
+	_roster_panel.offset_bottom = 260.0
 	_roster_panel.visible = false
 	get_node("OverlayLayer/Overlay").add_child(_roster_panel)
+	_quarter_card = EndOfQuarterCard.new()
+	_quarter_card.name = "QuarterCard"
+	_quarter_card.visible = false
+	get_node("OverlayLayer/Overlay").add_child(_quarter_card)
+	_quarter_card.continue_requested.connect(_on_quarter_card_continue)
 	# The play-call basketball lives bottom-right of the match screen (#187):
 	# it replaces the scoreboard "N Calls" text.
 	_call_indicator = PlayCallIndicator.new()
@@ -145,21 +164,72 @@ func _advance_playback() -> void:
 		return
 	if game.quarter > _last_presented_quarter:
 		_last_presented_quarter = game.quarter
-		_enter_quarter_break()
+		_show_quarter_summary(game.quarter - 1)
 		return
 	_resolve_empty_player_possession()
+
+
+## The quarter ends on a card first (#162): score, top scorer, biggest
+## run. Its Continue opens the quarter-break roster panel.
+func _show_quarter_summary(ended_quarter: int) -> void:
+	var summary := QuarterSummary.summarize(
+		game.get_quarter_scoring(ended_quarter),
+		game.period_label_for(ended_quarter),
+		game.player_score, game.opponent_score,
+	)
+	_quarter_card_open = true
+	_quarter_card.open_card(summary)
+
+
+func _on_quarter_card_continue() -> void:
+	if not _quarter_card_open:
+		return
+	_quarter_card_open = false
+	_quarter_card.close_card()
+	_enter_quarter_break()
 
 
 func _enter_quarter_break() -> void:
 	if team_roster == null or team_roster.substitution_window_open:
 		return
+	var pre_recovery := _exhaustion_snapshot()
 	game.recover_active_exhaustion(game.intermission_recovery_amount())
 	team_roster.open_between_quarters()
 	_clipboard.set_active(false)
-	_roster_panel.open_roster(team_roster, game)
+	_roster_panel.open_roster(
+		team_roster, game, "Quarter break · Roster", _recovered_map(pre_recovery),
+		starter_appearances if starter_appearances != null else Appearances.new(),
+		drafted_appearances,
+	)
+	_roster_backdrop.visible = true
 	_intermission_tween = _court.move_to_bench_huddles()
 	_arena.set_crowd_reacting(true)
 	quarter_break_started.emit(game.quarter)
+
+
+## Exhaustion per roster + bench player, for the recovery map.
+func _exhaustion_snapshot() -> Dictionary:
+	var snapshot := {}
+	if game == null:
+		return snapshot
+	for player: Player in game.roster:
+		snapshot[player] = game.get_player_exhaustion(player)
+	for player: Player in game.get_bench_roster():
+		snapshot[player] = game.get_player_exhaustion(player)
+	return snapshot
+
+
+## Players whose exhaustion dropped since the snapshot, with pips recovered.
+func _recovered_map(snapshot: Dictionary) -> Dictionary:
+	var recovered := {}
+	if game == null:
+		return recovered
+	for player: Player in snapshot:
+		var before := int(snapshot[player])
+		var after := game.get_player_exhaustion(player)
+		if after < before:
+			recovered[player] = before - after
+	return recovered
 
 
 func continue_after_quarter_break() -> void:
@@ -167,6 +237,7 @@ func continue_after_quarter_break() -> void:
 		return
 	team_roster.close_window()
 	_roster_panel.close_roster()
+	_roster_backdrop.visible = false
 	quarter_break_continued.emit(game.quarter)
 	_court.reset_formation(_court_player(game.ball_handler, GameState.Side.PLAYER))
 	_refresh()
@@ -183,7 +254,12 @@ func _on_timeout_pressed() -> void:
 	_timeout_open = true
 	team_roster.open_for_timeout()
 	_clipboard.set_active(false)
-	_roster_panel.open_roster(team_roster, game, "Timeout · Roster", true)
+	_roster_panel.open_roster(
+		team_roster, game, "Timeout · Roster", game.get_last_timeout_recovery(),
+		starter_appearances if starter_appearances != null else Appearances.new(),
+		drafted_appearances,
+	)
+	_roster_backdrop.visible = true
 	_feedback.text = "Timeout called. Rest up and make your substitutions."
 	_refresh()
 
@@ -201,6 +277,7 @@ func continue_after_timeout() -> void:
 	_timeout_open = false
 	team_roster.close_window()
 	_roster_panel.close_roster()
+	_roster_backdrop.visible = false
 	_court.reset_formation(_court_player(game.ball_handler, GameState.Side.PLAYER))
 	_refresh()
 	_focus_coaching_entry()
@@ -226,7 +303,13 @@ func _on_substitute_requested(starter_index: int, bench_index: int) -> void:
 	_bind_replay_rosters()
 	_refresh_heat_auras()
 	var title := "Timeout · Roster" if _timeout_open else "Quarter break · Roster"
-	_roster_panel.open_roster(team_roster, game, title, _timeout_open)
+	_roster_panel.reopen_roster(title)
+
+
+func _on_roster_backdrop_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed \
+		and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		_on_roster_continue_requested()
 
 
 func _on_quarter_break_continued(_quarter: int) -> void:
@@ -247,13 +330,20 @@ func _fit_arena() -> void:
 	).round()
 
 
-## Esc pauses a live match instead of dropping it. The overlay owns the resume path.
+## Esc pauses a live match instead of dropping it — unless a break panel
+## or the End of Qn card is open, where Esc dismisses it (Continue).
+## The overlay owns the resume path.
 func _unhandled_key_input(event: InputEvent) -> void:
 	if _pause.is_open():
 		return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		open_pause()
+		if _quarter_card_open:
+			_on_quarter_card_continue()
+		elif _roster_panel.is_open:
+			_on_roster_continue_requested()
+		else:
+			open_pause()
 
 
 func open_pause() -> void:
@@ -334,7 +424,8 @@ func _set_playback_input(locked: bool) -> void:
 
 func _coach_can_act() -> bool:
 	return (
-		not get_tree().paused
+		not _quarter_card_open
+		and not get_tree().paused
 		and (team_roster == null or not team_roster.substitution_window_open)
 		and super._coach_can_act()
 	)

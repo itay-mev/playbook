@@ -270,6 +270,11 @@ var _timeout_used_quarter: int = 0
 var _timeouts_used_this_quarter: int = 0
 const TIMEOUT_RECOVERY_CHANCE := 0.8
 var _last_timeout_recovery: Dictionary[Player, int] = {}
+## Every made basket, in order: {"quarter": int, "side": int,
+## "shooter": Player, "points": int}. The "End of Qn" card (#162) reads the
+## quarter's top scorer and biggest run from this log; it never affects
+## resolution, so it is append-only.
+var _scoring_log: Array[Dictionary] = []
 ## Score of each side when the current possession started, for the
 ## Defensive Mastermind's stop refund (a stop is a scoreless possession).
 var _score_at_possession_start: Array[int] = [0, 0]
@@ -482,6 +487,28 @@ func call_timeout() -> bool:
 
 func get_last_timeout_recovery() -> Dictionary[Player, int]:
 	return _last_timeout_recovery.duplicate()
+
+
+## Append-only scoring record for the quarter-summary card (#162).
+func _record_scoring_event(shooter: Player, points: int) -> void:
+	if points <= 0:
+		return
+	_scoring_log.append({
+		"quarter": quarter,
+		"side": _active_side,
+		"shooter": shooter,
+		"points": points,
+	})
+
+
+## Scoring events for one quarter, in order. The entries are shared
+## dictionaries from the log; callers must not mutate them.
+func get_quarter_scoring(quarter_number: int) -> Array:
+	var events: Array = []
+	for entry: Dictionary in _scoring_log:
+		if int(entry.get("quarter", 0)) == quarter_number:
+			events.append(entry)
+	return events
 
 
 ## Refresh the newly-started player possession after a quarter-break substitution.
@@ -1747,6 +1774,7 @@ func _apply_made_shot(
 		player_score += points
 	else:
 		opponent_score += points
+	_record_scoring_event(context.shooter, points)
 	if shooter_condition != null and points > 0:
 		var half_heat_rate := context.half_heat_gain or (
 			_has_opposing_intimidator(_active_side)
@@ -1824,6 +1852,7 @@ func _resolve_free_throws(
 				player_score += 1
 			else:
 				opponent_score += 1
+			_record_scoring_event(context.shooter, 1)
 		if attempt < attempts - 1 or made:
 			continue
 		return _resolve_final_free_throw_miss(events, context)

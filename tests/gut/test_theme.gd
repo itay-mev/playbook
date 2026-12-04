@@ -15,6 +15,7 @@ const UI_FILES: Array[String] = [
 	"res://scripts/presentation/roster_panel.gd",
 	"res://scripts/presentation/deck_viewer.gd",
 	"res://scripts/presentation/roster_recovery_overlay.gd",
+	"res://scripts/presentation/end_of_quarter_card.gd",
 	"res://scripts/presentation/play_call_indicator.gd",
 	"res://scenes/campaign_draft.gd",
 	"res://scenes/campaign_bracket.gd",
@@ -47,6 +48,7 @@ func test_core_palette_values() -> void:
 	assert_eq(PlaybookTheme.ACCENT_HOVER, Color("#e85a2e"))
 	assert_eq(PlaybookTheme.HEAT, Color("#f0a052"))
 	assert_eq(PlaybookTheme.WARNING, Color("#ffbb70"))
+	assert_eq(PlaybookTheme.EXHAUSTION, Color("#9bc8e0"))
 	assert_eq(PlaybookTheme.TEXT_ON_DARK, Color("#f4e8d5"))
 	assert_eq(PlaybookTheme.ARENA_PANEL, Color("#242528"))
 	assert_eq(PlaybookTheme.BACKDROP, Color(0.035, 0.029, 0.038, 0.68))
