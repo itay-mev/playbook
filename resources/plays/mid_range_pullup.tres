@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_play")
 id = &"mid_range_pullup"
-display_name = "Mid-Range Pull-Up"
+display_name = "Midrange Pull-Up"
 description = "The ball handler rises up for a jumper from mid-range."
 call_cost = 2
 points = 2

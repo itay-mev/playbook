@@ -526,6 +526,7 @@ func test_basic_scoring_options_follow_handler_and_return_after_offensive_reboun
 		assert_eq(options.size(), 1)
 		assert_eq(options[0].participant, _wing, "%s must follow the changed handler." % play_id)
 		assert_eq(options[0].preview.handler, _wing)
+		assert_eq(options[0].description, options[0].play.description)
 
 	var hand_with_equivalents := _make_game([ISOLATION, MID_RANGE_PULLUP])
 	for play_id: StringName in [&"isolation_drive", &"mid_range_pullup"]:
@@ -582,7 +583,7 @@ func test_basic_shot_quality_uses_the_existing_defensive_matchup() -> void:
 
 
 func test_basic_scoring_cards_have_distinct_midrange_and_drive_identity() -> void:
-	assert_eq(MID_RANGE_PULLUP.display_name, "Mid-Range Pull-Up")
+	assert_eq(MID_RANGE_PULLUP.display_name, "Midrange Pull-Up")
 	assert_eq(ISOLATION.display_name, "Isolation Drive")
 	var diagram_script: Script = load("res://scripts/presentation/play_diagram.gd")
 	var diagram: Variant = diagram_script.new()

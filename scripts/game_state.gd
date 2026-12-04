@@ -665,7 +665,7 @@ func _append_offer(
 	offer.special_variant = context.special_variant
 	if offer.description.is_empty():
 		offer.description = "Run this play with the selected players."
-	if hand_index < 0:
+	if hand_index < 0 and context.play.id not in ALWAYS_AVAILABLE_SCORING_IDS:
 		offer.description += " Available once this possession."
 	if context.special_variant == &"alley_oop":
 		offer.description += " Mode: alley-oop."
