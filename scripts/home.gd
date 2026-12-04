@@ -17,12 +17,15 @@ var preferences := Preferences.new()
 var campaign: CampaignRun
 var campaign_save_directory := CampaignRun.SAVE_DIRECTORY
 var _campaign_slot := -1
+var _continue_slot := -1
 var _screen := Screen.HOME
 var _active_content: Node
 
 @onready var _home: Control = %HomeMenu
 @onready var _settings: Control = %SettingsMenu
 @onready var _play: Button = %Play
+@onready var _continue_button: Button = %Continue
+@onready var _record_label: Label = %TeamRecord
 @onready var _settings_button: Button = %Settings
 @onready var _lineup: Button = %StartingFive
 @onready var _fullscreen: CheckButton = %Fullscreen
@@ -45,13 +48,18 @@ func _ready() -> void:
 	for dimensions: Vector2i in Preferences.WINDOW_SIZES:
 		_window_size.add_item("%d × %d" % [dimensions.x, dimensions.y])
 	_play.pressed.connect(_show_campaign)
+	_continue_button.pressed.connect(_continue_campaign)
 	_settings_button.pressed.connect(_show_settings)
 	%Exit.pressed.connect(get_tree().quit)
 	%Back.pressed.connect(_go_back)
 	_lineup.pressed.connect(_show_lineup)
 	_fullscreen.toggled.connect(_set_fullscreen)
 	_window_size.item_selected.connect(_set_window_size)
-	_play.grab_focus()
+	_refresh_menu_state()
+	if _continue_button.visible:
+		_continue_button.grab_focus()
+	else:
+		_play.grab_focus()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -72,8 +80,43 @@ func _show_home(focus: Button) -> void:
 	_screen = Screen.HOME
 	_settings.hide()
 	_home.show()
+	_refresh_menu_state()
 	focus.grab_focus()
 	queue_redraw()
+
+
+## Menu state (#158): Continue appears only with an unfinished saved
+## campaign (first loadable slot); the record line under the title always
+## shows the team ("Home", Q3) and the saved run's record, or 0-0 with no
+## save. While Continue is up it is the primary action and Play steps back
+## to a plain cream button.
+func _refresh_menu_state() -> void:
+	var run: CampaignRun = null
+	var slot := CampaignRun.first_saved_slot(campaign_save_directory)
+	if slot >= 0:
+		var loaded := CampaignRun.new()
+		loaded.save_directory = campaign_save_directory
+		if loaded.load_from_slot(slot) == OK:
+			run = loaded
+			_continue_slot = slot
+		else:
+			_continue_slot = -1
+	else:
+		_continue_slot = -1
+	_continue_button.visible = run != null and not run.is_finished()
+	_play.theme_type_variation = &"" if _continue_button.visible else &"PrimaryButton"
+	_record_label.text = "Home  %s" % (run.record_text() if run != null else "0-0")
+
+
+func _continue_campaign() -> void:
+	if _continue_slot < 0:
+		return
+	var run := CampaignRun.new()
+	run.save_directory = campaign_save_directory
+	if run.load_from_slot(_continue_slot) != OK:
+		_refresh_menu_state()
+		return
+	_on_campaign_ready(run)
 
 
 func _show_settings(focus: Button = null) -> void:
@@ -296,62 +339,63 @@ func _draw() -> void:
 			Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE]:
 		return
 	draw_rect(Rect2(Vector2.ZERO, size), PlaybookTheme.ARENA)
+	_draw_crowd()
+	_draw_court_glow()
 	if _screen == Screen.HOME:
 		draw_rect(Rect2(74, 166, 46, 5), PlaybookTheme.ACCENT)
-		_draw_court()
 	else:
 		draw_rect(Rect2(74, 69, 46, 5), PlaybookTheme.ACCENT)
-		draw_rect(Rect2(74, 193, 1004, 311), PlaybookTheme.ARENA_PANEL)
-		draw_rect(Rect2(74, 193, 1004, 311), PlaybookTheme.ARENA_LINE, false, 1.0)
+		var panel := Rect2(74, 193, 1004, 311)
+		draw_rect(panel, PlaybookTheme.PAPER)
+		draw_rect(panel, PlaybookTheme.INK, false, PlaybookTheme.OUTLINE_THICK)
 		for y: float in [272.0, 352.0, 432.0]:
-			draw_line(Vector2(101, y), Vector2(1051, y), PlaybookTheme.ARENA_LINE, 1.0)
+			draw_line(Vector2(101, y), Vector2(1051, y), PlaybookTheme.PAPER_BORDER, 1.0)
 
 
-func _draw_court() -> void:
-	var court := Rect2(559, 64, 519, 520)
-	draw_rect(court, Color("#272122"))
-	for row: int in 26:
-		var stripe := Color("#302528") if row % 3 == 0 else Color("#2c2426")
-		draw_rect(Rect2(559, 64 + row * 20, 519, 17), stripe)
-	var marking := Color("#6a5150")
-	draw_rect(court, marking, false, 2.0)
-	draw_arc(Vector2(559, 324), 75.0, -PI / 2.0, PI / 2.0, 48, marking, 2.0, true)
+## Arena crowd (#158): deterministic silhouette rows across the top of the
+## screen, same crowd on every draw. The board covers the right-hand rows;
+## the left rows show above the title.
+func _draw_crowd() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 158
+	var far := PlaybookTheme.ARENA.lightened(0.05)
+	var near := PlaybookTheme.ARENA.lightened(0.09)
+	for row: int in range(4):
+		var y := 20.0 + row * 30.0
+		var tone := far if row == 0 else near
+		var x := 8.0 + row * 13.0
+		while x < size.x - 8.0:
+			var head_radius := rng.randf_range(5.0, 7.0)
+			var head_x := x + rng.randf_range(-2.0, 2.0)
+			draw_circle(Vector2(head_x, y), head_radius, tone)
+			draw_rect(Rect2(x - 9.0, y + head_radius - 1.0, 18.0, 12.0), tone)
+			x += rng.randf_range(26.0, 40.0)
 
-	var key := Rect2(883, 249, 195, 150)
-	draw_rect(key, Color("#392729"))
-	draw_rect(key, marking, false, 2.0)
-	draw_arc(Vector2(883, 324), 75.0, PI / 2.0, 3.0 * PI / 2.0, 48, marking, 2.0, true)
-	var rim := Vector2(1014, 324)
-	draw_arc(rim, 215.0, 0.47 * PI, 1.53 * PI, 96, marking, 2.0, true)
-	for y: float in [109.95, 538.05]:
-		draw_line(Vector2(1034, y), Vector2(1078, y), marking, 2.0, true)
-	draw_line(Vector2(1037, 302), Vector2(1037, 346), Color("#b67a69"), 3.0)
-	draw_arc(rim, 12.0, 0.0, TAU, 36, Color("#cd826d"), 2.0, true)
 
-	var diagram := Color("#c58675")
-	var route := PackedVector2Array([
-		Vector2(694, 410), Vector2(743, 410), Vector2(766, 391),
-		Vector2(802, 308), Vector2(821, 289), Vector2(845, 285), Vector2(960, 285),
-	])
-	draw_polyline(route, diagram, 2.0, true)
-	draw_polyline(PackedVector2Array([Vector2(947, 274), route[-1], Vector2(947, 296)]), diagram, 2.0, true)
-	draw_line(Vector2(838, 382), Vector2(817, 334), diagram, 2.0, true)
-	draw_line(Vector2(807, 338), Vector2(827, 329), diagram, 2.0, true)
-	for point: Vector2 in [Vector2(679, 410), Vector2(844, 396), Vector2(701, 184), Vector2(959, 489), Vector2(966, 161)]:
-		draw_circle(point, 11.0, Color("#312425"), true, -1.0, true)
-		draw_circle(point, 11.0, diagram, false, 2.0, true)
+## Warm light pooling behind the diagram board and along the floor.
+func _draw_court_glow() -> void:
+	var board := Rect2(559, 64, 519, 520)
+	draw_rect(board.grow(30), Color(PlaybookTheme.ACCENT, 0.05))
+	draw_rect(board.grow(14), Color(PlaybookTheme.ACCENT, 0.05))
+	draw_rect(Rect2(0, size.y - 44, size.x, 44), Color(PlaybookTheme.HEAT, 0.06))
 
 
 func _make_theme() -> Theme:
 	var menu_theme := Theme.new()
 	menu_theme.default_font = PlaybookTheme.DISPLAY_FONT
 	menu_theme.default_font_size = PlaybookTheme.FONT_HEADING
-	menu_theme.set_color("font_color", "Label", PlaybookTheme.TEXT_ON_DARK)
-	_add_button_theme(menu_theme, "Button", PlaybookTheme.ARENA_PANEL, PlaybookTheme.TEXT_ON_DARK, PlaybookTheme.ARENA_LINE, PlaybookTheme.ARENA_HOVER)
-	_add_button_theme(menu_theme, "OptionButton", PlaybookTheme.ARENA_PANEL, PlaybookTheme.TEXT_ON_DARK, PlaybookTheme.ARENA_LINE, PlaybookTheme.ARENA_HOVER)
-	_add_button_theme(menu_theme, "CheckButton", PlaybookTheme.ARENA_PANEL, PlaybookTheme.TEXT_ON_DARK, PlaybookTheme.ARENA_LINE, PlaybookTheme.ARENA_HOVER)
+	# Labels sit on cream panels by default; titles on the dark arena carry
+	# their own TEXT_ON_DARK override in home.tscn.
+	menu_theme.set_color("font_color", "Label", PlaybookTheme.INK)
+	_add_button_theme(menu_theme, "Button", PlaybookTheme.PAPER, PlaybookTheme.INK,
+		PlaybookTheme.INK, PlaybookTheme.PAPER_TILE)
+	_add_button_theme(menu_theme, "OptionButton", PlaybookTheme.PAPER_DEEP, PlaybookTheme.INK,
+		PlaybookTheme.PAPER_BORDER, PlaybookTheme.PAPER_TILE)
+	_add_button_theme(menu_theme, "CheckButton", PlaybookTheme.PAPER_DEEP, PlaybookTheme.INK,
+		PlaybookTheme.PAPER_BORDER, PlaybookTheme.PAPER_TILE)
 	menu_theme.set_type_variation("PrimaryButton", "Button")
-	_add_button_theme(menu_theme, "PrimaryButton", PlaybookTheme.ACCENT, PlaybookTheme.ARENA, PlaybookTheme.ACCENT, PlaybookTheme.ACCENT_HOVER)
+	_add_button_theme(menu_theme, "PrimaryButton", PlaybookTheme.ACCENT, PlaybookTheme.ARENA,
+		PlaybookTheme.INK, PlaybookTheme.ACCENT_HOVER)
 	menu_theme.set_stylebox("panel", "PopupMenu", _box(PlaybookTheme.ARENA_PANEL, PlaybookTheme.ARENA_LINE))
 	menu_theme.set_stylebox("hover", "PopupMenu", _box(PlaybookTheme.ARENA_HOVER, PlaybookTheme.ACCENT))
 	menu_theme.set_color("font_color", "PopupMenu", PlaybookTheme.TEXT_ON_DARK)
@@ -364,19 +408,23 @@ func _add_button_theme(
 ) -> void:
 	for key: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
 		output.set_color(key, type, text)
-	output.set_color("font_disabled_color", type, PlaybookTheme.ARENA_MUTED)
+	output.set_color("font_disabled_color", type, PlaybookTheme.PAPER_DISABLED_TEXT)
 	output.set_stylebox("normal", type, _box(fill, border))
 	output.set_stylebox("hover", type, _box(hover, PlaybookTheme.ACCENT))
 	output.set_stylebox("pressed", type, _box(fill.darkened(0.11), border))
-	output.set_stylebox("disabled", type, _box(PlaybookTheme.ARENA_PANEL, PlaybookTheme.ARENA_LINE))
-	output.set_stylebox("focus", type, _box(Color.TRANSPARENT, PlaybookTheme.TEXT_ON_DARK, PlaybookTheme.OUTLINE_MEDIUM))
+	output.set_stylebox("disabled", type, _box(PlaybookTheme.PAPER_DISABLED, PlaybookTheme.PAPER_DISABLED_BORDER))
+	output.set_stylebox("focus", type, _box(Color.TRANSPARENT, PlaybookTheme.ACCENT, PlaybookTheme.OUTLINE_MEDIUM))
 
 
-func _box(fill: Color, border: Color, stroke := PlaybookTheme.OUTLINE_FINE) -> StyleBoxFlat:
+func _box(fill: Color, border: Color, stroke := PlaybookTheme.OUTLINE_THICK,
+		corner := PlaybookTheme.CORNER_BUTTON) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = fill
 	style.border_color = border
 	style.set_border_width_all(stroke)
+	style.set_corner_radius_all(corner)
+	style.shadow_color = PlaybookTheme.SHADOW
+	style.shadow_size = 5
 	style.content_margin_left = 16
 	style.content_margin_right = 16
 	return style

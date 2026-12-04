@@ -19,6 +19,7 @@ const UI_FILES: Array[String] = [
 	"res://scenes/campaign_draft.gd",
 	"res://scenes/campaign_bracket.gd",
 	"res://scripts/presentation/play_diagram.gd",
+	"res://scripts/menu_diagram.gd",
 ]
 
 ## The only non-draw color literals allowed in the UI files: the play
