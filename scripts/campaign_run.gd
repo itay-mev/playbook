@@ -387,6 +387,36 @@ func can_launch(round_index: int) -> bool:
 		and round_index == current_round and round_index < ROUND_COUNT
 
 
+## ESPN-style run record from the recorded results ("2-1"). Ties cannot be
+## recorded, so every result is a win or a loss.
+func record_text() -> String:
+	var wins := 0
+	var losses := 0
+	for recorded: Dictionary in results:
+		if int(recorded.get("player_score", 0)) > int(recorded.get("opponent_score", 0)):
+			wins += 1
+		else:
+			losses += 1
+	return "%d-%d" % [wins, losses]
+
+
+## A run is finished once the team is eliminated or has won the tournament;
+## only an unfinished run can be continued from the menu (#158).
+func is_finished() -> bool:
+	return eliminated or champion
+
+
+## First save slot holding a loadable campaign, or -1 when no slot does.
+## The menu Continue button (#158) resumes this slot.
+static func first_saved_slot(save_directory: String) -> int:
+	for slot: int in SLOT_COUNT:
+		var probe := CampaignRun.new(null, 1)
+		probe.save_directory = save_directory
+		if probe.load_from_slot(slot) == OK:
+			return slot
+	return -1
+
+
 func record_result(round_index: int, player_score: int, opponent_score: int) -> Error:
 	if not can_launch(round_index) or player_score == opponent_score:
 		return ERR_INVALID_PARAMETER
