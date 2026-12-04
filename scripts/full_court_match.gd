@@ -3,6 +3,7 @@ extends "res://scripts/match_replay.gd"
 signal exit_to_lobby
 signal campaign_result(player_score: int, opponent_score: int)
 signal return_to_bracket
+signal run_it_back
 
 const Appearances := preload("res://scripts/starter_appearances.gd")
 const Clipboard := preload("res://scripts/presentation/coaching_clipboard.gd")
@@ -13,6 +14,7 @@ const RosterPanelScript := preload("res://scripts/presentation/roster_panel.gd")
 const EndOfQuarterCard := preload("res://scripts/presentation/end_of_quarter_card.gd")
 const CoachCatalog := preload("res://scripts/coach_catalog.gd")
 const PlayCallIndicator := preload("res://scripts/presentation/play_call_indicator.gd")
+const MatchResultsView := preload("res://scripts/presentation/match_results.gd")
 const PossessionPips := preload("res://scripts/presentation/possession_pips.gd")
 
 signal quarter_break_started(quarter: int)
@@ -33,6 +35,12 @@ var campaign_lineup_slots: Array[Player.Position] = []
 var starting_bench: Array[Player] = []
 var team_roster: TeamRoster
 var drafted_appearances: Dictionary = {}
+## The run this match belongs to (campaign mode only). Owns the run deck and
+## the record the results screen shows; assigned by the lobby before launch.
+var campaign: CampaignRun
+## The run deck this match draws from (campaign mode only). Null keeps the
+## default starter playbook.
+var run_deck: Deck
 ## Null keeps the default standalone lineup. This seed is independent of the gameplay seed.
 var opponent_appearance_seed: Variant = null
 var campaign_mode := false
@@ -58,6 +66,9 @@ var _roster_button: Button
 var _quarter_card: EndOfQuarterCard
 var _quarter_card_open: bool = false
 var _call_indicator: PlayCallIndicator
+var _results_view: MatchResultsView
+var _results_shown := false
+var _pending_save_error := -1
 var _timeout_open: bool = false
 var _last_presented_quarter: int = 1
 var _intermission_tween: Tween
@@ -96,6 +107,12 @@ func _ready() -> void:
 	_timeout_button.pressed.connect(_on_timeout_pressed)
 	%ReturnToBracket.pressed.connect(func() -> void: return_to_bracket.emit())
 	%ReturnToBracket.visible = campaign_mode
+	_style_result_panel()
+	_results_view = MatchResultsView.new()
+	_results_view.name = "MatchResults"
+	get_node("OverlayLayer/Overlay").add_child(_results_view)
+	_results_view.continue_to_bracket.connect(func() -> void: return_to_bracket.emit())
+	_results_view.run_it_back.connect(func() -> void: run_it_back.emit())
 	# The roster panel is a full-rect modal (DeckViewer pattern): it sizes
 	# and centers itself, so the host only adds it.
 	_roster_panel = RosterPanelScript.new() as RosterPanel
@@ -160,6 +177,7 @@ func _start_game(seed: int = 0) -> void:
 		starting_roster, effective_seed, false, starting_bench, campaign_mode,
 		campaign_coach_id,
 		campaign_lineup_slots,
+		run_deck,
 	)
 	team_roster = TeamRoster.new(game)
 	_last_presented_quarter = game.quarter
@@ -403,7 +421,10 @@ func open_pause() -> void:
 
 func _on_pause_resumed() -> void:
 	if game.is_final:
-		_restart.grab_focus()
+		if campaign_mode and _results_shown:
+			_results_view.focus_primary()
+		else:
+			_restart.grab_focus()
 	elif _coach_can_act():
 		_focus_coaching_entry()
 
@@ -413,14 +434,22 @@ func _on_pause_exit() -> void:
 
 
 func show_campaign_save_error(error_code: int) -> void:
+	if _results_shown and _results_view != null and _results_view.visible:
+		_results_view.show_save_error(error_code)
+		return
+	# The result may still be recording (the view is built right after the
+	# campaign_result emit in _refresh): stash it and apply on show.
+	_pending_save_error = error_code
 	%CampaignSaveStatus.text = "Checkpoint save failed (error %d). Return to Bracket retries the save." % error_code
 	%CampaignSaveStatus.show()
 	%ReturnToBracket.text = "Retry Save & Return"
 
 
 func _refresh(selection: int = 0) -> void:
-	%ResultPanel.visible = game.is_final
-	%ReturnToBracket.visible = campaign_mode and game.is_final and not _playback_locked
+	# Campaign finals use the results screen (#165); the legacy panel only
+	# serves standalone matches.
+	%ResultPanel.visible = game.is_final and not campaign_mode
+	%ReturnToBracket.visible = false
 	_restart.visible = not campaign_mode
 	super._refresh(selection)
 	_refresh_heat_auras()
@@ -459,9 +488,12 @@ func _refresh(selection: int = 0) -> void:
 	)
 	if can_coach:
 		_clipboard.present(game.get_legal_call_offers(), selection, _picker_label, game.hand)
-	if campaign_mode and game.is_final and not _playback_locked and not _campaign_result_reported:
-		_campaign_result_reported = true
-		campaign_result.emit(game.player_score, game.opponent_score)
+	if campaign_mode and game.is_final and not _playback_locked:
+		if not _campaign_result_reported:
+			_campaign_result_reported = true
+			# Record first so the results screen's record includes this game.
+			campaign_result.emit(game.player_score, game.opponent_score)
+		_show_results_view()
 	if campaign_mode and not campaign_opponent_name.is_empty():
 		%AwayLegend.text = campaign_opponent_name
 
@@ -572,7 +604,64 @@ func _show_final_result() -> void:
 			_result_title.text = "Away wins in OT%d" % game.overtime_number
 	else:
 		_result_title.text = "Home wins" if game.player_score > game.opponent_score else "Away wins"
+	if campaign_mode:
+		# The results screen owns focus in campaign mode.
+		return
 	_restart.grab_focus()
+
+
+## End-of-match results screen (#165). Built once, after the result is
+## recorded so the record and deck state include this game.
+func _show_results_view() -> void:
+	if _results_shown or campaign == null or _results_view == null:
+		return
+	_results_shown = true
+	if game.player_score > game.opponent_score and not campaign.champion:
+		_results_view.show_win(campaign, game)
+	elif campaign.champion:
+		_results_view.show_champion(campaign, game)
+	else:
+		_results_view.show_loss(campaign, game)
+	if _pending_save_error >= 0:
+		_results_view.show_save_error(_pending_save_error)
+		_pending_save_error = -1
+
+
+## Standalone finals keep the legacy panel, restyled into the one card
+## language (cream paper, thick ink outline, Deep Ember primary).
+func _style_result_panel() -> void:
+	var panel := %ResultPanel as PanelContainer
+	var paper := StyleBoxFlat.new()
+	paper.bg_color = PlaybookTheme.PAPER
+	paper.border_color = PlaybookTheme.INK
+	paper.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
+	paper.set_corner_radius_all(PlaybookTheme.CORNER_CARD)
+	paper.set_content_margin_all(16.0)
+	paper.shadow_color = PlaybookTheme.SHADOW
+	paper.shadow_size = 6
+	panel.add_theme_stylebox_override("panel", paper)
+	_result_title.add_theme_color_override("font_color", PlaybookTheme.INK)
+	for button: Button in [_restart, %ReturnToBracket]:
+		button.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
+		for key: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+			button.add_theme_color_override(key, Color.WHITE)
+		button.add_theme_stylebox_override("normal", _result_button_box(PlaybookTheme.ACCENT))
+		button.add_theme_stylebox_override("hover", _result_button_box(PlaybookTheme.ACCENT_HOVER))
+		button.add_theme_stylebox_override("pressed",
+			_result_button_box(PlaybookTheme.ACCENT.darkened(0.11)))
+
+
+func _result_button_box(fill: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.border_color = PlaybookTheme.INK
+	box.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
+	box.set_corner_radius_all(PlaybookTheme.CORNER_CARD)
+	box.content_margin_left = 16
+	box.content_margin_right = 16
+	box.content_margin_top = 6
+	box.content_margin_bottom = 6
+	return box
 
 
 func _bind_replay_rosters() -> void:

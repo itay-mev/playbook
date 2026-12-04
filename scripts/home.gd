@@ -241,12 +241,15 @@ func _launch_campaign_match(round_index: int) -> void:
 	match_view.drafted_appearances = campaign.player_appearances
 	match_view.opponent_appearance_seed = campaign.encounter_seed(round_index)
 	match_view.campaign_mode = true
+	match_view.campaign = campaign
+	match_view.run_deck = campaign.run_deck()
 	match_view.campaign_coach_id = StringName(campaign.coach_id)
 	match_view.campaign_match_seed = campaign.encounter_seed(round_index)
 	match_view.campaign_opponent_name = campaign.encounter_opponent_name(round_index)
 	match_view.preferences = preferences
 	match_view.campaign_result.connect(_on_campaign_result.bind(round_index))
 	match_view.return_to_bracket.connect(_return_to_bracket)
+	match_view.run_it_back.connect(_show_campaign)
 	match_view.exit_to_lobby.connect(_on_match_exit.bind(round_index))
 	_screen = Screen.MATCH
 	_replace_content(match_view)

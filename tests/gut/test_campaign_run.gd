@@ -531,7 +531,7 @@ func test_v4_pending_signing_offer_migrates_to_v5_event() -> void:
 	assert_eq(restored.from_dictionary(legacy), OK)
 	assert_eq(restored.between_match_event_type(), "signing")
 	assert_eq(restored.free_agent_player().id, run.free_agent_player().id)
-	assert_eq(restored.to_dictionary().version, 5)
+	assert_eq(restored.to_dictionary().version, 6)
 
 	assert_eq(run.skip_between_match_event(), OK)
 	assert_eq(run.record_result(1, 80, 60), OK)
