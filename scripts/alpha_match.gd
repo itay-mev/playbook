@@ -10,13 +10,14 @@ static func start(
 	starting_roster: Array[Player] = [], seed: int = 0, auto_run_opponent: bool = true,
 	starting_bench: Array[Player] = [], campaign_rules_enabled: bool = false,
 	coach_id: StringName = &"", starting_lineup_slots: Array[Player.Position] = [],
+	run_deck: Deck = null,
 ) -> GameState:
 	var use_default_roster := starting_roster.is_empty()
 	if starting_roster.is_empty():
 		starting_roster = _make_starters()
 	if use_default_roster and starting_bench.is_empty():
 		starting_bench = _make_bench()
-	var starter_playbook := load("res://resources/decks/starter_playbook.tres") as Deck
+	var starter_playbook := run_deck if run_deck != null else load("res://resources/decks/starter_playbook.tres") as Deck
 	var opponent_playbook := load("res://resources/decks/opponent_playbook.tres") as Deck
 	var opponents: Array[Player] = []
 	for position: Player.Position in Player.Position.values():

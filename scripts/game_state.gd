@@ -135,6 +135,11 @@ class PlayerCondition extends RefCounted:
 
 var roster: Array[Player]
 var deck: Array[Play]
+## Match scoring ledger for the results screen (#165): points per player id
+## and per play id, recorded on every made shot and made free throw.
+var points_by_player: Dictionary = {}
+var points_by_play: Dictionary = {}
+var _play_score_order: Array[StringName] = []
 var opponent_roster: Array[Player]:
 	get:
 		return _opponent_roster.duplicate()
@@ -1777,6 +1782,48 @@ func _apply_made_shot(
 		_bank_next_possession_call(_active_side, context.skill_refund_on_make)
 	var made := _add_play_event(events, EventKind.SHOT_MADE, context)
 	made.points = points
+	_record_points(context.shooter, context.play, points)
+
+
+func _record_points(shooter: Player, play: Play, points: int) -> void:
+	if shooter == null or play == null or points <= 0:
+		return
+	var player_id := String(shooter.id)
+	points_by_player[player_id] = int(points_by_player.get(player_id, 0)) + points
+	if not points_by_play.has(play.id):
+		points_by_play[play.id] = {"play": play, "points": 0}
+		_play_score_order.append(play.id)
+	var entry: Dictionary = points_by_play[play.id]
+	entry["points"] = int(entry["points"]) + points
+
+
+## Top scorer among the given players (starters + bench): {"player", "points"}.
+func top_scorer(players: Array[Player]) -> Dictionary:
+	var best: Player = null
+	var best_points := 0
+	for player: Player in players:
+		if player == null:
+			continue
+		var scored := int(points_by_player.get(String(player.id), 0))
+		if scored > best_points:
+			best = player
+			best_points = scored
+	return {} if best == null else {"player": best, "points": best_points}
+
+
+## Highest-scoring play of the match by total points: {"play", "points"}.
+## Ties go to the play that scored first.
+func best_play() -> Dictionary:
+	var best_id := &""
+	var best_points := 0
+	for play_id: StringName in _play_score_order:
+		var scored := int((points_by_play[play_id] as Dictionary).get("points", 0))
+		if scored > best_points:
+			best_id = play_id
+			best_points = scored
+	if best_id.is_empty():
+		return {}
+	return {"play": (points_by_play[best_id] as Dictionary).get("play"), "points": best_points}
 
 
 func _resolve_foul_trip(
@@ -1824,6 +1871,7 @@ func _resolve_free_throws(
 				player_score += 1
 			else:
 				opponent_score += 1
+			_record_points(context.shooter, context.play, 1)
 		if attempt < attempts - 1 or made:
 			continue
 		return _resolve_final_free_throw_miss(events, context)

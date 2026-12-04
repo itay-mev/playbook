@@ -53,6 +53,39 @@ const SAVE_DIRECTORY := "user://campaign_slots"
 const SLOT_COUNT := 3
 const ROUND_COUNT := 4
 const BRACKET_TEAMS := 16
+## Draft-a-play reward (#165): the run carries its own deck, starting from
+## the starter playbook. A win offers three reward plays; picking one adds it
+## (a second copy when the play is already in the deck). The deck caps at
+## MAX_DECK_SIZE — a full deck forces replace-or-skip (Q17). The cap is an
+## implementer call: starter 17 + 3 free rewards, the 4th win needs a swap.
+const MAX_DECK_SIZE := 20
+const REWARD_CHOICE_COUNT := 3
+const STARTER_DECK_PATH := "res://resources/decks/starter_playbook.tres"
+## Every regular play (resources/plays/*.tres). Special plays stay out: they
+## are unlocked by traits/coach, not drafted as rewards.
+const REWARD_PLAY_PATHS: PackedStringArray = [
+	"res://resources/plays/alley_oop.tres",
+	"res://resources/plays/backdoor_cut.tres",
+	"res://resources/plays/baseline_reverse.tres",
+	"res://resources/plays/catch_and_shoot.tres",
+	"res://resources/plays/corner_three.tres",
+	"res://resources/plays/dribble_handoff.tres",
+	"res://resources/plays/fast_break.tres",
+	"res://resources/plays/finish_drive.tres",
+	"res://resources/plays/floater.tres",
+	"res://resources/plays/isolation_drive.tres",
+	"res://resources/plays/kick_out_pass.tres",
+	"res://resources/plays/kick_out_three.tres",
+	"res://resources/plays/logo_three.tres",
+	"res://resources/plays/mid_range_pullup.tres",
+	"res://resources/plays/pick_and_pop.tres",
+	"res://resources/plays/pick_and_roll.tres",
+	"res://resources/plays/post_fadeaway.tres",
+	"res://resources/plays/post_up.tres",
+	"res://resources/plays/reset_offense.tres",
+	"res://resources/plays/return_pass.tres",
+	"res://resources/plays/trail_three.tres",
+]
 const TEAM_NAMES := ["North Harbor", "Redwood", "Copper State", "Lake City", "Blue Ridge", "Iron Valley", "Desert Tech", "Pine Coast", "Capital U", "Summit College", "Westfield", "Cedar Point", "Metro A&M", "Golden Plains", "Stonebridge", "Southport"]
 
 var seed: int
@@ -65,6 +98,7 @@ var appearance_overrides: Array[Dictionary] = []
 var player_appearances: Dictionary = {}
 var draft_candidates: Array[Dictionary] = []
 var draft_pick_index := 0
+var deck_plays: Array[String] = []
 var _candidate_index := 0
 var bracket_teams: Array[String] = []
 var results: Array[Dictionary] = []
@@ -121,6 +155,7 @@ func begin_draft() -> void:
 	roster.clear()
 	bench.clear()
 	_between_match_event.clear()
+	deck_plays = starter_deck_paths()
 	draft_candidates = make_draft()
 	draft_pick_index = 0
 	_initialize_bracket()
@@ -224,9 +259,10 @@ func to_dictionary() -> Dictionary:
 		reserves.append(_player_to_data(player))
 	if bracket_teams.size() != BRACKET_TEAMS:
 		_initialize_bracket()
-	return {"version": 5, "seed": seed, "coach_id": coach_id, "roster": players, "bench": reserves,
+	return {"version": 6, "seed": seed, "coach_id": coach_id, "roster": players, "bench": reserves,
 		"appearances": appearance_overrides.duplicate(true),
 		"player_appearances": player_appearances.duplicate(true),
+		"deck_plays": deck_play_paths(),
 		"bracket_teams": bracket_teams.duplicate(), "results": results.duplicate(true),
 		"current_round": current_round, "eliminated": eliminated, "champion": champion,
 		"off_path_results": off_path_results.duplicate(true),
@@ -235,7 +271,7 @@ func to_dictionary() -> Dictionary:
 
 func from_dictionary(data: Dictionary) -> Error:
 	var version := int(data.get("version", 0))
-	if version not in [1, 2, 3, 4, 5]:
+	if version not in [1, 2, 3, 4, 5, 6]:
 		return ERR_PARSE_ERROR
 	var loaded_coach_id := str(data.get("coach_id", Coaches.NONE))
 	if not loaded_coach_id.is_empty() and not Coaches.has_id(loaded_coach_id):
@@ -360,6 +396,21 @@ func from_dictionary(data: Dictionary) -> Error:
 				or (legacy_cadence and not is_legacy_second_break):
 				return ERR_PARSE_ERROR
 		_between_match_event = raw_event.duplicate(true)
+	if version >= 6:
+		var raw_deck: Variant = data.get("deck_plays", [])
+		if not raw_deck is Array:
+			return ERR_PARSE_ERROR
+		var loaded_deck: Array[String] = []
+		for path: Variant in raw_deck:
+			if not path is String or not REWARD_PLAY_PATHS.has(String(path)):
+				return ERR_PARSE_ERROR
+			loaded_deck.append(String(path))
+		if loaded_deck.is_empty() or loaded_deck.size() > MAX_DECK_SIZE:
+			return ERR_PARSE_ERROR
+		deck_plays = loaded_deck
+	else:
+		# Pre-deck saves ran the starter playbook.
+		deck_plays = starter_deck_paths()
 	for starter: int in Appearances.STARTER_COUNT:
 		starter_appearances.reset(starter)
 		for field: String in appearance_overrides[starter]:
@@ -411,6 +462,120 @@ func record_result(round_index: int, player_score: int, opponent_score: int) -> 
 
 func has_free_agent_offer() -> bool:
 	return has_between_match_event() and between_match_event_type() == "signing"
+
+
+## Run deck (#165): the plays this run draws from. Empty means the starter
+## playbook (runs saved before decks existed, and fresh runs pre-draft).
+static func starter_deck_paths() -> Array[String]:
+	var deck := load(STARTER_DECK_PATH) as Deck
+	var paths: Array[String] = []
+	if deck == null:
+		return paths
+	for play: Play in deck.plays:
+		if play != null and not play.resource_path.is_empty():
+			paths.append(play.resource_path)
+	return paths
+
+
+func run_deck() -> Deck:
+	var deck := Deck.new()
+	for path: String in deck_play_paths():
+		var play := load(path) as Play
+		if play != null:
+			deck.plays.append(play)
+	return deck
+
+
+func deck_play_paths() -> Array[String]:
+	return deck_plays.duplicate() if not deck_plays.is_empty() else starter_deck_paths()
+
+
+func deck_size() -> int:
+	return deck_play_paths().size()
+
+
+func is_deck_full() -> bool:
+	return deck_size() >= MAX_DECK_SIZE
+
+
+func reward_seed(round_index: int) -> int:
+	return int(abs(seed * 7919 + (round_index + 1) * 104729 + 0x52455744) % 2147483646) + 1
+
+
+## Three reward candidates: plays not yet in the deck first (novelty), then
+## second copies of deck plays when fewer than three new plays remain. The
+## starter deck holds 17 of 21 regular plays, so the new-play pool runs dry
+## after a couple of wins — duplicates keep the reward live all run.
+func reward_candidates(rng: RandomNumberGenerator) -> Array[Play]:
+	var owned: Dictionary = {}
+	for path: String in deck_play_paths():
+		owned[path] = true
+	var fresh: Array[String] = []
+	var owned_paths: Array[String] = []
+	for path: String in REWARD_PLAY_PATHS:
+		if owned.has(path):
+			owned_paths.append(path)
+		else:
+			fresh.append(path)
+	_shuffle_paths(fresh, rng)
+	_shuffle_paths(owned_paths, rng)
+	var chosen: Array[String] = []
+	for path: String in fresh:
+		if chosen.size() >= REWARD_CHOICE_COUNT:
+			break
+		chosen.append(path)
+	for path: String in owned_paths:
+		if chosen.size() >= REWARD_CHOICE_COUNT:
+			break
+		chosen.append(path)
+	var plays: Array[Play] = []
+	for path: String in chosen:
+		var play := load(path) as Play
+		if play != null:
+			plays.append(play)
+	return plays
+
+
+func add_reward_play(play: Play) -> Error:
+	if play == null or play.resource_path.is_empty():
+		return ERR_INVALID_PARAMETER
+	if is_deck_full():
+		return ERR_UNAVAILABLE
+	deck_plays = deck_play_paths()
+	deck_plays.append(play.resource_path)
+	return OK
+
+
+func replace_reward_play(play: Play, replaced_path: String) -> Error:
+	if play == null or play.resource_path.is_empty():
+		return ERR_INVALID_PARAMETER
+	var paths := deck_play_paths()
+	var replaced_index := paths.find(replaced_path)
+	if replaced_index < 0:
+		return ERR_INVALID_PARAMETER
+	paths[replaced_index] = play.resource_path
+	deck_plays = paths
+	return OK
+
+
+## Tournament record so far: wins and losses from recorded results.
+func record() -> Dictionary:
+	var wins := 0
+	var losses := 0
+	for result: Dictionary in results:
+		if int(result.get("player_score", 0)) > int(result.get("opponent_score", 0)):
+			wins += 1
+		else:
+			losses += 1
+	return {"wins": wins, "losses": losses}
+
+
+func _shuffle_paths(paths: Array[String], rng: RandomNumberGenerator) -> void:
+	for index: int in range(paths.size() - 1, 0, -1):
+		var swap_index := rng.randi_range(0, index)
+		var held: String = paths[index]
+		paths[index] = paths[swap_index]
+		paths[swap_index] = held
 
 
 func has_between_match_event() -> bool:
