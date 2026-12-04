@@ -87,6 +87,18 @@ const REWARD_PLAY_PATHS: PackedStringArray = [
 	"res://resources/plays/trail_three.tres",
 ]
 const TEAM_NAMES := ["North Harbor", "Redwood", "Copper State", "Lake City", "Blue Ridge", "Iron Valley", "Desert Tech", "Pine Coast", "Capital U", "Summit College", "Westfield", "Cedar Point", "Metro A&M", "Golden Plains", "Stonebridge", "Southport"]
+## Opponent identity for the bracket (issue #164, Q19): coach-press-conference
+## vocabulary for how a team plays, plus one memorable quirk per team. Derived
+## deterministically from the run seed + team name, so it is stable across
+## save/load without changing the save format.
+const OPPONENT_STYLES := ["Zone defense", "Three-heavy", "Fast break",
+	"Half-court", "Full press", "Inside-out", "Switching",
+	"Run-and-gun"]
+const OPPONENT_GIMMICKS := ["Their 7-footer never leaves the paint",
+	"A freshman runs the point", "They never sub — iron five all game",
+	"Their sixth man scores in bunches", "Twins share the backcourt",
+	"Their star guard never comes off the floor", "They start four seniors",
+	"Their backup big hits threes"]
 
 var seed: int
 var save_directory := SAVE_DIRECTORY
@@ -431,6 +443,27 @@ func encounter_opponent_name(round_index: int = current_round) -> String:
 
 func encounter_seed(round_index: int = current_round) -> int:
 	return int(abs(seed * 7919 + (round_index + 1) * 104729) % 2147483646) + 1
+
+
+## Bracket identity for one opponent (issue #164): season record, style in
+## coach-press-conference vocabulary, and one gimmick. Seeded per team, so the
+## same run always shows the same identity for the same team.
+func opponent_identity(team_name: String) -> Dictionary:
+	var roll := RandomNumberGenerator.new()
+	roll.seed = _opponent_identity_seed(team_name)
+	var wins := roll.randi_range(8, 14)
+	var losses := roll.randi_range(2, 7)
+	return {"team": team_name, "record": "%d–%d" % [wins, losses],
+		"wins": wins, "losses": losses,
+		"style": OPPONENT_STYLES[roll.randi_range(0, OPPONENT_STYLES.size() - 1)],
+		"gimmick": OPPONENT_GIMMICKS[roll.randi_range(0, OPPONENT_GIMMICKS.size() - 1)]}
+
+
+func _opponent_identity_seed(team_name: String) -> int:
+	var hash := 2166136261
+	for index: int in team_name.length():
+		hash = ((hash ^ team_name.unicode_at(index)) * 16777619) & 0x7fffffff
+	return int(abs(seed * 31 + hash) % 2147483646) + 1
 
 
 func can_launch(round_index: int) -> bool:

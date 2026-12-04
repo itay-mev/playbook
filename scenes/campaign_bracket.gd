@@ -8,6 +8,10 @@ signal back_requested
 const RosterPanelScript := preload("res://scripts/presentation/roster_panel.gd")
 
 # Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
+# Match cards are two lines at 17px Wallpoet (~41px minimum height), so the
+# card box keeps zero vertical content margins: the 8 round-0 cards fit the
+# 403px area at 960x540 with room to spare, and the scouting strip below
+# still leaves each slot taller than the card.
 const CARD_HEIGHT := 44.0
 
 var run: CampaignRun
@@ -21,6 +25,8 @@ var _roster_button: Button
 var _roster_panel: RosterPanel
 var _continue: Button
 var _back: Button
+var _scout: PanelContainer
+var _scout_label: Label
 var _pause_button: Button
 var _pause: PauseOverlay
 var _layout_queued := false
@@ -37,12 +43,6 @@ func _ready() -> void:
 
 
 func _build() -> void:
-	var background := ColorRect.new()
-	background.color = PlaybookTheme.ARENA
-	background.show_behind_parent = true
-	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(background)
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for edge: String in ["left", "right"]:
@@ -53,18 +53,27 @@ func _build() -> void:
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 10)
 	margin.add_child(root)
-	var top := HBoxContainer.new()
+	var top := Control.new()
 	root.add_child(top)
 	_title = Label.new()
 	_title.text = "TOURNAMENT BRACKET"
-	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.add_theme_font_size_override("font_size", 30)
 	top.add_child(_title)
+	_title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pause_button = Button.new()
 	_pause_button.name = "PauseButton"
 	_pause_button.text = "Pause"
 	_pause_button.pressed.connect(open_pause)
 	top.add_child(_pause_button)
+	var pause_size := _pause_button.get_combined_minimum_size()
+	top.custom_minimum_size.y = maxf(pause_size.y, _title.get_combined_minimum_size().y)
+	_pause_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	_pause_button.offset_left = -pause_size.x
+	_pause_button.offset_top = -pause_size.y * 0.5
+	_pause_button.offset_bottom = pause_size.y * 0.5
 	var rounds := HBoxContainer.new()
 	rounds.name = "BracketRounds"
 	rounds.add_theme_constant_override("separation", 10)
@@ -99,20 +108,34 @@ func _build() -> void:
 			var button := Button.new()
 			button.name = "Round%dMatch%d" % [round_index, match_index]
 			button.custom_minimum_size = Vector2(0, CARD_HEIGHT)
-			# 17px Wallpoet keeps the two-line score card's minimum height
-			# (~41px) under CARD_HEIGHT, so the 8 round-0 cards fit the
-			# 403px area at 960x540 with room to spare; at 21px the card
-			# minimum was 49px and the cards overlapped by a pixel.
-			button.add_theme_font_size_override("font_size", 17)
+			# 15px Wallpoet: the longest card line ("Summit College ·
+			# 12–4", ~193px; "You vs Summit College", ~202px) fits the
+			# 205px inner width at 960x540, and two lines (~36px) stay
+			# under CARD_HEIGHT. At 17px the lines fit at 1152x648 but
+			# the longest pairings truncated at 960x540.
+			button.add_theme_font_size_override("font_size", 15)
 			# Match cards show scores, so they use the scoreboard face (#190).
 			PlaybookTheme.apply_scoreboard_font(button)
 			button.autowrap_mode = TextServer.AUTOWRAP_OFF
 			button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			button.pressed.connect(_select.bind(round_index))
+			_style_match_card(button, PlaybookTheme.PAPER, PlaybookTheme.INK, false)
 			area.add_child(button)
 			round_buttons.append(button)
 		_round_buttons.append(round_buttons)
+	_scout = PanelContainer.new()
+	_scout.name = "ScoutStrip"
+	_scout.add_theme_stylebox_override("panel", _card_box(PlaybookTheme.PAPER, PlaybookTheme.INK))
+	root.add_child(_scout)
+	_scout_label = Label.new()
+	_scout_label.name = "ScoutLabel"
+	_scout_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
+	_scout_label.add_theme_color_override("font_color", PlaybookTheme.INK)
+	_scout_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_scout_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_scout.add_child(_scout_label)
 	var bottom := HBoxContainer.new()
+	bottom.add_theme_constant_override("separation", 8)
 	root.add_child(bottom)
 	_status = Label.new()
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -122,16 +145,19 @@ func _build() -> void:
 	_roster_button.name = "RosterButton"
 	_roster_button.text = "Roster"
 	_roster_button.pressed.connect(_open_roster)
+	_style_card_button(_roster_button)
 	bottom.add_child(_roster_button)
 	_continue = Button.new()
 	_continue.name = "ContinueToMatch"
-	_continue.text = "Continue to Match"
+	_continue.text = "Continue"
 	_continue.pressed.connect(_continue_match)
+	_style_accent_button(_continue)
 	bottom.add_child(_continue)
 	_back = Button.new()
 	_back.name = "ExitToLobby"
 	_back.text = "Exit to Lobby"
 	_back.pressed.connect(func() -> void: back_requested.emit())
+	_style_card_button(_back)
 	bottom.add_child(_back)
 	# View-only roster (#161): the panel is a full-rect modal, so it sits
 	# on top of the bracket and dismisses itself with Close, click-off,
@@ -171,7 +197,7 @@ func open_pause() -> void:
 func _refresh() -> void:
 	if run == null:
 		return
-	_title.text = "TOURNAMENT BRACKET  ·  %d of 4 wins" % run.current_round
+	_title.text = "TOURNAMENT BRACKET"
 	for round_index: int in 4:
 		for match_index: int in _round_buttons[round_index].size():
 			var button := _round_buttons[round_index][match_index] as Button
@@ -180,20 +206,57 @@ func _refresh() -> void:
 			var complete := not result.is_empty()
 			var off_path: Dictionary = run.off_path_match(round_index, match_index)
 			button.disabled = true
-			button.text = _match_label(round_index, match_index, on_path, complete)
-			if on_path and run.can_launch(round_index) and match_index == 0:
+			if on_path and run.can_launch(round_index):
+				# Your next game: ember card, no marker glyph needed — the
+				# fill is the signal. Wallpoet has no ▶/✓/● glyphs.
+				var opponent := run.encounter_opponent_name(round_index)
+				var identity := run.opponent_identity(opponent)
 				button.disabled = false
-				button.text = "▶  %s\nvs %s" % ["You" if round_index == 0 else "Winner of prior round",
-					run.encounter_opponent_name(round_index)]
+				button.text = "You vs %s\n%s · %s" % [opponent,
+					str(identity.record), str(identity.style)]
+				button.tooltip_text = _identity_line(opponent)
+				_style_match_card(button, PlaybookTheme.ACCENT, PlaybookTheme.INK, true)
 			elif complete and on_path:
-				button.text = "✓  %s\n%d – %d" % [str(result.opponent),
+				# Compact score, no spaces around the dash, matching
+				# the off-path cards.
+				button.text = "%s\n%d–%d" % [str(result.opponent),
 					int(result.player_score), int(result.opponent_score)]
+				button.tooltip_text = button.text
+				_style_match_card(button, PlaybookTheme.PAPER, PlaybookTheme.ACCENT, false)
 			elif not off_path.is_empty():
+				# Winner + score only: "60–56 · Summit College" is
+				# ~214px at 15px Wallpoet and truncates in the 205px
+				# inner width at 960x540 whenever the loser has a long
+				# name. The full result lives in the tooltip.
 				var winner_score := int(off_path.home_score) if off_path.winner == off_path.home else int(off_path.away_score)
 				var loser_score := int(off_path.away_score) if off_path.winner == off_path.home else int(off_path.home_score)
-				button.text = "✓  %s\n%d – %d  ·  %s" % [str(off_path.winner),
-					winner_score, loser_score, str(off_path.away if off_path.winner == off_path.home else off_path.home)]
-			button.tooltip_text = button.text
+				var loser_name := str(off_path.away if off_path.winner == off_path.home else off_path.home)
+				button.text = "%s\n%d–%d" % [str(off_path.winner),
+					winner_score, loser_score]
+				button.tooltip_text = "%s beat %s %d–%d" % [str(off_path.winner),
+					loser_name, winner_score, loser_score]
+				_style_match_card(button, PlaybookTheme.PAPER, PlaybookTheme.INK, false)
+			elif round_index == 0:
+				# Two-line names: "Home vs Away" on one line is up to
+				# 30 chars (~276px at 15px) and truncates even at
+				# 1152x648. Names on separate lines always fit; the
+				# away record rides on line 2. Style + gimmick live in
+				# the tooltip and, for the next opponent, the scout strip.
+				var home_name := "You" if match_index == 0 else run.bracket_teams[match_index * 2]
+				var away_name := run.bracket_teams[match_index * 2 + 1]
+				var identity := run.opponent_identity(away_name)
+				button.text = "%s\n%s · %s" % [home_name, away_name,
+					str(identity.record)]
+				button.tooltip_text = "%s\n%s" % [_identity_line(home_name), _identity_line(away_name)]
+				_style_match_card(button, PlaybookTheme.PAPER, PlaybookTheme.INK, false)
+			else:
+				# Future-round boxes stay blank (Dec 3 locked decision): no
+				# lock, no "Awaiting prior round" / "QF matchup" placeholder.
+				button.text = ""
+				button.tooltip_text = ""
+				_style_match_card(button, PlaybookTheme.PAPER,
+					PlaybookTheme.ACCENT if on_path else PlaybookTheme.INK, false)
+	_update_scout()
 	if run.champion:
 		_status.text = "CHAMPIONS! Four wins complete."
 		_continue.hide()
@@ -201,24 +264,32 @@ func _refresh() -> void:
 		_status.text = "Run over · eliminated in round %d." % (run.current_round + 1)
 		_continue.hide()
 	else:
-		_status.text = "Round %d · Your next game: %s" % [run.current_round + 1,
-			run.encounter_opponent_name()]
+		_status.text = "Round %d" % (run.current_round + 1)
 		_continue.show()
 		_continue.disabled = not run.can_launch(run.current_round)
 	_queue_layout()
 
 
-func _match_label(round_index: int, match_index: int, on_path: bool, complete: bool) -> String:
-	if round_index == 0:
-		var team_index := match_index * 2
-		var home_name := "You" if team_index == 0 else run.bracket_teams[team_index]
-		var away_name := run.bracket_teams[team_index + 1]
-		return ("● " if on_path else "· ") + home_name + "\nvs " + away_name
-	if on_path and complete:
-		return "✓  Completed"
-	if on_path:
-		return "🔒  Awaiting prior round"
-	return "🔒  %s matchup" % ["QF" if round_index == 1 else "SF" if round_index == 2 else "Final"]
+func _identity_line(team_name: String) -> String:
+	if team_name == "You":
+		return "You"
+	var identity := run.opponent_identity(team_name)
+	return "%s · %s · %s · %s" % [team_name, str(identity.record),
+		str(identity.style), str(identity.gimmick)]
+
+
+func _update_scout() -> void:
+	if run == null or run.champion or run.eliminated or not run.can_launch(run.current_round):
+		_scout.hide()
+		return
+	var opponent := run.encounter_opponent_name(run.current_round)
+	if opponent.is_empty() or opponent == "TBD":
+		_scout.hide()
+		return
+	var identity := run.opponent_identity(opponent)
+	_scout_label.text = "NEXT UP · %s · %s · %s · %s" % [opponent,
+		str(identity.record), str(identity.style), str(identity.gimmick)]
+	_scout.show()
 
 
 func _result_for_round(round_index: int) -> Dictionary:
@@ -238,8 +309,67 @@ func _continue_match() -> void:
 		encounter_selected.emit(run.current_round)
 
 
+## One card language (draft's _card_box): cream paper, thick ink outline,
+## shadow. Match cards keep zero vertical content margins so two 15px
+## Wallpoet lines still fit CARD_HEIGHT; bottom buttons use the default.
+func _card_box(fill: Color, border: Color, content_top := 4, content_bottom := 4) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = border
+	style.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
+	style.set_corner_radius_all(PlaybookTheme.CORNER_BUTTON)
+	style.shadow_color = PlaybookTheme.SHADOW
+	style.shadow_size = 5
+	style.shadow_offset = Vector2(0, 3)
+	style.content_margin_left = 8
+	style.content_margin_right = 8
+	style.content_margin_top = content_top
+	style.content_margin_bottom = content_bottom
+	return style
+
+
+func _style_card_button(button: Button) -> void:
+	button.add_theme_stylebox_override("normal", _card_box(PlaybookTheme.PAPER, PlaybookTheme.INK))
+	button.add_theme_stylebox_override("hover", _card_box(PlaybookTheme.PAPER.lightened(0.035), PlaybookTheme.ACCENT))
+	button.add_theme_stylebox_override("pressed", _card_box(PlaybookTheme.PAPER.darkened(0.04), PlaybookTheme.ACCENT))
+	button.add_theme_color_override("font_color", PlaybookTheme.INK)
+	button.add_theme_color_override("font_hover_color", PlaybookTheme.INK)
+	button.add_theme_color_override("font_pressed_color", PlaybookTheme.INK)
+	button.add_theme_stylebox_override("focus", _card_box(Color.TRANSPARENT, PlaybookTheme.ACCENT))
+
+
+## Primary action on a cream card: ember fill, ink outline, cream text.
+func _style_accent_button(button: Button) -> void:
+	button.add_theme_stylebox_override("normal", _card_box(PlaybookTheme.ACCENT, PlaybookTheme.INK))
+	button.add_theme_stylebox_override("hover", _card_box(PlaybookTheme.ACCENT_HOVER, PlaybookTheme.INK))
+	button.add_theme_stylebox_override("pressed", _card_box(PlaybookTheme.ACCENT.darkened(0.11), PlaybookTheme.INK))
+	button.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK)
+	button.add_theme_color_override("font_hover_color", PlaybookTheme.TEXT_ON_DARK)
+	button.add_theme_color_override("font_pressed_color", PlaybookTheme.TEXT_ON_DARK)
+	button.add_theme_stylebox_override("focus", _card_box(Color.TRANSPARENT, PlaybookTheme.ACCENT))
+
+
+## Match card in the one card language. Disabled cards keep ink text: they
+## are information, not unavailable actions. The playable card is the ember
+## primary; on-path cards carry the accent border so the path reads at a
+## glance even where the connectors are dotted.
+func _style_match_card(button: Button, fill: Color, border: Color, primary: bool) -> void:
+	var font := PlaybookTheme.TEXT_ON_DARK if primary else PlaybookTheme.INK
+	var hover_fill := PlaybookTheme.ACCENT_HOVER if primary else fill.lightened(0.035)
+	button.add_theme_stylebox_override("normal", _card_box(fill, border, 0, 0))
+	button.add_theme_stylebox_override("hover", _card_box(hover_fill, border, 0, 0))
+	button.add_theme_stylebox_override("pressed", _card_box(fill.darkened(0.04), border, 0, 0))
+	button.add_theme_stylebox_override("disabled", _card_box(fill, border, 0, 0))
+	button.add_theme_color_override("font_color", font)
+	button.add_theme_color_override("font_hover_color", font)
+	button.add_theme_color_override("font_pressed_color", font)
+	button.add_theme_color_override("font_disabled_color", font)
+	button.add_theme_stylebox_override("focus", _card_box(Color.TRANSPARENT, PlaybookTheme.ACCENT, 0, 0))
+
+
 func _draw() -> void:
-	if _round_buttons.size() != 4 or _round_areas.size() != 4:
+	_draw_arena_backdrop()
+	if _round_buttons.size() != 4 or _round_areas.size() != 4 or run == null:
 		return
 	for round_index: int in 3:
 		for target_index: int in _round_buttons[round_index + 1].size():
@@ -255,11 +385,60 @@ func _draw() -> void:
 			var second_point: Vector2 = _local_point(Vector2(second_rect.end.x, second_rect.get_center().y))
 			var target_point: Vector2 = _local_point(Vector2(target_rect.position.x, target_rect.get_center().y))
 			var joint_x := (first_point.x + target_point.x) * 0.5
-			var color := PlaybookTheme.ACCENT if target_index == 0 and run.current_round > round_index else PlaybookTheme.ARENA_LINE
-			draw_line(first_point, Vector2(joint_x, first_point.y), color, 2.0, true)
-			draw_line(second_point, Vector2(joint_x, second_point.y), color, 2.0, true)
-			draw_line(Vector2(joint_x, first_point.y), Vector2(joint_x, second_point.y), color, 2.0, true)
-			draw_line(Vector2(joint_x, target_point.y), target_point, color, 2.0, true)
+			# Q18: the path actually taken is solid ember; the future path
+			# is dotted ember; everything else stays a thin dark line.
+			var on_path := target_index == 0
+			var taken := run.current_round > round_index
+			var color := PlaybookTheme.ACCENT if on_path else PlaybookTheme.ARENA_LINE
+			var width := 3.0 if on_path and taken else 2.0
+			var dashed := on_path and not taken
+			_draw_connector(first_point, second_point, target_point, joint_x, color, width, dashed)
+
+
+func _draw_connector(first_point: Vector2, second_point: Vector2, target_point: Vector2,
+		joint_x: float, color: Color, width: float, dashed: bool) -> void:
+	_draw_segment(first_point, Vector2(joint_x, first_point.y), color, width, dashed)
+	_draw_segment(second_point, Vector2(joint_x, second_point.y), color, width, dashed)
+	_draw_segment(Vector2(joint_x, first_point.y), Vector2(joint_x, second_point.y), color, width, dashed)
+	_draw_segment(Vector2(joint_x, target_point.y), target_point, color, width, dashed)
+
+
+func _draw_segment(from: Vector2, to: Vector2, color: Color, width: float, dashed: bool) -> void:
+	if dashed:
+		draw_dashed_line(from, to, color, width, 6.0)
+	else:
+		draw_line(from, to, color, width, true)
+
+
+## Arena at night behind the bracket: dark stands with a crowd, warm floor
+## glow along the bottom. Flat shapes only, drawn behind the cards; the
+## crowd pattern is fixed-seed so it never shimmers between redraws.
+func _draw_arena_backdrop() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), PlaybookTheme.ARENA)
+	var stands_height := size.y * 0.16
+	draw_rect(Rect2(0.0, 0.0, size.x, stands_height), PlaybookTheme.ARENA_PANEL)
+	draw_rect(Rect2(0.0, stands_height, size.x, 2.0), PlaybookTheme.ARENA_LINE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 164164
+	var dot_colors: Array[Color] = [PlaybookTheme.ARENA_MUTED.darkened(0.6),
+		PlaybookTheme.ARENA_MUTED.darkened(0.4), PlaybookTheme.HEAT.darkened(0.7)]
+	var row_y := 8.0
+	while row_y < stands_height - 6.0:
+		var x := 10.0
+		while x < size.x - 10.0:
+			# Sparse and dim: the title and round labels sit inside
+			# this band, and a dense crowd fought the small ember
+			# round labels for readability.
+			if rng.randf() < 0.45:
+				draw_circle(Vector2(x, row_y + rng.randf_range(-2.0, 2.0)), 2.0,
+					dot_colors[rng.randi_range(0, dot_colors.size() - 1)])
+			x += rng.randf_range(14.0, 24.0)
+		row_y += 11.0
+	var glow_height := 26.0
+	draw_rect(Rect2(0.0, size.y - glow_height, size.x, glow_height),
+		PlaybookTheme.MAROON.darkened(0.62))
+	draw_rect(Rect2(0.0, size.y - glow_height, size.x, 2.0),
+		PlaybookTheme.WOOD.darkened(0.35))
 
 
 func _local_point(point: Vector2) -> Vector2:
