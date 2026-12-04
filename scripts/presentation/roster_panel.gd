@@ -805,10 +805,10 @@ func _on_continue_pressed() -> void:
 
 
 func _on_backdrop_gui_input(event: InputEvent) -> void:
-	if not is_open or not is_view_only:
+	if not is_open:
 		return
 	if event is InputEventMouseButton:
 		var click := event as InputEventMouseButton
 		if click.button_index == MOUSE_BUTTON_LEFT and click.pressed:
-			close_roster()
 			get_viewport().set_input_as_handled()
+			_on_continue_pressed()

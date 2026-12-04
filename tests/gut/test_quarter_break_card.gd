@@ -201,7 +201,7 @@ func test_quarter_break_panel_is_opaque_cream_in_the_card_language() -> void:
 	add_child_autofree(match_scene)
 	match_scene._enter_quarter_break()
 	var panel: RosterPanel = match_scene._roster_panel
-	var style := panel.get_theme_stylebox("panel") as StyleBoxFlat
+	var style := panel._modal.get_theme_stylebox("panel") as StyleBoxFlat
 	assert_eq(style.bg_color, PlaybookTheme.PAPER)
 	assert_eq(style.border_color, PlaybookTheme.INK)
 	assert_eq(style.border_width_left, PlaybookTheme.OUTLINE_THICK)
