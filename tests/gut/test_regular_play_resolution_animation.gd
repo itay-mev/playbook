@@ -97,9 +97,9 @@ func test_full_court_match_replay_renders_each_finish_at_the_real_rim() -> void:
 	]
 	var expected_poses: Dictionary[StringName, StringName] = {
 		&"finish_drive": &"standard",
-		&"fast_break": &"standard",
+		&"fast_break": &"windmill",
 		&"alley_oop": &"two_hand",
-		&"poster_attempt": &"standard",
+		&"poster_attempt": &"tomahawk",
 		&"bully_ball": &"standard",
 		&"backdoor_cut": &"",
 	}
@@ -166,7 +166,8 @@ func test_full_court_match_replay_renders_each_finish_at_the_real_rim() -> void:
 		var contact_captured := false
 		var hang_captured := false
 		var landing_captured := false
-		var landing_duration := 0.36 if play.id == &"backdoor_cut" else 0.20
+		var landing_duration := 0.36 if play.id == &"backdoor_cut" else (0.24
+			if play.id in [&"fast_break", &"poster_attempt"] else 0.20)
 		for _frame: int in range(100):
 			if landing_captured:
 				break
