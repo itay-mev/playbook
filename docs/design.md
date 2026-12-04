@@ -84,7 +84,7 @@ Theme decision: Itay rejected both the salmon (`#ef987d`, menu) and gold (`#c08a
 #### Typography
 - One display face (titles, scores, big numbers — bold) and one body face. Numbers big and tabular.
 - Stat labels in small caps, grouped in the six 2K categories — never a raw attribute dump (the pause-menu caps soup is the anti-pattern).
-- Pixel font for display/titles only. Body text stays in a clean readable face — Die in the Dungeon's pixel body font hurts readability; don't repeat it.
+- Pixelated fonts throughout (#190, Itay picked pairing C Dec 3): VT323 is the display/body face for ALL UI text — big bold text is a bigger version of the same face — and Wallpoet (dot-matrix LED style) is the scoreboard face for the scoreboard and anywhere scores show. VT323 proved readable at body size in the mockups, which is why body text went pixel too; Press Start 2P (fails at body size) and Silkscreen (no lowercase glyphs) were rejected. Both faces are vendored under assets/fonts/ and wired through PlaybookTheme — at most two faces total.
 
 #### Buttons
 - Flat rectangles, thick ink border, accent fill for the primary action, dark/paper for secondary.

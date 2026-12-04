@@ -118,23 +118,55 @@ const CARD_DISABLED := Color("#adb7c1")
 ## Card shadow (ink at ~27% alpha).
 const SHADOW := Color("#17191b44")
 
-## Typography. No custom font files exist yet — null means the project
-## default font. Point these at the display/body files when the art pass
-## lands them (questionnaire Q20); screens reference the fonts through here.
-const DISPLAY_FONT: Font = null
-const BODY_FONT: Font = null
+## Typography. The art pass landed in issue #190 (Itay picked pairing C
+## from the mockups Dec 3): VT323 is the display/body face for ALL UI text
+## — big bold text is a bigger version of the same face, never a second
+## display face — and Wallpoet is the scoreboard face (dot-matrix LED style)
+## for the scoreboard and anywhere scores show. Both files are vendored
+## under assets/fonts/ with their OFL licenses. Sizes run ~1.4x the old
+## default-font roles because VT323 renders small at a given point size
+## (measured: 11px cap height at 20px vs 15px for a normal sans); the
+## mockup-fitted sizes are the reference (card name 31, body 23 at
+## screenshot scale). Screens reference the fonts through here — never a
+## font file path or a second face at a call site.
+const DISPLAY_FONT: Font = preload("res://assets/fonts/VT323-Regular.ttf")
+const BODY_FONT: Font = preload("res://assets/fonts/VT323-Regular.ttf")
+const SCOREBOARD_FONT: Font = preload("res://assets/fonts/Wallpoet-Regular.ttf")
+
+
+## Make VT323 the font every control gets by default (#190). A project.godot
+## default_font cannot do this in 4.5: the setting only accepts a resource
+## reference, and the font's imported data is not loadable yet when project
+## settings are parsed, so the game falls back to the built-in font. Instead
+## each scene calls this from _ready (idempotent): it points both the
+## ThemeDB fallback font (used by controls with no override, and read
+## directly by the court jersey numbers) and the default theme's default
+## font at VT323. Wallpoet overrides (scoreboard) are applied per label on
+## top of this and are unaffected.
+static func apply_default_font() -> void:
+	ThemeDB.fallback_font = DISPLAY_FONT
+	ThemeDB.get_default_theme().default_font = DISPLAY_FONT
+
+
+## Apply the scoreboard face to a label (scoreboard lines, match-result
+## score cards). The only place Wallpoet is assigned; everything else gets
+## VT323 from the project default font.
+static func apply_scoreboard_font(control: Control) -> void:
+	control.add_theme_font_override("font", SCOREBOARD_FONT)
+
+
 ## Shared role sizes. Screen-specific display sizes (draft/bracket big
 ## titles) stay local to those screens.
-const FONT_TITLE := 22
-const FONT_HEADING := 20
-const FONT_BODY := 16
-const FONT_BUTTON := 14
-const FONT_LABEL := 15
-const FONT_NAME := 13
-const FONT_META := 12
-const FONT_CAPTION := 11
-const FONT_SMALL := 10
-const FONT_PRIMARY_BUTTON := 17
+const FONT_TITLE := 31
+const FONT_HEADING := 28
+const FONT_BODY := 22
+const FONT_BUTTON := 20
+const FONT_LABEL := 21
+const FONT_NAME := 18
+const FONT_META := 17
+const FONT_CAPTION := 15
+const FONT_SMALL := 14
+const FONT_PRIMARY_BUTTON := 24
 
 ## Construction — thick ink outlines, one corner language.
 const OUTLINE_THICK := 3
