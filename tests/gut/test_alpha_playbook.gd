@@ -98,6 +98,13 @@ func test_pick_and_roll_boosts_kick_out_three_only_in_the_same_possession() -> v
 	var chained := GameState.new([handler, shooter, screener], deck, 2, seed_for_chain, opponent_deck, [helper])
 	var across := GameState.new([handler, shooter, screener], deck, 2, seed_for_chain, opponent_deck, [helper])
 	assert_eq(chained.call_play(0, handler, screener), GameState.PlayResult.SETUP)
+	var live_kick_out: GameState.CallOffer
+	for offer: GameState.CallOffer in chained.get_legal_call_offers():
+		if offer.play.id == KICK_OUT_THREE.id:
+			live_kick_out = offer
+	assert_not_null(live_kick_out)
+	assert_true(live_kick_out.chain_make_bonus_applied,
+		"An active pick-and-roll chain is carried by its preview offer.")
 	assert_eq(chained.call_play(0, shooter), GameState.PlayResult.MAKE)
 	assert_eq(chained.player_score, 3)
 

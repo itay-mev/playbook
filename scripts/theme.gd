@@ -152,5 +152,7 @@ const CORNER_TAB := 12
 ## Motion — guide range is 150–250ms, ease-out, no pulses or bounces.
 ## Clipboard slide duration.
 const SLIDE_DURATION := 0.23
+## Chain highlight border and glow fade in without changing the card layout.
+const CHAIN_GLOW_DURATION := 0.2
 ## Standard transition duration (~130ms) for polish tickets to use.
 const TRANSITION_DURATION := 0.13

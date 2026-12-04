@@ -29,6 +29,8 @@ var role: Role
 var first_play_through: bool
 var call_cost: int = -1
 var make_chance: float
+## True only when this preview received the live previous-play chain bonus.
+var chain_make_bonus_applied := false
 var points: int
 var extra_exhaustion: Dictionary[Player, int] = {}
 var turnover_chance: float = 0.0

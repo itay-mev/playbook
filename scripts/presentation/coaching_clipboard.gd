@@ -37,6 +37,7 @@ var _slide: Tween
 var _clip_hovered := false
 var _role_row_controls: Array[OptionButton] = []
 var _role_row_names: Array[String] = []
+var _present_signature := ""
 
 
 func _ready() -> void:
@@ -99,7 +100,17 @@ func present(
 	offers: Array[GameState.CallOffer], selection: int, player_label: Callable,
 	hand: Array[Play] = [],
 ) -> void:
+	var signature := _offers_signature(offers, selection, hand)
+	if signature == _present_signature:
+		return
+	_present_signature = signature
 	_player_label = player_label
+	var old_tiles: Array[Button] = []
+	for child in _tiles.get_children():
+		if child is Button:
+			old_tiles.append(child as Button)
+	if not old_tiles.is_empty():
+		_animate_discard(old_tiles)
 	_audible_discard.clear()
 	for hand_index: int in hand.size():
 		if hand[hand_index] == null or hand[hand_index].special_effect == &"audible":
@@ -128,6 +139,10 @@ func present(
 		tile.pressed.connect(_select_group.bind(index))
 		_tiles.add_child(tile)
 		_buttons.append(tile)
+		if index > 0 or not offers.is_empty():
+			tile.modulate.a = 0.0
+			var enter := create_tween()
+			enter.tween_property(tile, "modulate:a", 1.0, PlaybookTheme.SLIDE_DURATION)
 
 	_scroll.visible = not _groups.is_empty()
 	if _groups.is_empty():
@@ -159,32 +174,128 @@ func set_hard_foul_option(available: bool, armed: bool) -> void:
 func _make_tile(offer: GameState.CallOffer, group: ButtonGroup) -> Button:
 	var button := Button.new()
 	button.text = offer.play.display_name
-	button.custom_minimum_size = Vector2(120, 99)
+	for color_state: String in ["font_color", "font_hover_color", "font_pressed_color",
+			"font_hover_pressed_color", "font_disabled_color"]:
+		button.add_theme_color_override(color_state, Color.TRANSPARENT)
+	button.custom_minimum_size = Vector2(154, 122)
 	button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	button.toggle_mode = true
 	button.button_group = group
-	button.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
-	for style_name: String in ["normal", "hover", "pressed", "hover_pressed"]:
-		var fill := Color.TRANSPARENT
-		var border := Color.TRANSPARENT
+	var heat_check := offer.play.is_heat_check
+	for style_name: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var fill := PlaybookTheme.PAPER
+		var border := PlaybookTheme.INK
 		if style_name in ["pressed", "hover_pressed"]:
-			fill = Color(PlaybookTheme.PAPER_TILE_SHADE, 0.55)
+			fill = PlaybookTheme.PAPER_TILE_SHADE
 		elif style_name == "hover":
-			fill = Color(PlaybookTheme.PAPER_TILE_HIGHLIGHT, 0.72)
-		var tile_style := _box(fill, border, PlaybookTheme.OUTLINE_MEDIUM, PlaybookTheme.CORNER_TILE)
-		tile_style.content_margin_top = 68
-		tile_style.content_margin_bottom = 4
+			fill = PlaybookTheme.PAPER_TILE_HIGHLIGHT
+		if heat_check:
+			fill = PlaybookTheme.PAPER_TILE_SHADE
+		var tile_style := _box(fill, border, PlaybookTheme.OUTLINE_THICK, PlaybookTheme.CORNER_CARD)
+		tile_style.shadow_color = PlaybookTheme.SHADOW
+		tile_style.shadow_size = 5
+		tile_style.shadow_offset = Vector2(2, 3)
+		if heat_check:
+			tile_style.shadow_color = PlaybookTheme.HEAT
+			tile_style.shadow_size = 9
+			tile_style.shadow_offset = Vector2.ZERO
+		if _offer_has_live_chain_bonus(offer):
+			tile_style.shadow_color = Color(PlaybookTheme.ACCENT, 0.55)
+			tile_style.shadow_size = 8
 		button.add_theme_stylebox_override(style_name, tile_style)
+	var face := VBoxContainer.new()
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	face.add_theme_constant_override("separation", 2)
+	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	face.offset_left = 8
+	face.offset_right = -8
+	face.offset_top = 6
+	face.offset_bottom = -6
+	button.add_child(face)
 	var diagram := Diagram.new()
 	diagram.play_id = offer.play.id
 	diagram.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	button.add_child(diagram)
-	diagram.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	diagram.offset_left = 10
-	diagram.offset_right = -10
-	diagram.offset_top = 2
-	diagram.offset_bottom = 68
+	diagram.custom_minimum_size = Vector2(0, 34)
+	face.add_child(diagram)
+	var title := Label.new()
+	title.text = offer.play.display_name
+	title.name = "Title"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.add_theme_color_override("font_color", PlaybookTheme.INK)
+	title.add_theme_font_size_override("font_size", PlaybookTheme.FONT_LABEL)
+	face.add_child(title)
+	var body := Label.new()
+	body.text = offer.description
+	body.name = "Body"
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_color_override("font_color", PlaybookTheme.INK)
+	body.add_theme_font_size_override("font_size", PlaybookTheme.FONT_SMALL)
+	face.add_child(body)
+	var cost := Label.new()
+	cost.text = "%d Call%s" % [offer.cost, "" if offer.cost == 1 else "s"]
+	cost.name = "Cost"
+	cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cost.add_theme_color_override("font_color", PlaybookTheme.INK)
+	cost.add_theme_font_size_override("font_size", PlaybookTheme.FONT_LABEL)
+	face.add_child(cost)
+	var chain := Label.new()
+	chain.text = "Chain bonus active"
+	chain.name = "Chain"
+	chain.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	chain.add_theme_color_override("font_color", PlaybookTheme.INK)
+	chain.add_theme_font_size_override("font_size", PlaybookTheme.FONT_SMALL)
+	chain.visible = _offer_has_live_chain_bonus(offer)
+	face.add_child(chain)
+	_refresh_tile_offer(button, offer)
 	return button
+
+
+func _animate_discard(old_tiles: Array[Button]) -> void:
+	for old_tile: Button in old_tiles:
+		var ghost := old_tile.duplicate() as Button
+		ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ghost.button_group = null
+		ghost.toggle_mode = false
+		ghost.disabled = true
+		ghost.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+		ghost.position = old_tile.global_position - global_position
+		ghost.size = old_tile.size
+		ghost.modulate = Color.WHITE
+		ghost.z_index = 2
+		add_child(ghost)
+		var exit := create_tween()
+		exit.tween_property(ghost, "modulate:a", 0.0, PlaybookTheme.SLIDE_DURATION)
+		exit.tween_callback(ghost.queue_free)
+
+
+func _offers_signature(offers: Array[GameState.CallOffer], selection: int, hand: Array[Play]) -> String:
+	var parts := PackedStringArray([str(selection), str(hand.size())])
+	for play in hand:
+		parts.append("hand:%s" % (String(play.id) if play != null else "empty"))
+	for offer: GameState.CallOffer in offers:
+		parts.append("%s|%s|%d|%s|%d|%s|%s|%s|%s|%s" % [
+			offer.hand_index, String(offer.play.id), offer.cost, offer.description,
+			offer.make_percentage, String(offer.special_variant), offer.chain_make_bonus_applied,
+		offer._owner_id, offer._revision, _offer_role_identity(offer),
+		])
+	return "\n".join(parts)
+
+
+func _offer_role_identity(offer: GameState.CallOffer) -> String:
+	var identities := PackedStringArray()
+	for slot in _role_slots(offer):
+		var player: Player = slot["player"]
+		identities.append("%s:%s" % [slot["role"], player.get_instance_id() if player != null else 0])
+	return ",".join(identities)
+
+
+func _offer_has_live_chain_bonus(offer: GameState.CallOffer) -> bool:
+	return offer != null and offer.chain_make_bonus_applied
 
 
 func _select_group(index: int) -> void:
@@ -305,6 +416,8 @@ func _select_offer(offer: GameState.CallOffer) -> void:
 	if offer == null:
 		return
 	_offer = offer
+	if _selected_group >= 0 and _selected_group < _buttons.size():
+		_refresh_tile_offer(_buttons[_selected_group], offer)
 	var audible := _offer.play.special_effect == &"audible"
 	_audible_discard.visible = audible and _audible_discard.item_count > 0
 	_submit.text = "Use Audible" if audible else "Call Play"
@@ -320,6 +433,53 @@ func _select_offer(offer: GameState.CallOffer) -> void:
 		_cost.text += "  ·  +1 next possession"
 	_rebuild_role_rows()
 	_rebuild_variant_picker()
+
+
+func _refresh_tile_offer(button: Button, offer: GameState.CallOffer) -> void:
+	var face := button.get_child(0) as VBoxContainer
+	face.get_node("Title").text = offer.play.display_name
+	face.get_node("Body").text = offer.description
+	face.get_node("Cost").text = "%d Call%s" % [offer.cost, "" if offer.cost == 1 else "s"]
+	var chain_active := _offer_has_live_chain_bonus(offer)
+	face.get_node("Chain").visible = chain_active
+	for style_name: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var tile_style := button.get_theme_stylebox(style_name).duplicate() as StyleBoxFlat
+		tile_style.shadow_color = PlaybookTheme.SHADOW
+		tile_style.shadow_size = 5
+		tile_style.shadow_offset = Vector2(2, 3)
+		if offer.play.is_heat_check:
+			tile_style.shadow_color = PlaybookTheme.HEAT
+			tile_style.shadow_size = 9
+			tile_style.shadow_offset = Vector2.ZERO
+		button.add_theme_stylebox_override(style_name, tile_style)
+	var old_edge := button.get_node_or_null("ChainEdge")
+	if chain_active and old_edge != null:
+		return
+	if old_edge != null:
+		button.remove_child(old_edge)
+		old_edge.queue_free()
+	if chain_active:
+		var chain_edge := Panel.new()
+		chain_edge.name = "ChainEdge"
+		chain_edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chain_edge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		chain_edge.offset_left = 4
+		chain_edge.offset_right = -4
+		chain_edge.offset_top = 4
+		chain_edge.offset_bottom = -4
+		var edge_style := _box(Color.TRANSPARENT, PlaybookTheme.ACCENT,
+			PlaybookTheme.OUTLINE_MEDIUM, PlaybookTheme.CORNER_CARD)
+		edge_style.shadow_color = Color(PlaybookTheme.ACCENT, 0.55)
+		edge_style.shadow_size = 8
+		edge_style.shadow_offset = Vector2.ZERO
+		chain_edge.add_theme_stylebox_override("panel", edge_style)
+		var animate_chain := button.is_inside_tree()
+		if animate_chain:
+			chain_edge.modulate.a = 0.0
+		button.add_child(chain_edge)
+		if animate_chain:
+			var glow := create_tween()
+			glow.tween_property(chain_edge, "modulate:a", 1.0, PlaybookTheme.CHAIN_GLOW_DURATION)
 
 
 func _role_picker_for(role: String) -> OptionButton:

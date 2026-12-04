@@ -106,6 +106,7 @@ class CallOffer extends RefCounted:
 	var role_labels: PackedStringArray = []
 	var cost: int
 	var make_percentage: int = -1
+	var chain_make_bonus_applied := false
 	var special_variant: StringName = &""
 	var _owner_id: int
 	var _revision: int
@@ -650,6 +651,7 @@ func _append_offer(
 	offer.participant = participant
 	offer.partner = partner
 	offer.preview = context
+	offer.chain_make_bonus_applied = context.chain_make_bonus_applied
 	offer.description = context.play.description
 	offer.special_variant = context.special_variant
 	if offer.description.is_empty():
@@ -799,6 +801,7 @@ func _preview_play(
 		return context
 	if previous_play_has_tag(play.previous_play_tag):
 		context.make_chance += play.chain_make_bonus
+		context.chain_make_bonus_applied = play.chain_make_bonus > 0.0
 	if shooter_condition != null:
 		context.make_chance -= (
 			shooter_condition.exhaustion * shooter_condition.exhaustion_make_penalty
