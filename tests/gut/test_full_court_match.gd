@@ -928,6 +928,9 @@ func test_hand_tiles_show_diagram_title_cost_and_live_chain_state() -> void:
 		"Squarer corners than the cards.")
 	var cost := tile.get_node("Cost") as Label
 	assert_eq(cost.text, "1")
+	assert_eq(cost.get_theme_color("font_outline_color"), PlaybookTheme.PAPER,
+		"A cream glyph outline separates the cost from basketball seams.")
+	assert_gte(cost.get_theme_constant("outline_size"), 2)
 	assert_eq(cost.anchor_left, 1.0, "The cost sits bottom-right, over the background.")
 	assert_eq(cost.anchor_top, 1.0)
 	assert_eq(tile.get_child_count(), 6, "Diagram + Title + ball + cost + pips + chain edge.")

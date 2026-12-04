@@ -290,6 +290,8 @@ func _make_tile(offer: GameState.CallOffer, group: ButtonGroup) -> Button:
 	cost.offset_top = -34
 	cost.offset_bottom = -4
 	cost.add_theme_color_override("font_color", PlaybookTheme.INK)
+	cost.add_theme_color_override("font_outline_color", PlaybookTheme.PAPER)
+	cost.add_theme_constant_override("outline_size", 3)
 	cost.add_theme_font_size_override("font_size", PlaybookTheme.FONT_LABEL)
 	button.add_child(cost)
 	var pips := MakeChancePips.new()
