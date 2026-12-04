@@ -161,6 +161,12 @@ var possession_context: PossessionContext:
 var play_calls: int:
 	get:
 		return _play_calls
+## Calls the active side started this possession with (base 3 plus any
+## pending bonus, e.g. +1 next possession). The play-call indicator shows
+## play_calls / play_calls_total.
+var play_calls_total: int:
+	get:
+		return _play_calls_total
 var possessions_per_side: int:
 	get:
 		return _quarter_count * possessions_per_side_per_quarter + _overtime_count * OVERTIME_POSSESSIONS_PER_SIDE
@@ -222,6 +228,7 @@ var _hand: Array[Play] = []
 var _active_side := Side.PLAYER
 var _possession := PossessionContext.new()
 var _play_calls: int = 0
+var _play_calls_total: int = 0
 var _extra_call_pending: Array[int] = [0, 0]
 var _is_final: bool = false
 var _draw_piles: Array[Array] = []
@@ -2527,6 +2534,7 @@ func _finish_possession(
 	_called_play_ids.clear()
 	_possession_participants.clear()
 	_play_calls = 0
+	_play_calls_total = 0
 	_possession._clear()
 	var previous_quarter := quarter
 	for player: Player in roster:
@@ -2683,6 +2691,7 @@ func _start_possession(handler: Player = null, in_transition: bool = false) -> v
 		in_transition, lineup_slots,
 	)
 	_play_calls = CALLS_PER_POSSESSION + _extra_call_pending[_active_side]
+	_play_calls_total = _play_calls
 	_extra_call_pending[_active_side] = 0
 	var draw_pile: Array = _draw_piles[_active_side]
 	var discard_pile: Array = _discard_piles[_active_side]

@@ -17,7 +17,6 @@ const OPEN_BOTTOM_GAP := 14.0
 @onready var _scroll: ScrollContainer = %PlayScroll
 @onready var _tiles: HBoxContainer = %PlayTiles
 @onready var _detail: Label = %PlayDetail
-@onready var _cost: Label = %CallCost
 @onready var _meter_row: HBoxContainer = %MakeChanceRow
 @onready var _meter: ProgressBar = %MakeChanceMeter
 @onready var _role_rows: VBoxContainer = %RoleRows
@@ -38,10 +37,46 @@ var _clip_hovered := false
 var _role_row_controls: Array[OptionButton] = []
 var _role_row_names: Array[String] = []
 var _present_signature := ""
+## The hover hint bubble lives on the clipboard root (not on the tile: the
+## scroll container would clip anything above the tile). One bubble, reused:
+## cream, ink outline, squarer corners, anchored above the hovered card.
+const HINT_WIDTH := 154.0
+const HINT_GAP := 6.0
+const HINT_PAD_X := 8.0
+const HINT_PAD_Y := 6.0
+var _hint_bubble: PanelContainer
+var _hint_label: Label
+var _hint_button: Button
+var _tile_offers := {}
 
 
 func _ready() -> void:
 	theme = _make_theme()
+	_hint_bubble = PanelContainer.new()
+	_hint_bubble.name = "HintBubble"
+	_hint_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint_bubble.visible = false
+	var hint_style := _box(PlaybookTheme.PAPER, PlaybookTheme.INK,
+		PlaybookTheme.OUTLINE_THICK, PlaybookTheme.CORNER_TILE)
+	hint_style.shadow_color = PlaybookTheme.SHADOW
+	hint_style.shadow_size = 4
+	hint_style.shadow_offset = Vector2(2, 2)
+	hint_style.content_margin_left = HINT_PAD_X
+	hint_style.content_margin_right = HINT_PAD_X
+	hint_style.content_margin_top = HINT_PAD_Y
+	hint_style.content_margin_bottom = HINT_PAD_Y
+	_hint_bubble.add_theme_stylebox_override("panel", hint_style)
+	_hint_label = Label.new()
+	_hint_label.name = "HintText"
+	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint_label.add_theme_color_override("font_color", PlaybookTheme.INK)
+	_hint_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_LABEL)
+	_hint_bubble.add_child(_hint_label)
+	add_child(_hint_bubble)
+	# The tile row's horizontal scrollbar is thin and ink, not the old
+	# thick ember bar.
+	_scroll.get_h_scroll_bar().custom_minimum_size = Vector2(0, 8)
 	_tab.mouse_entered.connect(_on_tab_hovered)
 	_tab.mouse_exited.connect(_clear_clip_hover)
 	_tab.pressed.connect(_toggle_open)
@@ -122,6 +157,8 @@ func present(
 		child.queue_free()
 	_groups.clear()
 	_buttons.clear()
+	_tile_offers.clear()
+	_hide_hint()
 	_offer = null
 	_selected_group = -1
 	var group_indices: Dictionary[String, int] = {}
@@ -147,7 +184,6 @@ func present(
 	_scroll.visible = not _groups.is_empty()
 	if _groups.is_empty():
 		_detail.text = "No legal calls"
-		_cost.text = ""
 		_meter_row.hide()
 		_offer = null
 		_rebuild_role_rows()
@@ -173,7 +209,6 @@ func set_hard_foul_option(available: bool, armed: bool) -> void:
 
 func _make_tile(offer: GameState.CallOffer, group: ButtonGroup) -> Button:
 	var button := Button.new()
-	button.text = offer.play.display_name
 	for color_state: String in ["font_color", "font_hover_color", "font_pressed_color",
 			"font_hover_pressed_color", "font_disabled_color"]:
 		button.add_theme_color_override(color_state, Color.TRANSPARENT)
@@ -181,6 +216,12 @@ func _make_tile(offer: GameState.CallOffer, group: ButtonGroup) -> Button:
 	button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	button.toggle_mode = true
 	button.button_group = group
+	# The description lives in the hint bubble above the card, not in a
+	# Godot default tooltip: the bubble is square-ish, cream, and anchored
+	# on the card itself instead of following the mouse.
+	_tile_offers[button] = offer
+	button.mouse_entered.connect(_show_hint.bind(button))
+	button.mouse_exited.connect(_hide_hint)
 	var heat_check := offer.play.is_heat_check
 	for style_name: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		var fill := PlaybookTheme.PAPER
@@ -203,54 +244,43 @@ func _make_tile(offer: GameState.CallOffer, group: ButtonGroup) -> Button:
 			tile_style.shadow_color = Color(PlaybookTheme.ACCENT, 0.55)
 			tile_style.shadow_size = 8
 		button.add_theme_stylebox_override(style_name, tile_style)
-	var face := VBoxContainer.new()
-	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	face.add_theme_constant_override("separation", 2)
-	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	face.offset_left = 8
-	face.offset_right = -8
-	face.offset_top = 6
-	face.offset_bottom = -6
-	button.add_child(face)
+	# The diagram IS the card face: it fills the whole tile, with the name
+	# across the top and the cost number at the bottom-right over it. The
+	# chain glow (Q7 ember edge) and Heat Check fire glow (Q8) still read
+	# through the stylebox shadow, as before.
 	var diagram := Diagram.new()
+	diagram.name = "Diagram"
 	diagram.play_id = offer.play.id
 	diagram.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	diagram.custom_minimum_size = Vector2(0, 34)
-	face.add_child(diagram)
+	diagram.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	button.add_child(diagram)
 	var title := Label.new()
 	title.text = offer.play.display_name
 	title.name = "Title"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	title.offset_left = 6
+	title.offset_right = -6
+	title.offset_top = 4
+	title.offset_bottom = 40
 	title.add_theme_color_override("font_color", PlaybookTheme.INK)
 	title.add_theme_font_size_override("font_size", PlaybookTheme.FONT_LABEL)
-	face.add_child(title)
-	var body := Label.new()
-	body.text = offer.description
-	body.name = "Body"
-	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_color_override("font_color", PlaybookTheme.INK)
-	body.add_theme_font_size_override("font_size", PlaybookTheme.FONT_SMALL)
-	face.add_child(body)
+	button.add_child(title)
 	var cost := Label.new()
-	cost.text = "%d Call%s" % [offer.cost, "" if offer.cost == 1 else "s"]
+	cost.text = str(offer.cost)
 	cost.name = "Cost"
-	cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cost.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	cost.offset_left = -44
+	cost.offset_right = -8
+	cost.offset_top = -28
+	cost.offset_bottom = -6
 	cost.add_theme_color_override("font_color", PlaybookTheme.INK)
 	cost.add_theme_font_size_override("font_size", PlaybookTheme.FONT_LABEL)
-	face.add_child(cost)
-	var chain := Label.new()
-	chain.text = "Chain bonus active"
-	chain.name = "Chain"
-	chain.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	chain.add_theme_color_override("font_color", PlaybookTheme.INK)
-	chain.add_theme_font_size_override("font_size", PlaybookTheme.FONT_SMALL)
-	chain.visible = _offer_has_live_chain_bonus(offer)
-	face.add_child(chain)
+	button.add_child(cost)
 	_refresh_tile_offer(button, offer)
 	return button
 
@@ -424,24 +454,25 @@ func _select_offer(offer: GameState.CallOffer) -> void:
 	_submit.disabled = not _active or (audible and _audible_discard.item_count == 0)
 	_detail.text = _offer.description
 	_detail.tooltip_text = _trait_play_details(_offer)
-	_cost.text = "%d Play Call%s" % [_offer.cost, "" if _offer.cost == 1 else "s"]
+	# The cost lives on the card face now; only the next-possession grant
+	# stays in the detail line.
+	if _offer.play.grants_next_possession_call:
+		_detail.text += "  ·  +1 next possession"
 	# The make chance reads as a meter, not a number: the bar fills to the
 	# real percentage but never prints it. Setups with no shot hide it.
 	_meter_row.visible = _offer.make_percentage >= 0
 	_meter.value = clampf(_offer.make_percentage, 0.0, 100.0)
-	if _offer.play.grants_next_possession_call:
-		_cost.text += "  ·  +1 next possession"
 	_rebuild_role_rows()
 	_rebuild_variant_picker()
 
 
 func _refresh_tile_offer(button: Button, offer: GameState.CallOffer) -> void:
-	var face := button.get_child(0) as VBoxContainer
-	face.get_node("Title").text = offer.play.display_name
-	face.get_node("Body").text = offer.description
-	face.get_node("Cost").text = "%d Call%s" % [offer.cost, "" if offer.cost == 1 else "s"]
+	(button.get_node("Title") as Label).text = offer.play.display_name
+	(button.get_node("Cost") as Label).text = str(offer.cost)
+	_tile_offers[button] = offer
+	if _hint_button == button and _hint_bubble.visible:
+		_show_hint(button)
 	var chain_active := _offer_has_live_chain_bonus(offer)
-	face.get_node("Chain").visible = chain_active
 	for style_name: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		var tile_style := button.get_theme_stylebox(style_name).duplicate() as StyleBoxFlat
 		tile_style.shadow_color = PlaybookTheme.SHADOW
@@ -480,6 +511,37 @@ func _refresh_tile_offer(button: Button, offer: GameState.CallOffer) -> void:
 		if animate_chain:
 			var glow := create_tween()
 			glow.tween_property(chain_edge, "modulate:a", 1.0, PlaybookTheme.CHAIN_GLOW_DURATION)
+
+
+## Show the hint bubble above the hovered card: same width as the tile,
+## centered on it, its height measured from the wrapped description so it
+## hugs the text. The bubble is a child of the clipboard root, so the scroll
+## container cannot clip it.
+func _show_hint(button: Button) -> void:
+	var offer: GameState.CallOffer = _tile_offers.get(button)
+	if offer == null or not _open:
+		return
+	_hint_button = button
+	_hint_label.text = offer.description
+	# Measure the wrapped height from the label itself: pin its width to
+	# the bubble's inner width and read its minimum height — that already
+	# includes inter-line spacing, which get_line_height() leaves out.
+	_hint_label.size = Vector2(HINT_WIDTH - HINT_PAD_X * 2.0, 0)
+	var height := _hint_label.get_minimum_size().y + HINT_PAD_Y * 2.0
+	_hint_bubble.custom_minimum_size = Vector2(HINT_WIDTH, height)
+	_hint_bubble.size = Vector2(HINT_WIDTH, height)
+	var tile_rect := button.get_global_rect()
+	var origin := get_global_rect().position
+	_hint_bubble.position = Vector2(
+		tile_rect.position.x - origin.x + (tile_rect.size.x - HINT_WIDTH) * 0.5,
+		tile_rect.position.y - origin.y - height - HINT_GAP)
+	_hint_bubble.visible = true
+
+
+func _hide_hint() -> void:
+	_hint_button = null
+	if _hint_bubble != null:
+		_hint_bubble.visible = false
 
 
 func _role_picker_for(role: String) -> OptionButton:
@@ -654,6 +716,7 @@ func _toggle_open() -> void:
 
 func _set_open(open: bool, animate := true) -> void:
 	_open = open
+	_hide_hint()
 	_tab.text = "Close playbook" if open else "Open playbook"
 	if open:
 		_sheet.show()
@@ -797,11 +860,11 @@ func _make_theme() -> Theme:
 	result.set_color("font_color", "PopupMenu", PlaybookTheme.INK)
 	result.set_color("font_hover_color", "PopupMenu", PlaybookTheme.INK)
 	result.set_stylebox("scroll", "HScrollBar", _box(PlaybookTheme.PAPER_SCROLL, PlaybookTheme.PAPER_SCROLL_EDGE, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_SMALL))
-	result.set_stylebox("grabber", "HScrollBar", _box(PlaybookTheme.ACCENT, PlaybookTheme.DANGER, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_SMALL))
-	result.set_stylebox("grabber_highlight", "HScrollBar", _box(PlaybookTheme.ACCENT.lightened(0.15), PlaybookTheme.DANGER, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_SMALL))
+	# Thin ink grabber, not the old thick ember bar: no orange, no amber.
+	result.set_stylebox("grabber", "HScrollBar", _box(PlaybookTheme.INK, PlaybookTheme.INK, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_SMALL))
+	result.set_stylebox("grabber_highlight", "HScrollBar", _box(PlaybookTheme.ARENA_HOVER, PlaybookTheme.INK, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_SMALL))
 	result.set_stylebox("background", "ProgressBar", _box(PlaybookTheme.PAPER_TILE_DEEP, PlaybookTheme.PAPER_BORDER, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_TILE))
 	result.set_stylebox("fill", "ProgressBar", _box(PlaybookTheme.ACCENT, PlaybookTheme.ACCENT_DARK, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_TILE))
-	_cost.add_theme_color_override("font_color", PlaybookTheme.INK)
 	return result
 
 
