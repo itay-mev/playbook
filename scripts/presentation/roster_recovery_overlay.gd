@@ -120,11 +120,13 @@ func _make_bench_button() -> void:
 	_bench_button.add_child(glyph)
 
 
+## One card language (#159): the bottom-left Roster button is a secondary
+## button — dark fill, thick ink border like every other button.
 func _button_box(fill: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = fill
-	box.border_color = PlaybookTheme.PANEL_EDGE
-	box.set_border_width_all(PlaybookTheme.OUTLINE_MEDIUM)
+	box.border_color = PlaybookTheme.INK
+	box.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
 	box.set_corner_radius_all(PlaybookTheme.CORNER_MEDIUM)
 	box.content_margin_top = 30
 	box.content_margin_bottom = 4

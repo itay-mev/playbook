@@ -156,7 +156,12 @@ func test_tied_full_match_opens_quarter_break_before_overtime_and_shows_ot_label
 	assert_true(game.is_overtime)
 	assert_eq(game.period_label, "OT1")
 	assert_true(panel.is_open)
-	assert_eq(possession_label.text, "OT1  ·  Home ball  ·  1/3")
+	# Broadcast bug (#159, Q6): quarter as a label, possessions as pips.
+	assert_eq(possession_label.text, "OT1")
+	var pips: PossessionPips = match_scene.get_node("%PossessionPips")
+	assert_eq(pips.total, 3)
+	assert_eq(pips.remaining, 3)
+	assert_eq(match_scene.get_node("%BallLabel").text, "HOME BALL")
 	assert_eq(timeout_button.text, "Timeout (1 left)")
 
 	# Take the lead, continue out of the OT break, and finish OT1.
