@@ -1,7 +1,11 @@
 extends Control
 
+const PauseOverlayScene := preload("res://scenes/pause_overlay.tscn")
+
 signal encounter_selected(round_index: int)
 signal back_requested
+
+const RosterPanelScript := preload("res://scripts/presentation/roster_panel.gd")
 
 # Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
 # Match cards are two lines at 17px Wallpoet (~41px minimum height), so the
@@ -11,17 +15,20 @@ signal back_requested
 const CARD_HEIGHT := 44.0
 
 var run: CampaignRun
+var preferences: CoachPreferences
 var _round_columns: Array[VBoxContainer] = []
 var _round_areas: Array[Control] = []
 var _round_buttons: Array[Array] = []
 var _status: Label
 var _title: Label
+var _roster_button: Button
+var _roster_panel: RosterPanel
 var _continue: Button
 var _back: Button
-var _roster_button: Button
 var _scout: PanelContainer
 var _scout_label: Label
-var _roster_view: BracketRosterView
+var _pause_button: Button
+var _pause: PauseOverlay
 var _layout_queued := false
 
 
@@ -29,6 +36,7 @@ func _ready() -> void:
 	PlaybookTheme.apply_default_font()
 	anchors_preset = Control.PRESET_FULL_RECT
 	_build()
+	_setup_pause()
 	_refresh()
 	resized.connect(_queue_layout)
 	call_deferred("_layout_bracket")
@@ -53,6 +61,11 @@ func _build() -> void:
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.add_theme_font_size_override("font_size", 30)
 	top.add_child(_title)
+	_pause_button = Button.new()
+	_pause_button.name = "PauseButton"
+	_pause_button.text = "Pause"
+	_pause_button.pressed.connect(open_pause)
+	top.add_child(_pause_button)
 	var rounds := HBoxContainer.new()
 	rounds.name = "BracketRounds"
 	rounds.add_theme_constant_override("separation", 10)
@@ -127,18 +140,50 @@ func _build() -> void:
 	_style_card_button(_roster_button)
 	bottom.add_child(_roster_button)
 	_continue = Button.new()
+	_continue.name = "ContinueToMatch"
 	_continue.text = "Continue"
 	_continue.pressed.connect(_continue_match)
 	_style_accent_button(_continue)
 	bottom.add_child(_continue)
 	_back = Button.new()
+	_back.name = "ExitToLobby"
 	_back.text = "Exit to Lobby"
 	_back.pressed.connect(func() -> void: back_requested.emit())
 	_style_card_button(_back)
 	bottom.add_child(_back)
-	_roster_view = BracketRosterView.new()
-	_roster_view.name = "BracketRosterView"
-	add_child(_roster_view)
+	# View-only roster (#161): the panel is a full-rect modal, so it sits
+	# on top of the bracket and dismisses itself with Close, click-off,
+	# or Esc. It reads the run's roster and bench; with no live match,
+	# heat and exhaustion read as 0.
+	_roster_panel = RosterPanelScript.new() as RosterPanel
+	_roster_panel.name = "RosterPanel"
+	add_child(_roster_panel)
+
+
+func _open_roster() -> void:
+	if run == null or _roster_panel.is_open:
+		return
+	_roster_panel.open_roster_view(run.roster, run.bench, "Roster")
+
+
+func _setup_pause() -> void:
+	_pause = PauseOverlayScene.instantiate() as PauseOverlay
+	_pause.name = "Pause"
+	_pause.preferences = preferences
+	_pause.exit_requested.connect(func() -> void: back_requested.emit())
+	add_child(_pause)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("ui_cancel") or _pause.is_open():
+		return
+	get_viewport().set_input_as_handled()
+	open_pause()
+
+
+func open_pause() -> void:
+	if _pause != null:
+		_pause.open_pause()
 
 
 func _refresh() -> void:
@@ -237,12 +282,6 @@ func _update_scout() -> void:
 	_scout_label.text = "NEXT UP · %s · %s · %s · %s" % [opponent,
 		str(identity.record), str(identity.style), str(identity.gimmick)]
 	_scout.show()
-
-
-func _open_roster() -> void:
-	if run == null or _roster_view == null:
-		return
-	_roster_view.open_roster(run.roster, run.bench)
 
 
 func _result_for_round(round_index: int) -> Dictionary:

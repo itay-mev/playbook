@@ -50,19 +50,46 @@ func build_beats(
 		var owner := player_id(event.side, event.ball_handler)
 		match event.kind:
 			EventKind.SPECIAL_SETUP:
-				# The setup opens the special's sequence: the owner comes to
-				# the ball and takes it before the play resolves (#114).
-				# The scenario is the special's own id, so every special
-				# gets a distinct setup beat.
-				var setup := _beat(event, Action.SPECIAL_SETUP,
-					player_id(event.side, event.actor), destinations_for)
-				setup.setup_scenario = event.play.special_effect if event.play != null else &""
-				beats.append(setup)
+				# The Workhorse runs up and receives a pass from the ball
+				# handler instead of coming to the ball and taking it
+				# (#198). Every other special keeps the walk-up setup
+				# beat (#114).
+				var setup_owner := player_id(event.side, event.actor)
+				if event.play != null and event.play.special_effect == &"workhorse" \
+					and not setup_owner.is_empty() and not holder.is_empty() and holder != setup_owner:
+					var pass_beat := _beat(event, Action.PASS, holder, destinations_for)
+					pass_beat.receiver = setup_owner
+					beats.append(pass_beat)
+					beats.append(_beat(event, Action.CATCH, setup_owner, destinations_for))
+					holder = setup_owner
+				else:
+					# The setup opens the special's sequence: the owner comes to
+					# the ball and takes it before the play resolves (#114).
+					# The scenario is the special's own id, so every special
+					# gets a distinct setup beat.
+					var setup := _beat(event, Action.SPECIAL_SETUP, setup_owner, destinations_for)
+					setup.setup_scenario = event.play.special_effect if event.play != null else &""
+					if event.play != null and event.play.special_effect == &"highlight_reel" \
+						and event.special_variant == &"alley_oop":
+						setup.setup_scenario = &"highlight_reel_alley_oop"
+					beats.append(setup)
 			EventKind.SETUP_RESOLVED:
 				_append_setup(beats, event, owner, destinations_for)
 				holder = owner
+			EventKind.PASS:
+				var passer := player_id(event.side, event.passer)
+				var receiver := player_id(event.side, event.receiver)
+				var pass_beat := _beat(event, Action.PASS, passer, destinations_for)
+				pass_beat.receiver = receiver
+				pass_beat.pass_variant = event.special_variant
+				beats.append(pass_beat)
+			EventKind.CATCH:
+				beats.append(_beat(event, Action.CATCH,
+					player_id(event.side, event.receiver), destinations_for))
+				holder = player_id(event.side, event.receiver)
 			EventKind.SHOT_MADE, EventKind.SHOT_MISSED, EventKind.FREE_THROW_MADE, EventKind.FREE_THROW_MISSED:
-				_append_pass(beats, event, destinations_for)
+				if event.special_variant != &"alley_oop":
+					_append_pass(beats, event, destinations_for)
 				var shooter := event.shooter if event.shooter != null else event.actor
 				if event.kind in [EventKind.FREE_THROW_MADE, EventKind.FREE_THROW_MISSED]:
 					beats.append(_beat(event, Action.REFEREE_HANDOFF,
@@ -152,6 +179,7 @@ func _append_pass(
 	if not passer.is_empty() and not receiver.is_empty():
 		var pass_beat := _beat(event, Action.PASS, passer, destinations_for)
 		pass_beat.receiver = receiver
+		pass_beat.pass_variant = event.special_variant
 		beats.append(pass_beat)
 	beats.append(_beat(event, Action.CATCH, receiver, destinations_for))
 

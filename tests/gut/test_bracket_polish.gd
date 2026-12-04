@@ -154,33 +154,28 @@ func test_roster_button_opens_a_read_only_roster_and_it_dismisses() -> void:
 	var roster_button := screen.find_child("RosterButton", true, false) as Button
 	_push_mouse_click(roster_button)
 	await wait_process_frames(1)
-	var view: Control = screen._roster_view
-	assert_true(view.is_open(), "Roster opens from the bracket.")
-	var rows: Control = view.get_node("RosterModal/RosterFrame/RosterRowsScroll/RosterRows")
-	assert_eq(view.row_count(), run.roster.size() + run.bench.size())
-	var first_row: Control = null
-	for child: Node in rows.get_children():
-		if child is PanelContainer:
-			first_row = child
-			break
-	assert_not_null(first_row, "The roster lists the starters first")
-	assert_eq((first_row.get_node("RosterRowBody/RosterName") as Label).text, run.roster[0].display_name)
-	assert_string_contains((first_row.get_node("RosterRowBody/RosterOverall") as Label).text, "OVR")
-	_push_mouse_click(view.get_node("RosterModal/RosterFrame/RosterHeading/RosterClose"))
+	var view: RosterPanel = screen._roster_panel
+	assert_true(view.is_open, "Roster opens from the bracket.")
+	assert_eq(view._active_rows.get_child_count(), run.roster.size())
+	assert_eq(view._bench_rows.get_child_count(), run.bench.size())
+	var first_row: RosterPanel.PlayerBox = view._active_rows.get_child(0)
+	assert_eq(first_row.name_label.text, run.roster[0].display_name)
+	assert_string_contains(first_row.meta_label.text, "OVR")
+	_push_mouse_click(view._continue_button)
 	await wait_process_frames(1)
-	assert_false(view.is_open(), "Close dismisses the roster.")
+	assert_false(view.is_open, "Close dismisses the roster.")
 	_push_mouse_click(roster_button)
 	await wait_process_frames(1)
-	assert_true(view.is_open())
+	assert_true(view.is_open)
 	viewport.push_input(_escape())
 	await wait_process_frames(1)
-	assert_false(view.is_open(), "Escape closes the roster.")
+	assert_false(view.is_open, "Escape closes the roster.")
 	_push_mouse_click(roster_button)
 	await wait_process_frames(1)
-	assert_true(view.is_open())
+	assert_true(view.is_open)
 	_push_click_at(viewport, Vector2(12, 12))
 	await wait_process_frames(1)
-	assert_false(view.is_open(), "Clicking off the roster closes it.")
+	assert_false(view.is_open, "Clicking off the roster closes it.")
 
 
 func test_bracket_cards_use_the_one_card_language() -> void:
