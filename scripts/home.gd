@@ -31,6 +31,7 @@ var _active_content: Node
 
 
 func _ready() -> void:
+	PlaybookTheme.apply_default_font()
 	theme = _make_theme()
 	_settings_status.add_theme_color_override("font_color", PlaybookTheme.ACCENT)
 	var current_size := get_window().size
@@ -176,6 +177,7 @@ func _show_bracket() -> void:
 		return
 	var bracket := CampaignBracketScene.instantiate()
 	bracket.run = campaign
+	bracket.preferences = preferences
 	bracket.encounter_selected.connect(_launch_campaign_match)
 	bracket.back_requested.connect(_show_home.bind(_play))
 	_screen = Screen.CAMPAIGN_BRACKET
@@ -342,6 +344,7 @@ func _draw_court() -> void:
 
 func _make_theme() -> Theme:
 	var menu_theme := Theme.new()
+	menu_theme.default_font = PlaybookTheme.DISPLAY_FONT
 	menu_theme.default_font_size = PlaybookTheme.FONT_HEADING
 	menu_theme.set_color("font_color", "Label", PlaybookTheme.TEXT_ON_DARK)
 	_add_button_theme(menu_theme, "Button", PlaybookTheme.ARENA_PANEL, PlaybookTheme.TEXT_ON_DARK, PlaybookTheme.ARENA_LINE, PlaybookTheme.ARENA_HOVER)

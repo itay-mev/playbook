@@ -28,13 +28,27 @@ var _playback_locked := false
 
 
 func _ready() -> void:
+	PlaybookTheme.apply_default_font()
 	if _end_possession != null:
 		_end_possession.pressed.connect(_on_end_possession)
 	_restart.pressed.connect(_on_restart)
 	_court.beat_started.connect(_on_beat_started)
 	_court.shot_landed.connect(_on_shot_landed)
 	_court.sequence_completed.connect(_on_sequence_completed)
+	_apply_scoreboard_fonts()
 	_start_game()
+
+
+## Scoreboard lines use the Wallpoet face (#190); everything else gets VT323
+## from the project default font. The legend/coach labels exist only in the
+## full-court scene, so look them up defensively for the legacy scene.
+func _apply_scoreboard_fonts() -> void:
+	PlaybookTheme.apply_scoreboard_font(_score)
+	PlaybookTheme.apply_scoreboard_font(_possession)
+	for unique_name in ["HomeLegend", "AwayLegend", "CoachInfo"]:
+		var label := get_node_or_null("%" + unique_name) as Label
+		if label != null:
+			PlaybookTheme.apply_scoreboard_font(label)
 
 
 func _refresh(_selection: int = 0) -> void:
