@@ -91,6 +91,7 @@ func reset_formation(handler: CourtPlayer = null) -> void:
 		player.position = destinations[player]
 		player.presentation_height = 0.0
 		player.dunk_pose = &""
+		player.dunk_progress = 0.0
 	ball.attach_to(_formation_handler)
 
 
@@ -491,7 +492,8 @@ func _append_shot(
 		elif finish_style == &"two_hand":
 			_append_signature_dunk(beat, shooter, defender, &"two_hand")
 		elif finish_style == &"standard":
-			_append_signature_dunk(beat, shooter, defender, &"standard")
+			var style := &"windmill" if play != null and play.id == &"fast_break" else &"standard"
+			_append_signature_dunk(beat, shooter, defender, style)
 		else:
 			_append_standard_shot_flight(beat, preparation)
 	else:
@@ -523,22 +525,36 @@ func _append_standard_shot_flight(beat: Timeline.Beat, preparation: float) -> vo
 func _append_signature_dunk(
 	beat: Timeline.Beat, shooter: CourtPlayer, defender: CourtPlayer, style: StringName,
 ) -> void:
-	var jump_height := 8.0 if style == &"two_hand" else 6.0
-	var hang := 0.20 if style == &"two_hand" else 0.04
+	var pose: StringName = &"tomahawk" if style == &"poster" else style
+	if pose == &"bully":
+		pose = &"standard"
+	var sweep := pose in [&"tomahawk", &"windmill"]
+	var rise := 0.32 if pose == &"windmill" else 0.24 if sweep else 0.12
+	var jump_height := 9.0 if sweep else 8.0 if pose == &"two_hand" else 6.0
+	var hang := 0.20 if pose == &"two_hand" else 0.13 if sweep else 0.04
+	var landing := 0.24 if sweep else 0.20
 	if style == &"poster" and defender != null:
 		_sequence_tween.tween_callback(_capture_finish_contact.bind(shooter, defender, &"poster"))
 		_sequence_tween.tween_method(_advance_finish_contact.bind(shooter, defender, &"poster"),
 			0.0, 1.0, 0.16)
 	_sequence_tween.tween_callback(ball.begin_flight.bind(self))
-	_sequence_tween.tween_callback(_set_dunk_pose.bind(
-		shooter, &"two_hand" if style == &"two_hand" else &"standard"))
-	_sequence_tween.tween_method(ball.advance_dunk.bind(
-		to_global(_at_attack_end(HOOP)), CourtBall.RIM_HEIGHT), 0.0, 1.0, 0.12)
-	_sequence_tween.parallel().tween_property(shooter, "presentation_height", jump_height, 0.12)
+	_sequence_tween.tween_callback(_set_dunk_pose.bind(shooter, pose))
+	var rim := to_global(_at_attack_end(HOOP))
+	if sweep:
+		var sweep_direction := global_transform.basis_xform(Vector2.DOWN).normalized() * attack_direction
+		_sequence_tween.tween_method(ball.advance_signature_dunk.bind(
+			rim, CourtBall.RIM_HEIGHT, pose, sweep_direction), 0.0, 1.0, rise)
+		_sequence_tween.parallel().tween_property(shooter, "dunk_progress", 1.0, rise)
+	else:
+		_sequence_tween.tween_method(ball.advance_dunk.bind(
+			rim, CourtBall.RIM_HEIGHT), 0.0, 1.0, rise)
+	var lift := _sequence_tween.parallel().tween_property(shooter, "presentation_height", jump_height, rise)
+	if sweep:
+		lift.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	_sequence_tween.tween_interval(hang)
 	_sequence_tween.tween_callback(shot_landed.emit.bind(beat))
-	_sequence_tween.tween_method(ball.drop_through_rim, 0.0, 1.0, 0.20)
-	_sequence_tween.parallel().tween_property(shooter, "presentation_height", 0.0, 0.20)
+	_sequence_tween.tween_method(ball.drop_through_rim, 0.0, 1.0, landing)
+	_sequence_tween.parallel().tween_property(shooter, "presentation_height", 0.0, landing)
 	_sequence_tween.tween_callback(_set_dunk_pose.bind(shooter, &""))
 	if defender != null and style in [&"poster", &"bully"]:
 		_sequence_tween.parallel().tween_property(defender, "presentation_height", 0.0, 0.24)
@@ -577,6 +593,7 @@ func _advance_finish_contact(
 
 func _set_dunk_pose(shooter: CourtPlayer, pose: StringName) -> void:
 	shooter.dunk_pose = pose
+	shooter.dunk_progress = 0.0
 
 
 func _append_referee_handoff(beat: Timeline.Beat, shooter: CourtPlayer) -> void:
