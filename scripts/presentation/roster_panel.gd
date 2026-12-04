@@ -39,6 +39,7 @@ var is_open: bool = false
 var _roster: TeamRoster
 var _game: GameState
 var _title_label: Label
+var _recovery_summary: Label
 var _active_rows: HFlowContainer
 var _bench_rows: HFlowContainer
 var _status: Label
@@ -73,6 +74,11 @@ func _ready() -> void:
 	content.add_theme_constant_override("separation", 8)
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content_scroll.add_child(content)
+	_recovery_summary = Label.new()
+	_recovery_summary.name = "TimeoutRecovery"
+	_recovery_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_recovery_summary.hide()
+	content.add_child(_recovery_summary)
 	var active_title := Label.new()
 	active_title.text = "On court"
 	content.add_child(active_title)
@@ -117,12 +123,23 @@ func _ready() -> void:
 	_update_action_focus_path()
 
 
-func open_roster(roster: TeamRoster, state: GameState, title: String = "Quarter break · Roster") -> void:
+func open_roster(
+	roster: TeamRoster, state: GameState, title: String = "Quarter break · Roster",
+	show_timeout_recovery: bool = false,
+) -> void:
 	var newly_opened := not is_open
 	_roster = roster
 	_game = state
 	if _title_label != null:
 		_title_label.text = title
+	_recovery_summary.visible = show_timeout_recovery
+	if show_timeout_recovery:
+		var recovered := state.get_last_timeout_recovery()
+		var entries := PackedStringArray()
+		for player: Player in recovered:
+			entries.append("%s (−%d EXH)" % [player.display_name, recovered[player]])
+		_recovery_summary.text = "No players recovered exhaustion." if entries.is_empty() \
+			else "Recovered exhaustion · " + ", ".join(entries)
 	is_open = true
 	visible = true
 	_refresh()

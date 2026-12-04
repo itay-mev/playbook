@@ -139,8 +139,7 @@ func _advance_playback() -> void:
 func _enter_quarter_break() -> void:
 	if team_roster == null or team_roster.substitution_window_open:
 		return
-	# Both active players and reserves recover one exhaustion point per break.
-	game.recover_active_exhaustion()
+	game.recover_active_exhaustion(game.intermission_recovery_amount())
 	team_roster.open_between_quarters()
 	_clipboard.set_active(false)
 	_roster_panel.open_roster(team_roster, game)
@@ -170,7 +169,7 @@ func _on_timeout_pressed() -> void:
 	_timeout_open = true
 	team_roster.open_for_timeout()
 	_clipboard.set_active(false)
-	_roster_panel.open_roster(team_roster, game, "Timeout · Roster")
+	_roster_panel.open_roster(team_roster, game, "Timeout · Roster", true)
 	_feedback.text = "Timeout called. Rest up and make your substitutions."
 	_refresh()
 
@@ -212,7 +211,8 @@ func _on_substitute_requested(starter_index: int, bench_index: int) -> void:
 		return
 	_bind_replay_rosters()
 	_refresh_heat_auras()
-	_roster_panel.open_roster(team_roster, game, "Timeout · Roster" if _timeout_open else "Quarter break · Roster")
+	var title := "Timeout · Roster" if _timeout_open else "Quarter break · Roster"
+	_roster_panel.open_roster(team_roster, game, title, _timeout_open)
 
 
 func _on_quarter_break_continued(_quarter: int) -> void:

@@ -19,7 +19,7 @@ func open_between_quarters() -> void:
 	if game == null or game.is_final or substitution_window_open:
 		return
 	game.set_quarter_break_roster_window(true)
-	game.recover_bench_exhaustion()
+	game.recover_bench_exhaustion(game.intermission_recovery_amount())
 	substitution_window_open = true
 
 

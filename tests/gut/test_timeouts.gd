@@ -21,16 +21,30 @@ func test_timeout_can_be_called_once_per_quarter() -> void:
 	assert_eq(game.timeouts_remaining(), 0)
 
 
-func test_timeout_rests_exhausted_players() -> void:
-	var game := AlphaMatch.start([], 1, false)
-	var starter := game.roster[0]
-	var reserve := game.get_bench_roster()[0]
-	game._player_conditions[starter].exhaustion = 3
-	game._bench_conditions[reserve].exhaustion = 2
+func test_timeout_rolls_80_percent_recovery_independently_for_each_starter() -> void:
+	var saw_mixed_result := false
+	for seed_value: int in range(1, 9):
+		var game := AlphaMatch.start([], seed_value, false)
+		var expected := RandomNumberGenerator.new()
+		expected.state = game._rng.state
+		var reserve := game.get_bench_roster()[0]
+		game._bench_conditions[reserve].exhaustion = 2
+		for starter: Player in game.roster:
+			game._player_conditions[starter].exhaustion = 3
 
-	assert_true(game.call_timeout())
-	assert_eq(game.get_player_exhaustion(starter), 2)
-	assert_eq(game.get_player_exhaustion(reserve), 1)
+		assert_true(game.call_timeout())
+		var recovered := game.get_last_timeout_recovery()
+		var expected_starter_recoveries := 0
+		for starter: Player in game.roster:
+			var restored := int(expected.randf() < 0.8)
+			expected_starter_recoveries += restored
+			assert_eq(game.get_player_exhaustion(starter), 3 - restored)
+			assert_eq(int(recovered.get(starter, 0)), restored)
+		if expected_starter_recoveries > 0 and expected_starter_recoveries < game.roster.size():
+			saw_mixed_result = true
+		assert_eq(game.get_player_exhaustion(reserve), 1)
+		assert_eq(int(recovered.get(reserve, 0)), 1)
+	assert_true(saw_mixed_result)
 
 
 func test_timeout_is_available_again_next_quarter_and_does_not_carry_over() -> void:
@@ -90,10 +104,16 @@ func test_timeout_button_opens_the_panel_and_is_spent_afterwards() -> void:
 	assert_true(button.visible)
 	assert_eq(button.text, "Timeout (1 left)")
 	assert_false(button.disabled)
+	var game: GameState = match_scene.game
+	var reserve := game.get_bench_roster()[0]
+	game._bench_conditions[reserve].exhaustion = 1
 
 	match_scene._on_timeout_pressed()
 	assert_true(match_scene._roster_panel.is_open)
 	assert_eq(match_scene._roster_panel._title_label.text, "Timeout · Roster")
+	var summary: Label = match_scene._roster_panel.find_child("TimeoutRecovery", true, false)
+	assert_true(summary.is_visible_in_tree())
+	assert_eq(summary.text, "Recovered exhaustion · %s (−1 EXH)" % reserve.display_name)
 	assert_true(match_scene.team_roster.substitution_window_open)
 	assert_eq(button.text, "Timeout (0 left)")
 	assert_true(button.disabled)
