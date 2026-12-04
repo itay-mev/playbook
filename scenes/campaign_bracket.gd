@@ -4,7 +4,7 @@ signal encounter_selected(round_index: int)
 signal back_requested
 
 # Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
-const CARD_HEIGHT := 48.0
+const CARD_HEIGHT := 44.0
 
 var run: CampaignRun
 var _round_columns: Array[VBoxContainer] = []
@@ -18,6 +18,7 @@ var _layout_queued := false
 
 
 func _ready() -> void:
+	PlaybookTheme.apply_default_font()
 	anchors_preset = Control.PRESET_FULL_RECT
 	_build()
 	_refresh()
@@ -47,7 +48,7 @@ func _build() -> void:
 	_title = Label.new()
 	_title.text = "TOURNAMENT BRACKET"
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title.add_theme_font_size_override("font_size", 28)
+	_title.add_theme_font_size_override("font_size", 30)
 	top.add_child(_title)
 	var rounds := HBoxContainer.new()
 	rounds.name = "BracketRounds"
@@ -66,7 +67,7 @@ func _build() -> void:
 		var heading := Label.new()
 		heading.text = labels[round_index]
 		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		heading.add_theme_font_size_override("font_size", 13)
+		heading.add_theme_font_size_override("font_size", 15)
 		heading.add_theme_color_override("font_color", PlaybookTheme.ACCENT)
 		column.add_child(heading)
 		var area := Control.new()
@@ -83,7 +84,13 @@ func _build() -> void:
 			var button := Button.new()
 			button.name = "Round%dMatch%d" % [round_index, match_index]
 			button.custom_minimum_size = Vector2(0, CARD_HEIGHT)
-			button.add_theme_font_size_override("font_size", 15)
+			# 17px Wallpoet keeps the two-line score card's minimum height
+			# (~41px) under CARD_HEIGHT, so the 8 round-0 cards fit the
+			# 403px area at 960x540 with room to spare; at 21px the card
+			# minimum was 49px and the cards overlapped by a pixel.
+			button.add_theme_font_size_override("font_size", 17)
+			# Match cards show scores, so they use the scoreboard face (#190).
+			PlaybookTheme.apply_scoreboard_font(button)
 			button.autowrap_mode = TextServer.AUTOWRAP_OFF
 			button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			button.pressed.connect(_select.bind(round_index))

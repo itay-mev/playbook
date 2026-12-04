@@ -65,6 +65,7 @@ var _stats_close_button: Button
 
 
 func _ready() -> void:
+	PlaybookTheme.apply_default_font()
 	anchors_preset = Control.PRESET_FULL_RECT
 	theme = _make_theme()
 	_build_screens()
@@ -91,13 +92,13 @@ func _build_screens() -> void:
 	_campaign_heading = Label.new()
 	_campaign_heading.text = "CAMPAIGN"
 	_campaign_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_campaign_heading.add_theme_font_size_override("font_size", 15)
+	_campaign_heading.add_theme_font_size_override("font_size", 21)
 	_campaign_heading.add_theme_color_override("font_color", PlaybookTheme.ACCENT)
 	root.add_child(_campaign_heading)
 	_screen_title = Label.new()
 	_screen_title.text = "Choose your roster"
 	_screen_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_screen_title.add_theme_font_size_override("font_size", 34)
+	_screen_title.add_theme_font_size_override("font_size", 48)
 	root.add_child(_screen_title)
 	_slot_screen = VBoxContainer.new()
 	_slot_screen.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -118,7 +119,7 @@ func _build_screens() -> void:
 	root.add_child(_draft_screen)
 	_pick_title = Label.new()
 	_pick_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_pick_title.add_theme_font_size_override("font_size", 24)
+	_pick_title.add_theme_font_size_override("font_size", 34)
 	_draft_screen.add_child(_pick_title)
 	_candidate_scroll = ScrollContainer.new()
 	_candidate_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -136,7 +137,7 @@ func _build_screens() -> void:
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		candidates.add_child(card)
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(260, 245)
+		button.custom_minimum_size = Vector2(260, 285)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(_choose.bind(index))
@@ -184,7 +185,7 @@ func _build_stats_popup() -> void:
 	content.add_theme_constant_override("separation", 10)
 	margins.add_child(content)
 	_stats_heading = Label.new()
-	_stats_heading.add_theme_font_size_override("font_size", 24)
+	_stats_heading.add_theme_font_size_override("font_size", 34)
 	_stats_heading.add_theme_color_override("font_color", PlaybookTheme.INK)
 	content.add_child(_stats_heading)
 	_stats_scroll = ScrollContainer.new()
@@ -315,7 +316,7 @@ func _show_coach_pick() -> void:
 	var title := Label.new()
 	title.text = "Choose your coach"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_font_size_override("font_size", 48)
 	_coach_screen.add_child(title)
 	var intro := Label.new()
 	intro.text = "Pick one system-level edge for the whole run."
@@ -339,7 +340,10 @@ func _show_coach_pick() -> void:
 		card.add_child(details)
 		var name_label := Label.new()
 		name_label.text = coach.name
-		name_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_TITLE)
+		# 26px keeps the longest coach name ("The Old-School Grinder")
+		# inside its 260px card at 960x540; 31px (FONT_TITLE) pushed the
+		# card past the viewport's right edge.
+		name_label.add_theme_font_size_override("font_size", 26)
 		name_label.add_theme_color_override("font_color", PlaybookTheme.INK)
 		details.add_child(name_label)
 		var effect_label := Label.new()
@@ -446,10 +450,10 @@ func _build_candidate_card(button: Button) -> void:
 	for side: String in ["left", "right"]:
 		margins.add_theme_constant_override("margin_" + side, 12)
 	for side: String in ["top", "bottom"]:
-		margins.add_theme_constant_override("margin_" + side, 7)
+		margins.add_theme_constant_override("margin_" + side, 5)
 	var content := VBoxContainer.new()
 	content.name = "CardContent"
-	content.add_theme_constant_override("separation", 3)
+	content.add_theme_constant_override("separation", 2)
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margins.add_child(content)
 	var headshot := _Headshot.new()
@@ -472,8 +476,8 @@ func _build_candidate_card(button: Button) -> void:
 	overall_label.name = "Overall"
 	overall_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	identity.add_child(overall_label)
-	player_name_label.add_theme_font_size_override("font_size", 21)
-	overall_label.add_theme_font_size_override("font_size", 17)
+	player_name_label.add_theme_font_size_override("font_size", 24)
+	overall_label.add_theme_font_size_override("font_size", 20)
 	overall_label.add_theme_color_override("font_color", PlaybookTheme.ACCENT)
 	var details_row := HBoxContainer.new()
 	details_row.name = "DetailsRow"
@@ -483,20 +487,25 @@ func _build_candidate_card(button: Button) -> void:
 	var details_label := Label.new()
 	details_label.name = "Details"
 	details_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	details_label.add_theme_font_size_override("font_size", 15)
 	details_label.add_theme_color_override("font_color", PlaybookTheme.INK)
 	details_row.add_child(details_label)
 	var trait_label := Label.new()
 	trait_label.name = "Trait"
 	trait_label.custom_minimum_size.y = 18
 	trait_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	trait_label.add_theme_font_size_override("font_size", 12)
+	# 13px keeps even the longest trait line ("Iron Man · Plays every
+	# minute. Never gets tired. Never gets hot.") to two lines, so the
+	# card content fits its 285px height at 960x540; 17px wrapped it to
+	# three and pushed the skills off the card.
+	trait_label.add_theme_font_size_override("font_size", 13)
 	trait_label.add_theme_color_override("font_color", PlaybookTheme.INK)
 	trait_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(trait_label)
 	var specials_label := Label.new()
 	specials_label.name = "Specials"
 	specials_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	specials_label.add_theme_font_size_override("font_size", 11)
+	specials_label.add_theme_font_size_override("font_size", 15)
 	specials_label.add_theme_color_override("font_color", PlaybookTheme.PAPER_MUTED)
 	specials_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(specials_label)
@@ -523,7 +532,7 @@ func _build_candidate_card(button: Button) -> void:
 		category.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var heading := Label.new()
 		heading.text = str(group[0]).to_upper()
-		heading.add_theme_font_size_override("font_size", 14)
+		heading.add_theme_font_size_override("font_size", 20)
 		heading.add_theme_color_override("font_color", PlaybookTheme.INK)
 		heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		category.add_child(heading)
@@ -537,7 +546,7 @@ func _build_candidate_card(button: Button) -> void:
 		for stat_index: int in group[1]:
 			var stat_label := Label.new()
 			stat_label.name = "Stat_%d" % stat_index
-			stat_label.add_theme_font_size_override("font_size", 13)
+			stat_label.add_theme_font_size_override("font_size", 18)
 			stat_label.add_theme_color_override("font_color", PlaybookTheme.PAPER_MUTED)
 			stat_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			values.add_child(stat_label)
@@ -589,7 +598,7 @@ func _update_candidate_card(button: Button, candidate: Dictionary) -> void:
 			bool(skill_record.get("plus", false)))
 		var skill_label := Label.new()
 		skill_label.text = "%s  %s" % [skill.icon(), skill.display_name()]
-		skill_label.add_theme_font_size_override("font_size", 13)
+		skill_label.add_theme_font_size_override("font_size", 16)
 		skill_label.add_theme_color_override("font_color", PlaybookTheme.INK)
 		skill_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		skill_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -620,6 +629,7 @@ func _show_candidate_stats(index: int) -> void:
 
 func _make_theme() -> Theme:
 	var ui_theme := Theme.new()
+	ui_theme.default_font = PlaybookTheme.DISPLAY_FONT
 	ui_theme.default_font_size = 18
 	ui_theme.set_color("font_color", "Label", PlaybookTheme.PAPER)
 	for type: String in ["Button"]:
