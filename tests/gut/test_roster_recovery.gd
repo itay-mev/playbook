@@ -100,6 +100,27 @@ func test_roster_category_ratings_match_the_six_issue_groups() -> void:
 	assert_eq(RecoveryOverlay.category_rating(player, 5), 73)
 
 
+func test_roster_button_stays_put_when_clipboard_changes_position() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	await wait_process_frames(2)
+	var clipboard: Control = match_scene._clipboard
+	var overlay: RosterRecoveryOverlay = match_scene._roster_recovery
+	var roster_button: Button = overlay.get_node("RosterBenchToggle")
+	var button_bounds := roster_button.get_global_rect()
+	var closed_position := clipboard.position
+	match_scene._clipboard._set_open(true, false)
+	assert_ne(clipboard.position, closed_position, "The clipboard moved.")
+	assert_eq(roster_button.get_global_rect(), button_bounds,
+		"The roster button is stationary in the same frame as the clipboard opens.")
+	match_scene._clipboard.close_drawer()
+	await wait_seconds(0.25)
+	assert_eq(roster_button.get_global_rect(), button_bounds,
+		"The roster button is stationary after the drawer finishes sliding.")
+	match_scene._set_playback_input(true)
+	assert_false(roster_button.visible, "Replay still hides the live roster button.")
+
+
 func test_mouse_toggle_closes_clipboard_when_modal_opens_and_keeps_it_closed() -> void:
 	for viewport_size: Vector2i in [Vector2i(1152, 648), Vector2i(960, 540)]:
 		var viewport := SubViewport.new()
