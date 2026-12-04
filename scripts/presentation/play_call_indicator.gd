@@ -1,13 +1,16 @@
 class_name PlayCallIndicator
 extends Control
-## Bottom-right play-call indicator (issue #187, approved mockups Dec 3).
+## Bottom-right play-call indicator (issue #187, approved mockups Dec 3,
+## themed polish Dec 3 — Itay: the gray-on-gray look was unreadable).
 ##
-## A grayscale basketball that depletes like a pie as Play Calls are used:
-## the removed wedge is (used / total) * 360 degrees, sweeping clockwise
-## from the top, with jagged ripped-paper cut edges and a very dark gray
-## missing piece (#1C1C1C) so it is obvious a piece is gone. N/X text sits
-## over the ball. The slice is computed from the percentage remaining, so it
-## works for any total — including buffs that raise total calls.
+## A basketball in the game's one card language — cream paper fill, thick
+## ink seams and outline, card-style drop shadow — that depletes like a pie
+## as Play Calls are used: the removed wedge is (used / total) * 360 degrees,
+## sweeping clockwise from the top, with jagged ripped-paper cut edges and a
+## very dark gray missing piece (#1C1C1C) so it is obvious a piece is gone.
+## N/X text sits over the ball in ink with a thick paper outline, so it
+## reads over the seams. The slice is computed from the percentage remaining,
+## so it works for any total — including buffs that raise total calls.
 ##
 ## Seams follow the basketball emoji (Twemoji geometry — the flat version of
 ## the same pattern Apple draws in 3D): a STRAIGHT vertical line and a
@@ -18,13 +21,15 @@ extends Control
 ## attempt did both and looked wrong. Geometry ported from
 ## ~/workspace/game-design/mockups/play-indicator-mockups.py (draw_ball).
 
-const BALL_FILL := Color("#c9c9c9")
-const SEAM := Color("#464646")
-const OUTLINE := Color("#2b2b2b")
+## On-theme colors live in PlaybookTheme. Only the missing piece and the
+## torn edge stay literals: the hole is a picture, not a UI surface.
+const BALL_FILL := PlaybookTheme.PAPER
+const SEAM := PlaybookTheme.INK
+const OUTLINE := PlaybookTheme.INK
 const MISSING := Color("#1c1c1c")
 const TORN_EDGE := Color("#2e2e2e")
-const TEXT_COLOR := Color("#1a1a1a")
-const TEXT_OUTLINE := Color("#e8e8e8")
+const TEXT_COLOR := PlaybookTheme.INK
+const TEXT_OUTLINE := PlaybookTheme.PAPER
 ## The removed wedge starts at the top and sweeps clockwise.
 const WEDGE_START_DEGREES := -90.0
 ## Fixed seeds keep the ripped edges identical across redraws.
@@ -32,7 +37,8 @@ const JAG_SEED_A := 7
 const JAG_SEED_B := 8
 const JAG_STEPS := 9
 const SEAM_WIDTH := 4.0
-const OUTLINE_WIDTH := 4.0
+## Thick ink outline, the theme's construction width (cards use the same).
+const OUTLINE_WIDTH := 3.0
 
 var _remaining := 0
 var _total := 1
@@ -41,7 +47,9 @@ var _count: Label
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	custom_minimum_size = Vector2(124, 124)
+	# ~20% smaller than the first pass (124): the old icon crowded the
+	# corner and its N/X still didn't read.
+	custom_minimum_size = Vector2(100, 100)
 	_count = Label.new()
 	_count.name = "Count"
 	_count.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -50,7 +58,8 @@ func _init() -> void:
 	_count.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_count.add_theme_color_override("font_color", TEXT_COLOR)
 	_count.add_theme_color_override("font_outline_color", TEXT_OUTLINE)
-	_count.add_theme_constant_override("outline_size", 2)
+	# Thick paper outline so the count reads over the seams underneath it.
+	_count.add_theme_constant_override("outline_size", 6)
 	_count.add_theme_font_size_override("font_size", 30)
 	add_child(_count)
 	_update_count_text()
@@ -88,6 +97,8 @@ func _draw() -> void:
 	var used := used_fraction(_remaining, _total)
 	var a0 := WEDGE_START_DEGREES
 	var a1 := a0 + used * 360.0
+	# Card-language drop shadow, same offset/size as the hand tiles.
+	draw_circle(center + Vector2(2, 3), radius, PlaybookTheme.SHADOW)
 	draw_circle(center, radius, BALL_FILL)
 	_draw_seams(center, radius)
 	if used > 0.0:

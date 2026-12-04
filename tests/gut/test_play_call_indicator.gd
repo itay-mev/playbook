@@ -41,12 +41,28 @@ func test_set_calls_shows_n_over_x_and_clamps() -> void:
 	assert_eq(indicator.get_node("Count").text, "0/3", "Remaining never goes below zero.")
 
 
-func test_indicator_grayscale_matches_approved_mockups() -> void:
-	assert_eq(PlayCallIndicator.BALL_FILL, Color("#c9c9c9"))
-	assert_eq(PlayCallIndicator.SEAM, Color("#464646"))
-	assert_eq(PlayCallIndicator.OUTLINE, Color("#2b2b2b"))
+func test_indicator_uses_theme_and_keeps_dark_missing_piece() -> void:
+	assert_eq(PlayCallIndicator.BALL_FILL, PlaybookTheme.PAPER,
+		"The ball is the theme's cream paper, not gray.")
+	assert_eq(PlayCallIndicator.SEAM, PlaybookTheme.INK)
+	assert_eq(PlayCallIndicator.OUTLINE, PlaybookTheme.INK)
+	assert_eq(PlayCallIndicator.TEXT_COLOR, PlaybookTheme.INK)
+	assert_eq(PlayCallIndicator.TEXT_OUTLINE, PlaybookTheme.PAPER,
+		"The count reads over the seams on a paper outline.")
 	assert_eq(PlayCallIndicator.MISSING, Color("#1c1c1c"),
 		"The missing piece is very dark gray so it is obvious it is gone.")
+
+
+func test_indicator_is_smaller_and_count_is_boldly_outlined() -> void:
+	var indicator := PlayCallIndicator.new()
+	add_child_autofree(indicator)
+	assert_eq(indicator.custom_minimum_size, Vector2(100, 100),
+		"~20% smaller than the first pass (124).")
+	var count := indicator.get_node("Count") as Label
+	assert_eq(count.get_theme_constant("outline_size"), 6,
+		"Thick paper outline so N/X reads over the seams.")
+	assert_eq(count.get_theme_font_size("font_size"), 30,
+		"The count keeps its size even though the ball shrank.")
 
 
 func test_match_scene_shows_indicator_not_scoreboard_calls() -> void:

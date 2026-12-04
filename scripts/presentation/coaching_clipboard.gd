@@ -37,10 +37,46 @@ var _clip_hovered := false
 var _role_row_controls: Array[OptionButton] = []
 var _role_row_names: Array[String] = []
 var _present_signature := ""
+## The hover hint bubble lives on the clipboard root (not on the tile: the
+## scroll container would clip anything above the tile). One bubble, reused:
+## cream, ink outline, squarer corners, anchored above the hovered card.
+const HINT_WIDTH := 154.0
+const HINT_GAP := 6.0
+const HINT_PAD_X := 8.0
+const HINT_PAD_Y := 6.0
+var _hint_bubble: PanelContainer
+var _hint_label: Label
+var _hint_button: Button
+var _tile_offers := {}
 
 
 func _ready() -> void:
 	theme = _make_theme()
+	_hint_bubble = PanelContainer.new()
+	_hint_bubble.name = "HintBubble"
+	_hint_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint_bubble.visible = false
+	var hint_style := _box(PlaybookTheme.PAPER, PlaybookTheme.INK,
+		PlaybookTheme.OUTLINE_THICK, PlaybookTheme.CORNER_TILE)
+	hint_style.shadow_color = PlaybookTheme.SHADOW
+	hint_style.shadow_size = 4
+	hint_style.shadow_offset = Vector2(2, 2)
+	hint_style.content_margin_left = HINT_PAD_X
+	hint_style.content_margin_right = HINT_PAD_X
+	hint_style.content_margin_top = HINT_PAD_Y
+	hint_style.content_margin_bottom = HINT_PAD_Y
+	_hint_bubble.add_theme_stylebox_override("panel", hint_style)
+	_hint_label = Label.new()
+	_hint_label.name = "HintText"
+	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint_label.add_theme_color_override("font_color", PlaybookTheme.INK)
+	_hint_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_LABEL)
+	_hint_bubble.add_child(_hint_label)
+	add_child(_hint_bubble)
+	# The tile row's horizontal scrollbar is thin and ink, not the old
+	# thick ember bar.
+	_scroll.get_h_scroll_bar().custom_minimum_size = Vector2(0, 8)
 	_tab.mouse_entered.connect(_on_tab_hovered)
 	_tab.mouse_exited.connect(_clear_clip_hover)
 	_tab.pressed.connect(_toggle_open)
@@ -121,6 +157,8 @@ func present(
 		child.queue_free()
 	_groups.clear()
 	_buttons.clear()
+	_tile_offers.clear()
+	_hide_hint()
 	_offer = null
 	_selected_group = -1
 	var group_indices: Dictionary[String, int] = {}
@@ -178,8 +216,12 @@ func _make_tile(offer: GameState.CallOffer, group: ButtonGroup) -> Button:
 	button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	button.toggle_mode = true
 	button.button_group = group
-	# The description lives in the hover hint bubble, not on the face.
-	button.tooltip_text = offer.description
+	# The description lives in the hint bubble above the card, not in a
+	# Godot default tooltip: the bubble is square-ish, cream, and anchored
+	# on the card itself instead of following the mouse.
+	_tile_offers[button] = offer
+	button.mouse_entered.connect(_show_hint.bind(button))
+	button.mouse_exited.connect(_hide_hint)
 	var heat_check := offer.play.is_heat_check
 	for style_name: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		var fill := PlaybookTheme.PAPER
@@ -427,7 +469,9 @@ func _select_offer(offer: GameState.CallOffer) -> void:
 func _refresh_tile_offer(button: Button, offer: GameState.CallOffer) -> void:
 	(button.get_node("Title") as Label).text = offer.play.display_name
 	(button.get_node("Cost") as Label).text = str(offer.cost)
-	button.tooltip_text = offer.description
+	_tile_offers[button] = offer
+	if _hint_button == button and _hint_bubble.visible:
+		_show_hint(button)
 	var chain_active := _offer_has_live_chain_bonus(offer)
 	for style_name: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		var tile_style := button.get_theme_stylebox(style_name).duplicate() as StyleBoxFlat
@@ -467,6 +511,37 @@ func _refresh_tile_offer(button: Button, offer: GameState.CallOffer) -> void:
 		if animate_chain:
 			var glow := create_tween()
 			glow.tween_property(chain_edge, "modulate:a", 1.0, PlaybookTheme.CHAIN_GLOW_DURATION)
+
+
+## Show the hint bubble above the hovered card: same width as the tile,
+## centered on it, its height measured from the wrapped description so it
+## hugs the text. The bubble is a child of the clipboard root, so the scroll
+## container cannot clip it.
+func _show_hint(button: Button) -> void:
+	var offer: GameState.CallOffer = _tile_offers.get(button)
+	if offer == null or not _open:
+		return
+	_hint_button = button
+	_hint_label.text = offer.description
+	# Measure the wrapped height from the label itself: pin its width to
+	# the bubble's inner width and read its minimum height — that already
+	# includes inter-line spacing, which get_line_height() leaves out.
+	_hint_label.size = Vector2(HINT_WIDTH - HINT_PAD_X * 2.0, 0)
+	var height := _hint_label.get_minimum_size().y + HINT_PAD_Y * 2.0
+	_hint_bubble.custom_minimum_size = Vector2(HINT_WIDTH, height)
+	_hint_bubble.size = Vector2(HINT_WIDTH, height)
+	var tile_rect := button.get_global_rect()
+	var origin := get_global_rect().position
+	_hint_bubble.position = Vector2(
+		tile_rect.position.x - origin.x + (tile_rect.size.x - HINT_WIDTH) * 0.5,
+		tile_rect.position.y - origin.y - height - HINT_GAP)
+	_hint_bubble.visible = true
+
+
+func _hide_hint() -> void:
+	_hint_button = null
+	if _hint_bubble != null:
+		_hint_bubble.visible = false
 
 
 func _role_picker_for(role: String) -> OptionButton:
@@ -641,6 +716,7 @@ func _toggle_open() -> void:
 
 func _set_open(open: bool, animate := true) -> void:
 	_open = open
+	_hide_hint()
 	_tab.text = "Close playbook" if open else "Open playbook"
 	if open:
 		_sheet.show()
@@ -784,8 +860,9 @@ func _make_theme() -> Theme:
 	result.set_color("font_color", "PopupMenu", PlaybookTheme.INK)
 	result.set_color("font_hover_color", "PopupMenu", PlaybookTheme.INK)
 	result.set_stylebox("scroll", "HScrollBar", _box(PlaybookTheme.PAPER_SCROLL, PlaybookTheme.PAPER_SCROLL_EDGE, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_SMALL))
-	result.set_stylebox("grabber", "HScrollBar", _box(PlaybookTheme.ACCENT, PlaybookTheme.DANGER, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_SMALL))
-	result.set_stylebox("grabber_highlight", "HScrollBar", _box(PlaybookTheme.ACCENT.lightened(0.15), PlaybookTheme.DANGER, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_SMALL))
+	# Thin ink grabber, not the old thick ember bar: no orange, no amber.
+	result.set_stylebox("grabber", "HScrollBar", _box(PlaybookTheme.INK, PlaybookTheme.INK, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_SMALL))
+	result.set_stylebox("grabber_highlight", "HScrollBar", _box(PlaybookTheme.ARENA_HOVER, PlaybookTheme.INK, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_SMALL))
 	result.set_stylebox("background", "ProgressBar", _box(PlaybookTheme.PAPER_TILE_DEEP, PlaybookTheme.PAPER_BORDER, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_TILE))
 	result.set_stylebox("fill", "ProgressBar", _box(PlaybookTheme.ACCENT, PlaybookTheme.ACCENT_DARK, PlaybookTheme.OUTLINE_FINE, PlaybookTheme.CORNER_TILE))
 	return result

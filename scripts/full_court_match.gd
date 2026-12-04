@@ -98,8 +98,8 @@ func _ready() -> void:
 	_call_indicator = PlayCallIndicator.new()
 	_call_indicator.name = "PlayCallIndicator"
 	_call_indicator.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_call_indicator.offset_left = -140.0
-	_call_indicator.offset_top = -140.0
+	_call_indicator.offset_left = -116.0
+	_call_indicator.offset_top = -116.0
 	_call_indicator.offset_right = -16.0
 	_call_indicator.offset_bottom = -16.0
 	get_node("OverlayLayer/Overlay").add_child(_call_indicator)

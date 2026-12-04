@@ -887,7 +887,27 @@ func test_hand_tiles_show_diagram_title_cost_and_live_chain_state() -> void:
 	assert_eq(diagram.anchor_bottom, 1.0)
 	assert_eq((tile.get_node("Title") as Label).text, play.display_name)
 	assert_null(tile.get_node_or_null("Body"), "The description moved to the hover hint bubble.")
-	assert_eq(tile.tooltip_text, play.description)
+	assert_eq(tile.tooltip_text, "", "No Godot default tooltip on the tile.")
+	# The hint bubble is square-ish, cream, and anchored above the card —
+	# it does not follow the mouse.
+	match_scene._clipboard._set_open(true, false)
+	await wait_process_frames(2)
+	tile.mouse_entered.emit()
+	var bubble := match_scene._clipboard.get_node("HintBubble") as PanelContainer
+	assert_true(bubble.visible, "Hovering a card shows the hint bubble.")
+	assert_eq((bubble.get_node("HintText") as Label).text, play.description)
+	var tile_rect := tile.get_global_rect()
+	var bubble_rect := bubble.get_global_rect()
+	assert_lte(bubble_rect.end.y, tile_rect.position.y,
+		"The bubble sits above the card, not at the mouse.")
+	assert_almost_eq(bubble_rect.get_center().x, tile_rect.get_center().x, 1.0,
+		"The bubble is centered on the card.")
+	assert_eq(bubble_rect.size.x, 154.0, "The bubble is as wide as the card.")
+	var hint_style := bubble.get_theme_stylebox("panel") as StyleBoxFlat
+	assert_eq(hint_style.bg_color, PlaybookTheme.PAPER)
+	assert_eq(hint_style.border_color, PlaybookTheme.INK)
+	assert_eq(hint_style.corner_radius_top_left, PlaybookTheme.CORNER_TILE,
+		"Squarer corners than the cards.")
 	var cost := tile.get_node("Cost") as Label
 	assert_eq(cost.text, "1")
 	assert_eq(cost.anchor_left, 1.0, "The cost sits bottom-right, over the background.")
@@ -905,7 +925,10 @@ func test_hand_tiles_show_diagram_title_cost_and_live_chain_state() -> void:
 	alternate.cost = 2
 	alternate.hand_index = 0
 	match_scene._clipboard._select_offer(alternate)
-	assert_eq(tile.tooltip_text, alternate.description)
+	assert_eq((bubble.get_node("HintText") as Label).text, alternate.description,
+		"A refreshed offer updates the visible bubble.")
+	tile.mouse_exited.emit()
+	assert_false(bubble.visible, "Leaving the card hides the bubble.")
 	assert_eq((tile.get_node("Cost") as Label).text, "2")
 	assert_null(tile.get_node_or_null("ChainEdge"),
 		"Role changes clear a chain bonus that no longer applies.")
@@ -927,6 +950,19 @@ func test_hand_tiles_show_diagram_title_cost_and_live_chain_state() -> void:
 	match_scene._clipboard.present(offers, 0, match_scene._picker_label, hand)
 	assert_ne(tiles.get_child(0), retained_tile,
 		"A changed GameState revision refreshes executable offers.")
+
+
+func test_clipboard_scrollbar_is_thin_and_ink() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var scroll: ScrollContainer = match_scene.get_node("%PlayScroll")
+	var hbar := scroll.get_h_scroll_bar()
+	assert_lte(hbar.custom_minimum_size.y, 8.0, "The scrollbar is thin.")
+	var grabber := hbar.get_theme_stylebox("grabber") as StyleBoxFlat
+	assert_eq(grabber.bg_color, PlaybookTheme.INK,
+		"No orange, no amber: the grabber is ink.")
+	assert_ne(grabber.bg_color, PlaybookTheme.ACCENT)
+	assert_ne(grabber.bg_color, PlaybookTheme.HEAT)
 
 
 func test_heat_check_tile_uses_warm_paper_and_amber_glow() -> void:
