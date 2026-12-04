@@ -56,10 +56,11 @@ static func free_throw_make_chance(shooter: Player) -> float:
 
 
 static func can_enter(player: Player, personal_fouls: int, current_quarter: int,
-	quarter_sat_out: int, disqualified: bool) -> bool:
+	quarter_sat_out: int, disqualified: bool,
+	foul_trouble_limit: int = FOUL_TROUBLE_LIMIT) -> bool:
 	if player == null or disqualified or personal_fouls >= DISQUALIFICATION_LIMIT:
 		return false
-	return personal_fouls < FOUL_TROUBLE_LIMIT or quarter_sat_out < current_quarter
+	return personal_fouls < foul_trouble_limit or quarter_sat_out < current_quarter
 
 
 static func _has_trait(player: Player, trait_id: StringName) -> bool:

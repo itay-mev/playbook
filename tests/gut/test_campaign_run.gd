@@ -261,7 +261,9 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 		screen._choose_coach(Coaches.DEVELOPER)
 		screen._run.draft_candidates[0].candidates[0].skills = [
 			{"id": Skill.SkillId.SNIPER, "plus": true},
+			{"id": Skill.SkillId.RELOCATOR, "plus": false},
 		]
+		screen._run.draft_candidates[0].candidates[0].traits = ["iron_man"]
 		screen._show_pick()
 		await wait_process_frames(3)
 		for button_index: int in screen._candidate_buttons.size():
@@ -272,6 +274,8 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 			var parts: Dictionary = screen._candidate_card_parts[button_index]
 			assert_true(parts.overall.visible)
 			assert_false(parts.grid.visible, "The stat breakdown starts collapsed")
+			assert_true(button.get_global_rect().encloses(parts.specials.get_global_rect()),
+				"Available specials fit on the card at %s" % viewport_size)
 			var candidate: Dictionary = screen._run.draft_candidates[0].candidates[button_index]
 			assert_true(parts.headshot.sprite._inks.has("s"), "Each card configures a rendered player face")
 			var candidate_appearance := StarterAppearances.new()
@@ -281,15 +285,24 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 				"The headshot uses this generated candidate's face appearance")
 			assert_eq(parts.details.text, "%s  ·  %s" % [DraftScript.POSITIONS[
 				int(candidate.position)], DraftScript.ABILITIES[int(candidate.position)]])
+			if button_index == 0:
+				assert_eq(parts.specials.text, "Specials: Workhorse")
+				assert_false(parts.specials.text.contains("not available yet"))
 			var skill_box: VBoxContainer = screen._candidate_card_parts[button_index].skills
 			assert_true(button.get_global_rect().encloses(skill_box.get_global_rect()),
 				"Skills fit in the player card at %s" % viewport_size)
 			if button_index == 0:
-				assert_eq(skill_box.get_child_count(), 1)
+				assert_eq(skill_box.get_child_count(), 2)
 				var skill_label := skill_box.get_child(0) as Label
-				assert_string_contains(skill_label.text, "Sniper+")
+				assert_eq(skill_label.text, "%s  Sniper+" % PlayerSkill.create(
+					Skill.SkillId.SNIPER, true).icon())
+				assert_eq(skill_label.text.count("+"), 1,
+					"Plus skills show their upgrade exactly once")
 				assert_false(skill_label.text.contains(Skill.CATALOG[Skill.SkillId.SNIPER].copy),
 					"Draft-card skills stay concise; details belong in the full breakdown")
+				for skill_row: Label in skill_box.get_children():
+					assert_true(button.get_global_rect().encloses(skill_row.get_global_rect()),
+						"Every skill label and its text fit inside the card at %s" % viewport_size)
 			var stat_labels: Array = screen._candidate_card_parts[button_index].stats
 			assert_eq(stat_labels.size(), 19, "Each card exposes all 19 attribute values")
 			for stat_label: Label in stat_labels:
