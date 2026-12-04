@@ -36,7 +36,13 @@ func test_final_rebounder_stays_in_front_without_the_ball_until_restart() -> voi
 	_advance_court(court, 0.4) # Catch before the buzzer
 	assert_eq(court.ball.handler, rebounder)
 	assert_true(rebounder.has_ball)
-	assert_eq(rebounder.position, catch_position)
+	# The rebounder's position comes back through the court's 0.77 scale
+	# transform (to_local divides by it), so exact float equality is one
+	# ULP too strict: a layout change in another font can flip the
+	# rounding. A hundredth of a pixel is far below visible; the point is
+	# the rebounder is at the catch spot, not a pixel away.
+	assert_lt(rebounder.position.distance_to(catch_position), 0.01,
+		"The rebounder must end at the catch position.")
 	_advance_court(court) # Buzzer begins
 	_advance_court(court) # Result appears
 
@@ -134,7 +140,10 @@ func test_kick_out_feedback_wraps_and_the_opponent_runs_a_post_finish() -> void:
 	for player: Player in game.roster + game.opponent_roster:
 		player.stats.stamina = PlayerStats.NEUTRAL
 	# Use a player's full name to exercise wrapping in the court feedback column.
-	var receiver_name := "Alexandria Montgomery Alonzo-Hernandez"
+	# The name is deliberately very long: VT323 is narrower than the old
+	# default font, so the previous 38-character name fit on one line and
+	# never wrapped; this one wraps to exactly two lines.
+	var receiver_name := "Alexandria Montgomery Alonzo-Hernandez-Washington-Smith-Jones the Third"
 	assert_eq(game.hand[0].id, &"pick_and_roll")
 	call_play.pressed.emit()
 	var animation := court._sequence_tween
