@@ -186,14 +186,14 @@ func test_quarter_break_actions_stay_outside_scrolling_content_and_tab_reaches_c
 	add_child_autofree(match_scene)
 	match_scene._enter_quarter_break()
 	var panel: RosterPanel = match_scene._roster_panel
-	var content_scroll: ScrollContainer = panel.get_node("Frame/ContentScroll")
-	var action_row: HBoxContainer = panel.get_node("Frame/ActionRow")
-	var substitute: Button = panel.get_node("Frame/ActionRow/SubstituteButton")
-	var continue_button: Button = panel.get_node("Frame/ActionRow/ContinueButton")
-	var starters: HFlowContainer = panel.get_node("Frame/ContentScroll/Content/StarterBoxes")
-	var bench: HFlowContainer = panel.get_node("Frame/ContentScroll/Content/BenchScroll/BenchBoxes")
+	var content_scroll: ScrollContainer = panel.get_node("RosterModal/Frame/ContentScroll")
+	var action_row: HBoxContainer = panel.get_node("RosterModal/Frame/ActionRow")
+	var substitute: Button = panel.get_node("RosterModal/Frame/ActionRow/SubstituteButton")
+	var continue_button: Button = panel.get_node("RosterModal/Frame/ActionRow/ContinueButton")
+	var starters: HFlowContainer = panel.get_node("RosterModal/Frame/ContentScroll/Content/StarterBoxes")
+	var bench: HFlowContainer = panel.get_node("RosterModal/Frame/ContentScroll/Content/BenchScroll/BenchBoxes")
 
-	assert_same(action_row.get_parent(), panel.get_node("Frame"))
+	assert_same(action_row.get_parent(), panel.get_node("RosterModal/Frame"))
 	assert_ne(action_row.get_parent(), content_scroll)
 	assert_eq(substitute.focus_next, substitute.get_path_to(continue_button))
 	assert_eq(continue_button.focus_mode, Control.FOCUS_ALL)
@@ -214,8 +214,8 @@ func test_quarter_break_takes_focus_on_first_open_without_stealing_it_after_a_su
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
 	var panel: RosterPanel = match_scene._roster_panel
-	var starters: HFlowContainer = panel.get_node("Frame/ContentScroll/Content/StarterBoxes")
-	var continue_button: Button = panel.get_node("Frame/ActionRow/ContinueButton")
+	var starters: HFlowContainer = panel.get_node("RosterModal/Frame/ContentScroll/Content/StarterBoxes")
+	var continue_button: Button = panel.get_node("RosterModal/Frame/ActionRow/ContinueButton")
 
 	match_scene._enter_quarter_break()
 	await get_tree().process_frame
@@ -266,10 +266,13 @@ func test_roster_panel_fits_reference_viewports_and_accepts_mouse_drag() -> void
 		match_scene._enter_quarter_break()
 		await wait_process_frames(2)
 		var panel: RosterPanel = match_scene._roster_panel
-		var continue_button: Button = panel.get_node("Frame/ActionRow/ContinueButton")
-		var substitute_button: Button = panel.get_node("Frame/ActionRow/SubstituteButton")
+		var continue_button: Button = panel.get_node("RosterModal/Frame/ActionRow/ContinueButton")
+		var substitute_button: Button = panel.get_node("RosterModal/Frame/ActionRow/SubstituteButton")
 		var bounds := Rect2(Vector2.ZERO, Vector2(viewport_size))
-		assert_true(bounds.encloses(panel.get_global_rect()), "panel is clipped at %s" % viewport_size)
+		# The panel root is full-rect by design (#161); the cream modal is
+		# what must fit inside the viewport.
+		var modal: Control = panel.get_node("RosterModal")
+		assert_true(bounds.encloses(modal.get_global_rect()), "roster modal is clipped at %s" % viewport_size)
 		assert_true(bounds.encloses(continue_button.get_global_rect()),
 			"Continue is unreachable at %s" % viewport_size)
 		assert_true(bounds.encloses(substitute_button.get_global_rect()),
@@ -1181,15 +1184,18 @@ func test_roster_break_flags_an_exhausted_starter_and_clears_the_flag_after_a_sw
 	var panel: RosterPanel = match_scene._roster_panel
 	assert_true(panel.is_open)
 	var row: RosterPanel.PlayerBox = panel._active_rows.get_child(0)
-	assert_string_contains(row.text, "Exhausted")
-	assert_false(row.text.contains("consider a swap"))
+	assert_eq(row.exhausted_label.text, "EXHAUSTED")
+	# The break recovers 1 exhaustion before the panel opens, so the
+	# starter set to 4 arrives at exactly the exhausted threshold.
+	assert_eq(row.exhaustion_ring.value, RosterPanel.EXHAUSTED_AT)
 	assert_string_contains(row.tooltip_text, "Exhausted, consider a swap")
 
 	panel.substitute_requested.emit(0, 0)
 	row = panel._active_rows.get_child(0)
-	assert_false(row.text.contains("Exhausted"))
+	assert_eq(row.exhausted_label.text, "")
 	var bench_row: RosterPanel.PlayerBox = panel._bench_rows.get_child(0)
-	assert_string_contains(bench_row.text, "EXH ")
+	assert_eq(bench_row.exhaustion_ring.value, RosterPanel.EXHAUSTED_AT)
+	assert_eq(bench_row.exhausted_label.text, "EXHAUSTED")
 
 func test_pass_to_pg_uses_the_same_clipboard_submit_as_any_other_play() -> void:
 	var match_scene := Match.instantiate()

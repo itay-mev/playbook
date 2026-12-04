@@ -5,6 +5,8 @@ const PauseOverlayScene := preload("res://scenes/pause_overlay.tscn")
 signal encounter_selected(round_index: int)
 signal back_requested
 
+const RosterPanelScript := preload("res://scripts/presentation/roster_panel.gd")
+
 # Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
 const CARD_HEIGHT := 44.0
 
@@ -15,6 +17,8 @@ var _round_areas: Array[Control] = []
 var _round_buttons: Array[Array] = []
 var _status: Label
 var _title: Label
+var _roster_button: Button
+var _roster_panel: RosterPanel
 var _continue: Button
 var _back: Button
 var _pause_button: Button
@@ -114,6 +118,11 @@ func _build() -> void:
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status.add_theme_color_override("font_color", PlaybookTheme.ARENA_MUTED)
 	bottom.add_child(_status)
+	_roster_button = Button.new()
+	_roster_button.name = "RosterButton"
+	_roster_button.text = "Roster"
+	_roster_button.pressed.connect(_open_roster)
+	bottom.add_child(_roster_button)
 	_continue = Button.new()
 	_continue.name = "ContinueToMatch"
 	_continue.text = "Continue to Match"
@@ -124,6 +133,19 @@ func _build() -> void:
 	_back.text = "Exit to Lobby"
 	_back.pressed.connect(func() -> void: back_requested.emit())
 	bottom.add_child(_back)
+	# View-only roster (#161): the panel is a full-rect modal, so it sits
+	# on top of the bracket and dismisses itself with Close, click-off,
+	# or Esc. It reads the run's roster and bench; with no live match,
+	# heat and exhaustion read as 0.
+	_roster_panel = RosterPanelScript.new() as RosterPanel
+	_roster_panel.name = "RosterPanel"
+	add_child(_roster_panel)
+
+
+func _open_roster() -> void:
+	if run == null or _roster_panel.is_open:
+		return
+	_roster_panel.open_roster_view(run.roster, run.bench, "Roster")
 
 
 func _setup_pause() -> void:
