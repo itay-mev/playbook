@@ -276,6 +276,7 @@ func test_last_call_non_bonus_drive_foul_uses_normal_no_legal_call_handoff() -> 
 	_make_hot_headed(defender)
 	var drive := _shot(2)
 	drive.tags = [&"drive"]
+	drive.call_cost = 3
 	var outcome: GameState.CallOutcome
 	var game: GameState
 	for seed in range(100):

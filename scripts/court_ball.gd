@@ -47,6 +47,11 @@ func advance_pass(progress: float, receiver: CourtPlayer) -> void:
 	presentation_height = lerpf(_flight_height, HAND_HEIGHT, progress) + sin(progress * PI) * 2.3
 
 
+func advance_lob(progress: float, receiver: CourtPlayer) -> void:
+	global_position = _flight_origin.lerp(receiver.ball_position(), progress)
+	presentation_height = lerpf(_flight_height, HAND_HEIGHT, progress) + sin(progress * PI) * 13.0
+
+
 func advance_shot(progress: float, destination: Vector2) -> void:
 	var arc := sin(progress * PI)
 	var floor_position := _flight_origin.lerp(destination, progress)
@@ -61,6 +66,29 @@ func advance_shot(progress: float, destination: Vector2) -> void:
 func advance_dunk(progress: float, destination: Vector2, hang_height: float) -> void:
 	global_position = _flight_origin.lerp(destination, progress)
 	presentation_height = lerpf(_flight_height, hang_height, progress)
+
+
+## Carry a signature finish through its gesture before meeting the rim.
+## The sinusoidal sweep returns to zero at both ends, keeping the final rim
+## position authoritative while making the ball follow the arm's path.
+func advance_signature_dunk(
+	progress: float, destination: Vector2, hang_height: float,
+	style: StringName, sweep_direction: Vector2,
+) -> void:
+	var amount := clampf(progress, 0.0, 1.0)
+	var sweep := sweep_direction.normalized()
+	var gesture_offset := Vector2.ZERO
+	var arc := sin(amount * PI)
+	if style == &"windmill":
+		# Complete a broad circle around the shoulder line before rejoining the
+		# direct path. Both endpoints are zero, so the rim remains authoritative.
+		var angle := amount * TAU
+		var cross_axis := Vector2(-sweep.y, sweep.x)
+		gesture_offset = (sweep * sin(angle) + cross_axis * (1.0 - cos(angle))) * 26.0
+	else:
+		gesture_offset = sweep * 18.0 * arc
+	global_position = _flight_origin.lerp(destination, amount) + gesture_offset
+	presentation_height = lerpf(_flight_height, hang_height, amount) + arc * (3.0 if style == &"tomahawk" else 4.5)
 
 
 func drop_through_rim(progress: float) -> void:

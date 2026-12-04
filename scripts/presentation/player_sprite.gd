@@ -3,9 +3,11 @@ extends RefCounted
 const Pixels := preload("res://scripts/presentation/pixel_drawing.gd")
 const Appearances := preload("res://scripts/starter_appearances.gd")
 
-enum Pose { READY, MOVING, SHOT, ONE_HAND_DUNK, TWO_HAND_DUNK }
+enum Pose { READY, MOVING, SHOT, ONE_HAND_DUNK, TWO_HAND_DUNK,
+	TOMAHAWK_WINDUP, TOMAHAWK_DUNK, WINDMILL_WINDUP, WINDMILL_DUNK }
 
 const CELL := Vector2i(32, 36)
+const PIXEL := Pixels.PIXEL
 const ANCHOR := Vector2i(16, 31)
 const GROUND_OFFSET := Vector2(0, 11)
 const SHADOW := Color("#1f1a2c61")
@@ -76,18 +78,31 @@ func configure(appearances: Appearances, starter: int, kit: PlayerKit) -> void:
 
 func draw(
 	canvas: CanvasItem, anchor: Vector2, number: int, pose: Pose, west: bool, carries: bool,
-	pixel: float = Pixels.PIXEL
+	pixel: float = Pixels.PIXEL, gesture_progress: float = 0.0
 ) -> void:
 	var origin := anchor + GROUND_OFFSET * (pixel / Pixels.PIXEL) - Vector2(ANCHOR) * pixel
 	_draw_ground(canvas, anchor, pixel / Pixels.PIXEL, carries)
 
-	var foot_pose := 2 if pose in [Pose.SHOT, Pose.TWO_HAND_DUNK] else 1 if pose == Pose.ONE_HAND_DUNK else pose
+	var foot_pose := 2 if pose in [Pose.SHOT, Pose.TWO_HAND_DUNK, Pose.TOMAHAWK_WINDUP,
+		Pose.TOMAHAWK_DUNK, Pose.WINDMILL_WINDUP, Pose.WINDMILL_DUNK] else 1 if pose == Pose.ONE_HAND_DUNK else pose
 	for foot: Vector2i in FEET[foot_pose]:
 		_draw_layer(canvas, origin, foot, LEG, west, pixel)
 		_draw_layer(canvas, origin, foot + Vector2i(1, LEG.size() - _socks.size()), _socks, west, pixel)
 		_draw_layer(canvas, origin, foot + Vector2i(-1, LEG.size()), SHOE, west, pixel)
-	for arm: Array in ARMS[pose]:
-		_draw_layer(canvas, origin, arm[0], arm[1], west, pixel)
+	var arms_pose := pose
+	if pose == Pose.TOMAHAWK_WINDUP:
+		arms_pose = Pose.SHOT
+	elif pose in [Pose.TOMAHAWK_DUNK, Pose.WINDMILL_WINDUP, Pose.WINDMILL_DUNK]:
+		arms_pose = Pose.ONE_HAND_DUNK
+	for arm_index: int in ARMS[arms_pose].size():
+		var arm: Array = ARMS[arms_pose][arm_index]
+		if pose in [Pose.WINDMILL_WINDUP, Pose.WINDMILL_DUNK] and arm_index == 1:
+			var pivot := origin + Vector2(16.0, 14.0) * pixel
+			canvas.draw_set_transform(pivot, windmill_arm_rotation(gesture_progress), Vector2.ONE)
+			_draw_layer(canvas, origin - pivot, arm[0], arm[1], west, pixel)
+			canvas.draw_set_transform(Vector2.ZERO)
+		else:
+			_draw_layer(canvas, origin, arm[0], arm[1], west, pixel)
 	_draw_kit(canvas, origin, pixel)
 	_draw_head_layers(canvas, origin, west, pixel)
 	_draw_number(canvas, origin, number, pixel)
@@ -96,6 +111,10 @@ func draw(
 func draw_headshot(canvas: CanvasItem, center: Vector2, pixel: float = 3.0) -> void:
 	var origin := center - Vector2(16.0, 6.0) * pixel
 	_draw_head_layers(canvas, origin, false, pixel)
+
+
+static func windmill_arm_rotation(progress: float) -> float:
+	return clampf(progress, 0.0, 1.0) * TAU
 
 
 func _draw_head_layers(canvas: CanvasItem, origin: Vector2, west: bool, pixel: float) -> void:

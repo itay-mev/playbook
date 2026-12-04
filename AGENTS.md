@@ -16,3 +16,12 @@ into every session.
 - A fresh implementer session opens a PR with a summary, acceptance checklist, and test log. A fresh verifier session independently runs the required checks and posts its output. Report blocked or failed checks explicitly. Return unresolved work to the human after two to three fix rounds.
 - The human merges PRs sequentially. After each merge, integration testing reruns the suite, smoke check, and affected headless flow. Every couple of merges, a fresh QA session plays the build and files prioritized findings.
 - Keep art production human-gated. Code tickets consume approved production sprites from `assets/sprites/`; the placeholder ticket may use geometric player markers and jersey numbers.
+
+## Polish workflow (default for polish tickets)
+
+- The ticket carries its locked decisions (questionnaire answers) as comments; the implementer never guesses. For visual changes, show mockups and get human approval before building.
+- One scoped issue per branch and worktree; PR with summary, acceptance checklist, and test log; Closes #NNN.
+- Validation: GUT suite (`bash ci/run-tests.sh`), lint, headless `--quit-after 5`, `git diff --check`, plus an Xvfb playtest of the affected flow with screenshots.
+- A fresh verifier independently test-merges onto latest main, re-runs the checks, playtests, and reports MERGE-READY with the exact head SHA (or NOT-READY with the blocker).
+- Before merging, the human gets in-game snapshots and can tweak — feedback goes into the same PR branch, never a new PR and never direct to main.
+- If the branch moves after verification, re-verify the new head before merging. The human merges sequentially.
