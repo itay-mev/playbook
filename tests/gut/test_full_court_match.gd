@@ -164,6 +164,23 @@ func test_playback_stops_at_each_quarter_break_until_the_roster_panel_continues(
 		assert_true(match_scene._coach_can_act())
 
 
+func test_halftime_recovers_two_for_starters_and_bench_and_third_quarter_recovers_one() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var game: GameState = match_scene.game
+	var starter := game.roster[0]
+	var reserve := game.get_bench_roster()[0]
+	for expected_quarter: int in [3, 4]:
+		while game.quarter < expected_quarter:
+			game.resolve_end_possession()
+		game._player_conditions[starter].exhaustion = 3
+		game._bench_conditions[reserve].exhaustion = 3
+		match_scene._enter_quarter_break()
+		assert_eq(game.get_player_exhaustion(starter), expected_quarter - 2)
+		assert_eq(game.get_player_exhaustion(reserve), expected_quarter - 2)
+		match_scene.continue_after_quarter_break()
+
+
 func test_quarter_break_actions_stay_outside_scrolling_content_and_tab_reaches_continue() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)

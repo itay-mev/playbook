@@ -260,6 +260,8 @@ var _forced_foul_used: bool = false
 var _timeout_used_quarter: int = 0
 ## Timeouts already called in `_timeout_used_quarter` (Old-School Grinder gets 2).
 var _timeouts_used_this_quarter: int = 0
+const TIMEOUT_RECOVERY_CHANCE := 0.8
+var _last_timeout_recovery: Dictionary[Player, int] = {}
 ## Score of each side when the current possession started, for the
 ## Defensive Mastermind's stop refund (a stop is a scoreless possession).
 var _score_at_possession_start: Array[int] = [0, 0]
@@ -401,23 +403,32 @@ func set_quarter_break_roster_window(is_open: bool) -> void:
 	_quarter_break_roster_window = is_open
 
 
-func recover_bench_exhaustion(amount: int = 1) -> void:
+func recover_bench_exhaustion(amount: int = 1, recovered: Dictionary[Player, int] = {}) -> void:
 	var recovery := maxi(amount, 0)
 	if String(coach_id) == CoachCatalog.NEXT_MAN_UP:
 		recovery *= 2
 	for player: Player in _bench_roster:
 		var condition: PlayerCondition = _bench_conditions.get(player)
 		if condition != null:
-			condition.exhaustion = maxi(condition.exhaustion - recovery, 0)
+			var restored := mini(condition.exhaustion, recovery)
+			condition.exhaustion -= restored
+			if restored > 0:
+				recovered[player] = restored
 
 
-## Active players regain one point at quarter breaks, matching bench recovery.
+## Active players regain one point at quarter breaks and two at halftime.
 func recover_active_exhaustion(amount: int = 1) -> void:
 	var recovery := maxi(amount, 0)
 	for player: Player in roster:
 		var condition: PlayerCondition = _player_conditions.get(player)
 		if condition != null:
 			condition.exhaustion = maxi(condition.exhaustion - recovery, 0)
+
+
+func intermission_recovery_amount() -> int:
+	@warning_ignore("integer_division")
+	var halftime_quarter := quarter_count / 2 + 1
+	return 2 if quarter_count % 2 == 0 and quarter == halftime_quarter else 1
 
 
 ## One timeout per quarter, use it or lose it. Usage is keyed to the current
@@ -437,9 +448,7 @@ func can_call_timeout() -> bool:
 	return not is_final and timeouts_remaining() > 0
 
 
-## Mark this quarter's timeout used and rest the team: active players and
-## bench players each recover one exhaustion point, matching the
-## quarter-break recovery.
+## Mark the timeout used, roll recovery for each starter, and rest the bench.
 func call_timeout() -> bool:
 	if not can_call_timeout():
 		return false
@@ -447,9 +456,19 @@ func call_timeout() -> bool:
 		_timeout_used_quarter = quarter
 		_timeouts_used_this_quarter = 0
 	_timeouts_used_this_quarter += 1
-	recover_active_exhaustion()
-	recover_bench_exhaustion()
+	_last_timeout_recovery.clear()
+	for player: Player in roster:
+		var recovered := _rng.randf() < TIMEOUT_RECOVERY_CHANCE
+		var condition: PlayerCondition = _player_conditions.get(player)
+		if recovered and condition != null and condition.exhaustion > 0:
+			condition.exhaustion -= 1
+			_last_timeout_recovery[player] = 1
+	recover_bench_exhaustion(1, _last_timeout_recovery)
 	return true
+
+
+func get_last_timeout_recovery() -> Dictionary[Player, int]:
+	return _last_timeout_recovery.duplicate()
 
 
 ## Refresh the newly-started player possession after a quarter-break substitution.
