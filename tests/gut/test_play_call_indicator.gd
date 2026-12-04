@@ -61,8 +61,8 @@ func test_indicator_is_smaller_and_count_is_boldly_outlined() -> void:
 	var count := indicator.get_node("Count") as Label
 	assert_eq(count.get_theme_constant("outline_size"), 6,
 		"Thick paper outline so N/X reads over the seams.")
-	assert_eq(count.get_theme_font_size("font_size"), 30,
-		"The count keeps its size even though the ball shrank.")
+	assert_eq(count.get_theme_font_size("font_size"), 42,
+		"VT323 renders small, so the count is 42px even though the ball shrank.")
 
 
 func test_match_scene_shows_indicator_not_scoreboard_calls() -> void:

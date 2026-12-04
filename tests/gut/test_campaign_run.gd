@@ -315,14 +315,17 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 					"Stat value should be available as an integer: %s" % stat_label.text)
 			assert_true(parts.attribute_content.get_parent().get_parent().name == "AttributeBox")
 			var attribute_box := parts.attribute_content.get_parent().get_parent() as Control
-			if viewport_size == Vector2i(1152, 648):
-				assert_true(viewport.get_visible_rect().encloses(attribute_box.get_global_rect()),
-					"All 19 attributes fit below each candidate at 1152x648")
+			assert_true(viewport.get_visible_rect().encloses(attribute_box.get_global_rect()),
+				"All 19 attributes fit below each candidate at %s" % viewport_size)
 			for stat_label: Label in parts.stats:
 				assert_true(stat_label.visible)
 		assert_false(screen._candidate_buttons[0].has_focus(),
 			"Draft candidates arrive without a preselected player")
 		assert_eq(screen._status.text, "", "Draft screen has no choose-player prompt")
+		assert_false(screen._checkpoint_title.visible, "Draft picks have no heading.")
+		assert_false(screen._draft_screen.get_children().any(func(child: Node) -> bool:
+			return child is Button and child.text == "Cancel draft"))
+		assert_eq(screen.theme.default_font, PlaybookTheme.DISPLAY_FONT)
 		await wait_process_frames(2)
 		var chosen: Button = screen._candidate_buttons[1]
 		var point := chosen.get_global_rect().get_center()

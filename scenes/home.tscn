@@ -1,10 +1,6 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/home.gd" id="1_home"]
-
-[sub_resource type="SystemFont" id="SystemFont_title"]
-font_names = PackedStringArray("Arial", "Liberation Sans", "DejaVu Sans")
-font_weight = 900
 
 [node name="Playbook" type="Control"]
 layout_mode = 3
@@ -30,8 +26,7 @@ offset_left = 70.0
 offset_top = 178.0
 offset_right = 505.0
 offset_bottom = 272.0
-theme_override_fonts/font = SubResource("SystemFont_title")
-theme_override_font_sizes/font_size = 88
+theme_override_font_sizes/font_size = 123
 text = "Playbook"
 
 [node name="Buttons" type="VBoxContainer" parent="HomeMenu"]
@@ -88,8 +83,7 @@ offset_left = 72.0
 offset_top = 83.0
 offset_right = 600.0
 offset_bottom = 148.0
-theme_override_fonts/font = SubResource("SystemFont_title")
-theme_override_font_sizes/font_size = 54
+theme_override_font_sizes/font_size = 76
 text = "Settings"
 
 [node name="Back" type="Button" parent="SettingsMenu"]

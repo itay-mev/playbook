@@ -17,7 +17,7 @@ const STAT_GROUPS := [
 	["Athleticism", [14, 15, 16]], ["Stamina", [17]],
 ]
 const STAT_SHORT_LABELS := ["Close", "Layup", "Mid", "3PT", "FT", "Pass", "Handle",
-	"Speed w/ball", "Interior", "Perimeter", "Steal", "Block", "Off. reb.", "Def. reb.",
+	"Ball speed", "Interior", "Perimeter", "Steal", "Block", "Off. reb.", "Def. reb.",
 	"Speed", "Strength", "Vertical", "Stamina", "Aggression"]
 
 # Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
@@ -33,10 +33,10 @@ class _Headshot extends Control:
 
 	func _draw() -> void:
 		var center := size * 0.5
-		var portrait := Rect2(center - Vector2(36, 36), Vector2(72, 72))
+		var portrait := Rect2(center - Vector2(24, 24), Vector2(48, 48))
 		draw_rect(portrait, PlaybookTheme.PAPER, true)
 		draw_rect(portrait, PlaybookTheme.INK, false, 2.0)
-		sprite.draw_headshot(self, center, 3.5)
+		sprite.draw_headshot(self, center, 2.5)
 
 var _run: CampaignRun
 var _slot := -1
@@ -49,7 +49,7 @@ var _status: Label
 var _back: Button
 var _campaign_heading: Label
 var _screen_title: Label
-var _pick_title: Label
+var _checkpoint_title: Label
 var _candidate_scroll: ScrollContainer
 var _candidate_buttons: Array[Button] = []
 var _candidate_columns: Array[VBoxContainer] = []
@@ -104,38 +104,43 @@ func _build_screens() -> void:
 	_draft_screen.add_theme_constant_override("separation", 12)
 	_draft_screen.visible = false
 	root.add_child(_draft_screen)
-	_pick_title = Label.new()
-	_pick_title.add_theme_font_size_override("font_size", 24)
-	_draft_screen.add_child(_pick_title)
+	_checkpoint_title = Label.new()
+	_checkpoint_title.add_theme_font_size_override("font_size", 24)
+	_checkpoint_title.hide()
+	_draft_screen.add_child(_checkpoint_title)
 	_candidate_scroll = ScrollContainer.new()
 	_candidate_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_candidate_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_candidate_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_draft_screen.add_child(_candidate_scroll)
 	var candidates := HBoxContainer.new()
-	candidates.add_theme_constant_override("separation", 18)
+	candidates.add_theme_constant_override("separation", 12)
 	candidates.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_candidate_scroll.add_child(candidates)
 	for index: int in 3:
 		var card := VBoxContainer.new()
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		candidates.add_child(card)
 		_candidate_columns.append(card)
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(260, 245)
+		button.custom_minimum_size = Vector2(248, 156)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(_choose.bind(index))
 		_build_candidate_card(button)
 		card.add_child(button)
 		var stats_panel := PanelContainer.new()
 		stats_panel.name = "AttributeBox"
-		stats_panel.add_theme_stylebox_override("panel", _card_box(PlaybookTheme.PAPER, PlaybookTheme.INK))
+		var stats_style := _card_box(PlaybookTheme.PAPER, PlaybookTheme.INK)
+		stats_style.content_margin_left = 4.0
+		stats_style.content_margin_right = 4.0
+		stats_style.content_margin_top = 4.0
+		stats_style.content_margin_bottom = 4.0
+		stats_panel.add_theme_stylebox_override("panel", stats_style)
 		stats_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.add_child(stats_panel)
 		var stats_margins := MarginContainer.new()
 		for side: String in ["left", "right", "top", "bottom"]:
-			stats_margins.add_theme_constant_override("margin_" + side, 8)
+			stats_margins.add_theme_constant_override("margin_" + side, 5)
 		stats_panel.add_child(stats_margins)
 		var stats_content := VBoxContainer.new()
 		stats_content.name = "AttributeContent"
@@ -146,10 +151,6 @@ func _build_screens() -> void:
 		var grid: GridContainer = parts.grid
 		stats_content.add_child(grid)
 		_candidate_buttons.append(button)
-	var cancel := Button.new()
-	cancel.text = "Cancel draft"
-	cancel.pressed.connect(_cancel_draft)
-	_draft_screen.add_child(cancel)
 	_status = Label.new()
 	_status.add_theme_color_override("font_color", PlaybookTheme.PAPER)
 	root.add_child(_status)
@@ -255,26 +256,26 @@ func _show_coach_pick() -> void:
 	intro.text = "Pick one system-level edge for the whole run."
 	_coach_screen.add_child(intro)
 	var cards := HBoxContainer.new()
-	cards.add_theme_constant_override("separation", 16)
+	cards.add_theme_constant_override("separation", 12)
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_coach_screen.add_child(cards)
 	for coach: Dictionary in Coaches.offers(_run.seed):
 		var card := PanelContainer.new()
-		card.custom_minimum_size = Vector2(260, 210)
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		card.custom_minimum_size.x = 248.0
 		card.add_theme_stylebox_override("panel", _card_box(PlaybookTheme.PAPER, PlaybookTheme.INK))
 		cards.add_child(card)
 		var details := VBoxContainer.new()
-		details.add_theme_constant_override("separation", 10)
+		details.add_theme_constant_override("separation", 5)
 		card.add_child(details)
 		var name_label := Label.new()
 		name_label.text = coach.name
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		name_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_TITLE)
 		name_label.add_theme_color_override("font_color", PlaybookTheme.INK)
 		details.add_child(name_label)
 		var effect_label := Label.new()
 		effect_label.text = coach.effect
+		effect_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		effect_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_PRIMARY_BUTTON)
 		effect_label.add_theme_color_override("font_color", PlaybookTheme.ACCENT)
 		details.add_child(effect_label)
@@ -301,6 +302,8 @@ func _choose_coach(selected_id: String) -> void:
 	_run.coach_id = selected_id
 	_coach_screen.hide()
 	_run.begin_draft()
+	_checkpoint_title.hide()
+	_candidate_scroll.show()
 	_draft_screen.show()
 	_show_pick()
 
@@ -314,11 +317,6 @@ func _show_pick() -> void:
 		_show_checkpoint()
 		return
 	var pick: Dictionary = _run.draft_candidates[_run.draft_pick_index]
-	var is_starter: bool = pick.get("role", "starter") == "starter"
-	var position_label: String = POSITIONS[int(pick.position)] if is_starter else "Any position"
-	var pick_number := _run.draft_pick_index + 1
-	_pick_title.text = "%s pick %d of %d  ·  %s" % ["Starter" if is_starter else "Bench", pick_number,
-		_run.draft_candidates.size(), position_label]
 	var candidates: Array = pick.get("candidates", [])
 	for index: int in _candidate_buttons.size():
 		var available := index < candidates.size()
@@ -337,7 +335,8 @@ func _show_checkpoint() -> void:
 	_campaign_heading.hide()
 	_screen_title.hide()
 	_draft_screen.show()
-	_pick_title.text = "Pre-match checkpoint saved  ·  Slot %d" % (_slot + 1)
+	_checkpoint_title.text = "Pre-match checkpoint saved  ·  Slot %d" % (_slot + 1)
+	_checkpoint_title.show()
 	_candidate_scroll.hide()
 	for button: Button in _candidate_buttons:
 		button.disabled = true
@@ -378,7 +377,7 @@ func _build_candidate_card(button: Button) -> void:
 	margins.add_child(content)
 	var headshot := _Headshot.new()
 	headshot.name = "Headshot"
-	headshot.custom_minimum_size = Vector2(72, 72)
+	headshot.custom_minimum_size = Vector2(48, 48)
 	headshot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(headshot)
 	var identity := HBoxContainer.new()
@@ -413,14 +412,14 @@ func _build_candidate_card(button: Button) -> void:
 	trait_label.name = "Trait"
 	trait_label.custom_minimum_size.y = 18
 	trait_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	trait_label.add_theme_font_size_override("font_size", 12)
+	trait_label.add_theme_font_size_override("font_size", 16)
 	trait_label.add_theme_color_override("font_color", PlaybookTheme.INK)
 	trait_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(trait_label)
 	var specials_label := Label.new()
 	specials_label.name = "Specials"
 	specials_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	specials_label.add_theme_font_size_override("font_size", 11)
+	specials_label.add_theme_font_size_override("font_size", 15)
 	specials_label.add_theme_color_override("font_color", PlaybookTheme.PAPER_MUTED)
 	specials_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(specials_label)
@@ -431,20 +430,22 @@ func _build_candidate_card(button: Button) -> void:
 	content.add_child(skills_box)
 	var grid := GridContainer.new()
 	grid.name = "StatGrid"
-	grid.columns = 2
+	grid.columns = 3
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("h_separation", 4)
 	grid.add_theme_constant_override("v_separation", 1)
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var stat_labels: Array[Label] = []
 	for stat_index: int in STAT_LABELS.size():
 		var stat_label := Label.new()
 		stat_label.name = "Stat_%d" % stat_index
-		stat_label.add_theme_font_size_override("font_size", 12)
+		stat_label.add_theme_font_size_override("font_size", 16)
 		stat_label.add_theme_color_override("font_color", PlaybookTheme.INK)
 		stat_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		grid.add_child(stat_label)
 		stat_labels.append(stat_label)
+	margins.minimum_size_changed.connect(func() -> void:
+		button.custom_minimum_size.y = maxf(156.0, margins.get_combined_minimum_size().y))
 	_candidate_card_parts.append({"name": player_name_label, "details": details_label,
 		"trait": trait_label, "specials": specials_label, "overall": overall_label,
 		"headshot": headshot, "skills": skills_box, "grid": grid, "stats": stat_labels})
@@ -508,6 +509,7 @@ func _update_candidate_card(button: Button, candidate: Dictionary) -> void:
 
 func _make_theme() -> Theme:
 	var ui_theme := Theme.new()
+	ui_theme.default_font = PlaybookTheme.DISPLAY_FONT
 	ui_theme.default_font_size = 18
 	ui_theme.set_color("font_color", "Label", PlaybookTheme.PAPER)
 	for type: String in ["Button"]:
