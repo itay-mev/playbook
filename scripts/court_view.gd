@@ -145,6 +145,8 @@ func play_replay(
 				else:
 					if play != null and actor != null:
 						_append_call_movement(play.motion, actor, receiver)
+					if play_id == &"workhorse" and actor != null:
+						_append_workhorse_setup_run_up(actor, receiver)
 					_append_ball_flight(receiver, beat.duration)
 			Action.EXCHANGE:
 				var receiver := markers.get(beat.receiver) as CourtPlayer
@@ -194,6 +196,9 @@ func _begin_replay_beat(beat: Timeline.Beat, actor: CourtPlayer) -> void:
 ## The special-play owner comes to the ball and takes it before the play
 ## resolves (#114). Each special has its own destination; anything without
 ## one walks up to the current ball handler and takes the ball.
+## The Workhorse is the exception: he runs up to meet a pass instead (#198),
+## so his setup is a PASS beat (see the PASS branch in play_replay) and never
+## reaches this default walk-up.
 func _append_special_setup(beat: Timeline.Beat, actor: CourtPlayer) -> void:
 	if actor == null:
 		_sequence_tween.tween_interval(beat.duration)
@@ -218,6 +223,14 @@ func _append_special_setup(beat: Timeline.Beat, actor: CourtPlayer) -> void:
 				_sequence_tween.tween_interval(move_time)
 	_sequence_tween.tween_callback(ball.attach_to.bind(actor))
 	_sequence_tween.tween_interval(beat.duration * 0.3)
+
+
+## The Workhorse runs up to meet the setup pass instead of taking the ball
+## (#198). He closes half the gap to the ball handler, then the pass comes
+## to him at the meeting spot.
+func _append_workhorse_setup_run_up(handler: CourtPlayer, receiver: CourtPlayer) -> void:
+	var meet := handler.position.lerp(receiver.position, 0.5)
+	_sequence_tween.tween_property(receiver, "position", meet, 0.35)
 
 
 func _append_screen_route(

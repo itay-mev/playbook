@@ -236,7 +236,7 @@ func _special_setup_feedback(event: GameState.PossessionEvent) -> String:
 		&"quarterback":
 			return "%s looks deep for the Quarterback outlet." % owner
 		&"workhorse":
-			return "%s takes the ball and goes to work." % owner
+			return "%s goes to work." % owner
 	if event.play != null:
 		return "%s steps up for %s." % [owner, event.play.display_name]
 	return "%s steps up." % owner
