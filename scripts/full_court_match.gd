@@ -26,6 +26,7 @@ const ARENA_CROP_HEIGHT := 340.0
 var starter_appearances: Appearances
 ## Optional campaign lineup and reserves, assigned before this scene enters the tree.
 var starting_roster: Array[Player] = []
+var campaign_lineup_slots: Array[Player.Position] = []
 var starting_bench: Array[Player] = []
 var team_roster: TeamRoster
 var drafted_appearances: Dictionary = {}
@@ -113,6 +114,7 @@ func _start_game(seed: int = 0) -> void:
 	game = AlphaMatch.start(
 		starting_roster, effective_seed, false, starting_bench, campaign_mode,
 		campaign_coach_id,
+		campaign_lineup_slots,
 	)
 	team_roster = TeamRoster.new(game)
 	_last_presented_quarter = game.quarter

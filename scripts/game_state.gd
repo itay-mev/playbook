@@ -287,6 +287,7 @@ func _init(
 	starting_bench: Array[Player] = [],
 	campaign_rules_enabled: bool = false,
 	starting_coach_id: StringName = &"",
+	starting_lineup_slots: Array[Player.Position] = [],
 ) -> void:
 	_auto_run_opponent = auto_run_opponent
 	self.campaign_rules_enabled = campaign_rules_enabled
@@ -295,10 +296,14 @@ func _init(
 	for path in SITUATIONAL_PLAY_PATHS:
 		_situational_plays.append(load(path) as Play)
 	roster = starting_roster.duplicate()
-	for player in roster:
+	for player_index: int in roster.size():
+		var player := roster[player_index]
 		if player != null:
 			_player_conditions[player] = PlayerCondition.new(player)
-			_lineup_slots[player] = player.position
+			var slot: Player.Position = player.position
+			if player_index < starting_lineup_slots.size():
+				slot = starting_lineup_slots[player_index]
+			_lineup_slots[player] = slot
 	set_bench_roster(starting_bench)
 	for player in starting_opponent_roster:
 		if player != null and not _opponent_conditions.has(player):
