@@ -30,6 +30,7 @@ class RingMeter extends Control:
 	var value := 0
 	var max_value := 3
 	var ring_color: Color = PlaybookTheme.HEAT
+	var displayed_value: float = 0.0
 
 	func _ready() -> void:
 		if custom_minimum_size == Vector2.ZERO:
@@ -38,6 +39,7 @@ class RingMeter extends Control:
 
 	func set_meter(new_value: int, new_max: int, color: Color) -> void:
 		value = new_value
+		displayed_value = float(new_value)
 		max_value = new_max
 		ring_color = color
 		queue_redraw()
@@ -46,12 +48,12 @@ class RingMeter extends Control:
 		var center := size * 0.5
 		var radius := minf(size.x, size.y) * 0.5 - 2.0
 		draw_arc(center, radius, 0.0, TAU, 32, PlaybookTheme.PAPER_BORDER, 2.0, true)
-		if max_value > 0 and value > 0:
-			var fraction := clampf(float(value) / float(max_value), 0.0, 1.0)
+		if max_value > 0 and displayed_value > 0.0:
+			var fraction := clampf(displayed_value / float(max_value), 0.0, 1.0)
 			draw_arc(center, radius, -PI * 0.5, -PI * 0.5 + fraction * TAU, 32, ring_color, 3.0, true)
 		var font_size := PlaybookTheme.FONT_SMALL
 		draw_string(PlaybookTheme.BODY_FONT, Vector2(0.0, center.y + font_size * 0.35),
-			str(value), HORIZONTAL_ALIGNMENT_CENTER, size.x, font_size, PlaybookTheme.INK)
+			str(roundi(displayed_value)), HORIZONTAL_ALIGNMENT_CENTER, size.x, font_size, PlaybookTheme.INK)
 
 
 class PlayerBox extends Button:
@@ -121,6 +123,8 @@ var _modal: PanelContainer
 var _title_label: Label
 var _team_heat_ring: RingMeter
 var _recovery_summary: Label
+var _recovered_exhaustion: Dictionary = {}
+var _recovery_tween: Tween
 var _active_rows: HFlowContainer
 var _bench_rows: HFlowContainer
 var _player_detail: VBoxContainer
@@ -148,6 +152,7 @@ func _ready() -> void:
 func open_roster(
 	roster: TeamRoster, state: GameState, title: String = "Quarter break · Roster",
 	show_timeout_recovery: bool = false, view_only: bool = false,
+	recovered_exhaustion: Dictionary = {},
 ) -> void:
 	var newly_opened := not is_open
 	_roster = roster
@@ -157,9 +162,12 @@ func open_roster(
 	is_view_only = view_only
 	if _title_label != null:
 		_title_label.text = title
+	_recovered_exhaustion = recovered_exhaustion if newly_opened else {}
 	_recovery_summary.visible = show_timeout_recovery
 	if show_timeout_recovery and state != null:
 		var recovered := state.get_last_timeout_recovery()
+		if newly_opened:
+			_recovered_exhaustion = recovered
 		var entries := PackedStringArray()
 		for player: Player in recovered:
 			entries.append("%s (−%d EXH)" % [player.display_name, recovered[player]])
@@ -197,6 +205,7 @@ func _open_common(newly_opened: bool) -> void:
 
 
 func close_roster() -> void:
+	stop_recovery_animation()
 	if not is_open:
 		return
 	is_open = false
@@ -457,6 +466,7 @@ func _fit_to_viewport() -> void:
 
 
 func _refresh() -> void:
+	stop_recovery_animation()
 	if _game == null and _view_starters.is_empty() and _roster == null:
 		return
 	_clear_rows(_active_rows)
@@ -475,6 +485,7 @@ func _refresh() -> void:
 		empty_row.add_theme_font_size_override("font_size", PlaybookTheme.FONT_META)
 		empty_row.add_theme_color_override("font_color", PlaybookTheme.PAPER_MUTED)
 		_bench_rows.add_child(empty_row)
+	_recovered_exhaustion = {}
 	_status.text = "Drag a bench player onto a starter to swap, or select both and Substitute." \
 		if not is_view_only else ""
 	_substitute_button.visible = not is_view_only
@@ -600,6 +611,16 @@ func _make_player_box(kind: String, index: int, player: Player) -> PlayerBox:
 	box.heat_ring.name = "HeatRing"
 	box.exhaustion_ring = _ring_with_caption(rings, "EXH", exhaustion, EXHAUSTED_AT, PlaybookTheme.EXHAUSTION)
 	box.exhaustion_ring.name = "ExhaustionRing"
+	var recovered := int(_recovered_exhaustion.get(player, 0))
+	if recovered > 0:
+		var recovery_label := _card_label(rings, "−%d EXH" % recovered,
+			PlaybookTheme.FONT_SMALL, PlaybookTheme.PAPER_MUTED)
+		recovery_label.name = "RecoveredExhaustion"
+		if _recovery_tween == null:
+			_recovery_tween = create_tween().set_parallel(true)
+		_animate_exhaustion_ring(float(exhaustion + recovered), box.exhaustion_ring)
+		_recovery_tween.tween_method(_animate_exhaustion_ring.bind(box.exhaustion_ring),
+			float(exhaustion + recovered), float(exhaustion), 0.6)
 	box.drop_requested.connect(_on_player_box_drop)
 	box.pressed.connect(_on_player_box_selected.bind(kind, index))
 	_apply_box_style(box, false)
@@ -610,6 +631,17 @@ func _make_player_box(kind: String, index: int, player: Player) -> PlayerBox:
 		for label: Label in [box.name_label, box.meta_label, box.ability_label]:
 			label.add_theme_color_override("font_color", PlaybookTheme.PAPER_FONT_DISABLED)
 	return box
+
+
+func _animate_exhaustion_ring(value: float, ring: RingMeter) -> void:
+	ring.displayed_value = value
+	ring.queue_redraw()
+
+
+func stop_recovery_animation() -> void:
+	if _recovery_tween != null and _recovery_tween.is_valid():
+		_recovery_tween.kill()
+	_recovery_tween = null
 
 
 func _card_label(parent: Control, text: String, font_size: int, color: Color) -> Label:
@@ -773,10 +805,10 @@ func _on_continue_pressed() -> void:
 
 
 func _on_backdrop_gui_input(event: InputEvent) -> void:
-	if not is_open or not is_view_only:
+	if not is_open:
 		return
 	if event is InputEventMouseButton:
 		var click := event as InputEventMouseButton
 		if click.button_index == MOUSE_BUTTON_LEFT and click.pressed:
-			close_roster()
 			get_viewport().set_input_as_handled()
+			_on_continue_pressed()

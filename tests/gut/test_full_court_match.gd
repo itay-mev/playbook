@@ -127,6 +127,7 @@ func test_playback_stops_at_each_quarter_break_until_the_roster_panel_continues(
 	var game: GameState = match_scene.game
 	var court: CourtView = match_scene.get_node("%Court")
 	var panel: RosterPanel = match_scene._roster_panel
+	var card: EndOfQuarterCard = match_scene._quarter_card
 
 	# A tied game goes to overtime (#134), so give the home team a lead up front
 	# to keep this quarter-break test inside regulation.
@@ -141,6 +142,8 @@ func test_playback_stops_at_each_quarter_break_until_the_roster_panel_continues(
 			assert_false(panel.is_open)
 			break
 
+		assert_true(card.is_open)
+		card.continue_requested.emit()
 		assert_true(panel.is_open)
 		assert_eq(game.quarter, completed_quarter + 1)
 		var held_possession := game.possession_number
@@ -535,6 +538,8 @@ func test_seeded_match_lands_both_teams_at_their_rims_and_restarts() -> void:
 	for _play: int in range(7 * game.possessions_per_side):
 		if game.is_final:
 			break
+		if match_scene._quarter_card.is_open:
+			match_scene._quarter_card.continue_requested.emit()
 		if match_scene._roster_panel.is_open:
 			match_scene._roster_panel.continue_requested.emit()
 		match_scene.get_node("%ClipboardTab").pressed.emit()

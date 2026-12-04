@@ -15,6 +15,7 @@ const UI_FILES: Array[String] = [
 	"res://scripts/presentation/roster_panel.gd",
 	"res://scripts/presentation/deck_viewer.gd",
 	"res://scripts/presentation/roster_recovery_overlay.gd",
+	"res://scripts/presentation/end_of_quarter_card.gd",
 	"res://scripts/presentation/play_call_indicator.gd",
 	"res://scenes/campaign_draft.gd",
 	"res://scenes/campaign_bracket.gd",

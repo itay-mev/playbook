@@ -155,6 +155,10 @@ func test_tied_full_match_opens_quarter_break_before_overtime_and_shows_ot_label
 	assert_false(game.is_final)
 	assert_true(game.is_overtime)
 	assert_eq(game.period_label, "OT1")
+	var card: EndOfQuarterCard = match_scene._quarter_card
+	assert_true(card.is_open, "The End of Qn card opens before the quarter-break panel.")
+	assert_eq((card.get_node("Card/Frame/Title") as Label).text, "End of Q1")
+	card.continue_requested.emit()
 	assert_true(panel.is_open)
 	# Broadcast bug (#159, Q6): quarter as a label, possessions as pips.
 	assert_eq(possession_label.text, "OT1")
