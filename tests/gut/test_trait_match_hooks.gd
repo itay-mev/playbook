@@ -93,7 +93,7 @@ func test_showman_flashy_make_reads_team_heat_effect_and_miss_hands_off_transiti
 
 func test_trait_unlocked_special_is_in_campaign_deck_and_can_be_called() -> void:
 	var showman := _player_with_trait(&"showman")
-	var game := AlphaMatch.start([showman], 8, false, [], true)
+	var game := AlphaMatch.start([showman, Player.new()], 8, false, [], true)
 	var highlight := SpecialPlayCatalog.find_play(&"highlight_reel")
 	var deck_has_unlock := false
 	for play: Play in game.deck:
@@ -109,9 +109,12 @@ func test_trait_unlocked_special_is_in_campaign_deck_and_can_be_called() -> void
 		if game.hand[index].id == &"highlight_reel":
 			special_index = index
 	assert_gte(special_index, 0, "Showman's unlocked play enters the campaign match deck")
-	var preview := game.preview_call(special_index, showman)
-	assert_eq(preview.reason, PlayContext.IllegalReason.NONE)
-	var outcome := game.resolve_call(special_index, showman)
+	var selected: GameState.CallOffer
+	for offer: GameState.CallOffer in game.get_legal_call_offers():
+		if offer.hand_index == special_index and offer.special_variant == &"alley_oop":
+			selected = offer
+	assert_not_null(selected, "Highlight Reel requires and offers an explicit distinct receiver.")
+	var outcome := game.resolve_offer(selected)
 	assert_ne(outcome.result, GameState.PlayResult.ILLEGAL)
 	assert_eq(outcome.events[0].kind, GameState.EventKind.CALL_ACCEPTED)
 	assert_eq(outcome.events[0].play_id, &"highlight_reel")
