@@ -242,25 +242,6 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 16
 autowrap_mode = 2
 
-[node name="MakeChanceRow" type="HBoxContainer" parent="OverlayLayer/Overlay/Clipboard/Sheet/ContentScroll/Content/Notes/Read"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="MakeChanceLabel" type="Label" parent="OverlayLayer/Overlay/Clipboard/Sheet/ContentScroll/Content/Notes/Read/MakeChanceRow"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "Make chance"
-
-[node name="MakeChanceMeter" type="ProgressBar" parent="OverlayLayer/Overlay/Clipboard/Sheet/ContentScroll/Content/Notes/Read/MakeChanceRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 16)
-layout_mode = 2
-size_flags_horizontal = 3
-max_value = 100.0
-show_percentage = false
-
 [node name="RoleRows" type="VBoxContainer" parent="OverlayLayer/Overlay/Clipboard/Sheet/ContentScroll/Content/Notes/Read"]
 unique_name_in_owner = true
 layout_mode = 2

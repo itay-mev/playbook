@@ -824,7 +824,7 @@ func test_clipboard_role_choices_follow_post_entry_and_pick_and_pop_assignments(
 	assert_true("Shooter" in pop_roles)
 
 
-func test_make_chance_meter_replaces_percentage_in_hand() -> void:
+func test_make_chance_uses_black_card_pips_and_hides_for_setups() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
 	var game: GameState = match_scene.game
@@ -839,25 +839,43 @@ func test_make_chance_meter_replaces_percentage_in_hand() -> void:
 		var offer: GameState.CallOffer = match_scene._clipboard._offer
 		assert_not_null(offer)
 		assert_gte(offer.make_percentage, 0, "A shot play must carry a make chance.")
-		var meter_row: HBoxContainer = match_scene.get_node("%MakeChanceRow")
-		var meter: ProgressBar = match_scene.get_node("%MakeChanceMeter")
-		assert_true(meter_row.visible, "A shot play shows the make-chance meter.")
-		assert_eq(meter.value, offer.make_percentage)
-		assert_eq(meter.max_value, 100.0)
-		assert_false(meter.show_percentage, "The meter must not print the number.")
-		var tile_cost: String = match_scene.get_node("%PlayTiles").get_child(0).get_node("Cost").text
-		assert_false("%" in tile_cost)
-		assert_false("make chance" in tile_cost)
-		for button: Button in match_scene.get_node("%PlayTiles").get_children():
-			assert_false("%" in (button.get_node("Cost") as Label).text)
+		var tile := (match_scene.get_node("%PlayTiles") as HBoxContainer).get_child(0) as Button
+		var pips := tile.get_node("MakePips") as Control
+		assert_true(pips.visible, "A shot play shows its make chance as pips.")
+		assert_false(tile.find_child("MakeChanceMeter", true, false) != null,
+			"No make-chance bar remains on a card.")
+		offer.make_percentage = 100
+		match_scene._clipboard._refresh_tile_offer(tile, offer)
+		assert_eq(pips.get("count"), 5)
+		offer.make_percentage = 80
+		match_scene._clipboard._refresh_tile_offer(tile, offer)
+		assert_eq(pips.get("count"), 4, "80 percent rounds to four black pips.")
+		assert_false("%" in (tile.get_node("Cost") as Label).text)
 
 	game._hand = [load("res://resources/plays/pick_and_roll.tres") as Play]
 	match_scene._clipboard.present(
 		game.get_legal_call_offers(), 0, match_scene._picker_label, game.hand,
 	)
 	assert_eq(match_scene._clipboard._offer.make_percentage, -1)
-	assert_false(match_scene.get_node("%MakeChanceRow").visible,
-		"A setup with no shot hides the meter.")
+	var setup_tile := (match_scene.get_node("%PlayTiles") as HBoxContainer).get_child(0) as Button
+	assert_false((setup_tile.get_node("MakePips") as Control).visible,
+		"A setup with no shot hides the pips.")
+	assert_null(match_scene.get_node_or_null("%MakeChanceRow"),
+		"The clipboard has no make-chance bar anywhere.")
+	var tab: Button = match_scene.get_node("%ClipboardTab")
+	assert_true(tab.get_theme_stylebox("normal") is StyleBoxEmpty,
+		"Tab resting art comes from the drawn clipboard clamp.")
+	for state: String in ["hover", "focus", "pressed"]:
+		assert_true(tab.get_theme_stylebox(state) is StyleBoxEmpty,
+			"Tab %s adds no visible perimeter over the resting clamp." % state)
+	var content_scroll := match_scene.get_node("%ContentScroll") as ScrollContainer
+	var play_scroll := match_scene.get_node("%PlayScroll") as ScrollContainer
+	assert_eq(content_scroll.get_v_scroll_bar().custom_minimum_size.x, 7.0)
+	assert_eq(play_scroll.get_h_scroll_bar().custom_minimum_size.y, 7.0)
+	assert_eq((content_scroll.get_v_scroll_bar().get_theme_stylebox("grabber") as StyleBoxFlat).bg_color,
+		PlaybookTheme.INK)
+	assert_eq((play_scroll.get_h_scroll_bar().get_theme_stylebox("grabber") as StyleBoxFlat).bg_color,
+		PlaybookTheme.INK)
 
 
 func test_hand_tiles_show_diagram_title_cost_and_live_chain_state() -> void:
@@ -912,7 +930,10 @@ func test_hand_tiles_show_diagram_title_cost_and_live_chain_state() -> void:
 	assert_eq(cost.text, "1")
 	assert_eq(cost.anchor_left, 1.0, "The cost sits bottom-right, over the background.")
 	assert_eq(cost.anchor_top, 1.0)
-	assert_eq(tile.get_child_count(), 4, "Diagram + Title + Cost, plus the live-chain edge.")
+	assert_eq(tile.get_child_count(), 6, "Diagram + Title + ball + cost + pips + chain edge.")
+	var cost_ball := tile.get_node("CostBall") as Control
+	assert_false((cost_ball.get_node("Count") as Label).visible,
+		"The reused basketball art has no indicator count behind the card cost.")
 	var retained_tile := tile
 	match_scene._clipboard.present(
 		offers, 0, match_scene._picker_label, hand,
