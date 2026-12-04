@@ -2635,9 +2635,13 @@ func _call_first_legal_opponent_play(
 			var preview := _preview_opponent_call(hand_index, play, participant)
 			if preview.reason != PlayContext.IllegalReason.NONE:
 				continue
+			# An armed Hard Foul (#204) replaces the opponent's next shot with
+			# the forced free-throw trip, whoever shoots it: the armed
+			# Enforcer steps in as the fouler. It must not depend on the
+			# positional matchup defender, or arming silently does nothing
+			# whenever the shooter plays another position.
 			var use_armed_foul := play.resolution == Play.Resolution.SHOT \
-				and preview.defender == _armed_hard_foul and _armed_hard_foul != null \
-				and _can_enter_game(_armed_hard_foul)
+				and _armed_hard_foul != null and _can_enter_game(_armed_hard_foul)
 			_opponent_calls += 1
 			_next_opponent_shooter = (participant_index + 1) % roster_size
 			if use_armed_foul:
