@@ -50,6 +50,7 @@ var preferences: CoachPreferences
 var _arena: Arena
 var _shooter: PlayerArt
 var _roster_panel: RosterPanel
+var _roster_button: Button
 var _call_indicator: PlayCallIndicator
 var _timeout_open: bool = false
 var _last_presented_quarter: int = 1
@@ -84,15 +85,31 @@ func _ready() -> void:
 	_timeout_button.pressed.connect(_on_timeout_pressed)
 	%ReturnToBracket.pressed.connect(func() -> void: return_to_bracket.emit())
 	%ReturnToBracket.visible = campaign_mode
+	# The roster panel is a full-rect modal (DeckViewer pattern): it sizes
+	# and centers itself, so the host only adds it.
 	_roster_panel = RosterPanelScript.new() as RosterPanel
 	_roster_panel.name = "RosterPanel"
-	_roster_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_roster_panel.offset_left = -310.0
-	_roster_panel.offset_top = -205.0
-	_roster_panel.offset_right = 310.0
-	_roster_panel.offset_bottom = 205.0
-	_roster_panel.visible = false
 	get_node("OverlayLayer/Overlay").add_child(_roster_panel)
+	# In-game Roster button (#161): top-left, mirroring Pause/Timeout on
+	# the right. Bottom-left is the clipboard sheet's home once #159 lands,
+	# so the button lives here until that ticket places it.
+	_roster_button = Button.new()
+	_roster_button.name = "RosterButton"
+	_roster_button.text = "Roster"
+	_roster_button.visible = false
+	_roster_button.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_roster_button.offset_left = 16.0
+	_roster_button.offset_top = 12.0
+	_roster_button.offset_right = 116.0
+	_roster_button.offset_bottom = 48.0
+	_roster_button.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
+	_roster_button.add_theme_color_override("font_color", PlaybookTheme.INK)
+	_roster_button.add_theme_stylebox_override("normal", _paper_button_box(PlaybookTheme.PAPER_TILE))
+	_roster_button.add_theme_stylebox_override("hover", _paper_button_box(PlaybookTheme.PAPER_POPUP_HOVER))
+	_roster_button.add_theme_stylebox_override("pressed", _paper_button_box(PlaybookTheme.PAPER_TILE_DEEP))
+	_roster_button.add_theme_stylebox_override("disabled", _paper_button_box(PlaybookTheme.PAPER_DISABLED))
+	_roster_button.pressed.connect(_on_roster_button_pressed)
+	get_node("OverlayLayer/Overlay").add_child(_roster_button)
 	# The play-call basketball lives bottom-right of the match screen (#187):
 	# it replaces the scoreboard "N Calls" text.
 	_call_indicator = PlayCallIndicator.new()
@@ -188,6 +205,16 @@ func _on_timeout_pressed() -> void:
 	_refresh()
 
 
+## View-only roster (#161): no substitutions, no window opened — the panel
+## closes itself with Close, click-off, or Esc. The clipboard drawer
+## closes first so it never sits under the modal.
+func _on_roster_button_pressed() -> void:
+	if get_tree().paused or _roster_panel.is_open or team_roster == null or game == null:
+		return
+	_clipboard.close_drawer()
+	_roster_panel.open_roster(team_roster, game, "Roster", false, true)
+
+
 func _on_roster_continue_requested() -> void:
 	if _timeout_open:
 		continue_after_timeout()
@@ -247,6 +274,21 @@ func _fit_arena() -> void:
 	).round()
 
 
+## Paper button in the one card language (cream fill, thick ink outline)
+## for the code-created match buttons.
+func _paper_button_box(fill: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.border_color = PlaybookTheme.INK
+	box.set_border_width_all(PlaybookTheme.OUTLINE_MEDIUM)
+	box.set_corner_radius_all(PlaybookTheme.CORNER_BUTTON)
+	box.content_margin_left = 16
+	box.content_margin_right = 16
+	box.content_margin_top = 6
+	box.content_margin_bottom = 6
+	return box
+
+
 ## Esc pauses a live match instead of dropping it. The overlay owns the resume path.
 func _unhandled_key_input(event: InputEvent) -> void:
 	if _pause.is_open():
@@ -303,6 +345,8 @@ func _refresh(selection: int = 0) -> void:
 	_timeout_button.visible = not game.is_final
 	_timeout_button.text = "Timeout (%d left)" % game.timeouts_remaining()
 	_timeout_button.disabled = not _coach_can_act() or not game.can_call_timeout()
+	_roster_button.visible = not game.is_final
+	_roster_button.disabled = not _coach_can_act()
 	_roster_recovery.set_roster(
 		game, starter_appearances if starter_appearances != null else Appearances.new(),
 		drafted_appearances,
