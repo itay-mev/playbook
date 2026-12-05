@@ -184,6 +184,7 @@ func present(
 	_scroll.visible = not _groups.is_empty()
 	if _groups.is_empty():
 		_detail.text = "No legal calls"
+		_detail.tooltip_text = ""
 		_offer = null
 		_rebuild_role_rows()
 		_variant.hide()
@@ -475,12 +476,12 @@ func _select_offer(offer: GameState.CallOffer) -> void:
 	_audible_discard.visible = audible and _audible_discard.item_count > 0
 	_submit.text = "Use Audible" if audible else "Call Play"
 	_submit.disabled = not _active or (audible and _audible_discard.item_count == 0)
-	_detail.text = _offer.description
-	_detail.tooltip_text = _trait_play_details(_offer)
-	# The cost lives on the card face now; only the next-possession grant
-	# stays in the detail line.
+	_detail.text = ""
+	_detail.tooltip_text = ""
+	# The play description lives in the card's hover hint. Keep only the
+	# mechanically distinct next-possession grant in the detail line.
 	if _offer.play.grants_next_possession_call:
-		_detail.text += "  ·  +1 next possession"
+		_detail.text = "+1 next possession"
 	_rebuild_role_rows()
 	_rebuild_variant_picker()
 
@@ -544,7 +545,7 @@ func _show_hint(button: Button) -> void:
 	if offer == null or not _open:
 		return
 	_hint_button = button
-	_hint_label.text = offer.description
+	_hint_label.text = offer.description + _trait_play_details(offer)
 	# Measure the wrapped height from the label itself: pin its width to
 	# the bubble's inner width and read its minimum height — that already
 	# includes inter-line spacing, which get_line_height() leaves out.
