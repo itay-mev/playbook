@@ -200,6 +200,13 @@ func test_quarter_break_actions_stay_outside_scrolling_content_and_tab_reaches_c
 	assert_ne(action_row.get_parent(), content_scroll)
 	assert_eq(substitute.focus_next, substitute.get_path_to(continue_button))
 	assert_eq(continue_button.focus_mode, Control.FOCUS_ALL)
+	assert_eq(substitute.get_theme_color("font_color"), PlaybookTheme.INK,
+		"Substitute text stays ink colored while focused")
+	assert_eq(substitute.get_theme_color("font_focus_color"), PlaybookTheme.INK)
+	assert_eq(substitute.get_theme_color("font_hover_color"), PlaybookTheme.INK)
+	assert_eq(substitute.get_theme_color("font_pressed_color"), PlaybookTheme.INK)
+	assert_eq(substitute.get_theme_color("font_hover_pressed_color"), PlaybookTheme.INK)
+	assert_eq(substitute.get_theme_color("font_disabled_color"), PlaybookTheme.INK)
 	assert_eq(starters.get_child_count(), 5)
 	assert_eq(bench.get_child_count(), 5)
 	for box: Button in starters.get_children() + bench.get_children():
