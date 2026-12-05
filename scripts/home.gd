@@ -25,7 +25,6 @@ var _active_content: Node
 @onready var _settings: Control = %SettingsMenu
 @onready var _play: Button = %Play
 @onready var _continue_button: Button = %Continue
-@onready var _record_label: Label = %TeamRecord
 @onready var _settings_button: Button = %Settings
 @onready var _lineup: Button = %StartingFive
 @onready var _fullscreen: CheckButton = %Fullscreen
@@ -86,10 +85,8 @@ func _show_home(focus: Button) -> void:
 
 
 ## Menu state (#158): Continue appears only with an unfinished saved
-## campaign (first loadable slot); the record line under the title always
-## shows the team ("Home", Q3) and the saved run's record, or 0-0 with no
-## save. While Continue is up it is the primary action and Play steps back
-## to a plain cream button.
+## campaign (first loadable slot). While Continue is up it is the primary
+## action and Play steps back to a plain cream button.
 func _refresh_menu_state() -> void:
 	var run: CampaignRun = null
 	var slot := CampaignRun.first_saved_slot(campaign_save_directory)
@@ -105,7 +102,6 @@ func _refresh_menu_state() -> void:
 		_continue_slot = -1
 	_continue_button.visible = run != null and not run.is_finished()
 	_play.theme_type_variation = &"" if _continue_button.visible else &"PrimaryButton"
-	_record_label.text = "Home  %s" % (run.record_text() if run != null else "0-0")
 
 
 func _continue_campaign() -> void:
