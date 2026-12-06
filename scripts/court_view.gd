@@ -19,9 +19,10 @@ const TRANSITION_START := Vector2(390.0, 510.0)
 const MIDCOURT := Vector2(390.0, 580.0)
 const CROSSING_PACES := [0.0, 0.13, -0.12, 0.10, -0.10]
 const MISSED_SHOT_BOUNCE := Vector2(458.0, 130.0)
-const FREE_THROW_LINE := Vector2(390.0, 190.0)
+const FREE_THROW_LINE := Vector2(390.0, 270.0)
 ## Free-throw spots in canonical coordinates (attack end at the top, hoop at
-## HOOP). The lane runs x 275..505; players line up just outside it. Three
+## HOOP). The shooter stands just centerward of the painted lane edge at y=260.
+## The lane runs x 275..505; players line up just outside it. Three
 ## defenders and two offensive players take the key; the other four wait
 ## behind the arc.
 const KEY_DEFENSE_SPOTS := [
@@ -50,7 +51,7 @@ var _final_rebounder: CourtPlayer
 var _rebound_origin: Vector2
 var _crossing_origins: Dictionary[CourtPlayer, Vector2] = {}
 var _referee_pass_origin := Vector2.ZERO
-var _referee_meet_offset := Vector2.ZERO
+var _referee_approach_origin := Vector2.ZERO
 var _free_throw_origins: Dictionary[CourtPlayer, Vector2] = {}
 var _free_throw_spots: Dictionary[CourtPlayer, Vector2] = {}
 var _finish_origins: Dictionary[CourtPlayer, Vector2] = {}
@@ -100,7 +101,8 @@ func cancel_playback() -> void:
 		_sequence_tween.kill()
 		_sequence_tween = null
 	if is_instance_valid(referee):
-		referee.position = referee.home_position
+		if not full_court:
+			referee.position = referee.home_position
 		referee.handoff_active = false
 		referee.in_handoff = false
 		referee.queue_redraw()
@@ -420,7 +422,8 @@ func _append_shot(
 	var preparation := beat.duration * (0.35 / 0.85)
 	if beat.free_throw:
 		if shooter != null:
-			_append_move(shooter, FREE_THROW_LINE, preparation)
+			var spots := free_throw_positions(shooter)
+			_append_move(shooter, spots.get(shooter, _at_attack_end(FREE_THROW_LINE)), preparation)
 		else:
 			_sequence_tween.tween_interval(preparation)
 		_sequence_tween.tween_callback(ball.begin_flight.bind(self))
@@ -600,31 +603,27 @@ func _append_referee_handoff(beat: Timeline.Beat, shooter: CourtPlayer) -> void:
 	if shooter == null:
 		_sequence_tween.tween_interval(beat.duration)
 		return
-	var destination: Vector2 = beat.destinations.get(beat.actor, FREE_THROW_LINE)
-	_sequence_tween.tween_callback(_begin_referee_approach.bind(shooter, destination))
+	var spots := free_throw_positions(shooter)
+	var destination: Vector2 = beat.destinations.get(
+		beat.actor, spots.get(shooter, _at_attack_end(FREE_THROW_LINE)))
+	_sequence_tween.tween_callback(_begin_referee_approach)
 	_sequence_tween.tween_callback(_begin_free_throw_reset.bind(shooter))
 	_sequence_tween.tween_method(
-		_advance_referee_approach.bind(shooter), 0.0, 1.0, beat.duration * 0.38)
+		_advance_referee_approach, 0.0, 1.0, beat.duration * 0.38)
 	_sequence_tween.parallel().tween_property(shooter, "position", destination, beat.duration * 0.38)
 	_sequence_tween.parallel().tween_method(_advance_free_throw_reset, 0.0, 0.38, beat.duration * 0.38)
 	_sequence_tween.tween_callback(_begin_referee_pass.bind(shooter))
 	_sequence_tween.tween_method(_advance_referee_pass.bind(shooter), 0.0, 1.0, beat.duration * 0.24)
 	_sequence_tween.parallel().tween_method(_advance_free_throw_reset, 0.38, 0.62, beat.duration * 0.24)
 	_sequence_tween.tween_callback(ball.attach_to.bind(shooter))
-	_sequence_tween.tween_property(referee, "position", referee.home_position, beat.duration * 0.38)
+	_sequence_tween.tween_property(referee, "position", _referee_home_position(), beat.duration * 0.38)
 	_sequence_tween.parallel().tween_method(_advance_free_throw_reset, 0.62, 1.0, beat.duration * 0.38)
 	_sequence_tween.tween_callback(_finish_referee_handoff)
-	_sequence_tween.parallel().tween_property(shooter, "position", destination, beat.duration * 0.38)
-	_sequence_tween.tween_callback(_begin_referee_pass.bind(shooter))
-	_sequence_tween.tween_method(_advance_referee_pass.bind(shooter), 0.0, 1.0, beat.duration * 0.24)
-	_sequence_tween.tween_callback(ball.attach_to.bind(shooter))
-	_sequence_tween.tween_property(referee, "position", referee.home_position, beat.duration * 0.38)
-	_sequence_tween.tween_callback(_finish_referee_handoff)
 
 
-func _begin_referee_approach(shooter: CourtPlayer, destination: Vector2) -> void:
+func _begin_referee_approach() -> void:
 	referee.in_handoff = true
-	_referee_meet_offset = _referee_meet_offset_for(shooter, destination)
+	_referee_approach_origin = referee.position
 
 
 ## Snapshots where everyone stands as the free-throw reset begins, so the
@@ -644,30 +643,17 @@ func _advance_free_throw_reset(progress: float) -> void:
 		player.position = _free_throw_origins[player].lerp(_free_throw_spots[player], eased)
 
 
-func _advance_referee_approach(progress: float, shooter: CourtPlayer) -> void:
-	var meet := shooter.position + _referee_meet_offset
-	referee.position = referee.home_position.lerp(meet, smoothstep(0.0, 1.0, progress))
+func _advance_referee_approach(progress: float) -> void:
+	referee.position = _referee_approach_origin.lerp(
+		_referee_handoff_target(), smoothstep(0.0, 1.0, progress))
 
 
-func _referee_meet_offset_for(shooter: CourtPlayer, shooter_destination: Vector2) -> Vector2:
-	if not full_court:
-		return Vector2(-36.0, 0.0)
-	var candidates := [Vector2(0.0, -48.0), Vector2(0.0, 48.0)]
-	var bounds := Rect2(40.0, 40.0, 700.0, 540.0)
-	var best_offset := candidates[0] as Vector2
-	var best_clearance := -1.0
-	for offset: Vector2 in candidates:
-		var meet := shooter_destination + offset
-		if not bounds.has_point(meet):
-			continue
-		var clearance := INF
-		for player: CourtPlayer in _starting_positions:
-			if player != shooter:
-				clearance = minf(clearance, meet.distance_to(player.position))
-		if clearance > best_clearance:
-			best_clearance = clearance
-			best_offset = offset
-	return best_offset
+func _referee_handoff_target() -> Vector2:
+	return _at_attack_end(HOOP + Vector2(0.0, 15.0))
+
+
+func _referee_home_position() -> Vector2:
+	return _at_attack_end(referee.home_position)
 
 
 func _begin_referee_pass(shooter: CourtPlayer) -> void:
