@@ -4,76 +4,35 @@ const RecoveryOverlay := preload("res://scripts/presentation/roster_recovery_ove
 const Match := preload("res://scenes/full_court_match.tscn")
 
 
-func test_fatigue_soft_cap_preserves_threshold_progress_and_continues_above_six() -> void:
+func test_fatigue_gain_keeps_fractional_trait_progress_without_a_soft_cap() -> void:
 	var game := AlphaMatch.start([], 1, false)
 	var condition := game._player_conditions[game.roster[0]] as GameState.PlayerCondition
-	condition.exhaustion = 5
 	condition.exhaustion_fraction = 0.5
 
-	game._record_exhaustion_gain(condition, 4.0)
-
-	assert_eq(condition.exhaustion, 6, "A large event crosses the six-point threshold at reduced slope.")
-	assert_almost_eq(condition.exhaustion_fraction, 0.875, 0.0001)
-	game._record_exhaustion_gain(condition, 4.0)
-	assert_eq(condition.exhaustion, 7, "The soft cap still allows fatigue to grow above six.")
-	assert_almost_eq(condition.exhaustion_fraction, 0.875, 0.0001)
-
-
-func test_two_inactive_resolved_calls_restore_one_point_but_reserves_use_existing_recovery() -> void:
-	var game := AlphaMatch.start([], 1, false)
-	var resting := game.roster[Player.Position.C]
-	var starter_condition := game._player_conditions[resting] as GameState.PlayerCondition
-	var reserve := game.get_bench_roster()[0]
-	var reserve_condition := game._bench_conditions[reserve] as GameState.PlayerCondition
-	starter_condition.exhaustion = 2
-	reserve_condition.exhaustion = 2
-	var context := PlayContext.new()
-	context.actor = game.roster[Player.Position.PG]
-	context.screener = resting
-
-	game._update_inactive_rest(context)
-	game._update_inactive_rest(context)
-	assert_eq(starter_condition.exhaustion, 2, "A named screener counts as participating.")
-	assert_eq(starter_condition.consecutive_inactive_calls, 0)
-	context.screener = null
-	game._update_inactive_rest(context)
-	assert_eq(starter_condition.exhaustion, 2, "One inactive call does not restore fatigue.")
-	game._update_inactive_rest(context)
-	assert_eq(starter_condition.exhaustion, 1, "The second consecutive inactive call restores one point.")
-	assert_eq(reserve_condition.exhaustion, 2, "Reserves keep the existing bench recovery schedule.")
-
-
-func test_accepted_calls_advance_the_inactivity_clock() -> void:
-	var game := AlphaMatch.start([], 1, false)
-	var resting := game.roster[Player.Position.C]
-	var condition := game._player_conditions[resting] as GameState.PlayerCondition
-	condition.exhaustion = 2
-	var context := game.preview_call(0, game.roster[Player.Position.PG])
-	assert_eq(context.reason, PlayContext.IllegalReason.NONE)
-	var events: Array[GameState.PossessionEvent] = []
-
-	game._accept_call(context, events)
-	assert_eq(condition.consecutive_inactive_calls, 1)
-	game._accept_call(context, events)
+	game._record_exhaustion_gain(condition, 0.75)
 
 	assert_eq(condition.exhaustion, 1)
-	assert_eq(condition.consecutive_inactive_calls, 0)
+	assert_almost_eq(condition.exhaustion_fraction, 0.25, 0.0001)
+	condition.exhaustion = 7
+	game._record_exhaustion_gain(condition, 1.0)
+	assert_eq(condition.exhaustion, 8, "Exhaustion continues to grow without the superseded soft cap.")
 
 
-func test_rest_clears_fractional_fatigue_when_integer_exhaustion_reaches_zero() -> void:
+func test_play_recovery_and_gain_rates_use_role_and_stamina() -> void:
 	var game := AlphaMatch.start([], 1, false)
-	var resting := game.roster[Player.Position.C]
-	var condition := game._player_conditions[resting] as GameState.PlayerCondition
-	condition.exhaustion = 1
-	condition.exhaustion_fraction = 0.4
-	var context := PlayContext.new()
-	context.actor = game.roster[Player.Position.PG]
+	var shooter := game.roster[Player.Position.PG]
+	var teammate := game.roster[Player.Position.C]
+	var outsider := game.roster[Player.Position.SG]
+	shooter.stats.stamina = 99
+	teammate.stats.stamina = 50
+	outsider.stats.stamina = 0
 
-	game._update_inactive_rest(context)
-	game._update_inactive_rest(context)
-
-	assert_eq(condition.exhaustion, 0)
-	assert_almost_eq(condition.exhaustion_fraction, 0.0, 0.0001)
+	assert_almost_eq(game._play_recovery_chance(true, true, shooter), 0.0495, 0.0001)
+	assert_almost_eq(game._play_recovery_chance(false, true, teammate), 0.175, 0.0001)
+	assert_almost_eq(game._play_recovery_chance(false, false, outsider), 0.30, 0.0001)
+	assert_almost_eq(game._play_exhaustion_chance(true, true, shooter), 0.901, 0.0001)
+	assert_almost_eq(game._play_exhaustion_chance(false, true, teammate), 0.45, 0.0001)
+	assert_almost_eq(game._play_exhaustion_chance(false, false, outsider), 0.10, 0.0001)
 
 
 func test_roster_category_ratings_match_the_six_issue_groups() -> void:

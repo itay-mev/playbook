@@ -23,6 +23,8 @@ var screener: Player
 var passer: Player
 var receiver: Player
 var shooter: Player
+## Set only by resolution after the field-goal attempt occurs; previews leave it false.
+var attempted_field_goal: bool = false
 var defender: Player
 
 var role: Role

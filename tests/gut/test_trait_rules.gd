@@ -189,6 +189,8 @@ func test_trait_heat_and_exhaustion_rates_accumulate_fractionally() -> void:
 	var iron_man := Player.new()
 	iron_man.traits = [TraitRules.find_trait(&"iron_man")]
 	var play := Play.new()
+	play.resolution = Play.Resolution.SHOT
+	play.make_chance = 1.0
 	var deck := Deck.new()
 	deck.plays = [play]
 	var game := GameState.new([iron_man], deck, 2, 3, null, [], false, 1)
@@ -203,21 +205,30 @@ func test_trait_heat_and_exhaustion_rates_accumulate_fractionally() -> void:
 
 	var hustler := Player.new()
 	hustler.traits = [TraitRules.find_trait(&"hustler")]
-	var hustler_game := GameState.new([hustler], deck, 2, 4, null, [], false, 1)
+	var hustler_game := _play_four_shots(hustler, play)
 	var hustler_condition: GameState.PlayerCondition = hustler_game._player_conditions[hustler]
-	var context := PlayContext.new(play)
-	for unused_index: int in range(4):
-		hustler_game._record_participation(hustler, context, hustler_condition)
 	assert_eq(hustler_game.get_player_exhaustion(hustler), 5)
 	assert_almost_eq(hustler_condition.exhaustion_fraction, 0.0, 0.0001)
 
 	var neutral := Player.new()
-	var neutral_game := GameState.new([neutral], deck, 2, 5, null, [], false, 1)
+	var neutral_game := _play_four_shots(neutral, play)
 	var neutral_condition: GameState.PlayerCondition = neutral_game._player_conditions[neutral]
-	for unused_index: int in range(4):
-		neutral_game._record_participation(neutral, context, neutral_condition)
 	assert_eq(neutral_game.get_player_exhaustion(neutral), 4)
 	assert_almost_eq(neutral_condition.exhaustion_fraction, 0.0, 0.0001)
+	assert_eq(_play_four_shots(iron_man, play).get_player_exhaustion(iron_man), 2)
+
+
+func _play_four_shots(player: Player, play: Play) -> GameState:
+	player.stats = PlayerStats.new()
+	player.stats.stamina = 0
+	var deck := Deck.new()
+	deck.plays = [play, play, play, play]
+	var game := GameState.new([player], deck, 4, 4, null, [], false, 1)
+	for attempt in range(4):
+		assert_eq(game.call_play(0, player), GameState.PlayResult.MAKE)
+		if attempt < 3:
+			game.end_possession()
+	return game
 
 
 func test_spark_plug_substitution_bonus_expires_and_hustler_boosts_rebounds() -> void:
