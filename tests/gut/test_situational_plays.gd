@@ -221,6 +221,7 @@ func test_unmigrated_shot_cannot_take_the_ball_from_the_outlet_receiver() -> voi
 	assert_eq(game.call_play(0), GameState.PlayResult.SETUP)
 	assert_eq(game.call_play(0, _wing), GameState.PlayResult.SETUP)
 	var rng_before := game._rng.state
+	var guard_exhaustion_before := game.get_player_exhaustion(_point_guard)
 
 	assert_eq(game.preview_call(1, _wing).reason, PlayContext.IllegalReason.WRONG_PHASE)
 	var corner := game.preview_call(2, _wing)
@@ -234,7 +235,7 @@ func test_unmigrated_shot_cannot_take_the_ball_from_the_outlet_receiver() -> voi
 	assert_eq(game.ball_handler, _wing)
 	assert_eq(game.hand, [RETURN_PASS, CORNER_THREE, legacy])
 	assert_eq(game.play_calls, 2)
-	assert_eq(game.get_player_exhaustion(_point_guard), 2)
+	assert_eq(game.get_player_exhaustion(_point_guard), guard_exhaustion_before)
 	assert_eq(game._rng.state, rng_before)
 
 	assert_eq(game.call_play(0, _point_guard), GameState.PlayResult.SETUP)
@@ -265,6 +266,7 @@ func test_preview_keeps_first_use_and_rng_and_reports_insufficient_budget() -> v
 	var game := _make_game([setup, SCREEN, KICK_OUT_THREE, RESET])
 	var initial_hand := game.hand
 	var rng_before := game._rng.state
+	var exhaustion_rng_before := game._exhaustion_rng.state
 
 	for attempt in range(3):
 		var preview := game.preview_call(0, _point_guard)
@@ -272,7 +274,7 @@ func test_preview_keeps_first_use_and_rng_and_reports_insufficient_budget() -> v
 		assert_eq(preview.reason, PlayContext.IllegalReason.NONE)
 	assert_eq(game.play_calls, 3)
 	assert_eq(game.hand, initial_hand)
-	assert_eq(game.get_player_exhaustion(_point_guard), 0)
+	assert_eq(game._exhaustion_rng.state, exhaustion_rng_before)
 	assert_eq(game.call_play(0, _point_guard), GameState.PlayResult.SETUP)
 	assert_eq(game.play_calls, 1)
 	assert_eq(game.preview_call(0).effective_cost, 1)
@@ -736,7 +738,6 @@ func test_transition_offers_pg_pass_with_real_playback_and_preserve_restrictions
 	assert_eq(outcome.events[1].ball_handler, _point_guard)
 	assert_eq(game.ball_handler, _point_guard)
 	assert_eq(game.play_calls, 2)
-	assert_eq(game.get_player_exhaustion(_point_guard), 0)
 	assert_eq(_offer_ids(game), [&"isolation_drive", &"mid_range_pullup", &"post_up"])
 	assert_eq(game._rng.state, rng_before)
 

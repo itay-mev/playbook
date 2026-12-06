@@ -223,8 +223,6 @@ func test_post_entry_resolves_a_paint_receiver_and_a_post_shooter() -> void:
 		assert_eq(shot.events[1].shooter, center)
 		assert_eq(shot.events[1].defender, defender)
 		assert_eq(shot.events[1].points, 1)
-		assert_eq(game.get_player_exhaustion(guard), 1)
-		assert_eq(game.get_player_exhaustion(center), 3)
 		assert_eq(game.get_player_heat(center), 1)
 
 

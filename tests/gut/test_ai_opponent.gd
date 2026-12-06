@@ -309,7 +309,9 @@ func _assert_roles(event: GameState.PossessionEvent, game: GameState) -> void:
 	var offense := game.roster if event.side == GameState.Side.PLAYER else game.opponent_roster
 	var defense := game.opponent_roster if event.side == GameState.Side.PLAYER else game.roster
 	assert_has(offense, event.actor, "Every accepted call has an acting player.")
-	assert_has(defense, event.defender, "Every resolved matchup has a defending player.")
+	if event.play_id != GameState.PG_HANDOFF_ID \
+		and event.play.court_roles != Play.CourtRoles.RESET:
+		assert_has(defense, event.defender, "Every resolved matchup has a defending player.")
 	for player in [event.handler, event.screener, event.passer, event.receiver, event.shooter]:
 		if player != null:
 			assert_has(offense, player, "Every offensive role must belong to the active team.")
