@@ -55,6 +55,57 @@ func test_free_throw_positions_put_five_on_the_key_and_shooter_at_the_line() -> 
 	court.queue_free()
 
 
+func test_opponent_free_throw_stays_at_the_away_end_through_handoff_and_shot() -> void:
+	var court := COURT.instantiate()
+	court.full_court = true
+	add_child(court)
+	await get_tree().process_frame
+	var shooter: CourtPlayer = court.get_player(&"PG", CourtPlayer.Team.AWAY)
+	court.reset_formation(shooter)
+	var spots: Dictionary[CourtPlayer, Vector2] = court.free_throw_positions(shooter)
+	var expected_line: Vector2 = spots[shooter]
+	assert_eq(expected_line, Vector2(390.0, 890.0))
+	assert_eq(expected_line.distance_to(Vector2(390.0, 900.0)), 10.0)
+	var away_id: StringName = &"away_0"
+	var markers: Dictionary[StringName, CourtPlayer] = {away_id: shooter}
+	var handoff := Timeline.Beat.new(Action.REFEREE_HANDOFF, away_id, 0.95)
+	handoff.team = Timeline.Team.AWAY
+	handoff.destinations[away_id] = expected_line
+	var shot := Timeline.Beat.new(Action.SHOT, away_id, 0.85)
+	shot.team = Timeline.Team.AWAY
+	shot.free_throw = true
+	shot.landing = Vector2(150.0, 60.0)
+	var second_handoff := Timeline.Beat.new(Action.REFEREE_HANDOFF, away_id, 0.95)
+	second_handoff.team = Timeline.Team.AWAY
+	second_handoff.destinations[away_id] = expected_line
+	var second_shot := Timeline.Beat.new(Action.SHOT, away_id, 0.85)
+	second_shot.team = Timeline.Team.AWAY
+	second_shot.free_throw = true
+	second_shot.landing = Vector2(150.0, 60.0)
+	var beats: Array[Timeline.Beat] = [handoff, shot, second_handoff, second_shot]
+	var referee: CourtReferee = court.referee
+	var home_sideline := referee.home_position
+	var away_sideline := Vector2(758.0, 860.0)
+	var away_rim_base := Vector2(390.0, 1050.0)
+	assert_eq(referee.position, home_sideline)
+	court.play_replay(beats, &"free_throw", markers, null, null)
+	await get_tree().create_timer(0.20).timeout
+	assert_gt(referee.position.distance_to(home_sideline), 0.0)
+	assert_lt(referee.position.distance_to(away_rim_base), home_sideline.distance_to(away_rim_base))
+	await get_tree().create_timer(0.30).timeout
+	assert_lt(referee.position.distance_to(away_rim_base), 2.0)
+	assert_eq(shooter.position, expected_line)
+	await get_tree().create_timer(0.15).timeout
+	assert_eq(court.ball.handler, shooter)
+	await get_tree().create_timer(0.35).timeout
+	assert_eq(court.ball.handler, shooter)
+	await get_tree().create_timer(3.75).timeout
+	assert_eq(referee.position, away_sideline)
+	court.reset_formation(shooter)
+	assert_eq(referee.position, away_sideline)
+	court.queue_free()
+
+
 func test_referee_handoff_resets_all_players_into_free_throw_spots() -> void:
 	var court := COURT.instantiate()
 	add_child(court)

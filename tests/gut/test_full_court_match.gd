@@ -23,13 +23,14 @@ func test_referee_is_projected_and_ball_origin_tracks_the_raised_handoff_point()
 	assert_eq(arena.referee_art.z_index, arena._depth_layer(floor_point))
 
 	var shooter := court.get_player(&"PG")
-	var meet_offset := court._referee_meet_offset_for(shooter, CourtView.FREE_THROW_LINE)
-	assert_eq(meet_offset.x, 0.0)
-	assert_eq(absf(meet_offset.y), 48.0)
-	var shooter_screen := arena.camera.project(CameraProjection.to_floor(CourtView.FREE_THROW_LINE))
-	var meet_screen := arena.camera.project(CameraProjection.to_floor(
-		CourtView.FREE_THROW_LINE + meet_offset))
-	assert_gt(meet_screen.distance_to(shooter_screen), 18.0)
+	var handoff_target := court._referee_handoff_target()
+	assert_eq(handoff_target, Vector2(390.0, 110.0))
+	var target_floor := CameraProjection.to_floor(handoff_target)
+	assert_lt(target_floor.distance_to(Vector2(-42.2, 0.0)), 2.0,
+		"The referee meets the ball under the active rim.")
+	var shooter_floor := CameraProjection.to_floor(CourtView.FREE_THROW_LINE)
+	assert_gt(target_floor.distance_to(shooter_floor), 10.0,
+		"The referee passes the ball from the hoop to the shooter at the line.")
 	court._begin_referee_pass(shooter)
 	arena.update_projection()
 	assert_true(arena.referee_hand_art.visible)
