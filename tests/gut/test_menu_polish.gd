@@ -1,6 +1,6 @@
 extends GutTest
-## Menu polish (#158): animated play-diagram loop, Continue for an
-## in-progress campaign, and the Home record under the title.
+## Menu polish (#158): animated play-diagram loop and Continue for an
+## in-progress campaign.
 
 const Home := preload("res://scenes/home.tscn")
 const Preferences := preload("res://scripts/coach_preferences.gd")
@@ -102,13 +102,13 @@ func test_first_saved_slot_is_empty_without_saves() -> void:
 	assert_eq(CampaignRun.first_saved_slot(_campaign_path), -1)
 
 
-func test_menu_hides_continue_and_shows_zero_record_without_a_save() -> void:
+func test_menu_hides_continue_without_a_save_or_home_record() -> void:
 	var app := Home.instantiate()
 	app.preferences = Preferences.new(_settings_path)
 	app.campaign_save_directory = _campaign_path
 	add_child_autofree(app)
 	assert_false(app.get_node("%Continue").visible)
-	assert_eq(app.get_node("%TeamRecord").text, "Home  0-0")
+	assert_null(app.get_node_or_null("%TeamRecord"))
 	assert_eq(app.get_node("%Play").theme_type_variation, &"PrimaryButton")
 	assert_true(app.get_node("%Play").has_focus())
 
@@ -123,7 +123,7 @@ func test_menu_continue_resumes_the_saved_campaign() -> void:
 	assert_eq(bracket.scene_file_path, "res://scenes/campaign_bracket.tscn")
 	app.get("_active_content")._back.pressed.emit()
 	assert_true(app.get_node("%Continue").visible)
-	assert_eq(app.get_node("%TeamRecord").text, "Home  0-0")
+	assert_null(app.get_node_or_null("%TeamRecord"))
 	assert_eq(app.get_node("%Continue").theme_type_variation, &"PrimaryButton")
 	assert_eq(app.get_node("%Play").theme_type_variation, &"")
 	assert_true(app.get_node("%Play").has_focus())
@@ -132,7 +132,7 @@ func test_menu_continue_resumes_the_saved_campaign() -> void:
 	assert_eq(app.get("_active_content").scene_file_path, "res://scenes/campaign_bracket.tscn")
 
 
-func test_menu_hides_continue_for_a_finished_run_but_keeps_the_record() -> void:
+func test_menu_hides_continue_for_a_finished_run_without_home_record() -> void:
 	var app := Home.instantiate()
 	app.preferences = Preferences.new(_settings_path)
 	app.campaign_save_directory = _campaign_path
@@ -143,7 +143,7 @@ func test_menu_hides_continue_for_a_finished_run_but_keeps_the_record() -> void:
 	assert_eq(run.save_to_slot(1, true), OK)
 	app.get("_active_content")._back.pressed.emit()
 	assert_false(app.get_node("%Continue").visible)
-	assert_eq(app.get_node("%TeamRecord").text, "Home  0-1")
+	assert_null(app.get_node_or_null("%TeamRecord"))
 
 
 func _draft_campaign(app: Control, slot: int) -> CampaignRun:

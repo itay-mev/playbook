@@ -31,21 +31,10 @@ theme_override_colors/font_color = Color(0.956863, 0.909804, 0.835294, 1)
 theme_override_font_sizes/font_size = 123
 text = "Playbook"
 
-[node name="TeamRecord" type="Label" parent="HomeMenu"]
-unique_name_in_owner = true
-layout_mode = 0
-offset_left = 74.0
-offset_top = 274.0
-offset_right = 505.0
-offset_bottom = 304.0
-theme_override_colors/font_color = Color(0.956863, 0.909804, 0.835294, 1)
-theme_override_font_sizes/font_size = 30
-text = "Home  0-0"
-
 [node name="Buttons" type="VBoxContainer" parent="HomeMenu"]
 layout_mode = 0
 offset_left = 74.0
-offset_top = 306.0
+offset_top = 274.0
 offset_right = 372.0
 offset_bottom = 560.0
 theme_override_constants/separation = 10
