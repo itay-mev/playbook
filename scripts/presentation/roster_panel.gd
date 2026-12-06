@@ -374,6 +374,12 @@ func _make_modal() -> void:
 	_substitute_button.name = "SubstituteButton"
 	_substitute_button.text = "Substitute"
 	_substitute_button.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
+	_substitute_button.add_theme_color_override("font_color", PlaybookTheme.INK)
+	_substitute_button.add_theme_color_override("font_focus_color", PlaybookTheme.INK)
+	_substitute_button.add_theme_color_override("font_hover_color", PlaybookTheme.INK)
+	_substitute_button.add_theme_color_override("font_pressed_color", PlaybookTheme.INK)
+	_substitute_button.add_theme_color_override("font_hover_pressed_color", PlaybookTheme.INK)
+	_substitute_button.add_theme_color_override("font_disabled_color", PlaybookTheme.INK)
 	_substitute_button.add_theme_stylebox_override("normal", _paper_button_box(PlaybookTheme.PAPER_TILE))
 	_substitute_button.add_theme_stylebox_override("hover", _paper_button_box(PlaybookTheme.PAPER_POPUP_HOVER))
 	_substitute_button.add_theme_stylebox_override("pressed", _paper_button_box(PlaybookTheme.PAPER_TILE_DEEP))
