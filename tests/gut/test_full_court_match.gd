@@ -797,6 +797,7 @@ func test_clipboard_role_choices_follow_post_entry_and_pick_and_pop_assignments(
 		game.get_legal_call_offers(), 0, match_scene._picker_label, game.hand,
 	)
 	var center := game.roster[Player.Position.C]
+	center.traits = [load("res://resources/traits/stoic.tres") as PlayerTrait]
 	var receiver := _role_picker(match_scene, "Receiver")
 	assert_not_null(receiver, "Post Up should have a Receiver role.")
 	var center_index := _option_index_for_player(receiver, center)
@@ -808,9 +809,18 @@ func test_clipboard_role_choices_follow_post_entry_and_pick_and_pop_assignments(
 	var post_offer: GameState.CallOffer = match_scene._clipboard._offer
 	assert_same(post_offer.participant, center)
 	assert_same(post_offer.preview.receiver, center)
-	# The detail shows the description only; traits live in the tooltip.
-	assert_eq(match_scene.get_node("%PlayDetail").text, post_offer.description)
+	# The description and genuinely distinct trait details live in the hand tile hint.
+	assert_eq(match_scene.get_node("%PlayDetail").text, "")
 	assert_false("Traits:" in match_scene.get_node("%PlayDetail").text)
+	assert_eq(match_scene.get_node("%PlayDetail").tooltip_text, "")
+	var post_tile: Button = match_scene._clipboard._buttons[0]
+	match_scene._clipboard._set_open(true, false)
+	match_scene._clipboard._show_hint(post_tile)
+	var hint_text: String = match_scene._clipboard._hint_label.text
+	assert_true(hint_text.begins_with(post_offer.description))
+	var trait_details: String = match_scene._clipboard._trait_play_details(post_offer)
+	assert_false(trait_details.is_empty(), "The fixture has distinct trait details to preserve.")
+	assert_string_contains(hint_text, trait_details)
 	var post_roles: Array[String] = match_scene._clipboard._role_row_names
 	assert_eq(post_roles.size(), 2)
 	assert_true("Passer" in post_roles)
