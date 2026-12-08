@@ -187,8 +187,23 @@ func _build_screens() -> void:
 	_overwrite_dialog.dialog_text = "This will replace the saved run in this slot. Continue?"
 	_overwrite_dialog.theme = theme
 	_overwrite_dialog.min_size = Vector2i(620, 180)
-	_overwrite_dialog.add_theme_stylebox_override("embedded_border",
-		_card_box(PlaybookTheme.PAPER, PlaybookTheme.INK))
+	var dialog_panel := StyleBoxFlat.new()
+	dialog_panel.bg_color = PlaybookTheme.PAPER
+	dialog_panel.content_margin_left = 22.0
+	dialog_panel.content_margin_right = 22.0
+	dialog_panel.content_margin_top = 14.0
+	dialog_panel.content_margin_bottom = 14.0
+	_overwrite_dialog.add_theme_stylebox_override("panel", dialog_panel)
+	var window_frame := _card_box(PlaybookTheme.PAPER, PlaybookTheme.INK)
+	window_frame.expand_margin_top = 34.0
+	window_frame.expand_margin_left = PlaybookTheme.OUTLINE_THICK
+	window_frame.expand_margin_right = PlaybookTheme.OUTLINE_THICK
+	window_frame.expand_margin_bottom = PlaybookTheme.OUTLINE_THICK
+	_overwrite_dialog.add_theme_stylebox_override("embedded_border", window_frame)
+	_overwrite_dialog.add_theme_stylebox_override("embedded_unfocused_border", window_frame)
+	_overwrite_dialog.add_theme_constant_override("title_height", 34)
+	_overwrite_dialog.add_theme_font_size_override("title_font_size", PlaybookTheme.FONT_BUTTON)
+	_overwrite_dialog.add_theme_color_override("title_color", PlaybookTheme.INK)
 	_overwrite_dialog.confirmed.connect(_confirm_overwrite)
 	_overwrite_dialog.canceled.connect(_cancel_overwrite)
 	add_child(_overwrite_dialog)
