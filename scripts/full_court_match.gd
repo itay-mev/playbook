@@ -17,6 +17,29 @@ const PlayCallIndicator := preload("res://scripts/presentation/play_call_indicat
 const MatchResultsView := preload("res://scripts/presentation/match_results.gd")
 const PossessionPips := preload("res://scripts/presentation/possession_pips.gd")
 
+class BreakWhistle extends Control:
+	func _draw() -> void:
+		var center := size * 0.5
+		var tile := StyleBoxFlat.new()
+		tile.bg_color = PlaybookTheme.PAPER
+		tile.border_color = PlaybookTheme.INK
+		tile.set_border_width_all(PlaybookTheme.OUTLINE_MEDIUM)
+		tile.set_corner_radius_all(PlaybookTheme.CORNER_BUTTON)
+		draw_style_box(tile, Rect2(center - Vector2(17.0, 17.0), Vector2(34.0, 34.0)))
+		draw_circle(center, 9.0, PlaybookTheme.INK)
+		draw_circle(center, 6.0, PlaybookTheme.PAPER)
+		draw_colored_polygon(PackedVector2Array([
+			center + Vector2(4.0, -7.0), center + Vector2(8.0, -13.0),
+			center + Vector2(14.0, -11.0), center + Vector2(14.0, -6.0),
+			center + Vector2(8.0, -2.0),
+		]), PlaybookTheme.INK)
+		draw_colored_polygon(PackedVector2Array([
+			center + Vector2(7.0, -7.0), center + Vector2(9.0, -10.0),
+			center + Vector2(12.0, -9.0), center + Vector2(12.0, -7.0),
+			center + Vector2(8.0, -4.0),
+		]), PlaybookTheme.PAPER)
+		draw_circle(center + Vector2(-3.0, 0.0), 1.5, PlaybookTheme.INK)
+
 signal quarter_break_started(quarter: int)
 signal quarter_break_continued(quarter: int)
 
@@ -63,6 +86,7 @@ var _arena: Arena
 var _shooter: PlayerArt
 var _roster_panel: RosterPanel
 var _roster_button: Button
+var _break_whistle: BreakWhistle
 var _quarter_card: EndOfQuarterCard
 var _quarter_card_open: bool = false
 var _call_indicator: PlayCallIndicator
@@ -138,6 +162,16 @@ func _ready() -> void:
 	_roster_button.add_theme_stylebox_override("disabled", _paper_button_box(PlaybookTheme.PAPER_DISABLED))
 	_roster_button.pressed.connect(_on_roster_button_pressed)
 	get_node("OverlayLayer/Overlay").add_child(_roster_button)
+	_break_whistle = BreakWhistle.new()
+	_break_whistle.name = "BreakWhistle"
+	_break_whistle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_break_whistle.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_break_whistle.offset_left = 16.0
+	_break_whistle.offset_top = 12.0
+	_break_whistle.offset_right = 58.0
+	_break_whistle.offset_bottom = 48.0
+	_break_whistle.visible = false
+	get_node("OverlayLayer/Overlay").add_child(_break_whistle)
 	_quarter_card = EndOfQuarterCard.new()
 	_quarter_card.name = "QuarterCard"
 	_quarter_card.visible = false
@@ -230,6 +264,7 @@ func _enter_quarter_break() -> void:
 	_clipboard.set_active(false)
 	_roster_panel.open_roster(team_roster, game, "Quarter break · Roster", false, false,
 		_recovered_map(pre_recovery))
+	_update_roster_break_status()
 	_intermission_tween = _court.move_to_bench_huddles()
 	_arena.set_crowd_reacting(true)
 	quarter_break_started.emit(game.quarter)
@@ -265,6 +300,7 @@ func continue_after_quarter_break() -> void:
 		return
 	team_roster.close_window()
 	_roster_panel.close_roster()
+	_update_roster_break_status()
 	quarter_break_continued.emit(game.quarter)
 	_court.reset_formation(_court_player(game.ball_handler, GameState.Side.PLAYER))
 	_refresh()
@@ -282,6 +318,7 @@ func _on_timeout_pressed() -> void:
 	team_roster.open_for_timeout()
 	_clipboard.set_active(false)
 	_roster_panel.open_roster(team_roster, game, "Timeout · Roster", true)
+	_update_roster_break_status()
 	_refresh()
 
 
@@ -308,6 +345,7 @@ func continue_after_timeout() -> void:
 	_timeout_open = false
 	team_roster.close_window()
 	_roster_panel.close_roster()
+	_update_roster_break_status()
 	_court.reset_formation(_court_player(game.ball_handler, GameState.Side.PLAYER))
 	_refresh()
 	_focus_coaching_entry()
@@ -335,6 +373,16 @@ func _on_substitute_requested(starter_index: int, bench_index: int) -> void:
 	var title := "Timeout · Roster" if _timeout_open else "Quarter break · Roster"
 	_roster_panel.open_roster(team_roster, game, title, _timeout_open)
 	_roster_panel.stop_recovery_animation()
+	_update_roster_break_status()
+
+
+func _update_roster_break_status() -> void:
+	if _roster_button == null or _break_whistle == null or game == null:
+		return
+	var break_open := not game.is_final and team_roster != null and team_roster.substitution_window_open
+	_roster_button.visible = not game.is_final and not break_open
+	_roster_button.disabled = not _coach_can_act()
+	_break_whistle.visible = break_open
 
 
 func _on_quarter_break_continued(_quarter: int) -> void:
@@ -496,6 +544,7 @@ func _refresh(selection: int = 0) -> void:
 		_show_results_view()
 	if campaign_mode and not campaign_opponent_name.is_empty():
 		%AwayLegend.text = campaign_opponent_name
+	_update_roster_break_status()
 
 
 func _focus_coaching_entry() -> void:
