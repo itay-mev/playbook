@@ -7,6 +7,7 @@ signal start_requested
 const Appearances := preload("res://scripts/starter_appearances.gd")
 const Catalog := preload("res://scripts/player_appearance_catalog.gd")
 const Sprite := preload("res://scenes/previews/player_variation_sprite.gd")
+const ButtonStateFeedbackScript := preload("res://scripts/presentation/button_state_feedback.gd")
 
 const BACKGROUND := Color("#211c26")
 const PANEL := Color("#2c242b")
@@ -99,6 +100,10 @@ func _ready() -> void:
 		start.pressed.connect(start_requested.emit)
 	_refresh()
 	if mode != Mode.PREVIEW:
+		var state_feedback := ButtonStateFeedbackScript.new()
+		state_feedback.name = "ButtonStateFeedback"
+		add_child(state_feedback)
+		state_feedback.configure_tree(self)
 		_starters[0].grab_focus()
 
 

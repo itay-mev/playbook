@@ -1,6 +1,7 @@
 extends PanelContainer
 
 const Draft := preload("res://scenes/campaign_draft.gd")
+const ButtonStateFeedbackScript := preload("res://scripts/presentation/button_state_feedback.gd")
 
 signal decided(outgoing_id: String, incoming_index: int)
 signal skipped
@@ -102,6 +103,10 @@ func show_offer(run: CampaignRun) -> void:
 	skip.text = "Skip trade"
 	skip.pressed.connect(func() -> void: skipped.emit())
 	content.add_child(skip)
+	var state_feedback := ButtonStateFeedbackScript.new()
+	state_feedback.name = "ButtonStateFeedback"
+	add_child(state_feedback)
+	state_feedback.configure_tree(self)
 	skip.grab_focus()
 
 

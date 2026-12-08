@@ -1,6 +1,7 @@
 extends PanelContainer
 
 const Draft := preload("res://scenes/campaign_draft.gd")
+const ButtonStateFeedbackScript := preload("res://scripts/presentation/button_state_feedback.gd")
 
 signal decided(sign_player: bool)
 
@@ -65,6 +66,10 @@ func show_offer(player: Player, can_sign: bool) -> void:
 	sign.disabled = not can_sign
 	sign.pressed.connect(func() -> void: decided.emit(true))
 	actions.add_child(sign)
+	var state_feedback := ButtonStateFeedbackScript.new()
+	state_feedback.name = "ButtonStateFeedback"
+	add_child(state_feedback)
+	state_feedback.configure_tree(self)
 	skip.grab_focus()
 
 
