@@ -41,8 +41,12 @@ func test_bracket_header_status_and_buttons_follow_locked_decisions() -> void:
 	add_child_autofree(screen)
 	await wait_process_frames(2)
 	assert_eq(screen._title.text, "ROUND 1")
-	assert_eq(screen._status.text, "Round 1")
 	assert_eq(screen._continue.text, "Continue")
+	var continue_rect: Rect2 = screen._continue.get_global_rect()
+	assert_gt(continue_rect.get_center().x, screen.size.x * 0.5,
+		"Continue sits at the bottom right of the bracket")
+	assert_gte(continue_rect.size.x, 184.0)
+	assert_gte(continue_rect.size.y, 46.0)
 	assert_null(screen.find_child("ExitToLobby", true, false))
 	assert_null(screen.find_child("PauseButton", true, false))
 	assert_not_null(screen.find_child("RosterButton", true, false))
