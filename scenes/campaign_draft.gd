@@ -6,6 +6,7 @@ signal back_requested
 const Run := preload("res://scripts/campaign_run.gd")
 const Appearances := preload("res://scripts/starter_appearances.gd")
 const Coaches := preload("res://scripts/coach_catalog.gd")
+const ButtonStateFeedbackScript := preload("res://scripts/presentation/button_state_feedback.gd")
 const POSITIONS := ["PG", "SG", "SF", "PF", "C"]
 const ABILITIES := ["Floor General", "Sharpshooter", "Lockdown", "Glass Cleaner", "Rim Protector"]
 const STAT_LABELS := ["Close shot", "Driving layup", "Mid range", "Three point", "Free throw",
@@ -56,13 +57,28 @@ var _candidate_buttons: Array[Button] = []
 var _candidate_columns: Array[VBoxContainer] = []
 var _candidate_card_parts: Array[Dictionary] = []
 var _overwrite_dialog: ConfirmationDialog
+var _button_state_feedback: ButtonStateFeedback
+var _parent_viewport: Viewport
+var _previous_embed_subwindows := false
 
 
 func _ready() -> void:
 	anchors_preset = Control.PRESET_FULL_RECT
+	_parent_viewport = get_viewport()
+	_previous_embed_subwindows = _parent_viewport.gui_embed_subwindows
+	_parent_viewport.gui_embed_subwindows = true
 	theme = _make_theme()
 	_build_screens()
 	_show_slots()
+	_button_state_feedback = ButtonStateFeedbackScript.new()
+	_button_state_feedback.name = "ButtonStateFeedback"
+	add_child(_button_state_feedback)
+	_configure_button_states()
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_parent_viewport):
+		_parent_viewport.gui_embed_subwindows = _previous_embed_subwindows
 
 
 func _build_screens() -> void:
@@ -168,10 +184,21 @@ func _build_screens() -> void:
 	root.add_child(_status)
 	_overwrite_dialog = ConfirmationDialog.new()
 	_overwrite_dialog.title = "Replace campaign slot?"
-	_overwrite_dialog.dialog_text = "This will replace the saved roster in this slot."
+	_overwrite_dialog.dialog_text = "This will replace the saved run in this slot. Continue?"
+	_overwrite_dialog.theme = theme
+	_overwrite_dialog.min_size = Vector2i(620, 180)
+	_overwrite_dialog.add_theme_stylebox_override("embedded_border",
+		_card_box(PlaybookTheme.PAPER, PlaybookTheme.INK))
 	_overwrite_dialog.confirmed.connect(_confirm_overwrite)
 	_overwrite_dialog.canceled.connect(_cancel_overwrite)
 	add_child(_overwrite_dialog)
+	var dialog_label := _overwrite_dialog.get_label()
+	dialog_label.add_theme_color_override("font_color", PlaybookTheme.INK)
+	dialog_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BODY)
+	_overwrite_dialog.get_ok_button().text = "OK"
+	_overwrite_dialog.get_cancel_button().text = "Cancel"
+	_style_accent_button(_overwrite_dialog.get_ok_button())
+	_style_card_button(_overwrite_dialog.get_cancel_button())
 
 
 func _show_slots() -> void:
@@ -217,6 +244,7 @@ func _show_slots() -> void:
 			_style_accent_button(new_run)
 		new_run.pressed.connect(_request_new_slot.bind(slot))
 		row.add_child(new_run)
+	_configure_button_states()
 
 
 func _slot_exists(slot: int) -> bool:
@@ -240,7 +268,7 @@ func _continue_slot(slot: int) -> void:
 func _request_new_slot(slot: int) -> void:
 	if _slot_exists(slot):
 		_pending_overwrite = slot
-		_overwrite_dialog.dialog_text = "Replace the saved roster in slot %d with a new draft?" % (slot + 1)
+		_overwrite_dialog.dialog_text = "This will replace the saved run in Slot %d. Continue?" % (slot + 1)
 		_overwrite_dialog.popup_centered()
 		return
 	_start_new_slot(slot)
@@ -319,6 +347,7 @@ func _show_coach_pick() -> void:
 		_style_accent_button(button)
 		button.pressed.connect(_choose_coach.bind(str(coach.id)))
 		details.add_child(button)
+	_configure_button_states()
 
 
 func _choose_coach(selected_id: String) -> void:
@@ -366,7 +395,16 @@ func _show_checkpoint() -> void:
 	for button: Button in _candidate_buttons:
 		button.disabled = true
 	_status.text = "Your full roster, appearances, and seed are saved. Continue will reload this checkpoint."
+	_configure_button_states()
 	campaign_ready.emit(_run)
+
+
+func _configure_button_states() -> void:
+	if _button_state_feedback == null:
+		return
+	_button_state_feedback.configure_tree(self)
+	_button_state_feedback.configure_buttons([
+		_overwrite_dialog.get_ok_button(), _overwrite_dialog.get_cancel_button()])
 
 
 func _choose(candidate_index: int) -> void:
