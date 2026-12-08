@@ -90,8 +90,11 @@ func _ready() -> void:
 	_arena.court = _court
 	_arena.home_kit = home_kit if home_kit != null else PlayerArt.HOME_KIT
 	_arena.away_kit = away_kit if away_kit != null else PlayerArt.AWAY_KIT
-	%HomeLegend.add_theme_color_override("font_color", PlaybookTheme.INK)
-	%AwayLegend.add_theme_color_override("font_color", PlaybookTheme.INK)
+	%HomeLegend.add_theme_color_override("font_color", _arena.home_kit.trim)
+	%AwayLegend.add_theme_color_override("font_color", _arena.away_kit.trim)
+	for legend: Label in [%HomeLegend, %AwayLegend]:
+		legend.add_theme_color_override("font_outline_color", PlaybookTheme.INK)
+		legend.add_theme_constant_override("outline_size", 2)
 	_area.add_child(_arena)
 	_area.resized.connect(_fit_arena)
 	_fit_arena()
