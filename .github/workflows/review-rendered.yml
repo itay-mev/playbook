@@ -13,7 +13,7 @@ jobs:
       - name: Install the offscreen display and import the game
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends libfontconfig1 libgl1-mesa-dri xauth xvfb
+          apt-get install -y --no-install-recommends libfontconfig1 libgl1 libgl1-mesa-dri libxcursor1 libxinerama1 libxi6 libxrandr2 libxkbcommon0 libxkbcommon-x11-0 libdbus-1-3 xauth xvfb
           godot --headless --path . --import
       - name: Playtest and capture the affected screens
         shell: bash
@@ -21,7 +21,7 @@ jobs:
           set -o pipefail
           mkdir -p build/review-screens
           timeout 90s xvfb-run -a -s '-screen 0 1280x800x24' \
-            godot --path . --audio-driver Dummy -s res://ci/capture_playtest.gd \
+            godot --path . --display-driver x11 --audio-driver Dummy -s res://ci/capture_playtest.gd \
             2>&1 | tee build/review-screens/playtest.log
           if grep -Eq 'SCRIPT ERROR|(^|[[:space:]])ERROR:' build/review-screens/playtest.log; then
             exit 1
@@ -33,3 +33,4 @@ jobs:
           name: rendered-batch-playtest
           path: build/review-screens/
           if-no-files-found: error
+
