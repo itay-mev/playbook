@@ -23,6 +23,8 @@ const HELD_BALL_OFFSET := Vector2(-1, 44)
 const SHOT_BALL_OFFSET := Vector2(1, 42)
 const AWAY_APPEARANCE_ORDER := [2, 4, 0, 1, 3]
 const COURT_TOP_CLEARANCE := 140.0
+const COURT_BOTTOM_CLEARANCE := 112.0
+const COURT_SIDE_GUTTER := 8.0
 
 @export var home_kit: PlayerKit = PlayerArt.HOME_KIT
 @export var away_kit: PlayerKit = PlayerArt.AWAY_KIT
@@ -88,8 +90,8 @@ func _ready() -> void:
 	_arena.court = _court
 	_arena.home_kit = home_kit if home_kit != null else PlayerArt.HOME_KIT
 	_arena.away_kit = away_kit if away_kit != null else PlayerArt.AWAY_KIT
-	%HomeLegend.add_theme_color_override("font_color", _arena.home_kit.trim)
-	%AwayLegend.add_theme_color_override("font_color", _arena.away_kit.trim)
+	%HomeLegend.add_theme_color_override("font_color", PlaybookTheme.INK)
+	%AwayLegend.add_theme_color_override("font_color", PlaybookTheme.INK)
 	_area.add_child(_arena)
 	_area.resized.connect(_fit_arena)
 	_fit_arena()
@@ -370,16 +372,44 @@ func _apply_scoreboard_theme() -> void:
 
 
 func _fit_arena() -> void:
-	var frame := Arena.CameraProjection.FRAME_SIZE
-	# Reserve a band for the scoreboard and ticker, then fit the complete court
-	# in the remaining height instead of scaling it to an arbitrary crop.
-	var available_height := maxf(1.0, _area.size.y - COURT_TOP_CLEARANCE)
-	var zoom := minf(_area.size.x / frame.x, available_height / frame.y)
+	# Fit the playable floor, not the full arena canvas: the seats and stands
+	# are background art that can crop while the game surface stays large.
+	var play_rect := Arena.CameraProjection.FLOOR.grow(2.0)
+	var play_bounds := _project_play_bounds(play_rect)
+	var band := Rect2(
+		Vector2(COURT_SIDE_GUTTER, COURT_TOP_CLEARANCE),
+		Vector2(
+			maxf(1.0, _area.size.x - COURT_SIDE_GUTTER * 2.0),
+			maxf(1.0, _area.size.y - COURT_TOP_CLEARANCE - COURT_BOTTOM_CLEARANCE),
+		),
+	)
+	var zoom := minf(band.size.x / play_bounds.size.x, band.size.y / play_bounds.size.y)
 	_arena.scale = Vector2.ONE * zoom
 	_arena.position = Vector2(
-		(_area.size.x - frame.x * zoom) * 0.5,
-		COURT_TOP_CLEARANCE + (available_height - frame.y * zoom) * 0.5,
+		band.position.x + (band.size.x - play_bounds.size.x * zoom) * 0.5 - play_bounds.position.x * zoom,
+		band.position.y + (band.size.y - play_bounds.size.y * zoom) * 0.5 - play_bounds.position.y * zoom,
 	).round()
+
+
+func _project_play_bounds(play_rect: Rect2) -> Rect2:
+	var camera := Arena.CameraProjection.new()
+	var bounds := Rect2()
+	var has_point := false
+	for direction: float in [-1.0, 1.0]:
+		camera.attack_direction = direction
+		for corner: Vector2 in [
+			play_rect.position,
+			Vector2(play_rect.end.x, play_rect.position.y),
+			play_rect.end,
+			Vector2(play_rect.position.x, play_rect.end.y),
+		]:
+			var projected := camera.project(corner)
+			if not has_point:
+				bounds = Rect2(projected, Vector2.ZERO)
+				has_point = true
+			else:
+				bounds = bounds.expand(projected)
+	return bounds
 
 
 ## Paper button in the one card language (cream fill, thick ink outline)
