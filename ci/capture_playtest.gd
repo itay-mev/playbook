@@ -73,6 +73,7 @@ func _run() -> void:
 		await _settle()
 		match_view._update_score(102, 108)
 		match_view._show_possession(5, 2, GameState.Side.OPPONENT)
+		match_view.get_node("%Court").attack_direction = -1.0 if size.x == 1152 else 1.0
 		match_view.get_node("%Feedback").text = "Corner Three made for 3 points."
 		await _settle()
 		await create_timer(0.35).timeout
@@ -101,7 +102,28 @@ func _run() -> void:
 	if match_view._roster_panel.is_open:
 		_fail("The quarter break did not return to live play")
 		return
-	print("Verified draft overwrite, bracket, scoreboard, timeout and quarter-break flows.")
+	var shot: GameState.CallOffer
+	for offer: GameState.CallOffer in match_view.game.get_legal_call_offers():
+		if offer.make_percentage >= 0:
+			shot = offer
+			break
+	if shot == null:
+		_fail("No shooting call was available after returning to the match")
+		return
+	match_view.get_node("%Feedback").text = ""
+	match_view._on_play_committed(shot)
+	var court := match_view.get_node("%Court") as CourtView
+	for sequence: int in 12:
+		if not court.is_playing():
+			break
+		var playback := court._sequence_tween
+		playback.pause()
+		playback.custom_step(5.0)
+		await process_frame
+	if court.is_playing() or match_view.get_node("%Feedback").text.is_empty():
+		_fail("The played possession did not produce a completed live ticker result")
+		return
+	print("Verified draft overwrite, bracket, scoreboard, timeout, quarter break, and a played possession.")
 	quit(1 if _failed else 0)
 
 
@@ -128,6 +150,8 @@ func _capture(label: String, enabled: bool) -> void:
 func _fail(message: String) -> void:
 	push_error(message)
 	quit(1)
+
+
 
 
 
