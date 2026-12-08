@@ -75,6 +75,7 @@ func _run() -> void:
 		match_view._show_possession(5, 2, GameState.Side.OPPONENT)
 		match_view.get_node("%Feedback").text = "Corner Three made for 3 points."
 		await _settle()
+		await create_timer(0.35).timeout
 		await _capture("225-scoreboard-%d" % size.x, draw_frames)
 	root.size = Vector2i(1152, 648)
 	await _settle()
@@ -127,5 +128,6 @@ func _capture(label: String, enabled: bool) -> void:
 func _fail(message: String) -> void:
 	push_error(message)
 	quit(1)
+
 
 
