@@ -82,9 +82,14 @@ func test_replace_slot_dialog_uses_opaque_readable_paper_and_labeled_actions() -
 	assert_eq(dialog.title, "Replace campaign slot?")
 	assert_string_contains(dialog.dialog_text, "saved run")
 	assert_string_contains(dialog.dialog_text, "Continue?")
-	var panel := dialog.get_theme_stylebox("embedded_border") as StyleBoxFlat
+	var panel := dialog.get_theme_stylebox("panel") as StyleBoxFlat
+	var title_frame := dialog.get_theme_stylebox("embedded_border") as StyleBoxFlat
+	assert_eq(title_frame.bg_color, PlaybookTheme.PAPER)
+	assert_eq(title_frame.border_color, PlaybookTheme.INK)
+	assert_gte(title_frame.expand_margin_top, float(dialog.get_theme_constant("title_height")))
+	assert_eq(dialog.get_theme_color("title_color"), PlaybookTheme.INK)
 	assert_eq(panel.bg_color, PlaybookTheme.PAPER)
-	assert_eq(panel.border_color, PlaybookTheme.INK)
+	assert_eq(panel.bg_color.a, 1.0)
 	assert_eq(dialog.get_ok_button().text, "OK")
 	assert_eq(dialog.get_cancel_button().text, "Cancel")
 	assert_eq((dialog.get_ok_button().get_theme_stylebox("normal") as StyleBoxFlat).bg_color,
