@@ -37,7 +37,11 @@ func _ready() -> void:
 	var state_feedback := ButtonStateFeedbackScript.new()
 	state_feedback.name = "ButtonStateFeedback"
 	add_child(state_feedback)
-	var menu_buttons: Array[Button] = [_pause_button, _roster_button, _continue, _back]
+	var menu_buttons: Array[Button] = [_roster_button, _continue]
+	for optional_button_name: String in ["PauseButton", "ExitToLobby"]:
+		var optional_button := find_child(optional_button_name, true, false) as Button
+		if optional_button != null:
+			menu_buttons.append(optional_button)
 	for round_buttons: Array in _round_buttons:
 		for button: Button in round_buttons:
 			menu_buttons.append(button)
