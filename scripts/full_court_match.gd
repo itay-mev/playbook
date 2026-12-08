@@ -24,7 +24,7 @@ const SHOT_BALL_OFFSET := Vector2(1, 42)
 const AWAY_APPEARANCE_ORDER := [2, 4, 0, 1, 3]
 const COURT_TOP_CLEARANCE := 140.0
 const COURT_BOTTOM_CLEARANCE := 112.0
-const COURT_SIDE_GUTTER := 8.0
+const COURT_SIDE_GUTTER := 10.0
 
 @export var home_kit: PlayerKit = PlayerArt.HOME_KIT
 @export var away_kit: PlayerKit = PlayerArt.AWAY_KIT
