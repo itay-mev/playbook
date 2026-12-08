@@ -104,9 +104,38 @@ func test_scoreboard_ticker_and_full_court_fit_below_broadcast_band() -> void:
 	assert_eq(court_read.text, longest_read, "The clipped read remains available as full text.")
 	assert_true(ticker.get_global_rect().position.y >= scoreboard.get_global_rect().end.y,
 		"The ticker must start below the scorebug.")
-	var court_bounds := Rect2(court.position, CourtProjection.FRAME_SIZE * court.scale)
-	assert_true(court_bounds.position.y >= 140.0, "The complete court must start below the broadcast band.")
-	assert_true(court_bounds.end.y <= 648.0, "The complete court must fit in the supported viewport.")
+	var play_rect := CourtProjection.FLOOR.grow(2.0)
+	for direction: float in [-1.0, 1.0]:
+		court.camera.attack_direction = direction
+		var projected_play := _project_play_bounds(play_rect, court.camera)
+		var fitted_play := Rect2(
+			court.position + projected_play.position * court.scale,
+			projected_play.size * court.scale,
+		)
+		assert_gt(fitted_play.size.x, viewport.size.x * 0.8,
+			"Playable width must fill more than 80%% at pan %.1f." % direction)
+		assert_gte(fitted_play.position.x, 8.0, "Playable floor clears the left gutter.")
+		assert_lte(fitted_play.end.x, 1144.0, "Playable floor clears the right gutter.")
+		assert_gte(fitted_play.position.y, 140.0, "Playable floor clears the scoreboard and ticker.")
+		assert_lte(fitted_play.end.y, 536.0, "Playable floor clears the lower overlay band.")
+
+
+func _project_play_bounds(play_rect: Rect2, camera: Variant) -> Rect2:
+	var bounds := Rect2()
+	var has_point := false
+	for corner: Vector2 in [
+		play_rect.position,
+		Vector2(play_rect.end.x, play_rect.position.y),
+		play_rect.end,
+		Vector2(play_rect.position.x, play_rect.end.y),
+	]:
+		var projected: Vector2 = camera.project(corner)
+		if not has_point:
+			bounds = Rect2(projected, Vector2.ZERO)
+			has_point = true
+		else:
+			bounds = bounds.expand(projected)
+	return bounds
 
 
 func test_apply_scoreboard_font_routes_through_the_theme() -> void:
