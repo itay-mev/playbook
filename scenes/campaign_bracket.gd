@@ -265,9 +265,6 @@ func _refresh() -> void:
 				button.tooltip_text = ""
 				_style_match_card(button, PlaybookTheme.PAPER,
 					PlaybookTheme.ACCENT if on_path else PlaybookTheme.INK, false)
-				button.add_theme_stylebox_override("disabled",
-					_card_box(PlaybookTheme.ARENA_PANEL, PlaybookTheme.ARENA_LINE, 0, 0))
-			button.focus_mode = Control.FOCUS_ALL if not button.disabled else Control.FOCUS_NONE
 	_update_scout()
 	if run.champion:
 		_status.text = "CHAMPIONS! Four wins complete."
@@ -368,17 +365,24 @@ func _style_accent_button(button: Button) -> void:
 func _style_match_card(button: Button, fill: Color, border: Color, primary: bool) -> void:
 	var font := PlaybookTheme.TEXT_ON_DARK if primary else PlaybookTheme.INK
 	var hover_fill := PlaybookTheme.ACCENT_HOVER if primary else fill.lightened(0.035)
+	var disabled_fill := fill
+	var disabled_border := border
+	if button.disabled and button.text.is_empty():
+		disabled_fill = PlaybookTheme.ARENA_PANEL
+		disabled_border = PlaybookTheme.ARENA_LINE
 	button.add_theme_stylebox_override("normal", _card_box(fill, border, 0, 0))
 	button.add_theme_stylebox_override("hover", _card_box(hover_fill, border, 0, 0))
 	button.add_theme_stylebox_override("pressed", _card_box(fill.darkened(0.04), border, 0, 0))
 	# Completed and off-path results remain readable paper cards, while the
 	# disabled state has no hover/focus affordance and cannot be activated.
-	button.add_theme_stylebox_override("disabled", _card_box(fill, border, 0, 0))
+	button.add_theme_stylebox_override("disabled",
+		_card_box(disabled_fill, disabled_border, 0, 0))
 	button.add_theme_color_override("font_color", font)
 	button.add_theme_color_override("font_hover_color", font)
 	button.add_theme_color_override("font_pressed_color", font)
 	button.add_theme_color_override("font_disabled_color", font)
 	button.add_theme_stylebox_override("focus", _card_box(Color.TRANSPARENT, PlaybookTheme.ACCENT, 0, 0))
+	button.focus_mode = Control.FOCUS_ALL if not button.disabled else Control.FOCUS_NONE
 
 
 func _draw() -> void:
