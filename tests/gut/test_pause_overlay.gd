@@ -61,7 +61,7 @@ func test_pause_button_opens_the_overlay_for_a_mouse_only_player() -> void:
 	assert_false(get_tree().paused)
 
 
-func test_bracket_escape_and_pause_button_open_the_shared_pause_overlay() -> void:
+func test_bracket_escape_opens_the_shared_pause_overlay_without_a_pause_button() -> void:
 	var bracket := Bracket.instantiate()
 	bracket.run = CampaignRun.new(null, 823)
 	bracket.run.begin_draft()
@@ -76,12 +76,13 @@ func test_bracket_escape_and_pause_button_open_the_shared_pause_overlay() -> voi
 	overlay.get_node("%PauseUnpause").pressed.emit()
 	assert_false(get_tree().paused)
 
-	(bracket.find_child("PauseButton", true, false) as Button).pressed.emit()
+	assert_null(bracket.find_child("PauseButton", true, false))
+	bracket.open_pause()
 	assert_true(overlay.visible)
 	assert_true(get_tree().paused)
 	overlay.get_node("%PauseUnpause").pressed.emit()
 	assert_false(get_tree().paused)
-	assert_eq((bracket.find_child("ExitToLobby", true, false) as Button).text, "Exit to Lobby")
+	assert_null(bracket.find_child("ExitToLobby", true, false))
 
 
 func test_bracket_pause_exit_uses_the_lobby_return_signal() -> void:
