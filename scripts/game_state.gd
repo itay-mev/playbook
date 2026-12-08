@@ -28,15 +28,9 @@ const DEFAULT_POSSESSIONS_PER_SIDE: int = 8
 const OVERTIME_POSSESSIONS_PER_SIDE: int = 3
 const MAX_OPPONENT_PLAYS: int = 2
 const STAT_NEUTRAL: int = PlayerStats.NEUTRAL
-## Linear from 0% at neutral (50) to 70% at 99; a 30% floor keeps elite players
-## accumulating fatigue during a game while preserving neutral legacy behavior.
+const STAMINA_RECOVERY_PER_POINT: float = 0.0005
+const STAMINA_GAIN_REDUCTION_PER_POINT: float = 0.001
 const STAMINA_AVOIDANCE_MAX: float = 0.70
-## Fatigue grows normally through six points, then each additional earned point
-## contributes only 25% of its value. This is a soft cap: fatigue keeps growing.
-const EXHAUSTION_SOFT_CAP: int = 6
-const EXHAUSTION_ABOVE_SOFT_CAP_SCALE: float = 0.25
-const INACTIVE_CALLS_FOR_REST: int = 2
-const REST_EXHAUSTION_PER_STREAK: int = 1
 ## Attribute tuning. Every term is centered on 50, so a neutral sheet is a no-op.
 const SHOT_STAT_WEIGHT: float = 0.006
 const PAINT_CONTEST_WEIGHT: float = 0.0035
@@ -125,7 +119,6 @@ class PlayerCondition extends RefCounted:
 	var heat_fraction: float = 0.0
 	var exhaustion: int = 0
 	var exhaustion_fraction: float = 0.0
-	var consecutive_inactive_calls: int = 0
 	var spark_plug_bonus_pending: bool = false
 	var heat_cap: int
 	var exhaustion_per_play: int
@@ -250,6 +243,7 @@ var _overtime_count: int = 0
 var _possessions_per_side_per_quarter: int
 var _remaining_possessions: int
 var _rng := RandomNumberGenerator.new()
+var _exhaustion_rng := RandomNumberGenerator.new()
 var _player_conditions: Dictionary[Player, PlayerCondition] = {}
 var _bench_conditions: Dictionary[Player, PlayerCondition] = {}
 var _opponent_conditions: Dictionary[Player, PlayerCondition] = {}
@@ -353,6 +347,7 @@ func _init(
 	_possessions_per_side_per_quarter = maxi(possession_limit, 1)
 	_remaining_possessions = possessions_per_side * 2
 	_rng.seed = seed
+	_exhaustion_rng.seed = seed ^ 0x4F1BBCDC
 	_start_possession()
 
 
@@ -415,8 +410,6 @@ func exchange_roster_players(starter_index: int, bench_index: int) -> bool:
 		incoming_condition = PlayerCondition.new(incoming)
 	if outgoing_condition == null:
 		outgoing_condition = PlayerCondition.new(outgoing)
-	incoming_condition.consecutive_inactive_calls = 0
-	outgoing_condition.consecutive_inactive_calls = 0
 	outgoing_condition.spark_plug_bonus_pending = false
 	incoming_condition.spark_plug_bonus_pending = incoming.has_trait(&"spark_plug")
 	_instant_offense_available[incoming] = incoming.has_trait(&"spark_plug")
@@ -1719,6 +1712,20 @@ func _resolve_context(
 	context: PlayContext, hand_index: int, events: Array[PossessionEvent],
 	force_shooting_foul: bool = false,
 ) -> PlayResult:
+	var first_event := events.size()
+	var result := _resolve_context_inner(context, hand_index, events, force_shooting_foul)
+	if result != PlayResult.ILLEGAL:
+		var resolved_events: Array[PossessionEvent] = []
+		for index in range(first_event, events.size()):
+			resolved_events.append(events[index])
+		_apply_play_exhaustion(context, resolved_events)
+	return result
+
+
+func _resolve_context_inner(
+	context: PlayContext, hand_index: int, events: Array[PossessionEvent],
+	force_shooting_foul: bool = false,
+) -> PlayResult:
 	var play := context.play
 	if hand_index >= 0:
 		_hand.remove_at(hand_index)
@@ -1796,6 +1803,7 @@ func _resolve_context(
 			return _resolve_foul_trip(events, context, false, false)
 		if play.special_effect != &"workhorse":
 			shot_roll = _rng.randf()
+		context.attempted_field_goal = true
 		var shot_made := context.make_chance >= 1.0 or shot_roll < context.make_chance
 		var defensive_chance := FoulRules.shooting_foul_chance(
 			defender, context.shooting_foul_chance_bonus,
@@ -2088,7 +2096,6 @@ func _special_setup_owner(context: PlayContext, play: Play) -> Player:
 
 
 func _accept_call(context: PlayContext, events: Array[PossessionEvent]) -> void:
-	_update_inactive_rest(context)
 	var previous_handler := ball_handler
 	var was_in_transition := _possession.transition_available
 	_play_calls -= context.call_cost
@@ -2216,60 +2223,69 @@ func _record_participation(
 		return
 	if condition == null:
 		return
-	var play_exhaustion: int = condition.exhaustion_per_play + context.extra_exhaustion.get(player, 0)
-	if context.skill_ignore_exhaustion.has(player):
-		play_exhaustion = 0
-	elif context.skill_half_exhaustion.get(player, false):
-		play_exhaustion = floori(float(play_exhaustion) * 0.5)
-	var trait_multiplier := _trait_exhaustion_multiplier(player)
-	if play_exhaustion > 0 and _stamina_allows_exhaustion(player):
-		_record_exhaustion_gain(condition, float(play_exhaustion) * trait_multiplier)
 	if player not in _possession_participants:
 		_possession_participants.append(player)
 
 
-func _record_exhaustion_gain(condition: PlayerCondition, earned_gain: float) -> void:
-	if condition == null or earned_gain <= 0.0:
-		return
-	var progress := float(condition.exhaustion) + condition.exhaustion_fraction
-	var normal_gain := minf(earned_gain, maxf(float(EXHAUSTION_SOFT_CAP) - progress, 0.0))
-	var softened_gain := maxf(earned_gain - normal_gain, 0.0) * EXHAUSTION_ABOVE_SOFT_CAP_SCALE
-	condition.exhaustion_fraction += normal_gain + softened_gain
-	var whole_exhaustion := floori(condition.exhaustion_fraction)
-	condition.exhaustion_fraction -= float(whole_exhaustion)
-	condition.exhaustion += maxi(whole_exhaustion, 0)
-
-
-func _update_inactive_rest(context: PlayContext) -> void:
-	var participating: Array[Player] = []
+func _apply_play_exhaustion(context: PlayContext, events: Array[PossessionEvent]) -> void:
+	var participants: Array[Player] = []
 	for player: Player in [
 		context.actor, context.partner, context.handler, context.shooter,
 		context.passer, context.receiver, context.defender, context.screener,
 		context.offensive_rebounder,
 	]:
-		if player != null and player not in participating:
-			participating.append(player)
-	# Bench reserves keep their established bench and quarter-break recovery.
-	# This live-play rest applies to players currently active for either team.
-	for conditions: Dictionary[Player, PlayerCondition] in [
-		_player_conditions, _opponent_conditions,
-	]:
+		if player != null and player not in participants:
+			participants.append(player)
+	var attempted_shooter: Player = context.shooter if context.attempted_field_goal else null
+	for event: PossessionEvent in events:
+		if event.kind in [EventKind.SHOT_MADE, EventKind.SHOT_MISSED]:
+			attempted_shooter = event.shooter
+			break
+	for conditions: Dictionary[Player, PlayerCondition] in [_player_conditions, _opponent_conditions]:
 		for player: Player in conditions:
 			var condition: PlayerCondition = conditions[player]
-			if player in participating:
-				condition.consecutive_inactive_calls = 0
-				continue
-			condition.consecutive_inactive_calls += 1
-			if condition.consecutive_inactive_calls >= INACTIVE_CALLS_FOR_REST:
-				if condition.exhaustion > 0:
-					condition.exhaustion = maxi(
-						condition.exhaustion - REST_EXHAUSTION_PER_STREAK, 0,
-					)
-					if condition.exhaustion == 0:
-						condition.exhaustion_fraction = 0.0
-				elif condition.exhaustion_fraction > 0.0:
+			var is_shooter := player == attempted_shooter
+			var participated := player in participants
+			var recovery_chance := _play_recovery_chance(is_shooter, participated, player)
+			if condition.exhaustion > 0 and _roll_exhaustion_succeeds(recovery_chance):
+				condition.exhaustion -= 1
+				if condition.exhaustion == 0:
 					condition.exhaustion_fraction = 0.0
-				condition.consecutive_inactive_calls = 0
+			var gain_chance := _play_exhaustion_chance(is_shooter, participated, player)
+			if not _roll_exhaustion_succeeds(gain_chance):
+				continue
+			var play_exhaustion := condition.exhaustion_per_play + int(context.extra_exhaustion.get(player, 0))
+			if context.skill_ignore_exhaustion.has(player):
+				play_exhaustion = 0
+			elif context.skill_half_exhaustion.get(player, false):
+				play_exhaustion = floori(float(play_exhaustion) * 0.5)
+			if play_exhaustion > 0:
+				_record_exhaustion_gain(condition, float(play_exhaustion) * _trait_exhaustion_multiplier(player))
+
+
+func _play_recovery_chance(is_shooter: bool, participated: bool, player: Player) -> float:
+	var base := 0.0 if is_shooter else 0.15 if participated else 0.30
+	var stamina_bonus := float(_stat(player, PlayerStats.Stat.STAMINA)) * STAMINA_RECOVERY_PER_POINT
+	return clampf(base + stamina_bonus, 0.0, 1.0)
+
+
+func _play_exhaustion_chance(is_shooter: bool, participated: bool, player: Player) -> float:
+	var base := 1.0 if is_shooter else 0.50 if participated else 0.10
+	var stamina_reduction := float(_stat(player, PlayerStats.Stat.STAMINA)) * STAMINA_GAIN_REDUCTION_PER_POINT
+	return clampf(base - stamina_reduction, 0.0, 1.0)
+
+
+func _roll_exhaustion_succeeds(chance: float) -> bool:
+	return chance >= 1.0 or _exhaustion_rng.randf() < chance
+
+
+func _record_exhaustion_gain(condition: PlayerCondition, earned_gain: float) -> void:
+	if condition == null or earned_gain <= 0.0:
+		return
+	condition.exhaustion_fraction += earned_gain
+	var whole_exhaustion := floori(condition.exhaustion_fraction)
+	condition.exhaustion_fraction -= float(whole_exhaustion)
+	condition.exhaustion += maxi(whole_exhaustion, 0)
 
 
 func _roll_succeeds(chance: float) -> bool:
@@ -2282,7 +2298,6 @@ func _stamina_allows_exhaustion(player: Player) -> bool:
 	var stamina := _stat(player, PlayerStats.Stat.STAMINA)
 	var avoidance := clampf(float(stamina - STAT_NEUTRAL) / 49.0, 0.0, 1.0) \
 		* STAMINA_AVOIDANCE_MAX
-	# A 0% trial has a certain result; skipping it preserves legacy seeded streams.
 	if avoidance <= 0.0:
 		return true
 	return not _roll_succeeds(avoidance)

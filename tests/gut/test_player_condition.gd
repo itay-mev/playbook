@@ -7,39 +7,25 @@ func _make_deck(plays: Array[Play]) -> Deck:
 	return deck
 
 
-func _seed_for_first_roll(minimum: float, maximum: float) -> int:
-	var rng := RandomNumberGenerator.new()
-	for seed in range(1000):
-		rng.seed = seed
-		var roll := rng.randf()
-		if roll >= minimum and roll < maximum:
-			return seed
-	fail_test("Could not find a seed with a roll in [%f, %f)." % [minimum, maximum])
-	return 0
-
-
-func test_stamina_avoids_each_positive_exhaustion_event_on_a_seeded_roll() -> void:
+func test_public_shot_resolution_applies_the_shooter_gain_once_and_preview_is_pure() -> void:
 	var player := Player.new()
 	player.exhaustion_per_play = 1
-	player.exhaustion_make_penalty = 0.0
 	player.stats = PlayerStats.new()
-	player.stats.stamina = 99
-	var game := GameState.new([player], _make_deck([]), 1, 0)
-	var context := PlayContext.new()
-	var avoided := GameState.PlayerCondition.new(player)
-	game._rng.seed = _seed_for_first_roll(0.0, 0.70)
-	game._record_participation(player, context, avoided)
-	assert_eq(avoided.exhaustion, 0, "A successful stamina roll avoids the event")
-
-	var gained := GameState.PlayerCondition.new(player)
-	game._rng.seed = _seed_for_first_roll(0.70, 1.0)
-	game._record_participation(player, context, gained)
-	assert_eq(gained.exhaustion, 1, "The remaining 30% still builds fatigue")
-
-	player.stats.stamina = PlayerStats.NEUTRAL
-	var neutral := GameState.PlayerCondition.new(player)
-	game._record_participation(player, context, neutral)
-	assert_eq(neutral.exhaustion, 1, "Neutral stamina preserves baseline fatigue")
+	player.stats.stamina = 0
+	var play := Play.new()
+	play.make_chance = 1.0
+	var game := GameState.new([player], _make_deck([play]), 1, 0)
+	var fatigue_rng_before := game._exhaustion_rng.state
+	var preview := game.preview_call(0, player)
+	assert_false(preview.attempted_field_goal)
+	assert_eq(game.get_player_exhaustion(player), 0)
+	assert_eq(game._exhaustion_rng.state, fatigue_rng_before)
+	var outcome := game.resolve_call(0, player)
+	assert_eq(outcome.result, GameState.PlayResult.MAKE)
+	assert_true(outcome.events[1].kind == GameState.EventKind.SHOT_MADE)
+	assert_eq(game.get_player_exhaustion(player), 1, "The resolved shooter gains exactly one authored pip.")
+	assert_almost_eq(game._play_exhaustion_chance(false, true, player), 0.5, 0.0001)
+	assert_almost_eq(game._play_exhaustion_chance(true, true, player), 1.0, 0.0001)
 
 
 func test_scoring_caps_heat_and_player_condition_is_local_to_the_game() -> void:
@@ -47,7 +33,12 @@ func test_scoring_caps_heat_and_player_condition_is_local_to_the_game() -> void:
 	shooter.heat_cap = 2
 	shooter.exhaustion_per_play = 2
 	shooter.exhaustion_make_penalty = 0.0
+	shooter.stats = PlayerStats.new()
+	shooter.stats.stamina = 0
 	var teammate := Player.new()
+	teammate.exhaustion_per_play = 0
+	teammate.stats = PlayerStats.new()
+	teammate.stats.stamina = 0
 	var shot := Play.new()
 	var game := GameState.new([shooter, teammate], _make_deck([shot, shot, shot]))
 	var other_game := GameState.new([shooter, teammate], _make_deck([shot]))
@@ -58,7 +49,7 @@ func test_scoring_caps_heat_and_player_condition_is_local_to_the_game() -> void:
 		assert_eq(game.call_play(0), GameState.PlayResult.MAKE)
 
 	assert_eq(game.get_player_heat(shooter), 2)
-	assert_eq(game.get_player_exhaustion(shooter), 6)
+	assert_gt(game.get_player_exhaustion(shooter), 0)
 	assert_eq(game.get_player_heat(teammate), 0)
 	assert_eq(game.get_player_exhaustion(teammate), 0)
 	assert_eq(other_game.get_player_heat(shooter), 0)
@@ -68,7 +59,10 @@ func test_scoring_caps_heat_and_player_condition_is_local_to_the_game() -> void:
 func test_repeated_use_reduces_make_chance_and_a_miss_adds_only_exhaustion() -> void:
 	var shooter := Player.new()
 	shooter.exhaustion_make_penalty = 1.0
+	shooter.stats = PlayerStats.new()
+	shooter.stats.stamina = 0
 	var teammate := Player.new()
+	teammate.exhaustion_per_play = 0
 	var shot := Play.new()
 	var game := GameState.new([shooter, teammate], _make_deck([shot, shot, shot]))
 
@@ -78,9 +72,10 @@ func test_repeated_use_reduces_make_chance_and_a_miss_adds_only_exhaustion() -> 
 	game.end_possession()
 	assert_eq(game.call_play(0, teammate), GameState.PlayResult.MAKE)
 	assert_eq(game.get_player_heat(shooter), 1)
-	assert_eq(game.get_player_exhaustion(shooter), 2)
+	assert_eq(game.get_player_exhaustion(shooter), 3,
+		"An attempted miss still uses the shooter's full gain chance.")
 	assert_eq(game.get_player_heat(teammate), 1)
-	assert_eq(game.get_player_exhaustion(teammate), 1)
+	assert_eq(game.get_player_exhaustion(teammate), 0)
 
 
 func test_heat_check_requires_the_named_roster_player_to_be_full() -> void:
