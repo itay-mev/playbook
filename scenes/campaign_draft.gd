@@ -134,7 +134,7 @@ func _build_screens() -> void:
 		candidates.add_child(card)
 		_candidate_columns.append(card)
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(248, 156)
+		button.custom_minimum_size = Vector2(248, 280)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(_choose.bind(index))
 		_build_candidate_card(button)
@@ -438,7 +438,7 @@ func _build_candidate_card(button: Button) -> void:
 	details_row.add_child(details_label)
 	var trait_label := Label.new()
 	trait_label.name = "Trait"
-	trait_label.custom_minimum_size.y = 18
+	trait_label.custom_minimum_size.y = 56
 	trait_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	trait_label.add_theme_font_size_override("font_size", 16)
 	trait_label.add_theme_color_override("font_color", PlaybookTheme.INK)
@@ -446,6 +446,7 @@ func _build_candidate_card(button: Button) -> void:
 	content.add_child(trait_label)
 	var specials_label := Label.new()
 	specials_label.name = "Specials"
+	specials_label.custom_minimum_size.y = 40
 	specials_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	specials_label.add_theme_font_size_override("font_size", 15)
 	specials_label.add_theme_color_override("font_color", PlaybookTheme.PAPER_MUTED)
@@ -453,6 +454,7 @@ func _build_candidate_card(button: Button) -> void:
 	content.add_child(specials_label)
 	var skills_box := VBoxContainer.new()
 	skills_box.name = "Skills"
+	skills_box.custom_minimum_size.y = 32
 	skills_box.add_theme_constant_override("separation", 0)
 	skills_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(skills_box)
@@ -472,8 +474,6 @@ func _build_candidate_card(button: Button) -> void:
 		stat_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		grid.add_child(stat_label)
 		stat_labels.append(stat_label)
-	margins.minimum_size_changed.connect(func() -> void:
-		button.custom_minimum_size.y = maxf(156.0, margins.get_combined_minimum_size().y))
 	_candidate_card_parts.append({"name": player_name_label, "details": details_label,
 		"trait": trait_label, "specials": specials_label, "overall": overall_label,
 		"headshot": headshot, "skills": skills_box, "grid": grid, "stats": stat_labels})

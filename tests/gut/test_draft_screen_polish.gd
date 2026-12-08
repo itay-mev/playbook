@@ -7,6 +7,7 @@ extends GutTest
 
 const Run := preload("res://scripts/campaign_run.gd")
 const Coaches := preload("res://scripts/coach_catalog.gd")
+const Skill := preload("res://scripts/player_skill.gd")
 const DraftScreen := preload("res://scenes/campaign_draft.tscn")
 
 var _save_directory := ""
@@ -121,6 +122,50 @@ func test_developer_coach_third_candidate_still_fits_side_by_side() -> void:
 		assert_true(viewport.get_visible_rect().encloses(column.get_global_rect()),
 			"All three cards fit at 960x540")
 
+
+func test_player_cards_keep_equal_bounds_with_optional_content() -> void:
+	for viewport_size: Vector2i in [Vector2i(1152, 648), Vector2i(960, 540)]:
+		for coach_id: String in [Coaches.MATH_GUY, Coaches.DEVELOPER]:
+			var viewport := SubViewport.new()
+			viewport.size = viewport_size
+			add_child_autofree(viewport)
+			var draft = DraftScreen.instantiate()
+			draft.save_directory = _save_directory
+			viewport.add_child(draft)
+			draft._start_new_slot(0)
+			draft._choose_coach(coach_id)
+			var candidates: Array = draft._run.draft_candidates[0].candidates
+			candidates[0].traits = []
+			candidates[0].skills = []
+			candidates[1].traits = ["iron_man"]
+			candidates[1].skills = [
+				{"id": Skill.SkillId.SNIPER, "plus": true},
+				{"id": Skill.SkillId.RELOCATOR, "plus": false},
+			]
+			draft._show_pick()
+			await wait_process_frames(3)
+			var columns := _visible_candidate_columns(draft)
+			assert_eq(columns.size(), 2 if coach_id == Coaches.MATH_GUY else 3)
+			var expected_size: Vector2 = columns[0].get_global_rect().size
+			var expected_button_height: float = _candidate_button(columns[0]).size.y
+			for index: int in columns.size():
+				var column := columns[index] as Control
+				assert_eq(column.get_global_rect().size, expected_size,
+					"Every candidate column has equal bounds at %s" % viewport_size)
+				var button := _candidate_button(column)
+				assert_eq(button.size.y, expected_button_height,
+					"Optional content does not resize the player card at %s" % viewport_size)
+				var parts: Dictionary = draft._candidate_card_parts[index]
+				assert_true(button.get_global_rect().encloses(parts.trait.get_global_rect()),
+					"Trait copy stays inside its reserved row")
+				assert_true(button.get_global_rect().encloses(parts.specials.get_global_rect()),
+					"Specials stay inside their reserved row")
+				assert_true(button.get_global_rect().encloses(parts.skills.get_global_rect()),
+					"Skills stay inside their reserved row")
+
+
+func _candidate_button(column: Control) -> Button:
+	return column.get_child(0) as Button
 
 func test_slot_rows_follow_one_card_language() -> void:
 	var draft = DraftScreen.instantiate()
