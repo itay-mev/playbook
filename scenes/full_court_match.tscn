@@ -87,10 +87,10 @@ layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -220.0
-offset_top = 11.0
-offset_right = 220.0
-offset_bottom = 150.0
+offset_left = -180.0
+offset_top = 10.0
+offset_right = 180.0
+offset_bottom = 98.0
 grow_horizontal = 2
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_score")
@@ -109,7 +109,7 @@ theme_override_constants/separation = 14
 [node name="HomeLegend" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 16
 text = "HOME"
 
 [node name="Score" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine"]
@@ -117,13 +117,13 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(116, 0)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.09, 0.098, 0.106, 1)
-theme_override_font_sizes/font_size = 36
+theme_override_font_sizes/font_size = 26
 horizontal_alignment = 1
 
 [node name="AwayLegend" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 16
 text = "AWAY"
 
 [node name="Meta" type="VBoxContainer" parent="OverlayLayer/Overlay/Scoreboard/Display"]
@@ -144,13 +144,13 @@ theme_override_constants/separation = 10
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.09, 0.098, 0.106, 1)
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 14
 horizontal_alignment = 1
 text = "Q1"
 
 [node name="PossessionPips" type="Control" parent="OverlayLayer/Overlay/Scoreboard/Display/Meta/PossessionRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(94, 16)
+custom_minimum_size = Vector2(62, 12)
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("6_pips")
@@ -159,24 +159,18 @@ script = ExtResource("6_pips")
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.09, 0.098, 0.106, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 14
 horizontal_alignment = 1
 text = "HOME BALL"
-
-[node name="CoachInfo" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/Meta"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_font_sizes/font_size = 15
-horizontal_alignment = 1
 
 [node name="CourtRead" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.09, 0.098, 0.106, 1)
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 15
 horizontal_alignment = 1
-autowrap_mode = 2
+autowrap_mode = 0
+text_overrun_behavior = 3
 
 [node name="LiveRead" type="VBoxContainer" parent="OverlayLayer/Overlay"]
 unique_name_in_owner = true
@@ -185,7 +179,7 @@ anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -355.0
-offset_top = 152.0
+offset_top = 100.0
 offset_right = 355.0
 grow_horizontal = 2
 mouse_filter = 2
