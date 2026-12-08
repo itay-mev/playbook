@@ -394,7 +394,7 @@ func test_loss_tie_duplicate_and_locked_encounters_do_not_advance() -> void:
 	var bracket = BracketScreen.instantiate()
 	bracket.run = run
 	add_child_autofree(bracket)
-	assert_eq(bracket._title.text, "TOURNAMENT BRACKET")
+	assert_eq(bracket._title.text, "ROUND 1")
 	var winner := Run.new(null, 338)
 	winner.begin_draft()
 	assert_eq(winner.record_result(0, 80, 70), OK)
