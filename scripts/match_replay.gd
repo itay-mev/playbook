@@ -75,6 +75,7 @@ func _refresh(_selection: int = 0) -> void:
 		_court_read.text += " · Defense helps off %s" % _starter_label(possession.open_teammate)
 	elif possession.phase == PossessionContext.Phase.SCREEN:
 		_court_read.text += " · Defense stays home"
+	_court_read.tooltip_text = _court_read.text
 
 
 func _focus_coaching_entry() -> void:

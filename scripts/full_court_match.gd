@@ -12,7 +12,6 @@ const PlayerArt := preload("res://scripts/presentation/broadcast_player.gd")
 const OpponentAppearanceGenerator := preload("res://scripts/opponent_appearance_generator.gd")
 const RosterPanelScript := preload("res://scripts/presentation/roster_panel.gd")
 const EndOfQuarterCard := preload("res://scripts/presentation/end_of_quarter_card.gd")
-const CoachCatalog := preload("res://scripts/coach_catalog.gd")
 const PlayCallIndicator := preload("res://scripts/presentation/play_call_indicator.gd")
 const MatchResultsView := preload("res://scripts/presentation/match_results.gd")
 const PossessionPips := preload("res://scripts/presentation/possession_pips.gd")
@@ -23,7 +22,7 @@ signal quarter_break_continued(quarter: int)
 const HELD_BALL_OFFSET := Vector2(-1, 44)
 const SHOT_BALL_OFFSET := Vector2(1, 42)
 const AWAY_APPEARANCE_ORDER := [2, 4, 0, 1, 3]
-const ARENA_CROP_HEIGHT := 340.0
+const COURT_TOP_CLEARANCE := 140.0
 
 @export var home_kit: PlayerKit = PlayerArt.HOME_KIT
 @export var away_kit: PlayerKit = PlayerArt.AWAY_KIT
@@ -347,8 +346,7 @@ func _on_quarter_break_continued(_quarter: int) -> void:
 ## Broadcast bug in the one card language (#159): cream paper, thick ink
 ## outline, opaque, card shadow. The HOME/AWAY legends keep their kit-trim
 ## colors (jersey colors read on paper); the score and meta rows go ink.
-## The "Set Offense" court read moved inside the bug (see the scene), so it
-## loses the dark outline it needed over the arena.
+## The compact possession read sits inside the bug alongside the score and pips.
 func _apply_scoreboard_theme() -> void:
 	var panel := StyleBoxFlat.new()
 	panel.bg_color = PlaybookTheme.PAPER
@@ -358,10 +356,10 @@ func _apply_scoreboard_theme() -> void:
 	panel.shadow_color = PlaybookTheme.SHADOW
 	panel.shadow_size = 4
 	panel.shadow_offset = Vector2(2, 3)
-	panel.content_margin_left = 18
-	panel.content_margin_right = 18
-	panel.content_margin_top = 8
-	panel.content_margin_bottom = 8
+	panel.content_margin_left = 10
+	panel.content_margin_right = 10
+	panel.content_margin_top = 4
+	panel.content_margin_bottom = 4
 	%Scoreboard.add_theme_stylebox_override("panel", panel)
 	%Score.add_theme_color_override("font_color", PlaybookTheme.INK)
 	%Possession.add_theme_color_override("font_color", PlaybookTheme.INK)
@@ -373,12 +371,14 @@ func _apply_scoreboard_theme() -> void:
 
 func _fit_arena() -> void:
 	var frame := Arena.CameraProjection.FRAME_SIZE
-	# Keep the near and far sidelines visible when a window is wider than the broadcast crop.
-	var zoom := minf(_area.size.x / frame.x, _area.size.y / ARENA_CROP_HEIGHT)
+	# Reserve a band for the scoreboard and ticker, then fit the complete court
+	# in the remaining height instead of scaling it to an arbitrary crop.
+	var available_height := maxf(1.0, _area.size.y - COURT_TOP_CLEARANCE)
+	var zoom := minf(_area.size.x / frame.x, available_height / frame.y)
 	_arena.scale = Vector2.ONE * zoom
 	_arena.position = Vector2(
 		(_area.size.x - frame.x * zoom) * 0.5,
-		_area.size.y * 0.48 - Arena.CameraProjection.FRAME_CENTER.y * zoom,
+		COURT_TOP_CLEARANCE + (available_height - frame.y * zoom) * 0.5,
 	).round()
 
 
@@ -456,20 +456,6 @@ func _refresh(selection: int = 0) -> void:
 	_score.show()
 	_call_indicator.set_calls(game.play_calls, game.play_calls_total)
 	_call_indicator.visible = not game.is_final
-	var coach := CoachCatalog.find(String(campaign_coach_id))
-	%CoachInfo.visible = campaign_mode and not coach.is_empty()
-	%CoachInfo.add_theme_color_override("font_color", PlaybookTheme.COACH_LABEL)
-	# CoachInfo keeps its 15px Wallpoet size from the scene: at 20px the
-	# longest "Name · Effect" line overflows the 354px scoreboard bar.
-	# The scoreboard grows a second meta row for the coach line (#190) and
-	# a "Set Offense" court-read row (#159): keep the bug tight in
-	# standalone, where the coach line is hidden. The read row budgets two
-	# wrapped lines, so the bug never resizes mid-possession.
-	%Scoreboard.offset_bottom = 174.0 if %CoachInfo.visible else 150.0
-	%LiveRead.offset_top = 176.0 if %CoachInfo.visible else 152.0
-	if %CoachInfo.visible:
-		%CoachInfo.text = "%s · %s" % [coach.name, coach.effect]
-		%CoachInfo.tooltip_text = "%s — %s" % [coach.effect, coach.description]
 	_timeout_button.visible = not game.is_final
 	_timeout_button.text = "Timeout (%d left)" % game.timeouts_remaining()
 	_timeout_button.disabled = not _coach_can_act() or not game.can_call_timeout()

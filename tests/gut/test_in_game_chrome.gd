@@ -17,7 +17,7 @@ func test_scoreboard_is_a_cream_card_with_the_read_inside_and_ticker_below() -> 
 	assert_eq(style.border_width_left, PlaybookTheme.OUTLINE_THICK)
 	assert_eq(style.bg_color.a, 1.0, "The bug is opaque.")
 	var score: Label = match_scene.get_node("%Score")
-	assert_eq(score.get_theme_font_size("font_size"), 36, "The score is big.")
+	assert_eq(score.get_theme_font_size("font_size"), 26, "The score is prominent in the compact scorebug.")
 	assert_eq(score.get_theme_font("font"), PlaybookTheme.SCOREBOARD_FONT)
 	assert_eq(score.get_theme_color("font_color"), PlaybookTheme.INK)
 	assert_eq(score.text, "0  –  0")
