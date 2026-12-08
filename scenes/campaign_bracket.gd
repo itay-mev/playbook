@@ -19,7 +19,6 @@ var preferences: CoachPreferences
 var _round_columns: Array[VBoxContainer] = []
 var _round_areas: Array[Control] = []
 var _round_buttons: Array[Array] = []
-var _status: Label
 var _title: Label
 var _roster_button: Button
 var _roster_panel: RosterPanel
@@ -63,6 +62,8 @@ func _build() -> void:
 	_roster_button = Button.new()
 	_roster_button.name = "RosterButton"
 	_roster_button.text = "Roster"
+	_roster_button.custom_minimum_size = Vector2(108.0, 36.0)
+	_roster_button.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
 	_roster_button.pressed.connect(_open_roster)
 	_style_card_button(_roster_button)
 	top.add_child(_roster_button)
@@ -123,15 +124,13 @@ func _build() -> void:
 			round_buttons.append(button)
 		_round_buttons.append(round_buttons)
 	var bottom := HBoxContainer.new()
-	bottom.add_theme_constant_override("separation", 8)
+	bottom.alignment = BoxContainer.ALIGNMENT_END
 	root.add_child(bottom)
-	_status = Label.new()
-	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_status.visible = false
-	bottom.add_child(_status)
 	_continue = Button.new()
 	_continue.name = "ContinueToMatch"
 	_continue.text = "Continue"
+	_continue.custom_minimum_size = Vector2(184.0, 46.0)
+	_continue.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
 	_continue.pressed.connect(_continue_match)
 	_style_accent_button(_continue)
 	bottom.add_child(_continue)
@@ -232,16 +231,8 @@ func _refresh() -> void:
 				button.tooltip_text = ""
 				_style_match_card(button, PlaybookTheme.PAPER,
 					PlaybookTheme.ACCENT if on_path else PlaybookTheme.INK, false)
-	if run.champion:
-		_status.text = "Round %d" % (run.current_round + 1)
-		_continue.hide()
-	elif run.eliminated:
-		_status.text = "Round %d" % (run.current_round + 1)
-		_continue.hide()
-	else:
-		_status.text = "Round %d" % (run.current_round + 1)
-		_continue.show()
-		_continue.disabled = not run.can_launch(run.current_round)
+	_continue.visible = not run.champion and not run.eliminated
+	_continue.disabled = not run.can_launch(run.current_round)
 	_queue_layout()
 
 
