@@ -980,8 +980,8 @@ func test_hand_tiles_show_diagram_title_cost_and_live_chain_state() -> void:
 	alternate.cost = 2
 	alternate.hand_index = 0
 	match_scene._clipboard._select_offer(alternate)
-	assert_eq((bubble.get_node("HintText") as Label).text, alternate.description,
-		"A refreshed offer updates the visible bubble.")
+	assert_eq((bubble.get_node("HintText") as Label).text, play.description,
+		"The hint stays with the authored description when the offer changes.")
 	tile.mouse_exited.emit()
 	assert_false(bubble.visible, "Leaving the card hides the bubble.")
 	assert_eq((tile.get_node("Cost") as Label).text, "2")
