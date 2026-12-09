@@ -109,6 +109,7 @@ func test_timeout_button_opens_the_panel_and_is_spent_afterwards() -> void:
 	game._bench_conditions[reserve].exhaustion = 1
 
 	match_scene._on_timeout_pressed()
+	match_scene._intermission_tween.custom_step(2.0)
 	assert_true(match_scene._roster_panel.is_open)
 	assert_eq(match_scene._roster_panel._title_label.text, "Timeout · Roster")
 	var bench_row := match_scene._roster_panel._bench_rows.get_child(0) as RosterPanel.PlayerBox
@@ -122,6 +123,7 @@ func test_timeout_button_opens_the_panel_and_is_spent_afterwards() -> void:
 	# Resume through the real Continue path, then a second timeout in the
 	# same quarter is not available.
 	match_scene.continue_after_timeout()
+	match_scene._intermission_tween.custom_step(2.0)
 	assert_false(match_scene._roster_panel.is_open)
 	assert_false(match_scene.team_roster.substitution_window_open)
 	match_scene._on_timeout_pressed()

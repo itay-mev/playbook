@@ -122,6 +122,17 @@ func move_to_bench_huddles() -> Tween:
 	return movement
 
 
+func return_from_bench_huddles(handler: CourtPlayer) -> Tween:
+	_formation_handler = handler
+	ball.attach_to(handler)
+	var movement := create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	var destinations := formation_positions(handler)
+	for player: CourtPlayer in destinations:
+		var slot := int(_role_of(player))
+		movement.tween_property(player, "position", destinations[player], 0.90).set_delay(slot * 0.065)
+	return movement
+
+
 func play_replay(
 	beats: Array[Timeline.Beat], play_id: StringName, markers: Dictionary[StringName, CourtPlayer],
 	play: Play, defender: CourtPlayer,

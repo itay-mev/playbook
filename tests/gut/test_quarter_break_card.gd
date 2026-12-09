@@ -129,6 +129,7 @@ func test_timeout_panel_shows_mini_profiles_with_recovery_badges() -> void:
 	game._bench_conditions[reserve].exhaustion = 2
 
 	match_scene._on_timeout_pressed()
+	match_scene._intermission_tween.custom_step(2.0)
 	assert_true(panel.is_open)
 	assert_eq(panel._title_label.text, "Timeout · Roster")
 	var starters := panel._active_rows
@@ -157,6 +158,7 @@ func test_timeout_panel_shows_mini_profiles_with_recovery_badges() -> void:
 		var box := starters.get_child(index) as RosterPanel.PlayerBox
 		assert_eq(box.exhaustion_ring.displayed_value, float(game.get_player_exhaustion(player)))
 	match_scene.continue_after_timeout()
+	match_scene._intermission_tween.custom_step(2.0)
 
 
 func test_escape_dismisses_timeout_panel_through_continue() -> void:
@@ -168,6 +170,7 @@ func test_escape_dismisses_timeout_panel_through_continue() -> void:
 	await wait_process_frames(3)
 	var panel: RosterPanel = match_scene._roster_panel
 	match_scene._on_timeout_pressed()
+	match_scene._intermission_tween.custom_step(2.0)
 	assert_true(panel.is_open)
 	var escape := InputEventKey.new()
 	escape.keycode = KEY_ESCAPE
@@ -175,6 +178,7 @@ func test_escape_dismisses_timeout_panel_through_continue() -> void:
 	viewport.push_input(escape)
 	await wait_process_frames(1)
 	assert_false(panel.is_open, "Escape dismisses the timeout panel.")
+	match_scene._intermission_tween.custom_step(2.0)
 	assert_false(match_scene.team_roster.substitution_window_open)
 	assert_false(match_scene.get_node("%Pause").is_open(), "Escape did not open pause instead.")
 	assert_eq((match_scene.get_node("%TimeoutButton") as Button).text, "Timeout (0 left)")
@@ -196,15 +200,15 @@ func test_clicking_backdrop_continues_quarter_break() -> void:
 	assert_false(match_scene.team_roster.substitution_window_open)
 
 
-func test_quarter_break_panel_is_opaque_cream_in_the_card_language() -> void:
+func test_break_roster_matches_team_roster_and_recap_retains_paper() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
 	match_scene._enter_quarter_break()
 	var panel: RosterPanel = match_scene._roster_panel
 	var style := panel._modal.get_theme_stylebox("panel") as StyleBoxFlat
-	assert_eq(style.bg_color, PlaybookTheme.PAPER)
-	assert_eq(style.border_color, PlaybookTheme.INK)
-	assert_eq(style.border_width_left, PlaybookTheme.OUTLINE_THICK)
+	assert_eq(style.bg_color, PlaybookTheme.ARENA_PANEL)
+	assert_eq(style.border_color, PlaybookTheme.PANEL_EDGE)
+	assert_eq(style.border_width_left, PlaybookTheme.OUTLINE_MEDIUM)
 	var card_style := (match_scene._quarter_card.get_node("Card") as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
 	assert_eq(card_style.bg_color, PlaybookTheme.PAPER)
 	assert_eq(card_style.border_color, PlaybookTheme.INK)

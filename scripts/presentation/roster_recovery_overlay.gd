@@ -144,7 +144,7 @@ func _make_modal() -> void:
 
 	_modal = PanelContainer.new()
 	_modal.name = "RosterModal"
-	_modal.add_theme_stylebox_override("panel", _modal_box())
+	_modal.add_theme_stylebox_override("panel", roster_modal_box())
 	_modal.hide()
 	add_child(_modal)
 	var frame := VBoxContainer.new()
@@ -196,7 +196,7 @@ func _make_modal() -> void:
 	_bench_button.move_to_front()
 
 
-func _modal_box() -> StyleBoxFlat:
+static func roster_modal_box() -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = PlaybookTheme.ARENA_PANEL
 	box.border_color = PlaybookTheme.PANEL_EDGE
@@ -323,7 +323,7 @@ func _add_roster_column(title_text: String, players: Array[Player]) -> void:
 func _add_player_row(parent: Control, player: Player) -> void:
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(0, 70)
-	card.add_theme_stylebox_override("panel", _card_box())
+	card.add_theme_stylebox_override("panel", roster_card_box())
 	parent.add_child(card)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -396,7 +396,7 @@ func _player_styles_and_traits(player: Player) -> String:
 	]
 
 
-func _card_box() -> StyleBoxFlat:
+static func roster_card_box() -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = PlaybookTheme.CARD_DARK
 	box.border_color = PlaybookTheme.ARENA_LINE
