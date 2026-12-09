@@ -111,7 +111,7 @@ func test_timeout_button_opens_the_panel_and_is_spent_afterwards() -> void:
 	match_scene._on_timeout_pressed()
 	match_scene._intermission_tween.custom_step(2.0)
 	assert_true(match_scene._roster_panel.is_open)
-	assert_eq(match_scene._roster_panel._title_label.text, "Timeout · Roster")
+	assert_eq(match_scene._roster_panel._title_label.text, "Timeout")
 	var bench_row := match_scene._roster_panel._bench_rows.get_child(0) as RosterPanel.PlayerBox
 	var badge := bench_row.find_child("RecoveredExhaustion", true, false) as Label
 	assert_not_null(badge)
