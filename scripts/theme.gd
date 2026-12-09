@@ -123,20 +123,11 @@ const CARD_DISABLED := Color("#adb7c1")
 ## Card shadow (ink at ~27% alpha).
 const SHADOW := Color("#17191b44")
 
-## Typography. The art pass landed in issue #190 (Itay picked pairing C
-## from the mockups Dec 3): VT323 is the display/body face for ALL UI text
-## — big bold text is a bigger version of the same face, never a second
-## display face — and Wallpoet is the scoreboard face (dot-matrix LED style)
-## for the scoreboard and anywhere scores show. Both files are vendored
-## under assets/fonts/ with their OFL licenses. Sizes run ~1.4x the old
-## default-font roles because VT323 renders small at a given point size
-## (measured: 11px cap height at 20px vs 15px for a normal sans); the
-## mockup-fitted sizes are the reference (card name 31, body 23 at
-## screenshot scale). Screens reference the fonts through here — never a
-## font file path or a second face at a call site.
+## Team Roster sets the shared typeface for menus and ordinary game text.
+## The live scoreboard draws LED score digits separately.
 const DISPLAY_FONT: Font = preload("res://assets/fonts/VT323-Regular.ttf")
-const BODY_FONT: Font = preload("res://assets/fonts/VT323-Regular.ttf")
-const SCOREBOARD_FONT: Font = preload("res://assets/fonts/Wallpoet-Regular.ttf")
+const BODY_FONT: Font = DISPLAY_FONT
+const SCOREBOARD_FONT: Font = DISPLAY_FONT
 
 
 ## Make VT323 the font every control gets by default (#190). A project.godot
@@ -146,16 +137,13 @@ const SCOREBOARD_FONT: Font = preload("res://assets/fonts/Wallpoet-Regular.ttf")
 ## each scene calls this from _ready (idempotent): it points both the
 ## ThemeDB fallback font (used by controls with no override, and read
 ## directly by the court jersey numbers) and the default theme's default
-## font at VT323. Wallpoet overrides (scoreboard) are applied per label on
-## top of this and are unaffected.
+## font at VT323.
 static func apply_default_font() -> void:
 	ThemeDB.fallback_font = DISPLAY_FONT
 	ThemeDB.get_default_theme().default_font = DISPLAY_FONT
 
 
-## Apply the scoreboard face to a label (scoreboard lines, match-result
-## score cards). The only place Wallpoet is assigned; everything else gets
-## VT323 from the project default font.
+## Apply the shared face to score labels outside the live LED digits.
 static func apply_scoreboard_font(control: Control) -> void:
 	control.add_theme_font_override("font", SCOREBOARD_FONT)
 

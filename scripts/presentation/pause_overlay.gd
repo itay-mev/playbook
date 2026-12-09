@@ -6,6 +6,7 @@ signal resumed
 signal exit_requested
 
 const Preferences := preload("res://scripts/coach_preferences.gd")
+const ButtonStateFeedbackScript := preload("res://scripts/presentation/button_state_feedback.gd")
 
 # Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
 
@@ -38,6 +39,10 @@ func _ready() -> void:
 	_back.pressed.connect(_show_menu)
 	_fullscreen.toggled.connect(_set_fullscreen)
 	_window_size.item_selected.connect(_set_window_size)
+	var state_feedback := ButtonStateFeedbackScript.new()
+	state_feedback.name = "ButtonStateFeedback"
+	add_child(state_feedback)
+	state_feedback.configure_tree(self)
 	hide()
 	_show_menu()
 

@@ -7,6 +7,7 @@ const CampaignDraftScene := preload("res://scenes/campaign_draft.tscn")
 const CampaignBracketScene := preload("res://scenes/campaign_bracket.tscn")
 const FreeAgentOfferView := preload("res://scripts/presentation/campaign_free_agent_offer.gd")
 const TradeOfferView := preload("res://scripts/presentation/campaign_trade_offer.gd")
+const ButtonStateFeedbackScript := preload("res://scripts/presentation/button_state_feedback.gd")
 const FullCourtMatchScene := preload("res://scenes/full_court_match.tscn")
 
 # Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
@@ -54,6 +55,10 @@ func _ready() -> void:
 	_lineup.pressed.connect(_show_lineup)
 	_fullscreen.toggled.connect(_set_fullscreen)
 	_window_size.item_selected.connect(_set_window_size)
+	var state_feedback := ButtonStateFeedbackScript.new()
+	state_feedback.name = "ButtonStateFeedback"
+	add_child(state_feedback)
+	state_feedback.configure_tree(self)
 	_refresh_menu_state()
 	if _continue_button.visible:
 		_continue_button.grab_focus()
@@ -71,6 +76,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	get_viewport().set_input_as_handled()
 	_go_back()
+
+
+func _focus_box() -> StyleBoxFlat:
+	var style := _box(Color.TRANSPARENT, PlaybookTheme.ACCENT, PlaybookTheme.OUTLINE_MEDIUM)
+	style.shadow_color = PlaybookTheme.ACCENT
+	style.shadow_size = 2
+	style.shadow_offset = Vector2.ZERO
+	style.set_expand_margin_all(3.0)
+	return style
 
 
 func _show_home(focus: Button) -> void:
@@ -412,7 +426,7 @@ func _add_button_theme(
 	output.set_stylebox("hover", type, _box(hover, PlaybookTheme.ACCENT))
 	output.set_stylebox("pressed", type, _box(fill.darkened(0.11), border))
 	output.set_stylebox("disabled", type, _box(PlaybookTheme.PAPER_DISABLED, PlaybookTheme.PAPER_DISABLED_BORDER))
-	output.set_stylebox("focus", type, _box(Color.TRANSPARENT, PlaybookTheme.ACCENT, PlaybookTheme.OUTLINE_MEDIUM))
+	output.set_stylebox("focus", type, _focus_box())
 
 
 func _box(fill: Color, border: Color, stroke := PlaybookTheme.OUTLINE_THICK,

@@ -1,6 +1,7 @@
 extends Control
 
 const PauseOverlayScene := preload("res://scenes/pause_overlay.tscn")
+const ButtonStateFeedbackScript := preload("res://scripts/presentation/button_state_feedback.gd")
 
 signal encounter_selected(round_index: int)
 signal back_requested
@@ -40,6 +41,18 @@ func _ready() -> void:
 	_build()
 	_setup_pause()
 	_refresh()
+	var state_feedback := ButtonStateFeedbackScript.new()
+	state_feedback.name = "ButtonStateFeedback"
+	add_child(state_feedback)
+	var menu_buttons: Array[Button] = [_roster_button, _continue]
+	for optional_button_name: String in ["PauseButton", "ExitToLobby"]:
+		var optional_button := find_child(optional_button_name, true, false) as Button
+		if optional_button != null:
+			menu_buttons.append(optional_button)
+	for round_buttons: Array in _round_buttons:
+		for button: Button in round_buttons:
+			menu_buttons.append(button)
+	state_feedback.configure_buttons(menu_buttons)
 	resized.connect(_queue_layout)
 	call_deferred("_layout_bracket")
 
@@ -204,7 +217,7 @@ func _refresh() -> void:
 				button.text = "%s\n%d–%d" % [str(result.opponent),
 					int(result.player_score), int(result.opponent_score)]
 				button.tooltip_text = button.text
-				_style_match_card(button, PlaybookTheme.PAPER, PlaybookTheme.ACCENT, false)
+				_style_match_card(button, PlaybookTheme.PAPER, PlaybookTheme.INK, false)
 			elif not off_path.is_empty():
 				# Winner + score only: "60–56 · Summit College" is
 				# ~214px at 15px Wallpoet and truncates in the 205px
@@ -315,15 +328,24 @@ func _style_accent_button(button: Button) -> void:
 func _style_match_card(button: Button, fill: Color, border: Color, primary: bool) -> void:
 	var font := PlaybookTheme.TEXT_ON_DARK if primary else PlaybookTheme.INK
 	var hover_fill := PlaybookTheme.ACCENT_HOVER if primary else fill.lightened(0.035)
+	var disabled_fill := fill
+	var disabled_border := border
+	if button.disabled and button.text.is_empty():
+		disabled_fill = PlaybookTheme.ARENA_PANEL
+		disabled_border = PlaybookTheme.ARENA_LINE
 	button.add_theme_stylebox_override("normal", _card_box(fill, border, 0, 0))
 	button.add_theme_stylebox_override("hover", _card_box(hover_fill, border, 0, 0))
 	button.add_theme_stylebox_override("pressed", _card_box(fill.darkened(0.04), border, 0, 0))
-	button.add_theme_stylebox_override("disabled", _card_box(fill, border, 0, 0))
+	# Completed and off-path results remain readable paper cards, while the
+	# disabled state has no hover/focus affordance and cannot be activated.
+	button.add_theme_stylebox_override("disabled",
+		_card_box(disabled_fill, disabled_border, 0, 0))
 	button.add_theme_color_override("font_color", font)
 	button.add_theme_color_override("font_hover_color", font)
 	button.add_theme_color_override("font_pressed_color", font)
 	button.add_theme_color_override("font_disabled_color", font)
 	button.add_theme_stylebox_override("focus", _card_box(Color.TRANSPARENT, PlaybookTheme.ACCENT, 0, 0))
+	button.focus_mode = Control.FOCUS_ALL if not button.disabled else Control.FOCUS_NONE
 
 
 func _draw() -> void:

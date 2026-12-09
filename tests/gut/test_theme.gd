@@ -58,18 +58,14 @@ func test_core_palette_values() -> void:
 	assert_eq(PlaybookTheme.BACKDROP, Color(0.035, 0.029, 0.038, 0.68))
 
 
-func test_fonts_are_the_approved_pixel_faces() -> void:
-	# The art pass landed in issue #190 (Itay picked pairing C Dec 3):
-	# VT323 is the display/body face for ALL UI text, Wallpoet is the
-	# scoreboard face. Press Start 2P (fails at body size) and Silkscreen
-	# (no lowercase glyphs) were rejected — neither may appear here.
+func test_ordinary_labels_use_the_team_roster_font() -> void:
 	assert_not_null(PlaybookTheme.DISPLAY_FONT)
 	assert_not_null(PlaybookTheme.BODY_FONT)
 	assert_not_null(PlaybookTheme.SCOREBOARD_FONT)
 	assert_eq(PlaybookTheme.DISPLAY_FONT.resource_path, "res://assets/fonts/VT323-Regular.ttf")
 	assert_eq(PlaybookTheme.BODY_FONT.resource_path, "res://assets/fonts/VT323-Regular.ttf")
-	assert_eq(PlaybookTheme.SCOREBOARD_FONT.resource_path, "res://assets/fonts/Wallpoet-Regular.ttf")
-	assert_ne(PlaybookTheme.DISPLAY_FONT, PlaybookTheme.SCOREBOARD_FONT)
+	assert_eq(PlaybookTheme.SCOREBOARD_FONT.resource_path, "res://assets/fonts/VT323-Regular.ttf")
+	assert_eq(PlaybookTheme.DISPLAY_FONT, PlaybookTheme.SCOREBOARD_FONT)
 	assert_true(PlaybookTheme.FONT_TITLE > PlaybookTheme.FONT_HEADING)
 	assert_true(PlaybookTheme.FONT_HEADING > PlaybookTheme.FONT_BODY)
 	assert_true(PlaybookTheme.FONT_BODY > PlaybookTheme.FONT_BUTTON)

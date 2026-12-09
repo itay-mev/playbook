@@ -810,7 +810,7 @@ func test_clipboard_role_choices_follow_post_entry_and_pick_and_pop_assignments(
 	var post_offer: GameState.CallOffer = match_scene._clipboard._offer
 	assert_same(post_offer.participant, center)
 	assert_same(post_offer.preview.receiver, center)
-	# The description and genuinely distinct trait details live in the hand tile hint.
+	# The hand tile hint only needs the authored play description.
 	assert_eq(match_scene.get_node("%PlayDetail").text, "")
 	assert_false("Traits:" in match_scene.get_node("%PlayDetail").text)
 	assert_eq(match_scene.get_node("%PlayDetail").tooltip_text, "")
@@ -818,10 +818,7 @@ func test_clipboard_role_choices_follow_post_entry_and_pick_and_pop_assignments(
 	match_scene._clipboard._set_open(true, false)
 	match_scene._clipboard._show_hint(post_tile)
 	var hint_text: String = match_scene._clipboard._hint_label.text
-	assert_true(hint_text.begins_with(post_offer.description))
-	var trait_details: String = match_scene._clipboard._trait_play_details(post_offer)
-	assert_false(trait_details.is_empty(), "The fixture has distinct trait details to preserve.")
-	assert_string_contains(hint_text, trait_details)
+	assert_eq(hint_text, post_up.description)
 	var post_roles: Array[String] = match_scene._clipboard._role_row_names
 	assert_eq(post_roles.size(), 2)
 	assert_true("Passer" in post_roles)
@@ -947,6 +944,14 @@ func test_hand_tiles_show_diagram_title_cost_and_live_chain_state() -> void:
 	assert_almost_eq(bubble_rect.get_center().x, tile_rect.get_center().x, 1.0,
 		"The bubble is centered on the card.")
 	assert_eq(bubble_rect.size.x, 154.0, "The bubble is as wide as the card.")
+	var clipboard: Control = match_scene._clipboard
+	var original := clipboard.position
+	var viewport := clipboard.get_viewport_rect()
+	for edge: float in [viewport.position.x + 1.0, viewport.end.x - 1.0]:
+		clipboard.position.x += edge - tile.get_global_rect().get_center().x
+		tile.mouse_entered.emit()
+		assert_true(viewport.encloses(bubble.get_global_rect()), "The hint stays inside either edge.")
+	clipboard.position = original
 	var hint_style := bubble.get_theme_stylebox("panel") as StyleBoxFlat
 	assert_eq(hint_style.bg_color, PlaybookTheme.PAPER)
 	assert_eq(hint_style.border_color, PlaybookTheme.INK)
@@ -975,8 +980,8 @@ func test_hand_tiles_show_diagram_title_cost_and_live_chain_state() -> void:
 	alternate.cost = 2
 	alternate.hand_index = 0
 	match_scene._clipboard._select_offer(alternate)
-	assert_eq((bubble.get_node("HintText") as Label).text, alternate.description,
-		"A refreshed offer updates the visible bubble.")
+	assert_eq((bubble.get_node("HintText") as Label).text, play.description,
+		"The hint stays with the authored description when the offer changes.")
 	tile.mouse_exited.emit()
 	assert_false(bubble.visible, "Leaving the card hides the bubble.")
 	assert_eq((tile.get_node("Cost") as Label).text, "2")
