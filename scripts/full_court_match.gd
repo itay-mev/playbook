@@ -481,7 +481,6 @@ func _refresh(selection: int = 0) -> void:
 	_call_indicator.set_calls(game.play_calls, game.play_calls_total)
 	_call_indicator.visible = not game.is_final
 	_timeout_button.visible = not game.is_final
-	_timeout_button.text = "Timeout (%d left)" % game.timeouts_remaining()
 	_timeout_button.disabled = not _coach_can_act() or not game.can_call_timeout()
 	_roster_button.visible = not game.is_final
 	_roster_button.disabled = not _coach_can_act()

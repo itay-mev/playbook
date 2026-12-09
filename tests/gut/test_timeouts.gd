@@ -102,7 +102,7 @@ func test_timeout_button_opens_the_panel_and_is_spent_afterwards() -> void:
 
 	var button: Button = match_scene.get_node("%TimeoutButton")
 	assert_true(button.visible)
-	assert_eq(button.text, "Timeout (1 left)")
+	assert_eq(button.text, "Timeout")
 	assert_false(button.disabled)
 	var game: GameState = match_scene.game
 	var reserve := game.get_bench_roster()[0]
@@ -116,7 +116,7 @@ func test_timeout_button_opens_the_panel_and_is_spent_afterwards() -> void:
 	assert_not_null(badge)
 	assert_string_contains(badge.text, "1 EXH")
 	assert_true(match_scene.team_roster.substitution_window_open)
-	assert_eq(button.text, "Timeout (0 left)")
+	assert_eq(button.text, "Timeout")
 	assert_true(button.disabled)
 
 	# Resume through the real Continue path, then a second timeout in the

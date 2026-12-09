@@ -383,7 +383,7 @@ offset_right = -120.0
 offset_bottom = 48.0
 grow_horizontal = 0
 mouse_default_cursor_shape = 2
-text = "Timeout (1 left)"
+text = "Timeout"
 
 [node name="RosterRecoveryOverlay" parent="OverlayLayer/Overlay" instance=ExtResource("5_roster_recovery")]
 
