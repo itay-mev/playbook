@@ -503,8 +503,6 @@ func _refresh(selection: int = 0) -> void:
 			# Record first so the results screen's record includes this game.
 			campaign_result.emit(game.player_score, game.opponent_score)
 		_show_results_view()
-	if campaign_mode and campaign != null and not campaign.bracket_teams.is_empty():
-		%HomeLegend.text = campaign.bracket_teams[0]
 	if campaign_mode and not campaign_opponent_name.is_empty():
 		%AwayLegend.text = campaign_opponent_name
 
@@ -560,8 +558,8 @@ func _on_hard_foul_toggle_requested() -> void:
 
 
 func _show_possession(quarter: int, quarter_possession_number: int, _side: int) -> void:
-	%Score.timeouts = game.timeouts_remaining()
-	%AwayScore.timeouts = game.opponent_timeouts_remaining()
+	%HomeTimeouts.remaining = game.timeouts_remaining()
+	%AwayTimeouts.remaining = game.opponent_timeouts_remaining()
 	if game.is_final and not _playback_locked:
 		_possession.text = "FINAL"
 		_pips.visible = false

@@ -382,7 +382,7 @@ func test_live_art_uses_the_adopted_team_kits_and_marker_numbers_by_default() ->
 	assert_eq(arena.players[away_pg]._sprite._inks["M"], Color("#b84953"))
 	assert_eq(arena.players[home_pg]._sprite._inks["D"], Color("#244575"))
 	assert_eq(arena.players[away_pg]._sprite._inks["D"], Color("#792c45"))
-	assert_eq(match_scene.get_node("%HomeLegend").text, "HOME")
+	assert_eq(match_scene.get_node("%HomeLegend").text, "Home")
 	assert_eq(match_scene.get_node("%AwayLegend").text, "AWAY")
 	assert_ne(arena.players[home_pg]._sprite._hair, arena.players[home_sg]._sprite._hair)
 	for marker: CourtPlayer in [home_pg, home_sg, away_pg, away_sg]:
@@ -425,7 +425,7 @@ func test_live_kits_are_independent_of_each_other_and_the_starter_profiles() -> 
 	assert_eq(arena.players[away_pg]._sprite._inks["M"], away_kit.jersey)
 	var home_legend: Label = match_scene.get_node("%HomeLegend")
 	var away_legend: Label = match_scene.get_node("%AwayLegend")
-	assert_eq(home_legend.text, "HOME")
+	assert_eq(home_legend.text, "Home")
 	assert_eq(away_legend.text, "AWAY")
 	assert_eq(home_legend.get_theme_color("font_color"), PlaybookTheme.TEXT_ON_DARK)
 	assert_eq(away_legend.get_theme_color("font_color"), PlaybookTheme.TEXT_ON_DARK)

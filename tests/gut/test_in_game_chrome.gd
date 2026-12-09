@@ -53,20 +53,22 @@ func test_timeout_whistles_follow_each_team_through_a_quarter_change() -> void:
 	match_scene.campaign_mode = true
 	match_scene.campaign_coach_id = StringName(preload("res://scripts/coach_catalog.gd").GRINDER)
 	add_child_autofree(match_scene)
-	var home := match_scene.get_node("%Score")
-	var away := match_scene.get_node("%AwayScore")
-	assert_eq(home.timeouts, 2)
-	assert_eq(away.timeouts, 1)
+	var home := match_scene.get_node("%HomeTimeouts")
+	var away := match_scene.get_node("%AwayTimeouts")
+	assert_gt(home.get_index(), match_scene.get_node("%HomeLegend").get_index())
+	assert_gt(away.get_index(), match_scene.get_node("%AwayLegend").get_index())
+	assert_eq(home.remaining, 2)
+	assert_eq(away.remaining, 1)
 	for left in [1, 0]:
 		assert_true(match_scene.game.call_timeout())
 		match_scene._refresh()
-		assert_eq(home.timeouts, left)
-		assert_eq(away.timeouts, 1)
+		assert_eq(home.remaining, left)
+		assert_eq(away.remaining, 1)
 	match_scene.game._remaining_possessions -= 2 * match_scene.game.possessions_per_side_per_quarter
 	assert_eq(match_scene.game.quarter, 2)
 	match_scene._refresh()
-	assert_eq(home.timeouts, 2)
-	assert_eq(away.timeouts, 1)
+	assert_eq(home.remaining, 2)
+	assert_eq(away.remaining, 1)
 
 
 func test_possession_pips_count_down_as_possessions_are_used() -> void:
