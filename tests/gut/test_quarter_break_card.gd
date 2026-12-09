@@ -131,7 +131,7 @@ func test_timeout_panel_shows_mini_profiles_with_recovery_badges() -> void:
 	match_scene._on_timeout_pressed()
 	match_scene._intermission_tween.custom_step(2.0)
 	assert_true(panel.is_open)
-	assert_eq(panel._title_label.text, "Timeout · Roster")
+	assert_eq(panel._title_label.text, "Timeout")
 	var starters := panel._active_rows
 	assert_eq(starters.get_child_count(), 5)
 	var recovered := game.get_last_timeout_recovery()

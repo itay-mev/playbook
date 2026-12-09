@@ -226,66 +226,26 @@ func test_view_only_mode_hides_substitutes_and_offers_close() -> void:
 	assert_false(panel.is_open)
 
 
-func test_view_only_panel_closes_on_escape_but_leaves_the_match_unpaused() -> void:
+func test_team_roster_is_the_only_roster_button_in_a_match() -> void:
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(1152, 648)
 	add_child_autofree(viewport)
 	var match_scene := Match.instantiate()
 	viewport.add_child(match_scene)
 	await wait_process_frames(3)
-	var panel: RosterPanel = match_scene._roster_panel
-
-	match_scene._on_roster_button_pressed()
-	await wait_process_frames(1)
-	assert_true(panel.is_open, "Roster button opens the view-only panel.")
-	assert_true(panel.is_view_only)
-	assert_false(panel._substitute_button.visible)
-
-	viewport.push_input(_escape())
-	await wait_process_frames(1)
-	assert_false(panel.is_open, "Escape closes the view-only roster.")
-	assert_false(match_scene.get_node("%Pause").is_open(), "Escape did not open the pause overlay.")
-
-
-func test_view_only_panel_closes_on_click_off() -> void:
-	var viewport := SubViewport.new()
-	viewport.size = Vector2i(1152, 648)
-	add_child_autofree(viewport)
-	var match_scene := Match.instantiate()
-	viewport.add_child(match_scene)
-	await wait_process_frames(3)
-	var panel: RosterPanel = match_scene._roster_panel
-
-	match_scene._on_roster_button_pressed()
-	await wait_process_frames(1)
-	assert_true(panel.is_open)
-
-	_push_click_at(viewport, Vector2(12, 12))
-	await wait_process_frames(1)
-	assert_false(panel.is_open, "Clicking off the roster closes it.")
-	assert_false(match_scene.get_node("%Pause").is_open(), "Click-off did not open the pause overlay.")
-
-
-func test_roster_button_opens_the_view_only_panel_in_a_match() -> void:
-	var viewport := SubViewport.new()
-	viewport.size = Vector2i(1152, 648)
-	add_child_autofree(viewport)
-	var match_scene := Match.instantiate()
-	viewport.add_child(match_scene)
-	await wait_process_frames(3)
-	var button: Button = match_scene._roster_button
-	var panel: RosterPanel = match_scene._roster_panel
-
-	assert_true(button.visible, "Roster button shows during a live match.")
-	assert_false(button.disabled, "Roster button is usable on the coach's turn.")
+	var overlay: RosterRecoveryOverlay = match_scene._roster_recovery
+	var button := overlay.get_node("RosterBenchToggle") as Button
+	assert_null(match_scene.find_child("RosterButton", true, false))
+	assert_true(button.visible)
+	assert_false(button.disabled)
 	_push_mouse_click(button)
 	await wait_process_frames(1)
-	assert_true(panel.is_open)
-	assert_true(panel.is_view_only)
-	assert_eq(panel._title_label.text, "Roster")
-	_push_mouse_click(panel._continue_button)
+	assert_true(overlay.is_open())
+	assert_false(match_scene._roster_panel.is_open, "Team Roster is separate from substitutions.")
+	viewport.push_input(_escape())
 	await wait_process_frames(1)
-	assert_false(panel.is_open, "Close dismisses the view-only roster.")
+	assert_false(overlay.is_open())
+	assert_false(match_scene.get_node("%Pause").is_open())
 
 
 func test_bracket_roster_button_opens_the_view_only_panel() -> void:

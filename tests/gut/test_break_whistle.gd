@@ -1,46 +1,41 @@
 extends GutTest
-## A passive whistle replaces the view-only roster action during substitution breaks (#227).
+## The passive whistle appears during substitution breaks (#227).
 
 const Match := preload("res://scenes/full_court_match.tscn")
 
 
-func test_timeout_break_shows_whistle_and_restores_roster_after_continue() -> void:
+func test_timeout_break_shows_whistle_until_continue() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
-	var roster_button: Button = match_scene._roster_button
 	var whistle: Control = match_scene._break_whistle
+	assert_null(match_scene.find_child("RosterButton", true, false))
 
-	assert_true(roster_button.visible)
 	assert_false(whistle.visible)
 	match_scene._on_timeout_pressed()
 	match_scene._intermission_tween.custom_step(2.0)
 	assert_true(match_scene.team_roster.substitution_window_open)
-	assert_false(roster_button.visible)
 	assert_true(whistle.visible)
 	assert_eq(whistle.mouse_filter, Control.MOUSE_FILTER_IGNORE)
 
 	match_scene.continue_after_timeout()
 	match_scene._intermission_tween.custom_step(2.0)
 	assert_false(match_scene.team_roster.substitution_window_open)
-	assert_true(roster_button.visible)
 	assert_false(whistle.visible)
 
 
-func test_quarter_break_shows_whistle_and_restores_roster_after_continue() -> void:
+func test_quarter_break_shows_whistle_until_continue() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
-	var roster_button: Button = match_scene._roster_button
 	var whistle: Control = match_scene._break_whistle
+	assert_null(match_scene.find_child("RosterButton", true, false))
 
 	match_scene._enter_quarter_break()
 	assert_true(match_scene.team_roster.substitution_window_open)
-	assert_false(roster_button.visible)
 	assert_true(whistle.visible)
 	assert_eq(whistle.mouse_filter, Control.MOUSE_FILTER_IGNORE)
 
 	match_scene.continue_after_quarter_break()
 	assert_false(match_scene.team_roster.substitution_window_open)
-	assert_true(roster_button.visible)
 	assert_false(whistle.visible)
 
 
@@ -60,7 +55,6 @@ func test_timeout_walks_both_teams_and_returns_with_the_substituted_handler() ->
 	assert_ne(away.position, away_start)
 	var halfway := home.position
 	scene.continue_after_timeout()
-	scene._on_roster_button_pressed()
 	assert_false(panel.is_open)
 	assert_false(scene._coach_can_act())
 	assert_true(scene._break_whistle.visible)
