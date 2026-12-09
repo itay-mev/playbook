@@ -40,6 +40,7 @@ var _present_signature := ""
 ## cream, ink outline, squarer corners, anchored above the hovered card.
 const HINT_WIDTH := 154.0
 const HINT_GAP := 6.0
+const HINT_SCREEN_MARGIN := 8.0
 const HINT_PAD_X := 8.0
 const HINT_PAD_Y := 6.0
 var _hint_bubble: PanelContainer
@@ -67,6 +68,8 @@ func _ready() -> void:
 	_hint_label = Label.new()
 	_hint_label.name = "HintText"
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint_label.max_lines_visible = 4
+	_hint_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint_label.add_theme_color_override("font_color", PlaybookTheme.INK)
 	_hint_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_LABEL)
@@ -545,7 +548,14 @@ func _show_hint(button: Button) -> void:
 	if offer == null or not _open:
 		return
 	_hint_button = button
-	_hint_label.text = offer.description + _trait_play_details(offer)
+	var description := offer.play.description.strip_edges()
+	var sentence_end := description.find(". ")
+	if sentence_end >= 0:
+		description = description.left(sentence_end + 1)
+	if description.is_empty():
+		_hide_hint()
+		return
+	_hint_label.text = description
 	# Measure the wrapped height from the label itself: pin its width to
 	# the bubble's inner width and read its minimum height — that already
 	# includes inter-line spacing, which get_line_height() leaves out.
@@ -554,10 +564,14 @@ func _show_hint(button: Button) -> void:
 	_hint_bubble.custom_minimum_size = Vector2(HINT_WIDTH, height)
 	_hint_bubble.size = Vector2(HINT_WIDTH, height)
 	var tile_rect := button.get_global_rect()
-	var origin := get_global_rect().position
-	_hint_bubble.position = Vector2(
-		tile_rect.position.x - origin.x + (tile_rect.size.x - HINT_WIDTH) * 0.5,
-		tile_rect.position.y - origin.y - height - HINT_GAP)
+	var viewport := get_viewport_rect().grow(-HINT_SCREEN_MARGIN)
+	var above := tile_rect.position.y - height - HINT_GAP
+	var y := above if above >= viewport.position.y else tile_rect.end.y + HINT_GAP
+	_hint_bubble.global_position = Vector2(
+		clampf(tile_rect.get_center().x - HINT_WIDTH * 0.5, viewport.position.x,
+			maxf(viewport.position.x, viewport.end.x - HINT_WIDTH)),
+		clampf(y, viewport.position.y, maxf(viewport.position.y, viewport.end.y - height)),
+	)
 	_hint_bubble.visible = true
 
 
@@ -653,55 +667,6 @@ func _variant_label(variant: StringName) -> String:
 			return "Three-pointer"
 		_:
 			return "Standard"
-
-
-func _trait_play_details(offer: GameState.CallOffer) -> String:
-	if offer == null or offer.play == null or offer.participant == null:
-		return ""
-	var notes := PackedStringArray()
-	if offer.preview != null and not offer.preview.trait_effect_notes.is_empty():
-		notes.append("Active trait effects: " + "; ".join(offer.preview.trait_effect_notes))
-	for player_trait: PlayerTrait in offer.participant.traits:
-		if player_trait == null:
-			continue
-		var unlocked_names: PackedStringArray = []
-		var reactions: PackedStringArray = []
-		var passives: PackedStringArray = []
-		for play_id: StringName in player_trait.unlocked_play_ids:
-			var special := SpecialPlayCatalog.find_play(play_id)
-			if special == null and play_id == SpecialPlayCatalog.LOGO_THREE_UNLOCK:
-				special = load("res://resources/plays/logo_three.tres") as Play
-			if special == null:
-				continue
-			match special.special_mode:
-				"reaction": reactions.append(special.display_name)
-				"passive": passives.append(special.display_name)
-				_: unlocked_names.append(special.display_name)
-		var locked_names: PackedStringArray = []
-		for special_name: String in TraitRules.all_special_play_names():
-			if special_name not in unlocked_names and special_name not in reactions \
-				and special_name not in passives:
-				locked_names.append(special_name)
-		notes.append("%s: %s" % [player_trait.display_name, player_trait.draft_copy])
-		if not unlocked_names.is_empty():
-			notes.append("Unlocked special cards: %s" % ", ".join(unlocked_names))
-		if not reactions.is_empty():
-			notes.append("Defensive reactions: %s" % ", ".join(reactions))
-		if not passives.is_empty():
-			notes.append("Active passives: %s" % ", ".join(passives))
-		if not locked_names.is_empty():
-			notes.append("Other locked specials: %s" % ", ".join(locked_names))
-		if offer.play.id in player_trait.unlocked_play_ids:
-			notes.append("This planned special belongs to %s." % player_trait.display_name)
-		elif not offer.play.trait_unlock_ids.is_empty() and player_trait.id not in offer.play.trait_unlock_ids:
-			var required := TraitRules.find_trait(offer.play.trait_unlock_ids[0])
-			if required != null:
-				notes.append("Requires an active %s player." % required.display_name)
-		for tag: StringName in offer.play.tags:
-			for effect: Dictionary in player_trait.drawback_effects:
-				if effect.get("trigger", &"") == tag:
-					notes.append("%s drawback: %s" % [player_trait.display_name, player_trait.drawback_description])
-	return "\n" + "\n".join(notes) if not notes.is_empty() else ""
 
 
 func _commit() -> void:

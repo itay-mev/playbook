@@ -63,18 +63,18 @@ Theme decision: Itay rejected both the salmon (`#ef987d`, menu) and gold (`#c08a
 
 #### Theme
 - "Arena at night": a dark arena with crowd silhouettes and court glow behind every screen. A scene, never a void. Menus, bracket, and results all sit in the arena; the court is the third surface (warm wood + maroon).
-- The clipboard language extends everywhere: all UI cards/panels are cream paper with a thick ink outline. The clipboard is no longer the only paper object — it is the template for every panel.
+- The clipboard, draft, bracket, and existing paper screens use cream cards with ink outlines. Use Team Roster as the visual reference for new menus and roster flows.
 - **Decision Dec 3 (Itay): A — cream everything, confirmed.** The cream-vs-night question was assessed with three mocks (cream everything / dark panels / hybrid); A won.
 
 #### Construction (the rules, not the look)
 - Thick ink outlines on every panel, card, and button. Flat fills, no gradients, no thin 1px borders on a void.
-- One card language: same paper, same outline, same corner treatment, same shadow — menu, clipboard, roster, bracket cards, results, draft.
+- Reuse panel, outline, corner, and button treatments from the reference screen throughout the flow.
 - Color has a job: every color means one thing, used the same way everywhere. (Batomon model: yellow = bench, pink = team, green = HP, red = battle. Die in the Dungeon model: red = damage, green = heal, blue = block, purple = boost.)
 - The court gets the same outline treatment as the UI so menus and gameplay feel like one game.
 
 #### Palette (roles; exact hexes locked in the art pass)
 - Ink: near-black — outlines and text.
-- Paper: cream — all cards/panels.
+- Paper: cream for existing paper surfaces and readable text on dark roster panels.
 - Wood + maroon: the court.
 - Arena: deep charcoal/navy — backgrounds, crowd, glow.
 - Primary accent: LOCKED at `#D9481C` (Deep Ember) for primary actions (Call Play, Continue, the battle-equivalent). Warm ember orange-red, arena-lights family. Decided by Itay Dec 3 (questionnaire Q1, swatch B). Salmon `#ef987d` and gold `#c08a4b` are retired as UI chrome.
@@ -82,7 +82,7 @@ Theme decision: Itay rejected both the salmon (`#ef987d`, menu) and gold (`#c08a
 - No blue in UI chrome. Blue stays a jersey color only (it leaked into dropdowns and buttons; killed in the clipboard fixes).
 
 #### Typography
-- One display face (titles, scores, big numbers — bold) and one body face. Numbers big and tabular.
+- Use size and weight to distinguish headings, body text, and ordinary numbers.
 - Stat labels in small caps, grouped in the six 2K categories — never a raw attribute dump (the pause-menu caps soup is the anti-pattern).
 - Use the Team Roster face (VT323) for menu labels, body copy, numbers, and ordinary game text. Render live scoreboard scores as a separate yellow LED display on black.
 
@@ -96,16 +96,16 @@ Theme decision: Itay rejected both the salmon (`#ef987d`, menu) and gold (`#c08a
 - No pulses, no bounces, no gimmicks. prefers-reduced-motion honored.
 
 #### Interaction rules
-- Match new menus to Team Roster. Reuse its cream-and-ink panels, readable type, player portraits, and control styles where applicable.
+- Match new menus to Team Roster. Reuse its dark panels, cream lettering, player portraits, and control styles where applicable.
 - Every overlay is opaque — no court bleeding through (the #133/#109 lesson).
 - Dismiss by clicking off or Esc. Nothing overlaps anything (the commentary line gets its own ticker home under the scoreboard).
 - Every screen usable at 1152x648, the default window size.
 
 #### Per-screen rules
 - Menu: split layout kept (title left, board right). Right board = animated play diagram (APPROVED Dec 3: the diagram draws itself on a loop; the roster alternative was rejected). Add Continue for an in-progress campaign + record under the title (no team name for now — team is "Home"; record only, no round/stage).
-- In game: scoreboard as a broadcast bug — score big, quarter + possession as pips. Play Calls read as a cream-and-ink basketball icon bottom-right, showing N/X and depleting like a pie with a ripped-paper wedge as calls are used (#187, approved mockups Dec 3). "Set Offense" lives inside the scoreboard. Commentary ticker under the scoreboard. Clipboard IS the hand: each card's face is its play diagram, name at the top, cost number bottom-right, description only in the hover hint bubble. Roster button bottom-left. Team heat shown in the roster popup, next to the players' heat rings, displayed the same way as per-player heat — checkable in a menu, not always visible.
+- In game: use a black LED scoreboard with yellow scores, team names below, a quarter readout, possession pips, and whistle pips for remaining timeouts on each side. Play Calls read as a cream-and-ink basketball icon bottom-right, showing N/X and depleting like a pie with a ripped-paper wedge as calls are used (#187, approved mockups Dec 3). "Set Offense" lives inside the scoreboard. Commentary ticker under the scoreboard. Clipboard IS the hand: each card's face is its play diagram, name at the top, cost number bottom-right, description only in the hover hint bubble. Roster button bottom-left. Team heat shown in the roster popup, next to the players' heat rings, displayed the same way as per-player heat — checkable in a menu, not always visible.
 - Quarters: quarter end is a moment — short "End of Qn" card (score, top scorer, any run), then the opaque quarter-break roster panel with one Continue.
-- Timeouts: huddle overlay (the Timeout · Roster panel); show the recovery — rings ticking down, "-1 exhaustion" — not applied silently.
+- Timeouts: animate both teams into their huddles before opening the Timeout · Roster panel, and back to play after Continue. Show the Team Roster portraits and recovery indicators in the panel.
 - Bracket: highlight your path; final scores on completed games; opponent identity on matchup cards (record, style, gimmick); roster accessible from the bracket.
 - End of match: win → draft-a-play reward that feels like opening a pack (three cards, pick one, it flies into the deck) → bracket. Lose → run summary (how far, what to try next) + "Run it back".
 - Draft: headshots on top, less wordy (#116) — cards follow the one card language.
