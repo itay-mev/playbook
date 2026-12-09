@@ -494,20 +494,6 @@ func _refresh(selection: int = 0) -> void:
 	_score.show()
 	_call_indicator.set_calls(game.play_calls, game.play_calls_total)
 	_call_indicator.visible = not game.is_final
-	var coach := CoachCatalog.find(String(campaign_coach_id))
-	%CoachInfo.visible = campaign_mode and not coach.is_empty()
-	%CoachInfo.add_theme_color_override("font_color", PlaybookTheme.COACH_LABEL)
-	# CoachInfo keeps its 15px Wallpoet size from the scene: at 20px the
-	# longest "Name · Effect" line overflows the 354px scoreboard bar.
-	# The scoreboard grows a second meta row for the coach line (#190) and
-	# a "Set Offense" court-read row (#159): keep the bug tight in
-	# standalone, where the coach line is hidden. The read row budgets two
-	# wrapped lines, so the bug never resizes mid-possession.
-	%Scoreboard.offset_bottom = 174.0 if %CoachInfo.visible else 150.0
-	%LiveRead.offset_top = 176.0 if %CoachInfo.visible else 152.0
-	if %CoachInfo.visible:
-		%CoachInfo.text = "%s · %s" % [coach.name, coach.effect]
-		%CoachInfo.tooltip_text = "%s — %s" % [coach.effect, coach.description]
 	_timeout_button.visible = not game.is_final
 	_timeout_button.disabled = not _coach_can_act() or not game.can_call_timeout()
 	_roster_recovery.set_roster(
@@ -585,9 +571,6 @@ func _on_hard_foul_toggle_requested() -> void:
 		_refresh()
 
 
-## Broadcast bug (#159, Q6): the quarter reads as "Q1"/"OT1", the
-## possessions remaining in the quarter read as pips (5 in regulation, 3 in
-## overtime), and the ball side reads as HOME/AWAY BALL. No "1 of 5" text.
 func _show_possession(quarter: int, quarter_possession_number: int, _side: int) -> void:
 	%HomeTimeouts.remaining = game.timeouts_remaining()
 	%AwayTimeouts.remaining = game.opponent_timeouts_remaining()
@@ -628,7 +611,8 @@ func _picker_label(player: Player) -> String:
 
 
 func _update_score(player_score: int, opponent_score: int) -> void:
-	_score.text = "%d  –  %d" % [player_score, opponent_score]
+	_score.text = str(player_score)
+	%AwayScore.text = str(opponent_score)
 
 
 func _show_final_result() -> void:
