@@ -55,8 +55,17 @@ func test_timeout_whistles_follow_each_team_through_a_quarter_change() -> void:
 	add_child_autofree(match_scene)
 	var home := match_scene.get_node("%HomeTimeouts")
 	var away := match_scene.get_node("%AwayTimeouts")
-	assert_gt(home.get_index(), match_scene.get_node("%HomeLegend").get_index())
-	assert_gt(away.get_index(), match_scene.get_node("%AwayLegend").get_index())
+	await wait_process_frames(2)
+	var panel: Control = match_scene.get_node("%Scoreboard")
+	var read: Label = match_scene.get_node("%CourtRead")
+	for counter: Control in [home, away]:
+		assert_gte(counter.get_global_rect().position.y, read.get_global_rect().end.y)
+		assert_almost_eq(panel.get_global_rect().end.y - counter.get_global_rect().end.y,
+			3.0, 1.0, "Timeout whistles sit against the scoreboard's bottom padding.")
+	assert_almost_eq(home.get_global_rect().get_center().x,
+		match_scene.get_node("%HomeLegend").get_global_rect().get_center().x, 1.0)
+	assert_almost_eq(away.get_global_rect().get_center().x,
+		match_scene.get_node("%AwayLegend").get_global_rect().get_center().x, 1.0)
 	assert_eq(home.remaining, 2)
 	assert_eq(away.remaining, 1)
 	for left in [1, 0]:
