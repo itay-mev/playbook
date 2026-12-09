@@ -1,7 +1,7 @@
 name: Playbook rendered batch checks
 on:
   push:
-    branches: [codex/review-221-224-225-227]
+    branches: [codex/review-playbook-followup]
 permissions:
   contents: read
 jobs:
@@ -26,7 +26,7 @@ jobs:
           if grep -Eq 'SCRIPT ERROR|(^|[[:space:]])ERROR:' build/review-screens/playtest.log; then
             exit 1
           fi
-          test "$(find build/review-screens -name '*.png' | wc -l)" -eq 7
+          test "$(find build/review-screens -name '*.png' | wc -l)" -eq 10
       - uses: actions/upload-artifact@v4
         if: always()
         with:

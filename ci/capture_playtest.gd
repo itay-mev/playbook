@@ -66,6 +66,7 @@ func _run() -> void:
 	var match_view = Match.instantiate()
 	match_view.campaign_mode = true
 	match_view.campaign_coach_id = CoachCatalog.MATH_GUY
+	match_view.campaign_opponent_name = "Copper State"
 	root.add_child(match_view)
 	await _settle()
 	for size: Vector2i in [Vector2i(1152, 648), Vector2i(960, 540)]:
@@ -80,15 +81,47 @@ func _run() -> void:
 		await _capture("225-scoreboard-%d" % size.x, draw_frames)
 	root.size = Vector2i(1152, 648)
 	await _settle()
+	var team_roster: RosterRecoveryOverlay = match_view._roster_recovery
+	team_roster._open_modal()
+	await _settle()
+	await _capture("227-team-roster-reference", draw_frames)
+	team_roster._close_modal()
+	var lead: CourtPlayer = match_view.get_node("%Court").get_player(&"PG")
+	var live_position := lead.position
 	match_view._on_timeout_pressed()
+	var entry: Tween = match_view._intermission_tween
+	if entry == null:
+		_fail("Calling a timeout did not start the huddle animation")
+		return
+	entry.pause()
+	entry.custom_step(0.40)
+	await _settle()
+	if lead.position.is_equal_approx(live_position) or match_view._roster_panel.is_open or match_view._coach_can_act():
+		_fail("Timeout entry did not move the players with coaching locked and the modal closed")
+		return
+	await _capture("227-timeout-begin", draw_frames)
+	entry.custom_step(2.0)
 	await _settle()
 	if not match_view._roster_panel.is_open:
-		_fail("Calling a timeout did not open the substitution roster")
+		_fail("The huddle did not open the substitution roster")
 		return
 	await _capture("227-timeout", draw_frames)
+	var huddle_position := lead.position
 	match_view.continue_after_timeout()
+	var exit: Tween = match_view._intermission_tween
+	if exit == null:
+		_fail("Continuing a timeout did not animate the players back")
+		return
+	exit.pause()
+	exit.custom_step(0.40)
 	await _settle()
-	if match_view._roster_panel.is_open:
+	if lead.position.is_equal_approx(huddle_position) or match_view._roster_panel.is_open or match_view._coach_can_act():
+		_fail("Timeout exit did not move the players with coaching locked and the modal closed")
+		return
+	await _capture("227-timeout-end", draw_frames)
+	exit.custom_step(2.0)
+	await _settle()
+	if match_view._roster_panel.is_open or not match_view._coach_can_act():
 		_fail("The timeout did not return to live play")
 		return
 	match_view._enter_quarter_break()
