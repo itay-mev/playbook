@@ -84,7 +84,7 @@ Theme decision: Itay rejected both the salmon (`#ef987d`, menu) and gold (`#c08a
 #### Typography
 - One display face (titles, scores, big numbers — bold) and one body face. Numbers big and tabular.
 - Stat labels in small caps, grouped in the six 2K categories — never a raw attribute dump (the pause-menu caps soup is the anti-pattern).
-- Pixelated fonts throughout (#190, Itay picked pairing C Dec 3): VT323 is the display/body face for ALL UI text — big bold text is a bigger version of the same face — and Wallpoet (dot-matrix LED style) is the scoreboard face for the scoreboard and anywhere scores show. VT323 proved readable at body size in the mockups, which is why body text went pixel too; Press Start 2P (fails at body size) and Silkscreen (no lowercase glyphs) were rejected. Both faces are vendored under assets/fonts/ and wired through PlaybookTheme — at most two faces total.
+- Use the Team Roster face (VT323) for menu labels, body copy, numbers, and ordinary game text. Render live scoreboard scores as a separate yellow LED display on black.
 
 #### Buttons
 - Flat rectangles, thick ink border, accent fill for the primary action, dark/paper for secondary.
@@ -96,6 +96,7 @@ Theme decision: Itay rejected both the salmon (`#ef987d`, menu) and gold (`#c08a
 - No pulses, no bounces, no gimmicks. prefers-reduced-motion honored.
 
 #### Interaction rules
+- Match new menus to Team Roster. Reuse its cream-and-ink panels, readable type, player portraits, and control styles where applicable.
 - Every overlay is opaque — no court bleeding through (the #133/#109 lesson).
 - Dismiss by clicking off or Esc. Nothing overlaps anything (the commentary line gets its own ticker home under the scoreboard).
 - Every screen usable at 1152x648, the default window size.
