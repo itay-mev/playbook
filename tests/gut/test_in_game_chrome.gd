@@ -7,27 +7,27 @@ const Timeline := PossessionReplayAdapter.Timeline
 const Action := Timeline.Action
 
 
-func test_scoreboard_is_a_cream_card_with_the_read_inside_and_ticker_below() -> void:
+func test_scoreboard_is_a_black_led_panel_with_the_read_inside_and_ticker_below() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
 	var scoreboard: PanelContainer = match_scene.get_node("%Scoreboard")
 	var style := scoreboard.get_theme_stylebox("panel") as StyleBoxFlat
-	assert_eq(style.bg_color, PlaybookTheme.PAPER, "The bug is cream paper.")
+	assert_eq(style.bg_color, Color.BLACK, "The lamps sit on black.")
 	assert_eq(style.border_color, PlaybookTheme.INK, "The bug has a thick ink outline.")
 	assert_eq(style.border_width_left, PlaybookTheme.OUTLINE_THICK)
 	assert_eq(style.bg_color.a, 1.0, "The bug is opaque.")
-	var score: Label = match_scene.get_node("%Score")
-	assert_eq(score.get_theme_font_size("font_size"), 36, "The score is big.")
-	assert_eq(score.get_theme_font("font"), PlaybookTheme.SCOREBOARD_FONT)
-	assert_eq(score.get_theme_color("font_color"), PlaybookTheme.INK)
-	assert_eq(score.text, "0  –  0")
+	for path in ["%Score", "%AwayScore"]:
+		var score: Label = match_scene.get_node(path)
+		assert_eq(score.get_script(), preload("res://scripts/presentation/led_score.gd"))
+		assert_eq(score.text, "0")
+		assert_eq(score.get_theme_color("font_color"), Color.TRANSPARENT)
 
 	# "Set Offense" lives inside the scoreboard, not under it.
 	var court_read: Label = match_scene.get_node("%CourtRead")
 	assert_true(scoreboard.is_ancestor_of(court_read),
 		"The court read is inside the scoreboard.")
 	assert_string_contains(court_read.text, "Set Offense")
-	assert_eq(court_read.get_theme_color("font_color"), PlaybookTheme.INK)
+	assert_eq(court_read.get_theme_color("font_color"), PlaybookTheme.TEXT_ON_DARK)
 
 	# The ticker sits under the scoreboard with its own space.
 	var ticker: Label = match_scene.get_node("%Feedback")
@@ -38,16 +38,46 @@ func test_scoreboard_is_a_cream_card_with_the_read_inside_and_ticker_below() -> 
 	assert_false(scoreboard.get_global_rect().intersects(live_read.get_global_rect()),
 		"Nothing overlaps the ticker.")
 
-	# Quarter + possession pips + ball side, no "1 of 5" text.
+	# Quarter + possession pips, no "1 of 5" text.
 	var quarter: Label = match_scene.get_node("%Possession")
 	var pips: PossessionPips = match_scene.get_node("%PossessionPips")
-	var ball_label: Label = match_scene.get_node("%BallLabel")
+	assert_null(match_scene.get_node_or_null("%BallLabel"))
 	assert_eq(quarter.text, "Q1")
 	assert_eq(pips.remaining, 5)
 	assert_eq(pips.total, 5)
-	assert_eq(ball_label.text, "HOME BALL")
 	assert_false("of" in quarter.text)
-	assert_false("of" in ball_label.text)
+
+
+func test_timeout_whistles_follow_each_team_through_a_quarter_change() -> void:
+	var match_scene := Match.instantiate()
+	match_scene.campaign_mode = true
+	match_scene.campaign_coach_id = StringName(preload("res://scripts/coach_catalog.gd").GRINDER)
+	add_child_autofree(match_scene)
+	var home := match_scene.get_node("%HomeTimeouts")
+	var away := match_scene.get_node("%AwayTimeouts")
+	await wait_process_frames(2)
+	var panel: Control = match_scene.get_node("%Scoreboard")
+	var read: Label = match_scene.get_node("%CourtRead")
+	for counter: Control in [home, away]:
+		assert_gte(counter.get_global_rect().position.y, read.get_global_rect().end.y)
+		assert_almost_eq(panel.get_global_rect().end.y - counter.get_global_rect().end.y,
+			3.0, 1.0, "Timeout whistles sit against the scoreboard's bottom padding.")
+	assert_almost_eq(home.get_global_rect().get_center().x,
+		match_scene.get_node("%HomeLegend").get_global_rect().get_center().x, 1.0)
+	assert_almost_eq(away.get_global_rect().get_center().x,
+		match_scene.get_node("%AwayLegend").get_global_rect().get_center().x, 1.0)
+	assert_eq(home.remaining, 2)
+	assert_eq(away.remaining, 1)
+	for left in [1, 0]:
+		assert_true(match_scene.game.call_timeout())
+		match_scene._refresh()
+		assert_eq(home.remaining, left)
+		assert_eq(away.remaining, 1)
+	match_scene.game._remaining_possessions -= 2 * match_scene.game.possessions_per_side_per_quarter
+	assert_eq(match_scene.game.quarter, 2)
+	match_scene._refresh()
+	assert_eq(home.remaining, 2)
+	assert_eq(away.remaining, 1)
 
 
 func test_possession_pips_count_down_as_possessions_are_used() -> void:
@@ -60,9 +90,8 @@ func test_possession_pips_count_down_as_possessions_are_used() -> void:
 	match_scene._show_possession(1, 3, GameState.Side.PLAYER)
 	assert_eq(pips.remaining, 3)
 	assert_eq(pips.total, 5)
-	assert_eq(match_scene.get_node("%BallLabel").text, "HOME BALL")
 	match_scene._show_possession(1, 3, GameState.Side.OPPONENT)
-	assert_eq(match_scene.get_node("%BallLabel").text, "AWAY BALL")
+	assert_eq(pips.remaining, 3)
 
 	# Overtime quarters run 3 possessions a side (#134).
 	match_scene._show_possession(5, 1, GameState.Side.PLAYER)

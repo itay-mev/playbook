@@ -177,7 +177,7 @@ func test_escape_dismisses_timeout_panel_through_continue() -> void:
 	assert_false(panel.is_open, "Escape dismisses the timeout panel.")
 	assert_false(match_scene.team_roster.substitution_window_open)
 	assert_false(match_scene.get_node("%Pause").is_open(), "Escape did not open pause instead.")
-	assert_eq((match_scene.get_node("%TimeoutButton") as Button).text, "Timeout (0 left)")
+	assert_eq((match_scene.get_node("%TimeoutButton") as Button).text, "Timeout")
 
 
 func test_clicking_backdrop_continues_quarter_break() -> void:

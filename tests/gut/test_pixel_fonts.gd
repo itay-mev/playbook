@@ -1,12 +1,8 @@
 extends GutTest
-## Pixelated fonts throughout the game (issue #190, Itay picked pairing C
-## Dec 3): VT323 is the display/body face for ALL UI text, Wallpoet is the
-## scoreboard face. Only these two faces exist; everything else gets VT323
-## from the project default font, and scoreboard lines get Wallpoet through
-## PlaybookTheme.apply_scoreboard_font — never a font file path at a call
-## site (the theme literal rule enforces that).
+## Broadcast scores use segmented lamps. Their labels follow the VT323 UI.
 
 const Match := preload("res://scenes/full_court_match.tscn")
+const CourtProjection := preload("res://scripts/full_court_projection.gd")
 
 
 func test_font_files_and_licenses_are_vendored() -> void:
@@ -36,52 +32,110 @@ func test_default_font_is_vt323_everywhere() -> void:
 		"A label with no font override must render in VT323.")
 
 
-func test_scoreboard_labels_use_wallpoet() -> void:
+func test_scoreboard_labels_use_vt323() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
-	for unique_name in ["Score", "HomeLegend", "AwayLegend", "Possession", "BallLabel", "CoachInfo"]:
+	for unique_name in ["HomeLegend", "AwayLegend", "Possession", "CourtRead"]:
 		var label := match_scene.get_node("%" + unique_name) as Label
-		assert_eq(label.get_theme_font("font"), PlaybookTheme.SCOREBOARD_FONT,
-			"%s must use the Wallpoet scoreboard face." % unique_name)
+		assert_eq(label.get_theme_font("font"), PlaybookTheme.DISPLAY_FONT,
+			"%s must use the shared UI face." % unique_name)
 
 
-func test_scoreboard_meta_is_two_rows() -> void:
-	# The long Q1 line ("Q1 · Home ball · 1/5 · The Old-School Grinder ·
-	# Two Timeouts") squeezes faint at 11px in dot-matrix faces, so the
-	# meta row is split: possession on one line, coach info on the next.
-	# The possession row (#159) holds the quarter label, the pips, and the
-	# ball side, so the quarter label keeps its name inside the row.
+func test_compact_scoreboard_meta_has_quarter_pips_and_possession() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
 	var meta := match_scene.get_node("%Meta") as VBoxContainer
-	assert_not_null(meta, "Meta must be a VBoxContainer with one row per line.")
+	assert_not_null(meta, "Meta must hold the broadcast possession row.")
 	assert_eq(meta.get_child(0).name, "PossessionRow")
-	assert_eq(meta.get_child(1).name, "CoachInfo")
-	var row := meta.get_child(0) as HBoxContainer
+	assert_eq(meta.get_child_count(), 1, "Coach effects must not consume scoreboard space.")
+	var row := meta.get_child(0) as VBoxContainer
 	assert_eq(row.get_child(0).name, "Possession")
 	assert_eq(row.get_child(1).name, "PossessionPips")
-	assert_eq(row.get_child(2).name, "BallLabel")
+	assert_eq(row.get_child_count(), 2)
 
 
-func test_scoreboard_bar_stays_tight_without_the_coach_line() -> void:
-	# Standalone has no coach line, so the bar keeps its short height
-	# instead of carrying the coach row's empty space at the bottom.
-	# The "Set Offense" court-read row (#159) is part of both heights.
+func test_scoreboard_has_a_fixed_compact_height_and_ticker_below_it() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
-	assert_false(match_scene.get_node("%CoachInfo").visible)
-	assert_eq(match_scene.get_node("%Scoreboard").offset_bottom, 150.0)
-	assert_eq(match_scene.get_node("%LiveRead").offset_top, 152.0)
+	var scoreboard: Control = match_scene.get_node("%Scoreboard")
+	var ticker: Control = match_scene.get_node("%LiveRead")
+	assert_eq(scoreboard.offset_left, -180.0)
+	assert_eq(scoreboard.offset_right, 180.0)
+	assert_eq(scoreboard.offset_bottom - scoreboard.offset_top, 108.0)
+	assert_eq(ticker.offset_top, 122.0)
 
 
-func test_scoreboard_bar_grows_for_the_coach_line() -> void:
+func test_campaign_coach_effect_is_not_added_to_the_scoreboard() -> void:
 	var match_scene := Match.instantiate()
 	match_scene.campaign_mode = true
-	match_scene.campaign_coach_id = &"old_school_grinder"
 	add_child_autofree(match_scene)
-	assert_true(match_scene.get_node("%CoachInfo").visible)
-	assert_eq(match_scene.get_node("%Scoreboard").offset_bottom, 174.0)
-	assert_eq(match_scene.get_node("%LiveRead").offset_top, 176.0)
+	assert_null(match_scene.find_child("CoachInfo", true, false))
+	assert_eq(match_scene.get_node("%Scoreboard").offset_bottom, 118.0)
+
+
+func test_scoreboard_ticker_and_full_court_fit_below_broadcast_band() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1152, 648)
+	add_child_autofree(viewport)
+	var match_scene := Match.instantiate()
+	viewport.add_child(match_scene)
+	await wait_process_frames(3)
+
+	var scoreboard := match_scene.get_node("%Scoreboard") as Control
+	var ticker := match_scene.get_node("%LiveRead") as Control
+	var court_read := match_scene.get_node("%CourtRead") as Label
+	var court: FullCourtArena = match_scene.get_node("ArenaLayer/CourtArea/BroadcastArena")
+	match_scene._update_score(999, 999)
+	var longest_read := "Set Offense · Defense helps off Alexandria Montgomery Alonzo-Hernandez-Washington-Smith-Jones the Third"
+	court_read.text = longest_read
+	await wait_process_frames(2)
+
+	var scoreboard_bounds := scoreboard.get_global_rect()
+	assert_almost_eq(scoreboard.size.x, 360.0, 1.0)
+	for pair in [["%Score", "%HomeLegend"], ["%AwayScore", "%AwayLegend"]]:
+		var score := match_scene.get_node(pair[0]) as Label
+		var legend := match_scene.get_node(pair[1]) as Label
+		assert_eq(score.text, "999")
+		assert_true(scoreboard_bounds.encloses(score.get_global_rect()))
+		assert_true(scoreboard_bounds.encloses(legend.get_global_rect()))
+		assert_gte(legend.get_global_rect().position.y, score.get_global_rect().end.y)
+	assert_true(scoreboard_bounds.encloses(court_read.get_global_rect()), "The compact read must stay inside the scorebug.")
+	assert_eq(court_read.get_line_count(), 1, "A long coach read stays on one compact row.")
+	assert_eq(court_read.text, longest_read, "The clipped read remains available as full text.")
+	assert_true(ticker.get_global_rect().position.y >= scoreboard.get_global_rect().end.y,
+		"The ticker must start below the scorebug.")
+	var play_rect := CourtProjection.FLOOR.grow(2.0)
+	for direction: float in [-1.0, 1.0]:
+		court.camera.attack_direction = direction
+		var projected_play := _project_play_bounds(play_rect, court.camera)
+		var fitted_play := Rect2(
+			court.position + projected_play.position * court.scale,
+			projected_play.size * court.scale,
+		)
+		assert_gt(fitted_play.size.x, viewport.size.x * 0.8,
+			"Playable width must fill more than 80%% at pan %.1f." % direction)
+		assert_gte(fitted_play.position.x, 8.0, "Playable floor clears the left gutter.")
+		assert_lte(fitted_play.end.x, 1144.0, "Playable floor clears the right gutter.")
+		assert_gte(fitted_play.position.y, 140.0, "Playable floor clears the scoreboard and ticker.")
+		assert_lte(fitted_play.end.y, 536.0, "Playable floor clears the lower overlay band.")
+
+
+func _project_play_bounds(play_rect: Rect2, camera: Variant) -> Rect2:
+	var bounds := Rect2()
+	var has_point := false
+	for corner: Vector2 in [
+		play_rect.position,
+		Vector2(play_rect.end.x, play_rect.position.y),
+		play_rect.end,
+		Vector2(play_rect.position.x, play_rect.end.y),
+	]:
+		var projected: Vector2 = camera.project(corner)
+		if not has_point:
+			bounds = Rect2(projected, Vector2.ZERO)
+			has_point = true
+		else:
+			bounds = bounds.expand(projected)
+	return bounds
 
 
 func test_apply_scoreboard_font_routes_through_the_theme() -> void:

@@ -12,7 +12,6 @@ const PlayerArt := preload("res://scripts/presentation/broadcast_player.gd")
 const OpponentAppearanceGenerator := preload("res://scripts/opponent_appearance_generator.gd")
 const RosterPanelScript := preload("res://scripts/presentation/roster_panel.gd")
 const EndOfQuarterCard := preload("res://scripts/presentation/end_of_quarter_card.gd")
-const CoachCatalog := preload("res://scripts/coach_catalog.gd")
 const PlayCallIndicator := preload("res://scripts/presentation/play_call_indicator.gd")
 const MatchResultsView := preload("res://scripts/presentation/match_results.gd")
 const PossessionPips := preload("res://scripts/presentation/possession_pips.gd")
@@ -23,7 +22,9 @@ signal quarter_break_continued(quarter: int)
 const HELD_BALL_OFFSET := Vector2(-1, 44)
 const SHOT_BALL_OFFSET := Vector2(1, 42)
 const AWAY_APPEARANCE_ORDER := [2, 4, 0, 1, 3]
-const ARENA_CROP_HEIGHT := 340.0
+const COURT_TOP_CLEARANCE := 140.0
+const COURT_BOTTOM_CLEARANCE := 112.0
+const COURT_SIDE_GUTTER := 10.0
 
 @export var home_kit: PlayerKit = PlayerArt.HOME_KIT
 @export var away_kit: PlayerKit = PlayerArt.AWAY_KIT
@@ -53,7 +54,6 @@ var preferences: CoachPreferences
 @onready var _area: Control = %CourtArea
 @onready var _clipboard: Clipboard = %Clipboard
 @onready var _pips: PossessionPips = %PossessionPips
-@onready var _ball_label: Label = %BallLabel
 @onready var _pause: PauseOverlay = %Pause
 @onready var _pause_button: Button = %PauseButton
 @onready var _timeout_button: Button = %TimeoutButton
@@ -89,8 +89,6 @@ func _ready() -> void:
 	_arena.court = _court
 	_arena.home_kit = home_kit if home_kit != null else PlayerArt.HOME_KIT
 	_arena.away_kit = away_kit if away_kit != null else PlayerArt.AWAY_KIT
-	%HomeLegend.add_theme_color_override("font_color", _arena.home_kit.trim)
-	%AwayLegend.add_theme_color_override("font_color", _arena.away_kit.trim)
 	_area.add_child(_arena)
 	_area.resized.connect(_fit_arena)
 	_fit_arena()
@@ -344,42 +342,68 @@ func _on_quarter_break_continued(_quarter: int) -> void:
 	_arena.set_crowd_reacting(false)
 
 
-## Broadcast bug in the one card language (#159): cream paper, thick ink
-## outline, opaque, card shadow. The HOME/AWAY legends keep their kit-trim
-## colors (jersey colors read on paper); the score and meta rows go ink.
-## The "Set Offense" court read moved inside the bug (see the scene), so it
-## loses the dark outline it needed over the arena.
+func _apply_scoreboard_fonts() -> void:
+	for label: Label in [%HomeLegend, %AwayLegend, %Possession, %CourtRead]:
+		label.add_theme_font_override("font", PlaybookTheme.DISPLAY_FONT)
+		label.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK)
+
+
 func _apply_scoreboard_theme() -> void:
 	var panel := StyleBoxFlat.new()
-	panel.bg_color = PlaybookTheme.PAPER
+	panel.bg_color = Color.BLACK
 	panel.border_color = PlaybookTheme.INK
 	panel.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
-	panel.set_corner_radius_all(PlaybookTheme.CORNER_CARD)
+	panel.set_corner_radius_all(4)
 	panel.shadow_color = PlaybookTheme.SHADOW
 	panel.shadow_size = 4
 	panel.shadow_offset = Vector2(2, 3)
-	panel.content_margin_left = 18
-	panel.content_margin_right = 18
-	panel.content_margin_top = 8
-	panel.content_margin_bottom = 8
+	panel.content_margin_left = 10
+	panel.content_margin_right = 10
+	panel.content_margin_top = 3
+	panel.content_margin_bottom = 3
 	%Scoreboard.add_theme_stylebox_override("panel", panel)
-	%Score.add_theme_color_override("font_color", PlaybookTheme.INK)
-	%Possession.add_theme_color_override("font_color", PlaybookTheme.INK)
-	%BallLabel.add_theme_color_override("font_color", PlaybookTheme.INK)
-	PlaybookTheme.apply_scoreboard_font(%BallLabel)
-	%CourtRead.add_theme_color_override("font_color", PlaybookTheme.INK)
 	%CourtRead.add_theme_constant_override("outline_size", 0)
 
 
 func _fit_arena() -> void:
-	var frame := Arena.CameraProjection.FRAME_SIZE
-	# Keep the near and far sidelines visible when a window is wider than the broadcast crop.
-	var zoom := minf(_area.size.x / frame.x, _area.size.y / ARENA_CROP_HEIGHT)
+	# Fit the playable floor, not the full arena canvas: the seats and stands
+	# are background art that can crop while the game surface stays large.
+	var play_rect := Arena.CameraProjection.FLOOR.grow(2.0)
+	var play_bounds := _project_play_bounds(play_rect)
+	var band := Rect2(
+		Vector2(COURT_SIDE_GUTTER, COURT_TOP_CLEARANCE),
+		Vector2(
+			maxf(1.0, _area.size.x - COURT_SIDE_GUTTER * 2.0),
+			maxf(1.0, _area.size.y - COURT_TOP_CLEARANCE - COURT_BOTTOM_CLEARANCE),
+		),
+	)
+	var zoom := minf(band.size.x / play_bounds.size.x, band.size.y / play_bounds.size.y)
 	_arena.scale = Vector2.ONE * zoom
 	_arena.position = Vector2(
-		(_area.size.x - frame.x * zoom) * 0.5,
-		_area.size.y * 0.48 - Arena.CameraProjection.FRAME_CENTER.y * zoom,
+		band.position.x + (band.size.x - play_bounds.size.x * zoom) * 0.5 - play_bounds.position.x * zoom,
+		band.position.y + (band.size.y - play_bounds.size.y * zoom) * 0.5 - play_bounds.position.y * zoom,
 	).round()
+
+
+func _project_play_bounds(play_rect: Rect2) -> Rect2:
+	var camera := Arena.CameraProjection.new()
+	var bounds := Rect2()
+	var has_point := false
+	for direction: float in [-1.0, 1.0]:
+		camera.attack_direction = direction
+		for corner: Vector2 in [
+			play_rect.position,
+			Vector2(play_rect.end.x, play_rect.position.y),
+			play_rect.end,
+			Vector2(play_rect.position.x, play_rect.end.y),
+		]:
+			var projected := camera.project(corner)
+			if not has_point:
+				bounds = Rect2(projected, Vector2.ZERO)
+				has_point = true
+			else:
+				bounds = bounds.expand(projected)
+	return bounds
 
 
 ## Paper button in the one card language (cream fill, thick ink outline)
@@ -456,22 +480,7 @@ func _refresh(selection: int = 0) -> void:
 	_score.show()
 	_call_indicator.set_calls(game.play_calls, game.play_calls_total)
 	_call_indicator.visible = not game.is_final
-	var coach := CoachCatalog.find(String(campaign_coach_id))
-	%CoachInfo.visible = campaign_mode and not coach.is_empty()
-	%CoachInfo.add_theme_color_override("font_color", PlaybookTheme.COACH_LABEL)
-	# CoachInfo keeps its 15px Wallpoet size from the scene: at 20px the
-	# longest "Name · Effect" line overflows the 354px scoreboard bar.
-	# The scoreboard grows a second meta row for the coach line (#190) and
-	# a "Set Offense" court-read row (#159): keep the bug tight in
-	# standalone, where the coach line is hidden. The read row budgets two
-	# wrapped lines, so the bug never resizes mid-possession.
-	%Scoreboard.offset_bottom = 174.0 if %CoachInfo.visible else 150.0
-	%LiveRead.offset_top = 176.0 if %CoachInfo.visible else 152.0
-	if %CoachInfo.visible:
-		%CoachInfo.text = "%s · %s" % [coach.name, coach.effect]
-		%CoachInfo.tooltip_text = "%s — %s" % [coach.effect, coach.description]
 	_timeout_button.visible = not game.is_final
-	_timeout_button.text = "Timeout (%d left)" % game.timeouts_remaining()
 	_timeout_button.disabled = not _coach_can_act() or not game.can_call_timeout()
 	_roster_button.visible = not game.is_final
 	_roster_button.disabled = not _coach_can_act()
@@ -548,14 +557,12 @@ func _on_hard_foul_toggle_requested() -> void:
 		_refresh()
 
 
-## Broadcast bug (#159, Q6): the quarter reads as "Q1"/"OT1", the
-## possessions remaining in the quarter read as pips (5 in regulation, 3 in
-## overtime), and the ball side reads as HOME/AWAY BALL. No "1 of 5" text.
-func _show_possession(quarter: int, quarter_possession_number: int, side: int) -> void:
+func _show_possession(quarter: int, quarter_possession_number: int, _side: int) -> void:
+	%HomeTimeouts.remaining = game.timeouts_remaining()
+	%AwayTimeouts.remaining = game.opponent_timeouts_remaining()
 	if game.is_final and not _playback_locked:
 		_possession.text = "FINAL"
 		_pips.visible = false
-		_ball_label.text = ""
 		return
 	_possession.text = game.period_label_for(quarter)
 	var total := game.possessions_in_period(quarter)
@@ -563,7 +570,6 @@ func _show_possession(quarter: int, quarter_possession_number: int, side: int) -
 		PossessionPips.remaining_possessions(quarter_possession_number, total), total,
 	)
 	_pips.visible = true
-	_ball_label.text = "HOME BALL" if side == GameState.Side.PLAYER else "AWAY BALL"
 
 
 func _side_name(side: int) -> String:
@@ -591,7 +597,8 @@ func _picker_label(player: Player) -> String:
 
 
 func _update_score(player_score: int, opponent_score: int) -> void:
-	_score.text = "%d  –  %d" % [player_score, opponent_score]
+	_score.text = str(player_score)
+	%AwayScore.text = str(opponent_score)
 
 
 func _show_final_result() -> void:

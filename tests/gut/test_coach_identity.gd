@@ -164,18 +164,14 @@ func test_next_man_up_does_not_count_quarter_break_substitutions_as_played() -> 
 	assert_true(game._quarter_played_players.has(game.roster[1]))
 
 
-func test_campaign_match_keeps_the_selected_coach_and_shows_its_effect() -> void:
+func test_campaign_match_keeps_the_selected_coach_without_a_scoreboard_effect_label() -> void:
 	var match_view := MatchScene.instantiate()
 	match_view.campaign_mode = true
 	match_view.campaign_coach_id = StringName(Coaches.FILM_ROOM)
 	add_child_autofree(match_view)
 	await get_tree().process_frame
 	assert_eq(match_view.game.coach_id, StringName(Coaches.FILM_ROOM))
-	var info: Label = match_view.get_node("%CoachInfo")
-	assert_true(info.visible)
-	assert_true(info.text.contains("The Film Room"))
-	assert_true(info.text.contains("Extra Draw"))
-	assert_true(info.tooltip_text.contains("additional play"))
+	assert_null(match_view.find_child("CoachInfo", true, false))
 
 
 func test_coach_pool_has_eight_distinct_coaches_and_offers_three() -> void:
