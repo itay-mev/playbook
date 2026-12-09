@@ -81,6 +81,19 @@ func _run() -> void:
 		await _capture("225-scoreboard-%d" % size.x, draw_frames)
 	root.size = Vector2i(1152, 648)
 	await _settle()
+	var clipboard: Control = match_view._clipboard
+	clipboard._set_open(true, false)
+	await _settle()
+	var tile := clipboard.get_node("%PlayTiles").get_child(0) as Button
+	tile.mouse_entered.emit()
+	await _settle()
+	var hint := clipboard.get_node("HintBubble") as Control
+	var description := (hint.get_node("HintText") as Label).text
+	if not hint.visible or description.is_empty() or not root.get_visible_rect().encloses(hint.get_global_rect()):
+		_fail("The clipboard description did not fit the viewport")
+		return
+	await _capture("221-clipboard-description", draw_frames)
+	clipboard.close_drawer()
 	var team_roster: RosterRecoveryOverlay = match_view._roster_recovery
 	team_roster._open_modal()
 	await _settle()
@@ -102,8 +115,8 @@ func _run() -> void:
 	await _capture("227-timeout-begin", draw_frames)
 	entry.custom_step(2.0)
 	await _settle()
-	if not match_view._roster_panel.is_open:
-		_fail("The huddle did not open the substitution roster")
+	if not match_view._roster_panel.is_open or match_view._roster_panel._title_label.text != "Timeout":
+		_fail("The huddle did not open the Timeout panel")
 		return
 	await _capture("227-timeout", draw_frames)
 	var huddle_position := lead.position

@@ -26,7 +26,7 @@ jobs:
           if grep -Eq 'SCRIPT ERROR|(^|[[:space:]])ERROR:' build/review-screens/playtest.log; then
             exit 1
           fi
-          test "$(find build/review-screens -name '*.png' | wc -l)" -eq 10
+          test "$(find build/review-screens -name '*.png' | wc -l)" -eq 11
       - uses: actions/upload-artifact@v4
         if: always()
         with:
