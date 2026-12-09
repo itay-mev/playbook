@@ -312,7 +312,9 @@ func test_clipboard_huddle_hint_only_shows_the_brief_description() -> void:
 	offer.participant = leader
 	offer.description = huddle.description
 	var clipboard: Control = match_scene._clipboard
-	clipboard.present([offer], 0, match_scene._picker_label, [huddle])
+	var offers: Array[GameState.CallOffer] = [offer]
+	var hand: Array[Play] = [huddle]
+	clipboard.present(offers, 0, match_scene._picker_label, hand)
 	clipboard._set_open(true, false)
 	clipboard._show_hint(clipboard._buttons[0])
 	assert_eq(clipboard._hint_label.text, "Setup: add one team heat.")
