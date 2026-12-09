@@ -394,7 +394,7 @@ func test_loss_tie_duplicate_and_locked_encounters_do_not_advance() -> void:
 	var bracket = BracketScreen.instantiate()
 	bracket.run = run
 	add_child_autofree(bracket)
-	assert_eq(bracket._title.text, "TOURNAMENT BRACKET")
+	assert_eq(bracket._title.text, "ROUND 1")
 	var winner := Run.new(null, 338)
 	winner.begin_draft()
 	assert_eq(winner.record_result(0, 80, 70), OK)
@@ -647,7 +647,7 @@ func test_bracket_screen_exposes_one_clickable_encounter_and_return_button() -> 
 		(first_round_second.get_global_rect().get_center().y + first_match.get_global_rect().get_center().y) * 0.5, 2.0)
 	assert_true(quarterfinal_last.get_global_rect().get_center().y > quarterfinal_first.get_global_rect().get_center().y)
 	assert_eq(screen._continue.text, "Continue")
-	assert_eq(screen._status.text, "Round 1")
+	assert_eq(screen._title.text, "ROUND 1")
 	var match_view = MatchScene.instantiate()
 	assert_not_null(match_view.get_node("OverlayLayer/Overlay/ResultPanel/Result/ReturnToBracket"))
 	match_view.free()

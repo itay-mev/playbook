@@ -40,11 +40,15 @@ func test_bracket_header_status_and_buttons_follow_locked_decisions() -> void:
 	screen.run = run
 	add_child_autofree(screen)
 	await wait_process_frames(2)
-	assert_eq(screen._title.text, "TOURNAMENT BRACKET")
-	assert_false(screen._title.text.contains("wins"), "No win count in the header")
-	assert_eq(screen._status.text, "Round 1")
+	assert_eq(screen._title.text, "ROUND 1")
 	assert_eq(screen._continue.text, "Continue")
-	assert_eq(screen._back.text, "Exit to Lobby")
+	var continue_rect: Rect2 = screen._continue.get_global_rect()
+	assert_gt(continue_rect.get_center().x, screen.size.x * 0.5,
+		"Continue sits at the bottom right of the bracket")
+	assert_gte(continue_rect.size.x, 184.0)
+	assert_gte(continue_rect.size.y, 46.0)
+	assert_null(screen.find_child("ExitToLobby", true, false))
+	assert_null(screen.find_child("PauseButton", true, false))
 	assert_not_null(screen.find_child("RosterButton", true, false))
 	assert_eq((screen.find_child("RosterButton", true, false) as Button).text, "Roster")
 
@@ -122,21 +126,15 @@ func test_completed_games_show_final_scores() -> void:
 	assert_string_contains(next_game.text, "You vs " + run.encounter_opponent_name(1))
 
 
-func test_scout_strip_names_the_next_opponent_with_full_identity() -> void:
+func test_scout_strip_and_tournament_title_are_not_visible() -> void:
 	var run := Run.new(null, 510)
 	run.begin_draft()
 	var screen = BracketScreen.instantiate()
 	screen.run = run
 	add_child_autofree(screen)
 	await wait_process_frames(2)
-	assert_true(screen._scout.visible)
-	var opponent := run.encounter_opponent_name(0)
-	var identity := run.opponent_identity(opponent)
-	assert_string_contains(screen._scout_label.text, "NEXT UP")
-	assert_string_contains(screen._scout_label.text, opponent)
-	assert_string_contains(screen._scout_label.text, str(identity.record))
-	assert_string_contains(screen._scout_label.text, str(identity.style))
-	assert_string_contains(screen._scout_label.text, str(identity.gimmick))
+	assert_null(screen.find_child("ScoutStrip", true, false))
+	assert_false(screen._title.text.contains("TOURNAMENT BRACKET"))
 
 
 func test_roster_button_opens_a_read_only_roster_and_it_dismisses() -> void:
@@ -199,10 +197,6 @@ func test_bracket_cards_use_the_one_card_language() -> void:
 	var future_box := future.get_theme_stylebox("normal") as StyleBoxFlat
 	assert_eq(future_box.bg_color, PAPER)
 	assert_eq(future_box.border_color, ACCENT, "Your future slot carries the accent border")
-	var scout_box := screen._scout.get_theme_stylebox("panel") as StyleBoxFlat
-	assert_eq(scout_box.bg_color, PAPER)
-	assert_eq(scout_box.border_color, INK)
-	assert_eq(scout_box.border_width_left, PlaybookTheme.OUTLINE_THICK)
 
 
 func test_bracket_content_is_centered_and_fits_both_reference_sizes() -> void:
@@ -226,8 +220,8 @@ func test_bracket_content_is_centered_and_fits_both_reference_sizes() -> void:
 		await wait_process_frames(3)
 		var bounds := Rect2(Vector2.ZERO, Vector2(viewport_size))
 		var title_rect: Rect2 = screen._title.get_global_rect()
-		assert_almost_eq(title_rect.get_center().x, viewport_size.x * 0.5, 1.0,
-			"The bracket title is centered at %s" % viewport_size)
+		assert_true(title_rect.position.x < viewport_size.x * 0.25,
+			"The round label sits at the upper left at %s" % viewport_size)
 		var rounds := screen.find_child("BracketRounds", true, false) as Control
 		assert_almost_eq(rounds.get_global_rect().get_center().x, viewport_size.x * 0.5, 1.0,
 			"The bracket columns are centered at %s" % viewport_size)
@@ -256,8 +250,6 @@ func test_bracket_content_is_centered_and_fits_both_reference_sizes() -> void:
 					else content.merge(button.get_global_rect())
 		assert_almost_eq(content.get_center().x, viewport_size.x * 0.5, 1.0,
 			"The bracket cards are balanced around the center at %s" % viewport_size)
-		assert_true(bounds.encloses(screen._scout.get_global_rect()),
-			"The scouting strip fits at %s" % viewport_size)
 		assert_true(bounds.encloses(screen._roster_button.get_global_rect()),
 			"The Roster button fits at %s" % viewport_size)
 

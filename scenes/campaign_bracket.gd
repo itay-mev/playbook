@@ -14,20 +14,16 @@ const RosterPanelScript := preload("res://scripts/presentation/roster_panel.gd")
 # still leaves each slot taller than the card.
 const CARD_HEIGHT := 44.0
 
+var _arena: Node2D
 var run: CampaignRun
 var preferences: CoachPreferences
 var _round_columns: Array[VBoxContainer] = []
 var _round_areas: Array[Control] = []
 var _round_buttons: Array[Array] = []
-var _status: Label
 var _title: Label
 var _roster_button: Button
 var _roster_panel: RosterPanel
 var _continue: Button
-var _back: Button
-var _scout: PanelContainer
-var _scout_label: Label
-var _pause_button: Button
 var _pause: PauseOverlay
 var _layout_queued := false
 
@@ -35,6 +31,12 @@ var _layout_queued := false
 func _ready() -> void:
 	PlaybookTheme.apply_default_font()
 	anchors_preset = Control.PRESET_FULL_RECT
+	# Defer loading the match presentation until the bracket enters the tree.
+	_arena = load("res://scripts/presentation/bracket_arena.gd").new()
+	_arena.show_behind_parent = true
+	add_child(_arena)
+	_fit_arena()
+	resized.connect(_fit_arena)
 	_build()
 	_setup_pause()
 	_refresh()
@@ -56,24 +58,29 @@ func _build() -> void:
 	var top := Control.new()
 	root.add_child(top)
 	_title = Label.new()
-	_title.text = "TOURNAMENT BRACKET"
-	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title.add_theme_font_size_override("font_size", 30)
+	_title.text = "ROUND 1"
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_title.add_theme_font_size_override("font_size", 36)
+	_title.add_theme_color_override("font_color", PlaybookTheme.PAPER)
 	top.add_child(_title)
 	_title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pause_button = Button.new()
-	_pause_button.name = "PauseButton"
-	_pause_button.text = "Pause"
-	_pause_button.pressed.connect(open_pause)
-	top.add_child(_pause_button)
-	var pause_size := _pause_button.get_combined_minimum_size()
-	top.custom_minimum_size.y = maxf(pause_size.y, _title.get_combined_minimum_size().y)
-	_pause_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
-	_pause_button.offset_left = -pause_size.x
-	_pause_button.offset_top = -pause_size.y * 0.5
-	_pause_button.offset_bottom = pause_size.y * 0.5
+	_roster_button = Button.new()
+	_roster_button.name = "RosterButton"
+	_roster_button.text = "Roster"
+	_roster_button.custom_minimum_size = Vector2(108.0, 36.0)
+	_roster_button.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
+	_roster_button.pressed.connect(_open_roster)
+	_style_card_button(_roster_button)
+	top.add_child(_roster_button)
+	top.custom_minimum_size.y = maxf(_roster_button.get_combined_minimum_size().y,
+		_title.get_combined_minimum_size().y)
+	_roster_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	var roster_size := _roster_button.get_combined_minimum_size()
+	_roster_button.offset_left = -roster_size.x
+	_roster_button.offset_top = -roster_size.y * 0.5
+	_roster_button.offset_bottom = roster_size.y * 0.5
 	var rounds := HBoxContainer.new()
 	rounds.name = "BracketRounds"
 	rounds.add_theme_constant_override("separation", 10)
@@ -123,42 +130,17 @@ func _build() -> void:
 			area.add_child(button)
 			round_buttons.append(button)
 		_round_buttons.append(round_buttons)
-	_scout = PanelContainer.new()
-	_scout.name = "ScoutStrip"
-	_scout.add_theme_stylebox_override("panel", _card_box(PlaybookTheme.PAPER, PlaybookTheme.INK))
-	root.add_child(_scout)
-	_scout_label = Label.new()
-	_scout_label.name = "ScoutLabel"
-	_scout_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
-	_scout_label.add_theme_color_override("font_color", PlaybookTheme.INK)
-	_scout_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_scout_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_scout.add_child(_scout_label)
 	var bottom := HBoxContainer.new()
-	bottom.add_theme_constant_override("separation", 8)
+	bottom.alignment = BoxContainer.ALIGNMENT_END
 	root.add_child(bottom)
-	_status = Label.new()
-	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_status.add_theme_color_override("font_color", PlaybookTheme.ARENA_MUTED)
-	bottom.add_child(_status)
-	_roster_button = Button.new()
-	_roster_button.name = "RosterButton"
-	_roster_button.text = "Roster"
-	_roster_button.pressed.connect(_open_roster)
-	_style_card_button(_roster_button)
-	bottom.add_child(_roster_button)
 	_continue = Button.new()
 	_continue.name = "ContinueToMatch"
 	_continue.text = "Continue"
+	_continue.custom_minimum_size = Vector2(184.0, 46.0)
+	_continue.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
 	_continue.pressed.connect(_continue_match)
 	_style_accent_button(_continue)
 	bottom.add_child(_continue)
-	_back = Button.new()
-	_back.name = "ExitToLobby"
-	_back.text = "Exit to Lobby"
-	_back.pressed.connect(func() -> void: back_requested.emit())
-	_style_card_button(_back)
-	bottom.add_child(_back)
 	# View-only roster (#161): the panel is a full-rect modal, so it sits
 	# on top of the bracket and dismisses itself with Close, click-off,
 	# or Esc. It reads the run's roster and bench; with no live match,
@@ -197,7 +179,7 @@ func open_pause() -> void:
 func _refresh() -> void:
 	if run == null:
 		return
-	_title.text = "TOURNAMENT BRACKET"
+	_title.text = "ROUND %d" % (run.current_round + 1)
 	for round_index: int in 4:
 		for match_index: int in _round_buttons[round_index].size():
 			var button := _round_buttons[round_index][match_index] as Button
@@ -256,17 +238,8 @@ func _refresh() -> void:
 				button.tooltip_text = ""
 				_style_match_card(button, PlaybookTheme.PAPER,
 					PlaybookTheme.ACCENT if on_path else PlaybookTheme.INK, false)
-	_update_scout()
-	if run.champion:
-		_status.text = "CHAMPIONS! Four wins complete."
-		_continue.hide()
-	elif run.eliminated:
-		_status.text = "Run over · eliminated in round %d." % (run.current_round + 1)
-		_continue.hide()
-	else:
-		_status.text = "Round %d" % (run.current_round + 1)
-		_continue.show()
-		_continue.disabled = not run.can_launch(run.current_round)
+	_continue.visible = not run.champion and not run.eliminated
+	_continue.disabled = not run.can_launch(run.current_round)
 	_queue_layout()
 
 
@@ -276,20 +249,6 @@ func _identity_line(team_name: String) -> String:
 	var identity := run.opponent_identity(team_name)
 	return "%s · %s · %s · %s" % [team_name, str(identity.record),
 		str(identity.style), str(identity.gimmick)]
-
-
-func _update_scout() -> void:
-	if run == null or run.champion or run.eliminated or not run.can_launch(run.current_round):
-		_scout.hide()
-		return
-	var opponent := run.encounter_opponent_name(run.current_round)
-	if opponent.is_empty() or opponent == "TBD":
-		_scout.hide()
-		return
-	var identity := run.opponent_identity(opponent)
-	_scout_label.text = "NEXT UP · %s · %s · %s · %s" % [opponent,
-		str(identity.record), str(identity.style), str(identity.gimmick)]
-	_scout.show()
 
 
 func _result_for_round(round_index: int) -> Dictionary:
@@ -410,35 +369,23 @@ func _draw_segment(from: Vector2, to: Vector2, color: Color, width: float, dashe
 		draw_line(from, to, color, width, true)
 
 
-## Arena at night behind the bracket: dark stands with a crowd, warm floor
-## glow along the bottom. Flat shapes only, drawn behind the cards; the
-## crowd pattern is fixed-seed so it never shimmers between redraws.
+func _fit_arena() -> void:
+	_arena.fit_frame(size)
+	queue_redraw()
+
+
 func _draw_arena_backdrop() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), PlaybookTheme.ARENA)
-	var stands_height := size.y * 0.16
-	draw_rect(Rect2(0.0, 0.0, size.x, stands_height), PlaybookTheme.ARENA_PANEL)
-	draw_rect(Rect2(0.0, stands_height, size.x, 2.0), PlaybookTheme.ARENA_LINE)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 164164
-	var dot_colors: Array[Color] = [PlaybookTheme.ARENA_MUTED.darkened(0.6),
-		PlaybookTheme.ARENA_MUTED.darkened(0.4), PlaybookTheme.HEAT.darkened(0.7)]
-	var row_y := 8.0
-	while row_y < stands_height - 6.0:
-		var x := 10.0
-		while x < size.x - 10.0:
-			# Sparse and dim: the title and round labels sit inside
-			# this band, and a dense crowd fought the small ember
-			# round labels for readability.
-			if rng.randf() < 0.45:
-				draw_circle(Vector2(x, row_y + rng.randf_range(-2.0, 2.0)), 2.0,
-					dot_colors[rng.randi_range(0, dot_colors.size() - 1)])
-			x += rng.randf_range(14.0, 24.0)
-		row_y += 11.0
-	var glow_height := 26.0
-	draw_rect(Rect2(0.0, size.y - glow_height, size.x, glow_height),
-		PlaybookTheme.MAROON.darkened(0.62))
-	draw_rect(Rect2(0.0, size.y - glow_height, size.x, 2.0),
-		PlaybookTheme.WOOD.darkened(0.35))
+	# Shade the headings and hardwood more than the crowd between them.
+	var stops := [0.0, 0.18, 0.34, 0.49, 0.85, 1.0]
+	var opacity := [0.68, 0.62, 0.24, 0.54, 0.50, 0.64]
+	for i: int in range(stops.size() - 1):
+		var top: float = size.y * stops[i]
+		var bottom: float = size.y * stops[i + 1]
+		var a := Color("#100f18", opacity[i])
+		var b := Color("#100f18", opacity[i + 1])
+		draw_polygon(PackedVector2Array([
+			Vector2(0, top), Vector2(size.x, top), Vector2(size.x, bottom), Vector2(0, bottom),
+		]), PackedColorArray([a, a, b, b]))
 
 
 func _local_point(point: Vector2) -> Vector2:
