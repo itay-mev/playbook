@@ -14,6 +14,31 @@ const RosterPanelScript := preload("res://scripts/presentation/roster_panel.gd")
 # still leaves each slot taller than the card.
 const CARD_HEIGHT := 44.0
 
+# Frame the baskets below the final matchup, with room for another seating deck.
+class BracketCamera extends "res://scripts/full_court_projection.gd":
+	func project(floor_point: Vector2, height: float = 0.0) -> Vector2:
+		return super.project(floor_point, height) + Vector2(0, 66)
+
+
+class BracketArena extends FullCourtArena:
+	func _ready() -> void:
+		# Keep the match scenery without spawning or tracking live actors.
+		set_process(false)
+		camera = BracketCamera.new()
+		camera.attack_direction = 0.0
+		for rim: Vector2 in [LEFT_RIM, RIGHT_RIM]:
+			var basket := Basket.new()
+			basket.arena = self
+			basket.rim = rim
+			add_child(basket)
+
+	func _draw_stands() -> void:
+		super._draw_stands()
+		_draw_seating_tier(148, 4, 13, 10, 10, true)
+		draw_rect(Rect2(0, 201, CameraProjection.FRAME_SIZE.x, 3), RAIL)
+
+
+var _arena: BracketArena
 var run: CampaignRun
 var preferences: CoachPreferences
 var _round_columns: Array[VBoxContainer] = []
@@ -30,6 +55,11 @@ var _layout_queued := false
 func _ready() -> void:
 	PlaybookTheme.apply_default_font()
 	anchors_preset = Control.PRESET_FULL_RECT
+	_arena = BracketArena.new()
+	_arena.show_behind_parent = true
+	add_child(_arena)
+	_fit_arena()
+	resized.connect(_fit_arena)
 	_build()
 	_setup_pause()
 	_refresh()
@@ -362,39 +392,23 @@ func _draw_segment(from: Vector2, to: Vector2, color: Color, width: float, dashe
 		draw_line(from, to, color, width, true)
 
 
-## A subdued full hardwood court and stands sit behind the bracket. Flat
-## procedural shapes only; the seating pattern is fixed-seed between redraws.
+func _fit_arena() -> void:
+	_arena.scale = size / FullCourtArena.CameraProjection.FRAME_SIZE
+	queue_redraw()
+
+
 func _draw_arena_backdrop() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#17191b"))
-	var court := Rect2(size.x * 0.055, size.y * 0.205, size.x * 0.89, size.y * 0.60)
-	draw_rect(Rect2(0.0, 0.0, size.x, court.position.y), Color("#242528"))
-	draw_rect(Rect2(0.0, court.end.y, size.x, size.y - court.end.y), Color("#242528"))
-	var seat_rng := RandomNumberGenerator.new()
-	seat_rng.seed = 224
-	for band_y: float in [10.0, 26.0, court.end.y + 12.0, court.end.y + 29.0]:
-		var x := 10.0
-		while x < size.x - 10.0:
-			var seat_color := Color("#393537") if seat_rng.randf() > 0.34 else Color("#42383a")
-			draw_rect(Rect2(x, band_y, 8.0, 5.0), seat_color)
-			x += 16.0
-	draw_rect(court, Color("#604a3d"))
-	var floor := court.grow(-8.0)
-	draw_rect(floor, Color("#684e3d"))
-	var line_color := Color("#a98766", 0.65)
-	draw_rect(floor, line_color, false, 2.0)
-	var center_x := floor.get_center().x
-	var center_y := floor.get_center().y
-	draw_line(Vector2(center_x, floor.position.y), Vector2(center_x, floor.end.y), line_color, 2.0)
-	draw_arc(Vector2(center_x, center_y), floor.size.y * 0.17, 0.0, TAU, 48, line_color, 2.0, true)
-	for end_x: float in [floor.position.x, floor.end.x]:
-		var facing := 1.0 if end_x == floor.position.x else -1.0
-		var key := end_x + facing * floor.size.x * 0.18
-		var key_rect := Rect2(Vector2(minf(end_x, key), center_y - floor.size.y * 0.19),
-			Vector2(absf(key - end_x), floor.size.y * 0.38))
-		draw_rect(key_rect, line_color, false, 2.0)
-		draw_arc(Vector2(key, center_y), floor.size.y * 0.13,
-			-PI * 0.5 if facing > 0.0 else PI * 0.5,
-			PI * 0.5 if facing > 0.0 else PI * 1.5, 36, line_color, 2.0, true)
+	# Shade the headings and hardwood more than the crowd between them.
+	var stops := [0.0, 0.18, 0.34, 0.49, 0.85, 1.0]
+	var opacity := [0.68, 0.62, 0.24, 0.54, 0.50, 0.64]
+	for i: int in range(stops.size() - 1):
+		var top: float = size.y * stops[i]
+		var bottom: float = size.y * stops[i + 1]
+		var a := Color("#100f18", opacity[i])
+		var b := Color("#100f18", opacity[i + 1])
+		draw_polygon(PackedVector2Array([
+			Vector2(0, top), Vector2(size.x, top), Vector2(size.x, bottom), Vector2(0, bottom),
+		]), PackedColorArray([a, a, b, b]))
 
 
 func _local_point(point: Vector2) -> Vector2:
