@@ -455,8 +455,16 @@ func intermission_recovery_amount() -> int:
 ## quarter, so an unused timeout never carries over to the next quarter.
 ## Overtime quarters are numbered past regulation (Q5, Q6, ...), so each OT
 ## quarter grants a fresh timeout exactly like a regulation quarter (#134).
+const STANDARD_TIMEOUTS := 1
+
+
 func _timeout_limit() -> int:
-	return 2 if String(coach_id) == CoachCatalog.GRINDER else 1
+	return 2 if String(coach_id) == CoachCatalog.GRINDER else STANDARD_TIMEOUTS
+
+
+func opponent_timeouts_remaining() -> int:
+	# The opponent has no coach modifier or timeout action in the alpha.
+	return STANDARD_TIMEOUTS
 
 
 func timeouts_remaining() -> int:
