@@ -23,6 +23,11 @@ extends Control
 signal substitute_requested(starter_index: int, bench_index: int)
 signal continue_requested
 
+var match_appearances: StarterAppearances
+var match_profiles: Dictionary = {}
+var _text := PlaybookTheme.INK
+var _muted := PlaybookTheme.PAPER_MUTED
+
 ## Small ring meter: a track arc, a value arc, and the value as a number.
 ## Heat rings use the fiery-orange heat color, exhaustion rings the
 ## lightish-blue exhaustion color (questionnaire Q21).
@@ -30,6 +35,7 @@ class RingMeter extends Control:
 	var value := 0
 	var max_value := 3
 	var ring_color: Color = PlaybookTheme.HEAT
+	var number_color := PlaybookTheme.INK
 	var displayed_value: float = 0.0
 
 	func _ready() -> void:
@@ -53,7 +59,7 @@ class RingMeter extends Control:
 			draw_arc(center, radius, -PI * 0.5, -PI * 0.5 + fraction * TAU, 32, ring_color, 3.0, true)
 		var font_size := PlaybookTheme.FONT_SMALL
 		draw_string(PlaybookTheme.BODY_FONT, Vector2(0.0, center.y + font_size * 0.35),
-			str(roundi(displayed_value)), HORIZONTAL_ALIGNMENT_CENTER, size.x, font_size, PlaybookTheme.INK)
+			str(roundi(displayed_value)), HORIZONTAL_ALIGNMENT_CENTER, size.x, font_size, number_color)
 
 
 class PlayerBox extends Button:
@@ -244,6 +250,9 @@ func _make_backdrop() -> void:
 
 
 func _make_modal() -> void:
+	if match_appearances != null:
+		_text = PlaybookTheme.TEXT_ON_DARK
+		_muted = PlaybookTheme.ARENA_MUTED
 	_modal = PanelContainer.new()
 	_modal.name = "RosterModal"
 	_modal.add_theme_stylebox_override("panel", _modal_box())
@@ -263,16 +272,17 @@ func _make_modal() -> void:
 	_title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_TITLE)
-	_title_label.add_theme_color_override("font_color", PlaybookTheme.INK)
+	_title_label.add_theme_color_override("font_color", _text)
 	heading.add_child(_title_label)
 	var team_heat_caption := Label.new()
 	team_heat_caption.name = "TeamHeatCaption"
 	team_heat_caption.text = "TEAM HEAT"
 	team_heat_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	team_heat_caption.add_theme_font_size_override("font_size", PlaybookTheme.FONT_CAPTION)
-	team_heat_caption.add_theme_color_override("font_color", PlaybookTheme.PAPER_MUTED)
+	team_heat_caption.add_theme_color_override("font_color", _muted)
 	heading.add_child(team_heat_caption)
 	_team_heat_ring = RingMeter.new()
+	_team_heat_ring.number_color = _text
 	_team_heat_ring.name = "TeamHeatRing"
 	_team_heat_ring.custom_minimum_size = Vector2(34, 34)
 	heading.add_child(_team_heat_ring)
@@ -292,14 +302,14 @@ func _make_modal() -> void:
 	_recovery_summary.name = "TimeoutRecovery"
 	_recovery_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_recovery_summary.add_theme_font_size_override("font_size", PlaybookTheme.FONT_META)
-	_recovery_summary.add_theme_color_override("font_color", PlaybookTheme.INK)
+	_recovery_summary.add_theme_color_override("font_color", _text)
 	_recovery_summary.hide()
 	content.add_child(_recovery_summary)
 	var active_title := Label.new()
 	active_title.name = "StarterHeading"
 	active_title.text = "STARTERS"
 	active_title.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BODY)
-	active_title.add_theme_color_override("font_color", PlaybookTheme.INK)
+	active_title.add_theme_color_override("font_color", _text)
 	content.add_child(active_title)
 	_active_rows = HFlowContainer.new()
 	_active_rows.name = "StarterBoxes"
@@ -310,11 +320,11 @@ func _make_modal() -> void:
 	bench_title.name = "BenchHeading"
 	bench_title.text = "BENCH"
 	bench_title.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BODY)
-	bench_title.add_theme_color_override("font_color", PlaybookTheme.INK)
+	bench_title.add_theme_color_override("font_color", _text)
 	content.add_child(bench_title)
 	var scroll := ScrollContainer.new()
 	scroll.name = "BenchScroll"
-	scroll.custom_minimum_size = Vector2(0, CARD_MIN_HEIGHT)
+	scroll.custom_minimum_size = Vector2(0, 164 if match_appearances != null else CARD_MIN_HEIGHT)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	content.add_child(scroll)
 	_bench_rows = HFlowContainer.new()
@@ -331,7 +341,7 @@ func _make_modal() -> void:
 	_player_detail_heading = Label.new()
 	_player_detail_heading.name = "PlayerDetailHeading"
 	_player_detail_heading.add_theme_font_size_override("font_size", PlaybookTheme.FONT_CAPTION)
-	_player_detail_heading.add_theme_color_override("font_color", PlaybookTheme.PAPER_MUTED)
+	_player_detail_heading.add_theme_color_override("font_color", _muted)
 	_player_detail.add_child(_player_detail_heading)
 	_player_detail_grid = GridContainer.new()
 	_player_detail_grid.name = "PlayerDetailGrid"
@@ -348,13 +358,13 @@ func _make_modal() -> void:
 		var category_heading := Label.new()
 		category_heading.text = String(group[0]).to_upper()
 		category_heading.add_theme_font_size_override("font_size", PlaybookTheme.FONT_CAPTION)
-		category_heading.add_theme_color_override("font_color", PlaybookTheme.PAPER_MUTED)
+		category_heading.add_theme_color_override("font_color", _muted)
 		category_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		category.add_child(category_heading)
 		for stat_index: int in group[1]:
 			var stat_label := Label.new()
 			stat_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_META)
-			stat_label.add_theme_color_override("font_color", PlaybookTheme.INK)
+			stat_label.add_theme_color_override("font_color", _text)
 			stat_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			category.add_child(stat_label)
 			_detail_stat_labels.append(stat_label)
@@ -368,7 +378,7 @@ func _make_modal() -> void:
 	_status.name = "Status"
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status.add_theme_font_size_override("font_size", PlaybookTheme.FONT_META)
-	_status.add_theme_color_override("font_color", PlaybookTheme.PAPER_MUTED)
+	_status.add_theme_color_override("font_color", _muted)
 	actions.add_child(_status)
 	_substitute_button = Button.new()
 	_substitute_button.name = "SubstituteButton"
@@ -401,6 +411,8 @@ func _make_modal() -> void:
 
 
 func _modal_box() -> StyleBoxFlat:
+	if match_appearances != null:
+		return RosterRecoveryOverlay.roster_modal_box()
 	var box := StyleBoxFlat.new()
 	box.bg_color = PlaybookTheme.PAPER
 	box.border_color = PlaybookTheme.INK
@@ -463,7 +475,8 @@ func _fit_to_viewport() -> void:
 	# for a panel created mid-_ready.
 	_backdrop.position = Vector2.ZERO
 	_backdrop.size = viewport_size
-	var modal_size := Vector2(minf(viewport_size.x - 32.0, MODAL_MAX_SIZE.x),
+	var max_width := 960.0 if match_appearances != null else MODAL_MAX_SIZE.x
+	var modal_size := Vector2(minf(viewport_size.x - 32.0, max_width),
 		minf(viewport_size.y - 24.0, MODAL_MAX_SIZE.y))
 	modal_size.x = maxf(modal_size.x, MODAL_MIN_SIZE.x)
 	modal_size.y = maxf(modal_size.y, MODAL_MIN_SIZE.y)
@@ -489,7 +502,7 @@ func _refresh() -> void:
 		var empty_row := Label.new()
 		empty_row.text = "No bench players"
 		empty_row.add_theme_font_size_override("font_size", PlaybookTheme.FONT_META)
-		empty_row.add_theme_color_override("font_color", PlaybookTheme.PAPER_MUTED)
+		empty_row.add_theme_color_override("font_color", _muted)
 		_bench_rows.add_child(empty_row)
 	_recovered_exhaustion = {}
 	_status.text = "Drag a bench player onto a starter to swap, or select both and Substitute." \
@@ -561,7 +574,7 @@ func _make_player_box(kind: String, index: int, player: Player) -> PlayerBox:
 	# (sometimes empty) exhausted line + the rings row with its captions.
 	# VT323 line heights run past the raw font sizes, so the old 112px
 	# card let the HEAT/EXH captions spill past the bottom edge and clip.
-	box.custom_minimum_size = Vector2(140, CARD_MIN_HEIGHT)
+	box.custom_minimum_size = Vector2(166, 164) if match_appearances != null else Vector2(140, CARD_MIN_HEIGHT)
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.roster_kind = kind
 	box.roster_index = index
@@ -595,15 +608,19 @@ func _make_player_box(kind: String, index: int, player: Player) -> PlayerBox:
 	body.add_theme_constant_override("separation", 1)
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(body)
-	box.name_label = _card_label(body, player.display_name, PlaybookTheme.FONT_LABEL, PlaybookTheme.INK)
+	box.name_label = _card_label(body, player.display_name, PlaybookTheme.FONT_LABEL, _text)
 	box.name_label.name = "PlayerName"
 	box.name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	box.meta_label = _card_label(body, "%s · OVR %d" % [position_name, overall],
-		PlaybookTheme.FONT_META, PlaybookTheme.INK)
+		PlaybookTheme.FONT_META, _text)
 	box.meta_label.name = "PlayerMeta"
-	box.ability_label = _card_label(body, ability_name, PlaybookTheme.FONT_META, PlaybookTheme.PAPER_MUTED)
+	box.ability_label = _card_label(body, ability_name, PlaybookTheme.FONT_META, _muted)
 	box.ability_label.name = "PlayerAbility"
-	box.exhausted_label = _card_label(body, "", PlaybookTheme.FONT_META, PlaybookTheme.WARNING)
+	var conditions := HBoxContainer.new()
+	conditions.alignment = BoxContainer.ALIGNMENT_CENTER
+	conditions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(conditions)
+	box.exhausted_label = _card_label(conditions, "", PlaybookTheme.FONT_META, PlaybookTheme.WARNING)
 	box.exhausted_label.name = "PlayerExhausted"
 	if exhausted:
 		box.exhausted_label.text = "EXHAUSTED"
@@ -613,14 +630,22 @@ func _make_player_box(kind: String, index: int, player: Player) -> PlayerBox:
 	rings.add_theme_constant_override("separation", 16)
 	rings.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(rings)
+	if match_appearances != null:
+		rings.add_theme_constant_override("separation", 8)
+		var portrait := RosterRecoveryOverlay.Portrait.new()
+		portrait.name = "PlayerPortrait"
+		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var profile: Dictionary = match_profiles.get(String(player.id), {})
+		portrait.configure(player, match_appearances, int(player.position), profile, heat, exhaustion)
+		rings.add_child(portrait)
 	box.heat_ring = _ring_with_caption(rings, "HEAT", heat, player.heat_cap, PlaybookTheme.HEAT)
 	box.heat_ring.name = "HeatRing"
 	box.exhaustion_ring = _ring_with_caption(rings, "EXH", exhaustion, EXHAUSTED_AT, PlaybookTheme.EXHAUSTION)
 	box.exhaustion_ring.name = "ExhaustionRing"
 	var recovered := int(_recovered_exhaustion.get(player, 0))
 	if recovered > 0:
-		var recovery_label := _card_label(rings, "−%d EXH" % recovered,
-			PlaybookTheme.FONT_SMALL, PlaybookTheme.PAPER_MUTED)
+		var recovery_label := _card_label(conditions, "−%d EXH" % recovered,
+			PlaybookTheme.FONT_SMALL, _muted)
 		recovery_label.name = "RecoveredExhaustion"
 		if _recovery_tween == null:
 			_recovery_tween = create_tween().set_parallel(true)
@@ -667,19 +692,30 @@ func _ring_with_caption(parent: Control, caption: String, value: int, max_value:
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(column)
 	var ring := RingMeter.new()
+	ring.number_color = _text
 	ring.set_meter(value, max_value, color)
 	column.add_child(ring)
 	var caption_label := Label.new()
 	caption_label.text = caption
 	caption_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caption_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_SMALL)
-	caption_label.add_theme_color_override("font_color", PlaybookTheme.PAPER_MUTED)
+	caption_label.add_theme_color_override("font_color", _muted)
 	caption_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(caption_label)
 	return ring
 
 
 func _apply_box_style(box: PlayerBox, selected: bool) -> void:
+	if match_appearances != null:
+		for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+			var style := RosterRecoveryOverlay.roster_card_box()
+			if selected or state == "focus":
+				style.border_color = PlaybookTheme.ACCENT
+				style.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
+			if state == "hover" or state == "pressed":
+				style.bg_color = style.bg_color.lightened(0.12)
+			box.add_theme_stylebox_override(state, style)
+		return
 	var fill := PlaybookTheme.ROSTER_STARTER if box.roster_kind == "starter" else PlaybookTheme.ROSTER_BENCH
 	var border := PlaybookTheme.ACCENT if selected else PlaybookTheme.ROSTER_BORDER
 	var width := PlaybookTheme.OUTLINE_THICK if selected else PlaybookTheme.OUTLINE_MEDIUM

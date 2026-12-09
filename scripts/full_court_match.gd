@@ -141,6 +141,8 @@ func _ready() -> void:
 	# and centers itself, so the host only adds it.
 	_roster_panel = RosterPanelScript.new() as RosterPanel
 	_roster_panel.name = "RosterPanel"
+	_roster_panel.match_appearances = starter_appearances if starter_appearances != null else Appearances.new()
+	_roster_panel.match_profiles = drafted_appearances
 	get_node("OverlayLayer/Overlay").add_child(_roster_panel)
 	# In-game Roster button (#161): top-left, mirroring Pause/Timeout on
 	# the right. Bottom-left is the clipboard sheet's home once #159 lands,
@@ -296,7 +298,7 @@ func _recovered_map(snapshot: Dictionary) -> Dictionary:
 
 
 func continue_after_quarter_break() -> void:
-	if get_tree().paused or team_roster == null or not team_roster.substitution_window_open:
+	if get_tree().paused or _timeout_open or team_roster == null or not team_roster.substitution_window_open:
 		return
 	team_roster.close_window()
 	_roster_panel.close_roster()
@@ -317,16 +319,21 @@ func _on_timeout_pressed() -> void:
 	_timeout_open = true
 	team_roster.open_for_timeout()
 	_clipboard.set_active(false)
-	_roster_panel.open_roster(team_roster, game, "Timeout · Roster", true)
-	_update_roster_break_status()
 	_refresh()
+	_intermission_tween = _court.move_to_bench_huddles()
+	_intermission_tween.finished.connect(_show_timeout_roster)
+
+
+func _show_timeout_roster() -> void:
+	_intermission_tween = null
+	_roster_panel.open_roster(team_roster, game, "Timeout · Roster", true)
 
 
 ## View-only roster (#161): no substitutions, no window opened — the panel
 ## closes itself with Close, click-off, or Esc. The clipboard drawer
 ## closes first so it never sits under the modal.
 func _on_roster_button_pressed() -> void:
-	if get_tree().paused or _roster_panel.is_open or team_roster == null or game == null:
+	if not _coach_can_act() or _roster_panel.is_open or team_roster == null or game == null:
 		return
 	_clipboard.close_drawer()
 	_roster_panel.open_roster(team_roster, game, "Roster", false, true)
@@ -340,13 +347,18 @@ func _on_roster_continue_requested() -> void:
 
 
 func continue_after_timeout() -> void:
-	if get_tree().paused or team_roster == null or not team_roster.substitution_window_open:
+	if get_tree().paused or not _timeout_open or not _roster_panel.is_open:
 		return
-	_timeout_open = false
-	team_roster.close_window()
 	_roster_panel.close_roster()
-	_update_roster_break_status()
-	_court.reset_formation(_court_player(game.ball_handler, GameState.Side.PLAYER))
+	team_roster.close_window()
+	var handler := _court_player(game.ball_handler, GameState.Side.PLAYER)
+	_intermission_tween = _court.return_from_bench_huddles(handler)
+	_intermission_tween.finished.connect(_finish_timeout)
+
+
+func _finish_timeout() -> void:
+	_intermission_tween = null
+	_timeout_open = false
 	_refresh()
 	_focus_coaching_entry()
 	_resolve_empty_player_possession()
@@ -366,7 +378,9 @@ func _has_actionable_call_offer() -> bool:
 
 
 func _on_substitute_requested(starter_index: int, bench_index: int) -> void:
-	if get_tree().paused or team_roster == null or not team_roster.substitute(starter_index, bench_index):
+	if get_tree().paused or not _roster_panel.is_open:
+		return
+	if team_roster == null or not team_roster.substitute(starter_index, bench_index):
 		return
 	_bind_replay_rosters()
 	_refresh_heat_auras()
@@ -379,7 +393,7 @@ func _on_substitute_requested(starter_index: int, bench_index: int) -> void:
 func _update_roster_break_status() -> void:
 	if _roster_button == null or _break_whistle == null or game == null:
 		return
-	var break_open := not game.is_final and team_roster != null and team_roster.substitution_window_open
+	var break_open := not game.is_final and (_timeout_open or (team_roster != null and team_roster.substitution_window_open))
 	_roster_button.visible = not game.is_final and not break_open
 	_roster_button.disabled = not _coach_can_act()
 	_break_whistle.visible = break_open
@@ -561,6 +575,7 @@ func _set_playback_input(locked: bool) -> void:
 func _coach_can_act() -> bool:
 	return (
 		not _quarter_card_open
+		and not _timeout_open
 		and not get_tree().paused
 		and (team_roster == null or not team_roster.substitution_window_open)
 		and super._coach_can_act()
