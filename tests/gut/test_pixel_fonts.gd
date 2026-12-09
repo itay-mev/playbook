@@ -61,8 +61,8 @@ func test_scoreboard_has_a_fixed_compact_height_and_ticker_below_it() -> void:
 	var ticker: Control = match_scene.get_node("%LiveRead")
 	assert_eq(scoreboard.offset_left, -180.0)
 	assert_eq(scoreboard.offset_right, 180.0)
-	assert_eq(scoreboard.offset_bottom - scoreboard.offset_top, 88.0)
-	assert_eq(ticker.offset_top, 100.0)
+	assert_eq(scoreboard.offset_bottom - scoreboard.offset_top, 100.0)
+	assert_eq(ticker.offset_top, 114.0)
 
 
 func test_campaign_coach_effect_is_not_added_to_the_scoreboard() -> void:
@@ -70,7 +70,7 @@ func test_campaign_coach_effect_is_not_added_to_the_scoreboard() -> void:
 	match_scene.campaign_mode = true
 	add_child_autofree(match_scene)
 	assert_null(match_scene.find_child("CoachInfo", true, false))
-	assert_eq(match_scene.get_node("%Scoreboard").offset_bottom, 98.0)
+	assert_eq(match_scene.get_node("%Scoreboard").offset_bottom, 110.0)
 
 
 func test_scoreboard_ticker_and_full_court_fit_below_broadcast_band() -> void:
