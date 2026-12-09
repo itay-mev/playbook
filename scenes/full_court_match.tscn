@@ -75,7 +75,7 @@ anchor_right = 0.5
 offset_left = -180.0
 offset_top = 10.0
 offset_right = 180.0
-offset_bottom = 98.0
+offset_bottom = 110.0
 grow_horizontal = 2
 mouse_filter = 2
 
@@ -193,7 +193,7 @@ anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -355.0
-offset_top = 100.0
+offset_top = 114.0
 offset_right = 355.0
 grow_horizontal = 2
 mouse_filter = 2
