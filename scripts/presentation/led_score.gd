@@ -10,19 +10,12 @@ const STARTS := [
 	Vector2(2, 18), Vector2(2, 2), Vector2(2, 18),
 ]
 
-@export var away := false
-var timeouts := 0:
-	set(value):
-		timeouts = value
-		queue_redraw()
-
-
 func _ready() -> void:
 	add_theme_color_override("font_color", Color.TRANSPARENT)
 
 
 func _draw() -> void:
-	var pitch := minf(24.0, (size.x - 24.0) / maxi(text.length(), 1))
+	var pitch := minf(24.0, size.x / maxi(text.length(), 1))
 	var x := roundf((size.x - text.length() * pitch) * 0.5) + 2
 	for digit in text:
 		var mask: int = DIGITS[digit.to_int()]
@@ -36,18 +29,4 @@ func _draw() -> void:
 				Vector2(15, 0), Vector2(13, 2), Vector2(3, 2),
 			]), LAMP if lit else LAMP.darkened(0.9))
 		x += pitch
-	draw_set_transform(Vector2.ZERO)
-	for index in timeouts:
-		var y := size.y / 2 + (index - (timeouts - 1) / 2.0) * 19
-		var center := Vector2(size.x - 11 if away else 11, y)
-		_draw_whistle(center)
-
-
-func _draw_whistle(center: Vector2) -> void:
-	draw_rect(Rect2(center - Vector2(10, 8), Vector2(20, 16)), PlaybookTheme.PAPER)
-	draw_set_transform(center, -0.35)
-	draw_circle(Vector2(-3, 1), 5, Color.BLACK)
-	draw_rect(Rect2(-3, -4, 11, 4), Color.BLACK)
-	draw_rect(Rect2(1, -4, 2, 2), PlaybookTheme.PAPER)
-	draw_circle(Vector2(-3, 1), 2, PlaybookTheme.PAPER)
 	draw_set_transform(Vector2.ZERO)

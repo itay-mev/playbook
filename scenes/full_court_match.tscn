@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/court.tscn" id="1_court"]
 [ext_resource type="Script" path="res://scripts/full_court_match.gd" id="2_broadcast"]
@@ -8,6 +8,8 @@
 [ext_resource type="Script" path="res://scripts/presentation/possession_pips.gd" id="6_pips"]
 
 [ext_resource type="Script" path="res://scripts/presentation/led_score.gd" id="7_led"]
+
+[ext_resource type="Script" path="res://scripts/presentation/timeout_pips.gd" id="8_timeout_pips"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_result"]
 content_margin_left = 28.0
@@ -106,9 +108,16 @@ script = ExtResource("7_led")
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 17
-text = "HOME"
+text = "Home"
 horizontal_alignment = 1
 text_overrun_behavior = 3
+
+[node name="HomeTimeouts" type="Control" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine/Home"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 12)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("8_timeout_pips")
 
 [node name="Meta" type="VBoxContainer" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine"]
 unique_name_in_owner = true
@@ -152,7 +161,6 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 16
 text = "0"
 script = ExtResource("7_led")
-away = true
 
 [node name="AwayLegend" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine/Away"]
 unique_name_in_owner = true
@@ -161,6 +169,13 @@ theme_override_font_sizes/font_size = 17
 text = "AWAY"
 horizontal_alignment = 1
 text_overrun_behavior = 3
+
+[node name="AwayTimeouts" type="Control" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine/Away"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 12)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("8_timeout_pips")
 
 [node name="CourtRead" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display"]
 unique_name_in_owner = true
