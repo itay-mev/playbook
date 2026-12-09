@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/court.tscn" id="1_court"]
 [ext_resource type="Script" path="res://scripts/full_court_match.gd" id="2_broadcast"]
@@ -7,24 +7,7 @@
 [ext_resource type="PackedScene" path="res://scenes/roster_recovery_overlay.tscn" id="5_roster_recovery"]
 [ext_resource type="Script" path="res://scripts/presentation/possession_pips.gd" id="6_pips"]
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_score"]
-content_margin_left = 18.0
-content_margin_top = 8.0
-content_margin_right = 18.0
-content_margin_bottom = 8.0
-bg_color = Color(0.918, 0.843, 0.678, 1)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.09, 0.098, 0.106, 1)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_left = 6
-corner_radius_bottom_right = 6
-shadow_color = Color(0.09, 0.098, 0.106, 0.267)
-shadow_size = 4
-shadow_offset = Vector2(2, 3)
+[ext_resource type="Script" path="res://scripts/presentation/led_score.gd" id="7_led"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_result"]
 content_margin_left = 28.0
@@ -93,7 +76,6 @@ offset_right = 180.0
 offset_bottom = 98.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_score")
 
 [node name="Display" type="VBoxContainer" parent="OverlayLayer/Overlay/Scoreboard"]
 layout_mode = 2
@@ -104,64 +86,81 @@ theme_override_constants/separation = 2
 layout_mode = 2
 mouse_filter = 2
 alignment = 1
-theme_override_constants/separation = 14
+theme_override_constants/separation = 4
 
-[node name="HomeLegend" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine"]
+[node name="Home" type="VBoxContainer" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Score" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine/Home"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 38)
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
+text = "0"
+script = ExtResource("7_led")
+
+[node name="HomeLegend" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine/Home"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
 text = "HOME"
-
-[node name="Score" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(116, 0)
-layout_mode = 2
-theme_override_colors/font_color = Color(0.09, 0.098, 0.106, 1)
-theme_override_font_sizes/font_size = 26
 horizontal_alignment = 1
+text_overrun_behavior = 3
 
-[node name="AwayLegend" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "AWAY"
-
-[node name="Meta" type="VBoxContainer" parent="OverlayLayer/Overlay/Scoreboard/Display"]
+[node name="Meta" type="VBoxContainer" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 2
 alignment = 1
 
-[node name="PossessionRow" type="HBoxContainer" parent="OverlayLayer/Overlay/Scoreboard/Display/Meta"]
+[node name="PossessionRow" type="VBoxContainer" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine/Meta"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 alignment = 1
-theme_override_constants/separation = 10
+theme_override_constants/separation = 3
 
-[node name="Possession" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/Meta/PossessionRow"]
+[node name="Possession" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine/Meta/PossessionRow"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.09, 0.098, 0.106, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 25
 horizontal_alignment = 1
 text = "Q1"
 
-[node name="PossessionPips" type="Control" parent="OverlayLayer/Overlay/Scoreboard/Display/Meta/PossessionRow"]
+[node name="PossessionPips" type="Control" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine/Meta/PossessionRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(62, 12)
+custom_minimum_size = Vector2(96, 14)
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("6_pips")
 
-[node name="BallLabel" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/Meta/PossessionRow"]
+[node name="Away" type="VBoxContainer" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="AwayScore" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine/Away"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 38)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "0"
+script = ExtResource("7_led")
+away = true
+
+[node name="AwayLegend" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display/ScoreLine/Away"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.09, 0.098, 0.106, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 17
+text = "AWAY"
 horizontal_alignment = 1
-text = "HOME BALL"
+text_overrun_behavior = 3
 
 [node name="CourtRead" type="Label" parent="OverlayLayer/Overlay/Scoreboard/Display"]
 unique_name_in_owner = true

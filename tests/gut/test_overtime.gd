@@ -165,7 +165,7 @@ func test_tied_full_match_opens_quarter_break_before_overtime_and_shows_ot_label
 	var pips: PossessionPips = match_scene.get_node("%PossessionPips")
 	assert_eq(pips.total, 3)
 	assert_eq(pips.remaining, 3)
-	assert_eq(match_scene.get_node("%BallLabel").text, "HOME BALL")
+	assert_null(match_scene.get_node_or_null("%BallLabel"))
 	assert_eq(timeout_button.text, "Timeout (1 left)")
 
 	# Take the lead, continue out of the OT break, and finish OT1.

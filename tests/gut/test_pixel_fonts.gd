@@ -1,10 +1,5 @@
 extends GutTest
-## Pixelated fonts throughout the game (issue #190, Itay picked pairing C
-## Dec 3): VT323 is the display/body face for ALL UI text, Wallpoet is the
-## scoreboard face. Only these two faces exist; everything else gets VT323
-## from the project default font, and scoreboard lines get Wallpoet through
-## PlaybookTheme.apply_scoreboard_font — never a font file path at a call
-## site (the theme literal rule enforces that).
+## Broadcast scores use segmented lamps. Their labels follow the VT323 UI.
 
 const Match := preload("res://scenes/full_court_match.tscn")
 const CourtProjection := preload("res://scripts/full_court_projection.gd")
@@ -37,13 +32,13 @@ func test_default_font_is_vt323_everywhere() -> void:
 		"A label with no font override must render in VT323.")
 
 
-func test_scoreboard_labels_use_wallpoet() -> void:
+func test_scoreboard_labels_use_vt323() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
-	for unique_name in ["Score", "HomeLegend", "AwayLegend", "Possession", "BallLabel"]:
+	for unique_name in ["HomeLegend", "AwayLegend", "Possession", "CourtRead"]:
 		var label := match_scene.get_node("%" + unique_name) as Label
-		assert_eq(label.get_theme_font("font"), PlaybookTheme.SCOREBOARD_FONT,
-			"%s must use the Wallpoet scoreboard face." % unique_name)
+		assert_eq(label.get_theme_font("font"), PlaybookTheme.DISPLAY_FONT,
+			"%s must use the shared UI face." % unique_name)
 
 
 func test_compact_scoreboard_meta_has_quarter_pips_and_possession() -> void:
@@ -53,10 +48,10 @@ func test_compact_scoreboard_meta_has_quarter_pips_and_possession() -> void:
 	assert_not_null(meta, "Meta must hold the broadcast possession row.")
 	assert_eq(meta.get_child(0).name, "PossessionRow")
 	assert_eq(meta.get_child_count(), 1, "Coach effects must not consume scoreboard space.")
-	var row := meta.get_child(0) as HBoxContainer
+	var row := meta.get_child(0) as VBoxContainer
 	assert_eq(row.get_child(0).name, "Possession")
 	assert_eq(row.get_child(1).name, "PossessionPips")
-	assert_eq(row.get_child(2).name, "BallLabel")
+	assert_eq(row.get_child_count(), 2)
 
 
 func test_scoreboard_has_a_fixed_compact_height_and_ticker_below_it() -> void:
@@ -88,7 +83,6 @@ func test_scoreboard_ticker_and_full_court_fit_below_broadcast_band() -> void:
 
 	var scoreboard := match_scene.get_node("%Scoreboard") as Control
 	var ticker := match_scene.get_node("%LiveRead") as Control
-	var score := match_scene.get_node("%Score") as Label
 	var court_read := match_scene.get_node("%CourtRead") as Label
 	var court: FullCourtArena = match_scene.get_node("ArenaLayer/CourtArea/BroadcastArena")
 	match_scene._update_score(999, 999)
@@ -98,7 +92,13 @@ func test_scoreboard_ticker_and_full_court_fit_below_broadcast_band() -> void:
 
 	var scoreboard_bounds := scoreboard.get_global_rect()
 	assert_almost_eq(scoreboard.size.x, 360.0, 1.0)
-	assert_true(scoreboard_bounds.encloses(score.get_global_rect()), "Three-digit scores must fit inside the scorebug.")
+	for pair in [["%Score", "%HomeLegend"], ["%AwayScore", "%AwayLegend"]]:
+		var score := match_scene.get_node(pair[0]) as Label
+		var legend := match_scene.get_node(pair[1]) as Label
+		assert_eq(score.text, "999")
+		assert_true(scoreboard_bounds.encloses(score.get_global_rect()))
+		assert_true(scoreboard_bounds.encloses(legend.get_global_rect()))
+		assert_gte(legend.get_global_rect().position.y, score.get_global_rect().end.y)
 	assert_true(scoreboard_bounds.encloses(court_read.get_global_rect()), "The compact read must stay inside the scorebug.")
 	assert_eq(court_read.get_line_count(), 1, "A long coach read stays on one compact row.")
 	assert_eq(court_read.text, longest_read, "The clipped read remains available as full text.")

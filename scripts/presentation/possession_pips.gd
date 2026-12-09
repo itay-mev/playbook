@@ -3,7 +3,7 @@ extends Control
 ## Possession pips for the broadcast scoreboard (#159, Q6).
 ##
 ## One circle per possession in the quarter (5 in regulation, 3 in
-## overtime), counting down as possessions are used: filled ink circles are
+## overtime), counting down as possessions are used: filled cream circles are
 ## the possessions remaining, hollow circles are the ones already used.
 ## Just circles — no "1 of 5" text.
 
@@ -38,6 +38,6 @@ func _draw() -> void:
 	for index in total:
 		var center := Vector2(start_x + index * PIP_PITCH, center_y)
 		if index < remaining:
-			draw_circle(center, PIP_RADIUS, PlaybookTheme.INK)
+			draw_circle(center, PIP_RADIUS, PlaybookTheme.TEXT_ON_DARK)
 		else:
-			draw_arc(center, PIP_RADIUS, 0.0, TAU, 24, PlaybookTheme.INK, PIP_OUTLINE_WIDTH, true)
+			draw_arc(center, PIP_RADIUS, 0.0, TAU, 24, PlaybookTheme.TEXT_ON_DARK, PIP_OUTLINE_WIDTH, true)

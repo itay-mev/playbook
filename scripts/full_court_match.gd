@@ -54,7 +54,6 @@ var preferences: CoachPreferences
 @onready var _area: Control = %CourtArea
 @onready var _clipboard: Clipboard = %Clipboard
 @onready var _pips: PossessionPips = %PossessionPips
-@onready var _ball_label: Label = %BallLabel
 @onready var _pause: PauseOverlay = %Pause
 @onready var _pause_button: Button = %PauseButton
 @onready var _timeout_button: Button = %TimeoutButton
@@ -90,11 +89,6 @@ func _ready() -> void:
 	_arena.court = _court
 	_arena.home_kit = home_kit if home_kit != null else PlayerArt.HOME_KIT
 	_arena.away_kit = away_kit if away_kit != null else PlayerArt.AWAY_KIT
-	%HomeLegend.add_theme_color_override("font_color", _arena.home_kit.trim)
-	%AwayLegend.add_theme_color_override("font_color", _arena.away_kit.trim)
-	for legend: Label in [%HomeLegend, %AwayLegend]:
-		legend.add_theme_color_override("font_outline_color", PlaybookTheme.INK)
-		legend.add_theme_constant_override("outline_size", 2)
 	_area.add_child(_arena)
 	_area.resized.connect(_fit_arena)
 	_fit_arena()
@@ -348,29 +342,26 @@ func _on_quarter_break_continued(_quarter: int) -> void:
 	_arena.set_crowd_reacting(false)
 
 
-## Broadcast bug in the one card language (#159): cream paper, thick ink
-## outline, opaque, card shadow. The HOME/AWAY legends keep their kit-trim
-## colors (jersey colors read on paper); the score and meta rows go ink.
-## The compact possession read sits inside the bug alongside the score and pips.
+func _apply_scoreboard_fonts() -> void:
+	for label: Label in [%HomeLegend, %AwayLegend, %Possession, %CourtRead]:
+		label.add_theme_font_override("font", PlaybookTheme.DISPLAY_FONT)
+		label.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK)
+
+
 func _apply_scoreboard_theme() -> void:
 	var panel := StyleBoxFlat.new()
-	panel.bg_color = PlaybookTheme.PAPER
+	panel.bg_color = Color.BLACK
 	panel.border_color = PlaybookTheme.INK
 	panel.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
-	panel.set_corner_radius_all(PlaybookTheme.CORNER_CARD)
+	panel.set_corner_radius_all(4)
 	panel.shadow_color = PlaybookTheme.SHADOW
 	panel.shadow_size = 4
 	panel.shadow_offset = Vector2(2, 3)
 	panel.content_margin_left = 10
 	panel.content_margin_right = 10
-	panel.content_margin_top = 4
-	panel.content_margin_bottom = 4
+	panel.content_margin_top = 3
+	panel.content_margin_bottom = 3
 	%Scoreboard.add_theme_stylebox_override("panel", panel)
-	%Score.add_theme_color_override("font_color", PlaybookTheme.INK)
-	%Possession.add_theme_color_override("font_color", PlaybookTheme.INK)
-	%BallLabel.add_theme_color_override("font_color", PlaybookTheme.INK)
-	PlaybookTheme.apply_scoreboard_font(%BallLabel)
-	%CourtRead.add_theme_color_override("font_color", PlaybookTheme.INK)
 	%CourtRead.add_theme_constant_override("outline_size", 0)
 
 
@@ -513,6 +504,8 @@ func _refresh(selection: int = 0) -> void:
 			# Record first so the results screen's record includes this game.
 			campaign_result.emit(game.player_score, game.opponent_score)
 		_show_results_view()
+	if campaign_mode and campaign != null and not campaign.bracket_teams.is_empty():
+		%HomeLegend.text = campaign.bracket_teams[0]
 	if campaign_mode and not campaign_opponent_name.is_empty():
 		%AwayLegend.text = campaign_opponent_name
 
@@ -567,14 +560,12 @@ func _on_hard_foul_toggle_requested() -> void:
 		_refresh()
 
 
-## Broadcast bug (#159, Q6): the quarter reads as "Q1"/"OT1", the
-## possessions remaining in the quarter read as pips (5 in regulation, 3 in
-## overtime), and the ball side reads as HOME/AWAY BALL. No "1 of 5" text.
-func _show_possession(quarter: int, quarter_possession_number: int, side: int) -> void:
+func _show_possession(quarter: int, quarter_possession_number: int, _side: int) -> void:
+	%Score.timeouts = game.timeouts_remaining()
+	%AwayScore.timeouts = game.opponent_timeouts_remaining()
 	if game.is_final and not _playback_locked:
 		_possession.text = "FINAL"
 		_pips.visible = false
-		_ball_label.text = ""
 		return
 	_possession.text = game.period_label_for(quarter)
 	var total := game.possessions_in_period(quarter)
@@ -582,7 +573,6 @@ func _show_possession(quarter: int, quarter_possession_number: int, side: int) -
 		PossessionPips.remaining_possessions(quarter_possession_number, total), total,
 	)
 	_pips.visible = true
-	_ball_label.text = "HOME BALL" if side == GameState.Side.PLAYER else "AWAY BALL"
 
 
 func _side_name(side: int) -> String:
@@ -610,7 +600,8 @@ func _picker_label(player: Player) -> String:
 
 
 func _update_score(player_score: int, opponent_score: int) -> void:
-	_score.text = "%d  –  %d" % [player_score, opponent_score]
+	_score.text = str(player_score)
+	%AwayScore.text = str(opponent_score)
 
 
 func _show_final_result() -> void:
