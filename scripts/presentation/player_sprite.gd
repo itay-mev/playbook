@@ -2,9 +2,9 @@ extends RefCounted
 
 const Pixels := preload("res://scripts/presentation/pixel_drawing.gd")
 const Appearances := preload("res://scripts/starter_appearances.gd")
+const Sheet := preload("res://scripts/presentation/approved_player_sheet.gd")
 
-enum Pose { READY, MOVING, SHOT, ONE_HAND_DUNK, TWO_HAND_DUNK,
-	TOMAHAWK_WINDUP, TOMAHAWK_DUNK, WINDMILL_WINDUP, WINDMILL_DUNK }
+enum Pose { READY, MOVING, SHOT, ONE_HAND_DUNK, TWO_HAND_DUNK }
 
 const CELL := Vector2i(32, 36)
 const PIXEL := Pixels.PIXEL
@@ -19,42 +19,12 @@ const HEAD := [
 	"...OOOOOO...", "..OJJSSSsO..", ".OJSSSSSSsO.", ".OJSSSSSssO.", ".OSSSSSSssO.",
 	"..OSSSSssO..", "...OSSSsO...", "...OSsssO...", "....OOOO....",
 ]
-const LEG := ["OSSSsO", "OSSSsO", "OSJSsO", "OSSSsO", "OSSSsO", "OSSSsO"]
-const SHOE := [
-	".OOOOO..", ".OWWWO..", "OWWwwwwO", "OTTTTTTO", ".OOOOOO.",
-]
-const ARMS := [
-	[
-		[Vector2i(3, 13), ["...OOOL", "..OJSSO", ".OJSSsO", "OJSSsO.", "OSSSsO.", "OSssO..", ".OOO..."]],
-		[Vector2i(21, 12), ["DOOO.....", "MSJsO....", "DSJSsO...", ".OSSJsO..", "..OSSJsO.", "...OSSsO.", "....OssO.", ".....OO.."]],
-	],
-	[
-		[Vector2i(2, 16), ["....OOOL", "...OJSSO", "..OJSSsO", ".OJSSsO.", "OSSSsO..", "OSssO...", ".OOO...."]],
-		[Vector2i(21, 11), [".....OOO.", "....OJssO", "...OJJSSO", "DOOJSSsO.", "MSSSSsO..", "DSSssO...", ".OOOO...."]],
-	],
-	[
-		[Vector2i(5, 6), [".OOO...", "OJSSO..", "OJSSsO.", "OJSSsO.", ".OSSsO.", ".OJSssO", "..OSSsO", "...OssO", "....OLD"]],
-		[Vector2i(21, 3), ["...OOO...", "..OJssO..", "..OJSSsO.", ".OJSSsO..", ".OJSSsO..", ".OJSsO...", "OJSSsO...", "OSSsO....", "OSSsO....", "LDsO....."]],
-	],
-	[
-		[Vector2i(2, 16), ["....OOOL", "...OJSSO", "..OJSSsO", ".OJSSsO.", "OSSSsO..", "OSssO...", ".OOO...."]],
-		[Vector2i(21, 3), ["...OOO...", "..OJssO..", "..OJSSsO.", ".OJSSsO..", ".OJSSsO..", ".OJSsO...", "OJSSsO...", "OSSsO....", "OSSsO....", "LDsO....."]],
-	],
-	[
-		[Vector2i(5, 6), [".OOO...", "OJSSO..", "OJSSsO.", "OJSSsO.", ".OSSsO.", ".OJSssO", "..OSSsO", "...OssO", "....OLD"]],
-		[Vector2i(21, 3), ["...OOO...", "..OJssO..", "..OJSSsO.", ".OJSSsO..", ".OJSSsO..", ".OJSsO...", "OJSSsO...", "OSSsO....", "OSSsO....", "LDsO....."]],
-	],
-]
-const FEET := [
-	[Vector2i(7, 23), Vector2i(19, 24)],
-	[Vector2i(5, 24), Vector2i(21, 21)],
-	[Vector2i(8, 22), Vector2i(18, 22)],
-]
-
 var _inks: Dictionary[String, Color]
-var _build: PackedInt32Array
+var _build: String
 var _hair: Array
 var _socks: Array
+var _close_crop: bool
+var _textures: Array
 
 
 func configure(appearances: Appearances, starter: int, kit: PlayerKit) -> void:
@@ -63,7 +33,9 @@ func configure(appearances: Appearances, starter: int, kit: PlayerKit) -> void:
 	var hair_color: PackedStringArray = catalog.value("hair_color", appearances.get_id(starter, "hair_color"))
 	var shoes: PackedStringArray = catalog.value("shoes", appearances.get_id(starter, "shoes"))
 	_hair = Array(catalog.value("hair", appearances.get_id(starter, "hair")))
-	_build = catalog.value("build", appearances.get_id(starter, "build"))
+	_build = appearances.get_id(starter, "build")
+	_close_crop = appearances.get_id(starter, "hair") == "crop"
+	_textures = []
 	_socks = Array(catalog.value("socks", appearances.get_id(starter, "socks")))
 	_inks = {
 		"O": Pixels.OUTLINE, "s": Color(skin[0]), "S": Color(skin[1]), "J": Color(skin[2]),
@@ -78,43 +50,55 @@ func configure(appearances: Appearances, starter: int, kit: PlayerKit) -> void:
 
 func draw(
 	canvas: CanvasItem, anchor: Vector2, number: int, pose: Pose, west: bool, carries: bool,
-	pixel: float = Pixels.PIXEL, gesture_progress: float = 0.0
+	pixel: float = Pixels.PIXEL
 ) -> void:
-	var origin := anchor + GROUND_OFFSET * (pixel / Pixels.PIXEL) - Vector2(ANCHOR) * pixel
+	canvas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_load_textures()
+	var origin := sprite_origin(anchor, pixel)
+	var target := Rect2(origin, Vector2(CELL) * pixel)
 	_draw_ground(canvas, anchor, pixel / Pixels.PIXEL, carries)
-
-	var foot_pose := 2 if pose in [Pose.SHOT, Pose.TWO_HAND_DUNK, Pose.TOMAHAWK_WINDUP,
-		Pose.TOMAHAWK_DUNK, Pose.WINDMILL_WINDUP, Pose.WINDMILL_DUNK] else 1 if pose == Pose.ONE_HAND_DUNK else pose
-	for foot: Vector2i in FEET[foot_pose]:
-		_draw_layer(canvas, origin, foot, LEG, west, pixel)
-		_draw_layer(canvas, origin, foot + Vector2i(1, LEG.size() - _socks.size()), _socks, west, pixel)
-		_draw_layer(canvas, origin, foot + Vector2i(-1, LEG.size()), SHOE, west, pixel)
-	var arms_pose := pose
-	if pose == Pose.TOMAHAWK_WINDUP:
-		arms_pose = Pose.SHOT
-	elif pose in [Pose.TOMAHAWK_DUNK, Pose.WINDMILL_WINDUP, Pose.WINDMILL_DUNK]:
-		arms_pose = Pose.ONE_HAND_DUNK
-	for arm_index: int in ARMS[arms_pose].size():
-		var arm: Array = ARMS[arms_pose][arm_index]
-		if pose in [Pose.WINDMILL_WINDUP, Pose.WINDMILL_DUNK] and arm_index == 1:
-			var pivot := origin + Vector2(16.0, 14.0) * pixel
-			canvas.draw_set_transform(pivot, windmill_arm_rotation(gesture_progress), Vector2.ONE)
-			_draw_layer(canvas, origin - pivot, arm[0], arm[1], west, pixel)
-			canvas.draw_set_transform(Vector2.ZERO)
-		else:
-			_draw_layer(canvas, origin, arm[0], arm[1], west, pixel)
-	_draw_kit(canvas, origin, pixel)
-	_draw_head_layers(canvas, origin, west, pixel)
+	canvas.draw_texture_rect_region(_textures[0], target, Sheet.rect(pose, west))
+	if not _close_crop:
+		_draw_layer(canvas, origin, HAIR_OFFSET + Vector2i(0, 1), _hair, west, pixel)
 	_draw_number(canvas, origin, number, pixel)
+	if pose == Pose.TWO_HAND_DUNK:
+		canvas.draw_texture_rect_region(_textures[1], target, Sheet.rect(pose, west))
+
+
+static func sprite_origin(anchor: Vector2, pixel: float) -> Vector2:
+	return anchor + GROUND_OFFSET * (pixel / Pixels.PIXEL) - Vector2(ANCHOR) * pixel
+
+
+static func ball_grip_offset(pose: Pose, west: bool, pixel: float) -> Vector2:
+	var center: Vector2 = Sheet.HELD_BALL_CENTERS[pose]
+	if west:
+		center.x = CELL.x - center.x
+	return sprite_origin(Vector2.ZERO, pixel) + center * pixel
+
+
+static func foreground_rect(pose: Pose, west: bool) -> Rect2:
+	var frame := Sheet.rect(pose, west)
+	if pose == Pose.READY:
+		var hand := Rect2(24, 15, 4, 4)
+		if west:
+			hand.position.x = CELL.x - hand.end.x
+		return Rect2(frame.position + hand.position, hand.size)
+	return frame
+
+
+func foreground_texture(pose: Pose) -> Texture2D:
+	_load_textures()
+	return _textures[0 if pose == Pose.READY else 1]
+
+
+func _load_textures() -> void:
+	if _textures.is_empty():
+		_textures = Sheet.textures(_build, _inks, _socks, _close_crop)
 
 
 func draw_headshot(canvas: CanvasItem, center: Vector2, pixel: float = 3.0) -> void:
 	var origin := center - Vector2(16.0, 6.0) * pixel
 	_draw_head_layers(canvas, origin, false, pixel)
-
-
-static func windmill_arm_rotation(progress: float) -> float:
-	return clampf(progress, 0.0, 1.0) * TAU
 
 
 func _draw_head_layers(canvas: CanvasItem, origin: Vector2, west: bool, pixel: float) -> void:
@@ -130,21 +114,6 @@ func _draw_ground(canvas: CanvasItem, anchor: Vector2, scale: float, carries: bo
 		canvas.draw_rect(Rect2(anchor + Vector2(-29, 9) * scale, Vector2(3, 6) * scale), CARRIER)
 		canvas.draw_rect(Rect2(anchor + Vector2(19, 15) * scale, Vector2(10, 3) * scale), CARRIER)
 		canvas.draw_rect(Rect2(anchor + Vector2(26, 9) * scale, Vector2(3, 6) * scale), CARRIER)
-
-
-func _draw_kit(canvas: CanvasItem, origin: Vector2, pixel: float) -> void:
-	for row: int in range(15):
-		var left := _build[mini(row >> 1, _build.size() - 1)] * 2
-		var width := CELL.x - left * 2
-		var side := "t" if row in [1, 9] else "L"
-		var body := "M" if row < 10 else "D"
-		var color_stitch := "L" if row < 5 else "D"
-		var stripe := "t" if row == 14 else color_stitch
-		var mask := "O" + side + stripe + body.repeat(width - 5) + "DO"
-		if row >= 12:
-			var middle := width >> 1
-			mask = mask.left(middle - 1) + "OO" + mask.substr(middle + 1)
-		_draw_layer(canvas, origin, Vector2i(left, 10 + row), [mask], false, pixel)
 
 
 func _draw_number(canvas: CanvasItem, origin: Vector2, number: int, pixel: float) -> void:

@@ -338,7 +338,7 @@ func test_campaign_appearance_seeds_change_away_art_and_leave_playback_and_kit_i
 		var skin: PackedStringArray = Catalog.value("skin", profile["skin"])
 		assert_eq(art._sprite._inks["S"], Color(skin[1]), String(player.id))
 		assert_eq(art._sprite._hair, Array(Catalog.value("hair", profile["hair"])), String(player.id))
-		assert_eq(art._sprite._build, Catalog.value("build", profile["build"]), String(player.id))
+		assert_eq(art._sprite._build, String(profile["build"]), String(player.id))
 		var first_appearance: Array = first_away[player.id]
 		var second_appearance: Array = second_away[player.id]
 		var standalone_appearance: Array = standalone_away[player.id]
