@@ -1,9 +1,10 @@
 extends SceneTree
-## Captures the shared sprite fixture and the normal Play → Starting Five → Start Game 1 flow.
+## Captures the sprite fixture, Starting Five editor, and live match scene.
 
 const Sprite := preload("res://scripts/presentation/player_sprite.gd")
 const PlayerArt := preload("res://scripts/presentation/broadcast_player.gd")
 const Home := preload("res://scenes/home.tscn")
+const Match := preload("res://scenes/full_court_match.tscn")
 const HomeScreen := preload("res://scripts/home.gd")
 const Preferences := preload("res://scripts/coach_preferences.gd")
 
@@ -84,14 +85,18 @@ func _review() -> void:
 	var home := Home.instantiate() as HomeScreen
 	home.preferences = Preferences.new(OUTPUT.path_join("review-only-profile.cfg"))
 	root.add_child(home)
-	(home.get_node("%Play") as Button).pressed.emit()
+	(home.get_node("%Settings") as Button).pressed.emit()
+	(home.get_node("%StartingFive") as Button).pressed.emit()
 	var lineup := home.get_node("PlayerVariations")
 	(lineup.get_node("Starter2") as Button).pressed.emit()
 	if not await _capture("starting-five"):
 		quit(1)
 		return
 
-	(lineup.get_node("StartGame") as Button).pressed.emit()
+	var match_view := Match.instantiate()
+	match_view.starter_appearances = home.preferences.starter_appearances.copy()
+	home.free()
+	root.add_child(match_view)
 	var saved := await _capture("broadcast")
 	quit(0 if saved else 1)
 

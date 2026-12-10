@@ -9,11 +9,15 @@ const RIM_HEIGHT := 10.0
 var handler: CourtPlayer
 var uses_floor_projection := false
 var presentation_height := 0.0
+var grip_holder: CourtPlayer
+var grip_weight := 0.0
 var _flight_origin: Vector2
 var _flight_height: float
 
 
 func attach_to(player: CourtPlayer) -> void:
+	grip_holder = null
+	grip_weight = 0.0
 	if get_parent() != player:
 		reparent(player)
 	position = player.ball_offset
@@ -22,11 +26,19 @@ func attach_to(player: CourtPlayer) -> void:
 
 
 func begin_flight(court: Node2D) -> void:
+	grip_holder = handler if uses_floor_projection and presentation_height == SHOT_HAND_HEIGHT else null
+	grip_weight = 1.0 if grip_holder != null else 0.0
 	_flight_origin = global_position
 	_flight_height = presentation_height
 	if get_parent() != court:
 		reparent(court)
 	_set_handler(null)
+
+
+func begin_dunk(court: Node2D, shooter: CourtPlayer) -> void:
+	begin_flight(court)
+	grip_holder = shooter
+	grip_weight = 1.0
 
 
 func raise_for_shot(offset: Vector2) -> void:
@@ -53,6 +65,7 @@ func advance_lob(progress: float, receiver: CourtPlayer) -> void:
 
 
 func advance_shot(progress: float, destination: Vector2) -> void:
+	grip_weight = 1.0 - smoothstep(0.0, 0.22, progress)
 	var arc := sin(progress * PI)
 	var floor_position := _flight_origin.lerp(destination, progress)
 	if uses_floor_projection:
@@ -64,34 +77,14 @@ func advance_shot(progress: float, destination: Vector2) -> void:
 
 ## Moves an attached finish from the player's hand into the projected rim.
 func advance_dunk(progress: float, destination: Vector2, hang_height: float) -> void:
+	grip_weight = 1.0 - smoothstep(0.30, 1.0, progress)
 	global_position = _flight_origin.lerp(destination, progress)
 	presentation_height = lerpf(_flight_height, hang_height, progress)
 
 
-## Carry a signature finish through its gesture before meeting the rim.
-## The sinusoidal sweep returns to zero at both ends, keeping the final rim
-## position authoritative while making the ball follow the arm's path.
-func advance_signature_dunk(
-	progress: float, destination: Vector2, hang_height: float,
-	style: StringName, sweep_direction: Vector2,
-) -> void:
-	var amount := clampf(progress, 0.0, 1.0)
-	var sweep := sweep_direction.normalized()
-	var gesture_offset := Vector2.ZERO
-	var arc := sin(amount * PI)
-	if style == &"windmill":
-		# Complete a broad circle around the shoulder line before rejoining the
-		# direct path. Both endpoints are zero, so the rim remains authoritative.
-		var angle := amount * TAU
-		var cross_axis := Vector2(-sweep.y, sweep.x)
-		gesture_offset = (sweep * sin(angle) + cross_axis * (1.0 - cos(angle))) * 26.0
-	else:
-		gesture_offset = sweep * 18.0 * arc
-	global_position = _flight_origin.lerp(destination, amount) + gesture_offset
-	presentation_height = lerpf(_flight_height, hang_height, amount) + arc * (3.0 if style == &"tomahawk" else 4.5)
-
-
 func drop_through_rim(progress: float) -> void:
+	grip_holder = null
+	grip_weight = 0.0
 	presentation_height = lerpf(RIM_HEIGHT, FLOOR_BALL_HEIGHT, progress)
 
 

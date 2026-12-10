@@ -54,6 +54,7 @@ var away_kit: PlayerKit
 var camera := CameraProjection.new()
 var players: Dictionary[CourtPlayer, PlayerArt] = {}
 var ball_art: BallArt
+var _foreground_hand: Sprite2D
 var referee_art: CourtReferee
 var referee_hand_art: Polygon2D
 var _baskets: Array[Basket] = []
@@ -72,6 +73,14 @@ func _ready() -> void:
 	ball_art = BallArt.new()
 	ball_art.name = "BroadcastBall"
 	add_child(ball_art)
+	_foreground_hand = Sprite2D.new()
+	_foreground_hand.name = "ForegroundDunkHand"
+	_foreground_hand.region_enabled = true
+	_foreground_hand.region_filter_clip_enabled = true
+	_foreground_hand.centered = false
+	_foreground_hand.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_foreground_hand.hide()
+	add_child(_foreground_hand)
 	referee_art = RefereeArt.new()
 	referee_art.name = "BroadcastReferee"
 	add_child(referee_art)
@@ -150,6 +159,37 @@ func update_projection() -> void:
 		ball_art.z_index = maxi(ball_art.z_index, players[holder].z_index + 1)
 	if court.referee.handoff_active:
 		ball_art.z_index = maxi(ball_art.z_index, FOREGROUND + 1)
+	_update_ball_grip(holder)
+
+
+func _update_ball_grip(holder: CourtPlayer) -> void:
+	_foreground_hand.hide()
+	var grip_player := court.ball.grip_holder
+	var weight := court.ball.grip_weight
+	if holder != null:
+		grip_player = holder
+		weight = 1.0
+	var art: PlayerArt = players.get(grip_player) if grip_player != null else null
+	if art == null:
+		ball_art.set_grip_presentation(Vector2.ZERO, 1.0)
+		return
+	var pose := art.current_pose()
+	if pose == PlayerArt.Sprite.Pose.READY:
+		# Blend away from the palm as a stationary player bounces the ball.
+		weight = smoothstep(CourtBall.HAND_HEIGHT - 1.0, CourtBall.HAND_HEIGHT,
+			court.ball.presentation_height) if holder == grip_player else 0.0
+	if weight <= 0.0 or not PlayerArt.Sprite.Sheet.HELD_BALL_CENTERS.has(pose):
+		ball_art.set_grip_presentation(Vector2.ZERO, 1.0)
+		return
+	var grip := art.position + art.grip_offset() * art.scale
+	var offset := (grip - ball_art.position) * weight / ball_art.scale
+	var scale_ratio := lerpf(1.0, art.scale.x / ball_art.scale.x, weight)
+	ball_art.set_grip_presentation(offset, scale_ratio)
+	ball_art.z_index = maxi(ball_art.z_index, art.z_index + 1)
+	if pose in [PlayerArt.Sprite.Pose.READY, PlayerArt.Sprite.Pose.TWO_HAND_DUNK] and weight > 0.5:
+		art.place_foreground_hand(_foreground_hand)
+		_foreground_hand.z_index = ball_art.z_index + 1
+		_foreground_hand.show()
 
 
 func _depth_layer(at: Vector2, height: float = 0.0) -> int:
