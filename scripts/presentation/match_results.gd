@@ -134,6 +134,24 @@ func show_loss(campaign: CampaignRun, game: GameState) -> void:
 	_show_summary(campaign, game, "RUN OVER", false)
 
 
+func show_tournament_win(campaign: CampaignRun, game: GameState) -> void:
+	_campaign = campaign
+	_game = game
+	_resolved = true
+	_clear_frame()
+	_add_header("YOU WIN" if game.overtime_number <= 0 else "YOU WIN IN OT%d" % game.overtime_number)
+	var actions := HBoxContainer.new()
+	actions.name = "SummaryActions"
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	_frame.add_child(actions)
+	_continue_button = _accent_button("Continue to Bracket")
+	_continue_button.name = "ContinueToBracket"
+	_continue_button.pressed.connect(func() -> void: continue_to_bracket.emit())
+	actions.add_child(_continue_button)
+	_present()
+	_continue_button.grab_focus()
+
+
 func show_champion(campaign: CampaignRun, game: GameState) -> void:
 	_show_summary(campaign, game, "CHAMPIONS", true)
 
