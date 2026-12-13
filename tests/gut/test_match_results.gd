@@ -445,7 +445,7 @@ func test_tournament_win_shows_only_score_and_continue() -> void:
 
 
 func test_campaign_loss_final_shows_summary_view_with_run_it_back() -> void:
-	var setup := _make_campaign_scene(false)
+	var setup := _make_campaign_scene(false, "bracket")
 	var scene: Node = setup.scene
 	assert_false(scene.get_node("%ResultPanel").visible)
 	assert_true(scene._results_view.visible)
@@ -498,12 +498,14 @@ func test_home_round_trip_win_reward_persists_into_next_match() -> void:
 	view._continue_button.pressed.emit()
 	# Resolve any lead-in event, then continue to the bracket.
 	if run.has_between_match_event():
-		assert_eq(run.skip_between_match_event(), OK)
-		app._show_campaign_progress()
+		var event_view: Node = app.get("_active_content")
+		var skip_button := event_view.find_child("Skip", true, false) as Button
+		assert_not_null(skip_button)
+		skip_button.pressed.emit()
 	var bracket = app.get("_active_content")
 	assert_eq(bracket.scene_file_path, "res://scenes/campaign_bracket.tscn")
 	# The reward survives into the next match's deck.
-	app._launch_campaign_match(1)
+	app._launch_campaign_match(0)
 	var next_match = app.get("_active_content")
 	var deck_ids: Array[StringName] = []
 	for play: Play in next_match.game.deck:
