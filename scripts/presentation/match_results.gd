@@ -134,6 +134,10 @@ func show_loss(campaign: CampaignRun, game: GameState) -> void:
 	_show_summary(campaign, game, "RUN OVER", false)
 
 
+func show_lead_in(campaign: CampaignRun, game: GameState, match_kind: String) -> void:
+	_show_summary(campaign, game, "%s LEAD-IN COMPLETE" % match_kind.to_upper(), false, true)
+
+
 func show_champion(campaign: CampaignRun, game: GameState) -> void:
 	_show_summary(campaign, game, "CHAMPIONS", true)
 
@@ -154,14 +158,17 @@ func focus_primary() -> void:
 		_skip_button.grab_focus()
 
 
-func _show_summary(campaign: CampaignRun, game: GameState, title: String, _champion: bool) -> void:
+func _show_summary(campaign: CampaignRun, game: GameState, title: String, is_champion: bool,
+		is_lead_in := false) -> void:
 	_campaign = campaign
 	_game = game
 	_resolved = true
 	_clear_frame()
 	_add_header(title)
-	_add_label(_frame, "SummarySubtitle",
-		"Champions — four wins, run complete." if _champion else "Eliminated — the run ends here.",
+	var subtitle := "Champions — three acts complete." if is_champion else (
+		"Lead-in complete. Continue to the next game." if is_lead_in else "Eliminated — the run ends here."
+	)
+	_add_label(_frame, "SummarySubtitle", subtitle,
 		PlaybookTheme.FONT_BODY, PlaybookTheme.INK)
 	var record := campaign.record()
 	_add_summary_row("Record", "%d–%d" % [int(record.wins), int(record.losses)])
@@ -184,19 +191,28 @@ func _show_summary(campaign: CampaignRun, game: GameState, title: String, _champ
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	actions.add_theme_constant_override("separation", 12)
 	_frame.add_child(actions)
-	_run_it_back_button = _accent_button("Run it back")
-	_run_it_back_button.name = "RunItBack"
-	_run_it_back_button.pressed.connect(func() -> void: run_it_back.emit())
-	actions.add_child(_run_it_back_button)
-	var view_bracket := _secondary_button("View Bracket")
-	view_bracket.name = "ViewBracket"
-	view_bracket.pressed.connect(func() -> void: continue_to_bracket.emit())
-	actions.add_child(view_bracket)
+	if is_lead_in:
+		_continue_button = _accent_button("Continue to Next Game")
+		_continue_button.name = "ContinueToNextGame"
+		_continue_button.pressed.connect(func() -> void: continue_to_bracket.emit())
+		actions.add_child(_continue_button)
+	else:
+		_run_it_back_button = _accent_button("Run it back")
+		_run_it_back_button.name = "RunItBack"
+		_run_it_back_button.pressed.connect(func() -> void: run_it_back.emit())
+		actions.add_child(_run_it_back_button)
+		var view_bracket := _secondary_button("View Bracket")
+		view_bracket.name = "ViewBracket"
+		view_bracket.pressed.connect(func() -> void: continue_to_bracket.emit())
+		actions.add_child(view_bracket)
 	_status = _add_label(_frame, "Status", "", PlaybookTheme.FONT_META, PlaybookTheme.PAPER_MUTED)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.hide()
 	_present()
-	_run_it_back_button.grab_focus()
+	if _continue_button != null:
+		_continue_button.grab_focus()
+	elif _run_it_back_button != null:
+		_run_it_back_button.grab_focus()
 
 
 func _add_header(title: String) -> void:

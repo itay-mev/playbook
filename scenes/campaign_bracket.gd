@@ -192,7 +192,9 @@ func open_pause() -> void:
 func _refresh() -> void:
 	if run == null:
 		return
-	_title.text = "ROUND %d" % (run.current_round + 1)
+	var phase_label := run.current_match_kind().to_upper()
+	_title.text = "ACT %d · %s" % [run.current_act() + 1,
+		"ROUND %d" % (run.current_round + 1) if phase_label == "BRACKET" else "%s LEAD-IN" % phase_label]
 	for round_index: int in 4:
 		for match_index: int in _round_buttons[round_index].size():
 			var button := _round_buttons[round_index][match_index] as Button
@@ -201,7 +203,13 @@ func _refresh() -> void:
 			var complete := not result.is_empty()
 			var off_path: Dictionary = run.off_path_match(round_index, match_index)
 			button.disabled = true
-			if on_path and run.can_launch(round_index):
+			if run.current_match_kind() != "bracket" and round_index == 0 and match_index == 0 and run.can_launch(run.current_round):
+				button.disabled = false
+				button.text = "You vs %s\n%s · OVR %d" % [run.encounter_opponent_name(), phase_label,
+					run.encounter_strength()]
+				button.tooltip_text = button.text
+				_style_match_card(button, PlaybookTheme.ACCENT, PlaybookTheme.INK, true)
+			elif on_path and run.current_match_kind() == "bracket" and run.can_launch(round_index):
 				# Your next game: ember card, no marker glyph needed — the
 				# fill is the signal. Wallpoet has no ▶/✓/● glyphs.
 				var opponent := run.encounter_opponent_name(round_index)
@@ -266,7 +274,9 @@ func _identity_line(team_name: String) -> String:
 
 func _result_for_round(round_index: int) -> Dictionary:
 	for result: Dictionary in run.results:
-		if int(result.get("round", -1)) == round_index:
+		if int(result.get("round", -1)) == round_index \
+				and int(result.get("act", 0)) == run.current_act() \
+				and str(result.get("match_kind", "bracket")) == "bracket":
 			return result
 	return {}
 

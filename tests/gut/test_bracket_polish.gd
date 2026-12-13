@@ -40,7 +40,7 @@ func test_bracket_header_status_and_buttons_follow_locked_decisions() -> void:
 	screen.run = run
 	add_child_autofree(screen)
 	await wait_process_frames(2)
-	assert_eq(screen._title.text, "ROUND 1")
+	assert_eq(screen._title.text, "ACT 1 · ROUND 1")
 	assert_eq(screen._continue.text, "Continue")
 	var continue_rect: Rect2 = screen._continue.get_global_rect()
 	assert_gt(continue_rect.get_center().x, screen.size.x * 0.5,
