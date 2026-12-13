@@ -691,19 +691,13 @@ func test_new_campaign_runs_easy_hard_and_three_tournaments_with_legacy_safe_res
 	assert_eq(resumed.current_match_kind(), "hard")
 	assert_eq(resumed.results.size(), 1)
 	assert_eq(resumed.record_result(0, 70, 60), OK)
-	if resumed.has_between_match_event():
-		assert_eq(resumed.skip_between_match_event(), OK)
 	assert_eq(resumed.current_match_kind(), "bracket")
 	for act: int in Run.ACT_COUNT:
 		if act > 0:
 			assert_eq(resumed.current_act(), act)
 			assert_eq(resumed.current_match_kind(), "easy")
 			assert_eq(resumed.record_result(0, 70, 60), OK)
-			if resumed.has_between_match_event():
-				assert_eq(resumed.skip_between_match_event(), OK)
 			assert_eq(resumed.record_result(0, 70, 60), OK)
-			if resumed.has_between_match_event():
-				assert_eq(resumed.skip_between_match_event(), OK)
 		assert_eq(resumed.current_match_kind(), "bracket")
 		for round_index: int in Run.ROUND_COUNT:
 			assert_true(resumed.can_launch(round_index))
