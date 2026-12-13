@@ -5,6 +5,7 @@ const Appearances := preload("res://scripts/starter_appearances.gd")
 const Stats := preload("res://scripts/player_stats.gd")
 const Skill := preload("res://scripts/player_skill.gd")
 const Coaches := preload("res://scripts/coach_catalog.gd")
+const FreeAgentPityState := preload("res://scripts/free_agent_pity.gd")
 const AbilityTypes := [
 	preload("res://scripts/abilities/floor_general.gd"),
 	preload("res://scripts/abilities/sharpshooter.gd"),
@@ -107,6 +108,7 @@ var save_directory := SAVE_DIRECTORY
 var roster: Array[Player] = []
 var bench: Array[Player] = []
 var _between_match_event: Dictionary = {}
+var _free_agent_pity = FreeAgentPityState.new()
 var starter_appearances: StarterAppearances
 var appearance_overrides: Array[Dictionary] = []
 var player_appearances: Dictionary = {}
@@ -174,11 +176,14 @@ func begin_draft() -> void:
 	roster.clear()
 	bench.clear()
 	_between_match_event.clear()
+	_free_agent_pity = FreeAgentPityState.new()
 	deck_plays = starter_deck_paths()
 	draft_candidates = make_draft()
 	draft_pick_index = 0
 	_initialize_bracket()
 	orchestrated_campaign = false
+	act_index = 0
+	match_phase = "bracket"
 
 
 ## Fresh campaigns enter the first act after the draft; begin_draft remains
@@ -288,13 +293,14 @@ func to_dictionary() -> Dictionary:
 		reserves.append(_player_to_data(player))
 	if bracket_teams.size() != BRACKET_TEAMS:
 		_initialize_bracket()
-	return {"version": 7, "seed": seed, "coach_id": coach_id, "roster": players, "bench": reserves,
+	return {"version": 8, "seed": seed, "coach_id": coach_id, "roster": players, "bench": reserves,
 		"appearances": appearance_overrides.duplicate(true),
 		"player_appearances": player_appearances.duplicate(true),
 		"deck_plays": deck_play_paths(),
 		"bracket_teams": bracket_teams.duplicate(), "results": results.duplicate(true),
 		"current_round": current_round, "act_index": act_index, "match_phase": match_phase,
 		"orchestrated_campaign": orchestrated_campaign,
+		"free_agent_pity_acts": _free_agent_pity.to_array(),
 		"eliminated": eliminated, "champion": champion,
 		"off_path_results": off_path_results.duplicate(true),
 		"between_match_event": _between_match_event.duplicate(true)}
@@ -302,8 +308,9 @@ func to_dictionary() -> Dictionary:
 
 func from_dictionary(data: Dictionary) -> Error:
 	var version := int(data.get("version", 0))
-	if version not in [1, 2, 3, 4, 5, 6, 7]:
+	if version not in [1, 2, 3, 4, 5, 6, 7, 8]:
 		return ERR_PARSE_ERROR
+	_free_agent_pity = FreeAgentPityState.new()
 	var loaded_coach_id := str(data.get("coach_id", Coaches.NONE))
 	if not loaded_coach_id.is_empty() and not Coaches.has_id(loaded_coach_id):
 		loaded_coach_id = Coaches.NONE
@@ -372,6 +379,8 @@ func from_dictionary(data: Dictionary) -> Error:
 		if act_index < 0 or act_index >= ACT_COUNT or match_phase not in ["easy", "hard", "bracket"]:
 			return ERR_PARSE_ERROR
 		orchestrated_campaign = bool(data.get("orchestrated_campaign", false)) if version >= 7 else false
+		if version >= 8 and _free_agent_pity.from_array(data.get("free_agent_pity_acts", [])) != OK:
+			return ERR_PARSE_ERROR
 		eliminated = bool(data.get("eliminated", false))
 		champion = bool(data.get("champion", false))
 		var raw_off_path: Variant = data.get("off_path_results", {})
@@ -395,14 +404,21 @@ func from_dictionary(data: Dictionary) -> Error:
 	if not raw_event is Dictionary:
 		return ERR_PARSE_ERROR
 	if not raw_event.is_empty():
-		if current_round <= 0 or current_round >= ROUND_COUNT or eliminated or champion:
-			return ERR_PARSE_ERROR
 		var event_type := str(raw_event.get("type", ""))
 		if event_type == "signing":
 			var signing_player: Variant = raw_event.get("player", {})
 			if not _valid_offer_player(signing_player, expected_ids):
 				return ERR_PARSE_ERROR
+			var source := str(raw_event.get("source", ""))
+			if source == "lead_in":
+				if not _valid_lead_in_offer(raw_event):
+					return ERR_PARSE_ERROR
+			elif not source.is_empty() or current_round <= 0 or current_round >= ROUND_COUNT \
+					or eliminated or champion:
+				return ERR_PARSE_ERROR
 		elif event_type == "trade":
+			if current_round <= 0 or current_round >= ROUND_COUNT or eliminated or champion:
+				return ERR_PARSE_ERROR
 			var trade_players: Variant = raw_event.get("players", [])
 			var source_teams: Variant = raw_event.get("teams", [])
 			if not trade_players is Array or trade_players.size() != 2 \
@@ -421,17 +437,18 @@ func from_dictionary(data: Dictionary) -> Error:
 		else:
 			return ERR_PARSE_ERROR
 		if version >= 5:
-			var expected_event := ""
-			if current_round == 2:
-				expected_event = "trade"
-			elif current_round in [1, 3]:
-				expected_event = "signing"
-			var legacy_cadence := bool(raw_event.get("legacy_cadence", false))
-			var is_legacy_second_break := legacy_cadence and current_round == 2 \
-				and event_type == "signing"
-			if (event_type != expected_event and not is_legacy_second_break) \
-				or (legacy_cadence and not is_legacy_second_break):
-				return ERR_PARSE_ERROR
+			if str(raw_event.get("source", "")) != "lead_in":
+				var expected_event := ""
+				if current_round == 2:
+					expected_event = "trade"
+				elif current_round in [1, 3]:
+					expected_event = "signing"
+				var legacy_cadence := bool(raw_event.get("legacy_cadence", false))
+				var is_legacy_second_break := legacy_cadence and current_round == 2 \
+					and event_type == "signing"
+				if (event_type != expected_event and not is_legacy_second_break) \
+					or (legacy_cadence and not is_legacy_second_break):
+					return ERR_PARSE_ERROR
 		_between_match_event = raw_event.duplicate(true)
 	if version >= 6:
 		var raw_deck: Variant = data.get("deck_plays", [])
@@ -568,6 +585,14 @@ func record_result(round_index: int, player_score: int, opponent_score: int) -> 
 		"player_score": player_score, "opponent_score": opponent_score,
 		"seed": encounter_seed(round_index)})
 	if recorded_phase != "bracket":
+		if player_score > opponent_score:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = encounter_seed(round_index) ^ 0x50495459
+			if _free_agent_pity.should_show_offer(recorded_phase, true, act_index, rng):
+				var offer_id := "free_agent_%d_act_%d_%s" % [seed, act_index, recorded_phase]
+				_between_match_event = {"type": "signing", "source": "lead_in",
+					"act": act_index, "match_kind": recorded_phase,
+					"player": _make_free_agent_offer(offer_id)}
 		match_phase = "hard" if recorded_phase == "easy" else "bracket"
 		return OK
 	if player_score < opponent_score:
@@ -590,6 +615,27 @@ func record_result(round_index: int, player_score: int, opponent_score: int) -> 
 
 func has_free_agent_offer() -> bool:
 	return has_between_match_event() and between_match_event_type() == "signing"
+
+
+func _valid_lead_in_offer(event: Dictionary) -> bool:
+	var source_phase := str(event.get("match_kind", ""))
+	var raw_source_act: Variant = event.get("act", -1)
+	if not raw_source_act is int and not raw_source_act is float:
+		return false
+	var source_act := int(raw_source_act)
+	if not orchestrated_campaign or eliminated or champion \
+			or source_phase not in ["easy", "hard"] or source_act != act_index \
+			or float(raw_source_act) != float(source_act) \
+			or not _free_agent_pity.has_shown_offer(act_index):
+		return false
+	var next_phase := "hard" if source_phase == "easy" else "bracket"
+	if match_phase != next_phase or results.is_empty():
+		return false
+	var last_result: Dictionary = results.back()
+	return int(last_result.get("act", -1)) == act_index \
+		and str(last_result.get("match_kind", "")) == source_phase \
+		and int(last_result.get("round", -1)) == 0 \
+		and int(last_result.get("player_score", 0)) > int(last_result.get("opponent_score", 0))
 
 
 ## Run deck (#165): the plays this run draws from. Empty means the starter
@@ -746,7 +792,7 @@ func resolve_free_agent_offer(sign_player: bool) -> Error:
 	return saved
 
 
-func _make_free_agent_offer() -> Dictionary:
+func _make_free_agent_offer(offer_id: String = "") -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = encounter_seed(current_round) ^ 0x46524545
 	var name_rng := RandomNumberGenerator.new()
@@ -756,8 +802,8 @@ func _make_free_agent_offer() -> Dictionary:
 	for player: Player in roster + bench:
 		available_names.erase(player.display_name.get_slice(" ", 0))
 	var position: Player.Position = POSITIONS[rng.randi_range(0, POSITIONS.size() - 1)]
-	var offer_id := "free_agent_%d_%d" % [seed, current_round]
-	return _candidate(position, rng, name_rng, available_names, offer_id)
+	var resolved_offer_id := offer_id if not offer_id.is_empty() else "free_agent_%d_%d" % [seed, current_round]
+	return _candidate(position, rng, name_rng, available_names, resolved_offer_id)
 
 
 func _make_between_match_event(round_index: int) -> Dictionary:

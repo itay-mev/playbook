@@ -531,7 +531,7 @@ func test_v4_pending_signing_offer_migrates_to_v5_event() -> void:
 	assert_eq(restored.from_dictionary(legacy), OK)
 	assert_eq(restored.between_match_event_type(), "signing")
 	assert_eq(restored.free_agent_player().id, run.free_agent_player().id)
-	assert_eq(restored.to_dictionary().version, 7)
+	assert_eq(restored.to_dictionary().version, 8)
 
 	assert_eq(run.skip_between_match_event(), OK)
 	assert_eq(run.record_result(1, 80, 60), OK)
@@ -649,13 +649,20 @@ func test_new_campaign_runs_easy_hard_and_three_tournaments_with_legacy_safe_res
 	assert_eq(resumed.current_match_kind(), "hard")
 	assert_eq(resumed.results.size(), 1)
 	assert_eq(resumed.record_result(0, 70, 60), OK)
+	if resumed.has_free_agent_offer():
+		assert_eq(resumed._between_match_event.source, "lead_in")
+		assert_eq(resumed.skip_between_match_event(), OK)
 	assert_eq(resumed.current_match_kind(), "bracket")
 	for act: int in Run.ACT_COUNT:
 		if act > 0:
 			assert_eq(resumed.current_act(), act)
 			assert_eq(resumed.current_match_kind(), "easy")
 			assert_eq(resumed.record_result(0, 70, 60), OK)
+			if resumed.has_free_agent_offer():
+				assert_eq(resumed.skip_between_match_event(), OK)
 			assert_eq(resumed.record_result(0, 70, 60), OK)
+			if resumed.has_free_agent_offer():
+				assert_eq(resumed.skip_between_match_event(), OK)
 		assert_eq(resumed.current_match_kind(), "bracket")
 		for round_index: int in Run.ROUND_COUNT:
 			assert_true(resumed.can_launch(round_index))
@@ -674,6 +681,37 @@ func test_new_campaign_runs_easy_hard_and_three_tournaments_with_legacy_safe_res
 	assert_eq(roster_ids.size(), resumed.roster.size() + resumed.bench.size())
 	assert_eq(deck_before, resumed.deck_play_paths())
 	assert_eq(roster_ids[0], String(resumed.roster[0].id))
+
+
+func test_lead_in_free_agent_pity_guarantees_first_hard_win_and_persists_skips() -> void:
+	var run := _saved_drafted_campaign()
+	run.match_phase = "easy"
+	run.orchestrated_campaign = true
+	assert_eq(run.save_to_slot(0, true), OK)
+	assert_eq(run.record_result(0, 55, 60), OK)
+	assert_false(run.has_free_agent_offer(), "An easy loss does not roll or mark the act seen.")
+	assert_eq(run.record_result(0, 70, 60), OK)
+	assert_true(run.has_free_agent_offer(), "The first hard win guarantees an offer after the easy loss.")
+	assert_eq(run.between_match_event_type(), "signing")
+	assert_eq(run._between_match_event.source, "lead_in")
+	assert_eq(run._between_match_event.act, 0)
+	assert_eq(run._between_match_event.match_kind, "hard")
+	var offer_id := String(run.free_agent_player().id)
+	assert_string_contains(offer_id, "act_0_hard")
+	assert_eq(run.save_to_slot(0, true), OK)
+
+	var resumed := Run.new(null, 1)
+	resumed.save_directory = _save_directory
+	assert_eq(resumed.load_from_slot(0), OK)
+	assert_true(resumed.has_free_agent_offer())
+	assert_eq(String(resumed.free_agent_player().id), offer_id)
+	assert_eq(resumed.resolve_free_agent_offer(false), OK, "Skipping the popup keeps its pity state.")
+	var skipped := Run.new(null, 1)
+	skipped.save_directory = _save_directory
+	assert_eq(skipped.load_from_slot(0), OK)
+	assert_eq(skipped.to_dictionary().free_agent_pity_acts, [0])
+	assert_false(skipped.has_free_agent_offer())
+	assert_true(skipped.can_launch(0))
 
 
 func test_bracket_screen_labels_each_lead_in_phase_and_opponent_strength() -> void:
