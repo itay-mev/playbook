@@ -144,7 +144,7 @@ func show_tournament_win(campaign: CampaignRun, game: GameState) -> void:
 	actions.name = "SummaryActions"
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	_frame.add_child(actions)
-	_continue_button = _accent_button("Continue to Bracket")
+	_continue_button = _accent_button("Continue to Next Game")
 	_continue_button.name = "ContinueToBracket"
 	_continue_button.pressed.connect(func() -> void: continue_to_bracket.emit())
 	actions.add_child(_continue_button)

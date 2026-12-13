@@ -3,6 +3,7 @@ extends "res://scripts/match_replay.gd"
 signal exit_to_lobby
 signal campaign_result(player_score: int, opponent_score: int)
 signal return_to_bracket
+signal continue_to_next_tournament_game
 signal run_it_back
 
 const Appearances := preload("res://scripts/starter_appearances.gd")
@@ -136,7 +137,7 @@ func _ready() -> void:
 	_results_view = MatchResultsView.new()
 	_results_view.name = "MatchResults"
 	get_node("OverlayLayer/Overlay").add_child(_results_view)
-	_results_view.continue_to_bracket.connect(func() -> void: return_to_bracket.emit())
+	_results_view.continue_to_bracket.connect(_on_results_continue)
 	_results_view.run_it_back.connect(func() -> void: run_it_back.emit())
 	# The roster panel is a full-rect modal (DeckViewer pattern): it sizes
 	# and centers itself, so the host only adds it.
@@ -656,6 +657,14 @@ func _show_results_view() -> void:
 	if _pending_save_error >= 0:
 		_results_view.show_save_error(_pending_save_error)
 		_pending_save_error = -1
+
+
+func _on_results_continue() -> void:
+	if campaign_match_kind == "bracket" and game.player_score > game.opponent_score \
+			and not campaign.champion:
+		continue_to_next_tournament_game.emit()
+	else:
+		return_to_bracket.emit()
 
 
 ## Standalone finals keep the legacy panel, restyled into the one card

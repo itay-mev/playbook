@@ -437,7 +437,7 @@ func test_tournament_win_shows_only_score_and_continue() -> void:
 	assert_null(view._cards_row)
 	assert_null(view._skip_button)
 	assert_eq(view.find_child("FinalScore", true, false).text, "90 – 70")
-	assert_eq(view._continue_button.text, "Continue to Bracket")
+	assert_eq(view._continue_button.text, "Continue to Next Game")
 	assert_not_null(view._status)
 	view.show_save_error(ERR_CANT_CREATE)
 	assert_true(view._status.visible)
@@ -512,6 +512,34 @@ func test_home_round_trip_win_reward_persists_into_next_match() -> void:
 		deck_ids.append(play.id)
 	assert_true(deck_ids.has(first_play.id))
 	assert_eq(run.deck_size(), 18)
+
+
+func test_tournament_results_continue_launches_the_next_game_after_saving() -> void:
+	var run := _make_run()
+	run.orchestrated_campaign = true
+	run.match_phase = "bracket"
+	run.save_directory = _save_directory
+	assert_eq(run.save_to_slot(0), OK)
+	var app := HomeScene.instantiate()
+	app.campaign_save_directory = _save_directory
+	add_child_autofree(app)
+	app._on_campaign_ready(run)
+	app._launch_campaign_match(0)
+	var match_view = app.get("_active_content")
+	var fixture := GameState.new(match_view.game.roster, Deck.new(), 1, 0, null, [Player.new()], true)
+	fixture.player_score = 90
+	fixture.opponent_score = 70
+	fixture.resolve_end_possession()
+	match_view.campaign_result.emit(90, 70)
+	match_view.game = fixture
+	match_view._refresh()
+	assert_true(match_view._results_view.visible)
+	assert_null(match_view._results_view._cards_row)
+	match_view._results_view._continue_button.pressed.emit()
+	var next_match = app.get("_active_content")
+	assert_eq(next_match.scene_file_path, "res://scenes/full_court_match.tscn")
+	assert_eq(run.current_round, 1)
+	assert_eq(next_match.campaign_match_kind, "bracket")
 
 
 func test_home_round_trip_loss_run_it_back_returns_to_draft() -> void:

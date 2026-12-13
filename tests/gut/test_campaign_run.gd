@@ -445,6 +445,8 @@ func test_free_agent_offer_resumes_and_signs_to_the_next_match_bench() -> void:
 	app._launch_campaign_match(0)
 	var match_view = app.get("_active_content")
 	match_view.campaign_result.emit(72, 65)
+	# This is a pre-change save fixture with an already pending signing offer.
+	run._between_match_event = run._make_between_match_event(0)
 	match_view.return_to_bracket.emit()
 	var offer = app.get("_active_content")
 	var expected := run.free_agent_player()
