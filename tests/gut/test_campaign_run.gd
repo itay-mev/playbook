@@ -704,6 +704,8 @@ func test_lead_in_loss_results_offer_continue_instead_of_run_over() -> void:
 	app._on_campaign_ready(run)
 	app._launch_campaign_match(0)
 	var match_view = app.get("_active_content")
+	match_view.game.player_score = 55
+	match_view.game.opponent_score = 60
 	match_view.campaign_result.emit(55, 60)
 	match_view._show_results_view()
 	assert_eq(run.current_match_kind(), "hard")
