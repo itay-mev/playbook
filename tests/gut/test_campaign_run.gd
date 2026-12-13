@@ -529,16 +529,16 @@ func test_orchestrated_tournament_wins_never_queue_between_bracket_events() -> v
 	run.begin_new_campaign()
 	for _pick: int in 7:
 		assert_eq(run.choose_draft_candidate(0), OK)
-	assert_eq(run.current_match_kind(), "easy")
-	assert_eq(run.record_result(0, 80, 60), OK)
-	if run.has_between_match_event():
-		assert_eq(run.skip_between_match_event(), OK)
-	assert_eq(run.current_match_kind(), "hard")
-	assert_eq(run.record_result(0, 80, 60), OK)
-	if run.has_between_match_event():
-		assert_eq(run.skip_between_match_event(), OK)
-	assert_eq(run.current_match_kind(), "bracket")
 	for act: int in Run.ACT_COUNT:
+		assert_eq(run.current_match_kind(), "easy")
+		assert_eq(run.record_result(0, 80, 60), OK)
+		if run.has_between_match_event():
+			assert_eq(run.skip_between_match_event(), OK)
+		assert_eq(run.current_match_kind(), "hard")
+		assert_eq(run.record_result(0, 80, 60), OK)
+		if run.has_between_match_event():
+			assert_eq(run.skip_between_match_event(), OK)
+		assert_eq(run.current_match_kind(), "bracket")
 		for round_index: int in Run.ROUND_COUNT:
 			assert_eq(run.record_result(round_index, 80, 60), OK)
 			assert_false(run.has_between_match_event(),
