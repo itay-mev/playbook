@@ -573,6 +573,8 @@ func record_result(round_index: int, player_score: int, opponent_score: int) -> 
 	if player_score < opponent_score:
 		eliminated = true
 	else:
+		# Tournament wins advance straight to the next game. Pending offers from
+		# older saves remain intact, but new tournament offers are never created.
 		_resolve_off_path(round_index)
 		current_round += 1
 		if current_round == ROUND_COUNT:
@@ -583,9 +585,6 @@ func record_result(round_index: int, player_score: int, opponent_score: int) -> 
 				current_round = 0
 				match_phase = "easy"
 				off_path_results.clear()
-		else:
-			if not orchestrated_campaign:
-				_between_match_event = _make_between_match_event(round_index)
 	return OK
 
 

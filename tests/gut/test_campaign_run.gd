@@ -370,8 +370,7 @@ func test_campaign_advances_four_wins_and_resolves_off_path_matchups_determinist
 		assert_eq(run.results.size(), round_index + 1)
 		if round_index < 3:
 			assert_false(run.off_path_match(round_index, 1).is_empty())
-			assert_false(run.can_launch(round_index + 1))
-			assert_eq(run.skip_between_match_event(), OK)
+			assert_true(run.can_launch(round_index + 1))
 	assert_true(run.champion)
 	assert_false(run.has_free_agent_offer())
 	assert_false(run.can_launch(3))
@@ -487,6 +486,7 @@ func test_full_bench_blocks_signing_but_skip_persists() -> void:
 		run.bench.append(reserve)
 		run.player_appearances[String(reserve.id)] = data.appearance
 	assert_eq(run.record_result(0, 80, 60), OK)
+	_queue_legacy_between_match_event(run, 0)
 	assert_true(run.has_free_agent_offer())
 	assert_false(run.can_sign_free_agent())
 	assert_eq(run.resolve_free_agent_offer(true), ERR_UNAVAILABLE)
@@ -504,15 +504,18 @@ func test_full_bench_blocks_signing_but_skip_persists() -> void:
 func test_between_match_events_follow_sign_trade_sign_cadence_and_skip() -> void:
 	var run := _saved_drafted_campaign()
 	assert_eq(run.record_result(0, 80, 60), OK)
+	_queue_legacy_between_match_event(run, 0)
 	assert_eq(run.between_match_event_type(), "signing")
 	assert_eq(run.resolve_free_agent_offer(false), OK)
 	assert_eq(run.record_result(1, 80, 60), OK)
+	_queue_legacy_between_match_event(run, 1)
 	assert_eq(run.between_match_event_type(), "trade")
 	assert_eq(run.trade_players().size(), 2)
 	assert_ne(run.trade_offer_team(0), run.trade_offer_team(1))
 	assert_ne(run.trade_offer_team(0), run.encounter_opponent_name())
 	assert_eq(run.skip_between_match_event(), OK)
 	assert_eq(run.record_result(2, 80, 60), OK)
+	_queue_legacy_between_match_event(run, 2)
 	assert_eq(run.between_match_event_type(), "signing")
 	assert_eq(run.skip_between_match_event(), OK)
 	assert_eq(run.record_result(3, 80, 60), OK)
@@ -546,6 +549,7 @@ func test_orchestrated_tournament_wins_never_queue_between_bracket_events() -> v
 func test_v4_pending_signing_offer_migrates_to_v5_event() -> void:
 	var run := _saved_drafted_campaign()
 	assert_eq(run.record_result(0, 80, 60), OK)
+	_queue_legacy_between_match_event(run, 0)
 	var legacy := run.to_dictionary().duplicate(true)
 	legacy.version = 4
 	legacy.free_agent_offer = legacy.between_match_event.player.duplicate(true)
@@ -558,6 +562,7 @@ func test_v4_pending_signing_offer_migrates_to_v5_event() -> void:
 
 	assert_eq(run.skip_between_match_event(), OK)
 	assert_eq(run.record_result(1, 80, 60), OK)
+	_queue_legacy_between_match_event(run, 1)
 	var second_break_legacy := run.to_dictionary().duplicate(true)
 	second_break_legacy.version = 4
 	second_break_legacy.free_agent_offer = run._make_free_agent_offer()
@@ -574,8 +579,10 @@ func test_trade_replaces_starter_or_reserve_and_keeps_next_match_valid() -> void
 	for is_starter: bool in [true, false]:
 		var run := _saved_drafted_campaign(0 if is_starter else 1)
 		assert_eq(run.record_result(0, 80, 60), OK)
+		_queue_legacy_between_match_event(run, 0)
 		assert_eq(run.skip_between_match_event(), OK)
 		assert_eq(run.record_result(1, 80, 60), OK)
+		_queue_legacy_between_match_event(run, 1)
 		var outgoing: Player = run.roster[0] if is_starter else run.bench[0]
 		var outgoing_id := String(outgoing.id)
 		var slot := outgoing.position
@@ -611,8 +618,10 @@ func test_trade_replaces_starter_or_reserve_and_keeps_next_match_valid() -> void
 func test_trade_offer_presents_two_opposing_players_and_requires_outgoing_choice() -> void:
 	var run := _saved_drafted_campaign()
 	assert_eq(run.record_result(0, 80, 60), OK)
+	_queue_legacy_between_match_event(run, 0)
 	assert_eq(run.skip_between_match_event(), OK)
 	assert_eq(run.record_result(1, 80, 60), OK)
+	_queue_legacy_between_match_event(run, 1)
 	var app = HomeScene.instantiate()
 	app.campaign_save_directory = _save_directory
 	add_child_autofree(app)
@@ -644,6 +653,12 @@ func _saved_drafted_campaign(slot: int = 0) -> CampaignRun:
 		assert_eq(run.choose_draft_candidate(0), OK)
 	assert_eq(run.save_to_slot(slot), OK)
 	return run
+
+
+func _queue_legacy_between_match_event(run: CampaignRun, round_index: int) -> void:
+	# Older save fixtures retain their pending offers without generating them in
+	# the current tournament flow.
+	run._between_match_event = run._make_between_match_event(round_index)
 
 
 func test_new_campaign_runs_easy_hard_and_three_tournaments_with_legacy_safe_resume() -> void:
@@ -683,8 +698,6 @@ func test_new_campaign_runs_easy_hard_and_three_tournaments_with_legacy_safe_res
 		for round_index: int in Run.ROUND_COUNT:
 			assert_true(resumed.can_launch(round_index))
 			assert_eq(resumed.record_result(round_index, 80, 60), OK)
-			if round_index < Run.ROUND_COUNT - 1:
-				assert_eq(resumed.skip_between_match_event(), OK)
 		if act < Run.ACT_COUNT - 1:
 			assert_eq(resumed.current_act(), act + 1)
 			assert_eq(resumed.current_round, 0)
