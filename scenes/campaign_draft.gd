@@ -370,7 +370,7 @@ func _choose_coach(selected_id: String) -> void:
 		return
 	_run.coach_id = selected_id
 	_coach_screen.hide()
-	_run.begin_draft()
+	_run.begin_new_campaign()
 	_checkpoint_title.hide()
 	_candidate_scroll.show()
 	_draft_screen.show()

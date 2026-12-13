@@ -56,6 +56,19 @@ func test_catalog_loads_unique_plays_with_valid_effects() -> void:
 			assert_false(play.id in [&"backdoor_cut", &"alley_oop"], String(play.id))
 
 
+func test_campaign_opponent_roster_matches_requested_overall() -> void:
+	for target: int in [60, 70, 80, 90]:
+		var game := AlphaMatch.start([], target, true, [], false, &"", [], null, target)
+		var total := 0
+		var count := 0
+		for player: Player in game.opponent_roster:
+			for stat: int in PlayerStats.Stat.values():
+				total += player.stats.value_of(stat)
+				count += 1
+		assert_almost_eq(float(total) / float(count), float(target), 1.0,
+			"Campaign opponent attributes should land at the requested roster overall.")
+
+
 func test_fixed_starter_playbook_draws_a_legal_opening_hand() -> void:
 	var game := AlphaMatch.start()
 	var expected_ids: Array[StringName] = [

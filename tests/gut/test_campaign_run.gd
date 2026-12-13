@@ -394,7 +394,7 @@ func test_loss_tie_duplicate_and_locked_encounters_do_not_advance() -> void:
 	var bracket = BracketScreen.instantiate()
 	bracket.run = run
 	add_child_autofree(bracket)
-	assert_eq(bracket._title.text, "ROUND 1")
+	assert_eq(bracket._title.text, "ACT 1 · ROUND 1")
 	var winner := Run.new(null, 338)
 	winner.begin_draft()
 	assert_eq(winner.record_result(0, 80, 70), OK)
@@ -520,6 +520,29 @@ func test_between_match_events_follow_sign_trade_sign_cadence_and_skip() -> void
 	assert_false(run.has_between_match_event())
 
 
+func test_orchestrated_tournament_wins_never_queue_between_bracket_events() -> void:
+	var run := Run.new(null, 6031)
+	run.save_directory = _save_directory
+	run.begin_new_campaign()
+	for _pick: int in 7:
+		assert_eq(run.choose_draft_candidate(0), OK)
+	assert_eq(run.current_match_kind(), "easy")
+	assert_eq(run.record_result(0, 80, 60), OK)
+	assert_eq(run.current_match_kind(), "hard")
+	assert_eq(run.record_result(0, 80, 60), OK)
+	assert_eq(run.current_match_kind(), "bracket")
+	for act: int in Run.ACT_COUNT:
+		for round_index: int in Run.ROUND_COUNT:
+			assert_eq(run.record_result(round_index, 80, 60), OK)
+			assert_false(run.has_between_match_event(),
+				"Tournament wins do not create signing or trade offers.")
+			if round_index < Run.ROUND_COUNT - 1:
+				assert_true(run.can_launch(round_index + 1))
+		if act < Run.ACT_COUNT - 1:
+			assert_eq(run.current_match_kind(), "easy")
+	assert_true(run.champion)
+
+
 func test_v4_pending_signing_offer_migrates_to_v5_event() -> void:
 	var run := _saved_drafted_campaign()
 	assert_eq(run.record_result(0, 80, 60), OK)
@@ -531,7 +554,7 @@ func test_v4_pending_signing_offer_migrates_to_v5_event() -> void:
 	assert_eq(restored.from_dictionary(legacy), OK)
 	assert_eq(restored.between_match_event_type(), "signing")
 	assert_eq(restored.free_agent_player().id, run.free_agent_player().id)
-	assert_eq(restored.to_dictionary().version, 6)
+	assert_eq(restored.to_dictionary().version, 7)
 
 	assert_eq(run.skip_between_match_event(), OK)
 	assert_eq(run.record_result(1, 80, 60), OK)
@@ -623,6 +646,97 @@ func _saved_drafted_campaign(slot: int = 0) -> CampaignRun:
 	return run
 
 
+func test_new_campaign_runs_easy_hard_and_three_tournaments_with_legacy_safe_resume() -> void:
+	var freshly_drafted := Run.new(null, 6032)
+	freshly_drafted.begin_new_campaign()
+	assert_eq(freshly_drafted.current_match_kind(), "easy")
+	assert_eq(freshly_drafted.current_act(), 0)
+	var run := _saved_drafted_campaign()
+	run.match_phase = "easy"
+	run.orchestrated_campaign = true
+	assert_eq(run.current_match_kind(), "easy")
+	assert_eq(run.current_act(), 0)
+	var roster_ids: Array[String] = []
+	for player: Player in run.roster + run.bench:
+		roster_ids.append(String(player.id))
+	var deck_before := run.deck_play_paths()
+	assert_eq(run.encounter_strength(), 60)
+	assert_eq(run.record_result(0, 55, 60), OK, "An easy lead-in loss is nonfatal.")
+	assert_eq(run.current_match_kind(), "hard")
+	assert_false(run.eliminated)
+	assert_false(run.has_between_match_event())
+	assert_eq(run.encounter_strength(), 64)
+	var saved := run.to_dictionary()
+	var resumed := Run.new(null, 1)
+	assert_eq(resumed.from_dictionary(saved), OK)
+	assert_eq(resumed.current_match_kind(), "hard")
+	assert_eq(resumed.results.size(), 1)
+	assert_eq(resumed.record_result(0, 70, 60), OK)
+	assert_eq(resumed.current_match_kind(), "bracket")
+	for act: int in Run.ACT_COUNT:
+		if act > 0:
+			assert_eq(resumed.current_act(), act)
+			assert_eq(resumed.current_match_kind(), "easy")
+			assert_eq(resumed.record_result(0, 70, 60), OK)
+			assert_eq(resumed.record_result(0, 70, 60), OK)
+		assert_eq(resumed.current_match_kind(), "bracket")
+		for round_index: int in Run.ROUND_COUNT:
+			assert_true(resumed.can_launch(round_index))
+			assert_eq(resumed.record_result(round_index, 80, 60), OK)
+			if round_index < Run.ROUND_COUNT - 1:
+				assert_eq(resumed.skip_between_match_event(), OK)
+		if act < Run.ACT_COUNT - 1:
+			assert_eq(resumed.current_act(), act + 1)
+			assert_eq(resumed.current_round, 0)
+			assert_eq(resumed.current_match_kind(), "easy")
+	assert_true(resumed.champion)
+	assert_eq(resumed.results.size(), Run.ACT_COUNT * (Run.LEAD_IN_MATCHES + Run.ROUND_COUNT))
+	var restored := Run.new(null, 2)
+	assert_eq(restored.from_dictionary(resumed.to_dictionary()), OK)
+	assert_true(restored.champion)
+	assert_eq(roster_ids.size(), resumed.roster.size() + resumed.bench.size())
+	assert_eq(deck_before, resumed.deck_play_paths())
+	assert_eq(roster_ids[0], String(resumed.roster[0].id))
+
+
+func test_bracket_screen_labels_each_lead_in_phase_and_opponent_strength() -> void:
+	var run := Run.new(null, 884)
+	run.begin_new_campaign()
+	var screen = BracketScreen.instantiate()
+	screen.run = run
+	add_child_autofree(screen)
+	await wait_process_frames(2)
+	assert_true(screen._title.text.contains("EASY LEAD-IN"))
+	var matchup := screen.find_child("Round0Match0", true, false) as Button
+	assert_true(matchup.text.contains("Easy Tune-up Act 1"))
+	assert_true(matchup.text.contains("OVR 60"))
+	assert_eq(run.record_result(0, 55, 60), OK)
+	screen._refresh()
+	assert_true(screen._title.text.contains("HARD LEAD-IN"))
+	assert_true(matchup.text.contains("Hard Tune-up Act 1"))
+	assert_true(matchup.text.contains("OVR 64"))
+
+
+func test_lead_in_loss_results_offer_continue_instead_of_run_over() -> void:
+	var run := _saved_drafted_campaign()
+	run.orchestrated_campaign = true
+	run.match_phase = "easy"
+	var app = HomeScene.instantiate()
+	app.campaign_save_directory = _save_directory
+	add_child_autofree(app)
+	app._on_campaign_ready(run)
+	app._launch_campaign_match(0)
+	var match_view = app.get("_active_content")
+	match_view.campaign_result.emit(55, 60)
+	match_view._show_results_view()
+	assert_eq(run.current_match_kind(), "hard")
+	assert_false(run.eliminated)
+	assert_true(match_view._results_view.visible)
+	assert_true(match_view._results_view.find_child("ResultsTitle", true, false).text.contains("EASY LEAD-IN"))
+	assert_not_null(match_view._results_view.find_child("ContinueToNextGame", true, false))
+	assert_null(match_view._results_view.find_child("RunItBack", true, false))
+
+
 func test_bracket_screen_exposes_one_clickable_encounter_and_return_button() -> void:
 	var run := Run.new(null, 510)
 	run.begin_draft()
@@ -647,7 +761,7 @@ func test_bracket_screen_exposes_one_clickable_encounter_and_return_button() -> 
 		(first_round_second.get_global_rect().get_center().y + first_match.get_global_rect().get_center().y) * 0.5, 2.0)
 	assert_true(quarterfinal_last.get_global_rect().get_center().y > quarterfinal_first.get_global_rect().get_center().y)
 	assert_eq(screen._continue.text, "Continue")
-	assert_eq(screen._title.text, "ROUND 1")
+	assert_eq(screen._title.text, "ACT 1 · ROUND 1")
 	var match_view = MatchScene.instantiate()
 	assert_not_null(match_view.get_node("OverlayLayer/Overlay/ResultPanel/Result/ReturnToBracket"))
 	match_view.free()

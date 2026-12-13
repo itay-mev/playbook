@@ -69,6 +69,10 @@ var run_deck: Deck
 var opponent_appearance_seed: Variant = null
 var campaign_mode := false
 var campaign_match_seed := 0
+## Match phase and act context for campaign balancing and between-match systems.
+var campaign_match_kind := "bracket"
+var campaign_act_index := 0
+var campaign_opponent_strength := -1
 var campaign_opponent_name := ""
 var campaign_coach_id: StringName = &""
 ## Shared with the title screen so in-match display edits persist in one object.
@@ -191,6 +195,7 @@ func _start_game(seed: int = 0) -> void:
 		campaign_coach_id,
 		campaign_lineup_slots,
 		run_deck,
+		campaign_opponent_strength,
 	)
 	team_roster = TeamRoster.new(game)
 	_last_presented_quarter = game.quarter
@@ -637,7 +642,12 @@ func _show_results_view() -> void:
 	if _results_shown or campaign == null or _results_view == null:
 		return
 	_results_shown = true
-	if game.player_score > game.opponent_score and not campaign.champion:
+	if campaign_match_kind != "bracket" and game.player_score < game.opponent_score:
+		_results_view.show_lead_in(campaign, game, campaign_match_kind)
+	elif campaign_match_kind == "bracket" and game.player_score > game.opponent_score \
+			and not campaign.champion:
+		_results_view.show_tournament_win(campaign, game)
+	elif game.player_score > game.opponent_score and not campaign.champion:
 		_results_view.show_win(campaign, game)
 	elif campaign.champion:
 		_results_view.show_champion(campaign, game)

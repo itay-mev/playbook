@@ -52,6 +52,8 @@ const LAST_NAMES := [
 const SAVE_DIRECTORY := "user://campaign_slots"
 const SLOT_COUNT := 3
 const ROUND_COUNT := 4
+const ACT_COUNT := 3
+const LEAD_IN_MATCHES := 2
 const BRACKET_TEAMS := 16
 ## Draft-a-play reward (#165): the run carries its own deck, starting from
 ## the starter playbook. A win offers three reward plays; picking one adds it
@@ -115,6 +117,11 @@ var _candidate_index := 0
 var bracket_teams: Array[String] = []
 var results: Array[Dictionary] = []
 var current_round := 0
+## New runs progress through easy and hard lead-ins before each four-round bracket.
+## Legacy saves default to bracket phase so their saved round remains actionable.
+var act_index := 0
+var match_phase := "bracket"
+var orchestrated_campaign := false
 var eliminated := false
 var champion := false
 var slot_index := -1
@@ -171,6 +178,16 @@ func begin_draft() -> void:
 	draft_candidates = make_draft()
 	draft_pick_index = 0
 	_initialize_bracket()
+	orchestrated_campaign = false
+
+
+## Fresh campaigns enter the first act after the draft; begin_draft remains
+## useful for restoring legacy bracket-focused fixtures and replay data.
+func begin_new_campaign() -> void:
+	begin_draft()
+	act_index = 0
+	match_phase = "easy"
+	orchestrated_campaign = true
 
 
 func choose_draft_candidate(candidate_index: int) -> Error:
@@ -271,19 +288,21 @@ func to_dictionary() -> Dictionary:
 		reserves.append(_player_to_data(player))
 	if bracket_teams.size() != BRACKET_TEAMS:
 		_initialize_bracket()
-	return {"version": 6, "seed": seed, "coach_id": coach_id, "roster": players, "bench": reserves,
+	return {"version": 7, "seed": seed, "coach_id": coach_id, "roster": players, "bench": reserves,
 		"appearances": appearance_overrides.duplicate(true),
 		"player_appearances": player_appearances.duplicate(true),
 		"deck_plays": deck_play_paths(),
 		"bracket_teams": bracket_teams.duplicate(), "results": results.duplicate(true),
-		"current_round": current_round, "eliminated": eliminated, "champion": champion,
+		"current_round": current_round, "act_index": act_index, "match_phase": match_phase,
+		"orchestrated_campaign": orchestrated_campaign,
+		"eliminated": eliminated, "champion": champion,
 		"off_path_results": off_path_results.duplicate(true),
 		"between_match_event": _between_match_event.duplicate(true)}
 
 
 func from_dictionary(data: Dictionary) -> Error:
 	var version := int(data.get("version", 0))
-	if version not in [1, 2, 3, 4, 5, 6]:
+	if version not in [1, 2, 3, 4, 5, 6, 7]:
 		return ERR_PARSE_ERROR
 	var loaded_coach_id := str(data.get("coach_id", Coaches.NONE))
 	if not loaded_coach_id.is_empty() and not Coaches.has_id(loaded_coach_id):
@@ -336,7 +355,8 @@ func from_dictionary(data: Dictionary) -> Error:
 		var raw_results: Variant = data.get("results", [])
 		var loaded_round := int(data.get("current_round", -1))
 		if not raw_teams is Array or raw_teams.size() != BRACKET_TEAMS or not raw_results is Array \
-			or loaded_round < 0 or loaded_round > ROUND_COUNT or raw_results.size() > ROUND_COUNT:
+			or loaded_round < 0 or loaded_round > ROUND_COUNT \
+			or raw_results.size() > (ACT_COUNT * (LEAD_IN_MATCHES + ROUND_COUNT) if version >= 7 else ROUND_COUNT):
 			return ERR_PARSE_ERROR
 		bracket_teams.clear()
 		for team: Variant in raw_teams:
@@ -347,6 +367,11 @@ func from_dictionary(data: Dictionary) -> Error:
 				return ERR_PARSE_ERROR
 			results.append(item.duplicate(true))
 		current_round = loaded_round
+		act_index = int(data.get("act_index", 0)) if version >= 7 else 0
+		match_phase = str(data.get("match_phase", "bracket")) if version >= 7 else "bracket"
+		if act_index < 0 or act_index >= ACT_COUNT or match_phase not in ["easy", "hard", "bracket"]:
+			return ERR_PARSE_ERROR
+		orchestrated_campaign = bool(data.get("orchestrated_campaign", false)) if version >= 7 else false
 		eliminated = bool(data.get("eliminated", false))
 		champion = bool(data.get("champion", false))
 		var raw_off_path: Variant = data.get("off_path_results", {})
@@ -431,6 +456,8 @@ func from_dictionary(data: Dictionary) -> Error:
 
 
 func encounter_opponent_name(round_index: int = current_round) -> String:
+	if match_phase != "bracket":
+		return _lead_in_opponent(match_phase)
 	if round_index < 0 or round_index >= ROUND_COUNT or bracket_teams.size() != BRACKET_TEAMS:
 		return ""
 	if round_index == 0:
@@ -442,7 +469,8 @@ func encounter_opponent_name(round_index: int = current_round) -> String:
 
 
 func encounter_seed(round_index: int = current_round) -> int:
-	return int(abs(seed * 7919 + (round_index + 1) * 104729) % 2147483646) + 1
+	var phase_id := 0 if match_phase == "easy" else (1 if match_phase == "hard" else 2)
+	return int(abs(seed * 7919 + (round_index + 1) * 104729 + act_index * 15485863 + phase_id * 32452843) % 2147483646) + 1
 
 
 ## Bracket identity for one opponent (issue #164): season record, style in
@@ -468,7 +496,29 @@ func _opponent_identity_seed(team_name: String) -> int:
 
 func can_launch(round_index: int) -> bool:
 	return not eliminated and not champion and not has_between_match_event() \
-		and round_index == current_round and round_index < ROUND_COUNT
+		and round_index == current_round and round_index < ROUND_COUNT \
+		and (match_phase != "bracket" or act_index < ACT_COUNT)
+
+
+func current_match_kind() -> String:
+	return match_phase if orchestrated_campaign else "bracket"
+
+
+func current_act() -> int:
+	return act_index if orchestrated_campaign else 0
+
+
+## Target opponent roster overall rises with each act and bracket round.
+func encounter_strength(round_index: int = current_round) -> int:
+	if not orchestrated_campaign:
+		return 65
+	var act_floors: Array[int] = [60, 70, 80]
+	var act_ceilings: Array[int] = [78, 85, 90]
+	var act_floor: int = act_floors[clampi(act_index, 0, ACT_COUNT - 1)]
+	var act_ceiling: int = act_ceilings[clampi(act_index, 0, ACT_COUNT - 1)]
+	var phase_offset := 0 if match_phase == "easy" else (1 if match_phase == "hard" else 2)
+	var progress := float(clampi(round_index + phase_offset, 0, 5)) / 5.0
+	return roundi(lerpf(float(act_floor), float(act_ceiling), progress))
 
 
 ## ESPN-style run record from the recorded results ("2-1"). Ties cannot be
@@ -504,22 +554,38 @@ static func first_saved_slot(save_directory: String) -> int:
 func record_result(round_index: int, player_score: int, opponent_score: int) -> Error:
 	if not can_launch(round_index) or player_score == opponent_score:
 		return ERR_INVALID_PARAMETER
-	for recorded: Dictionary in results:
-		if int(recorded.get("round", -1)) == round_index:
+	var match_number := results.size()
+	if not results.is_empty():
+		var last_result: Dictionary = results.back()
+		if int(last_result.get("act", 0)) == act_index \
+				and str(last_result.get("match_kind", "bracket")) == match_phase \
+				and int(last_result.get("round", -1)) == round_index:
 			return ERR_ALREADY_EXISTS
-	var opponent := encounter_opponent_name(round_index)
-	results.append({"round": round_index, "opponent": opponent,
+	var recorded_phase := current_match_kind()
+	var opponent := encounter_opponent_name(round_index) if recorded_phase == "bracket" else _lead_in_opponent(recorded_phase)
+	results.append({"round": round_index, "match_number": match_number, "act": act_index,
+		"match_kind": recorded_phase, "opponent": opponent,
 		"player_score": player_score, "opponent_score": opponent_score,
 		"seed": encounter_seed(round_index)})
+	if recorded_phase != "bracket":
+		match_phase = "hard" if recorded_phase == "easy" else "bracket"
+		return OK
 	if player_score < opponent_score:
 		eliminated = true
 	else:
 		_resolve_off_path(round_index)
 		current_round += 1
 		if current_round == ROUND_COUNT:
-			champion = true
+			if not orchestrated_campaign or act_index + 1 == ACT_COUNT:
+				champion = true
+			else:
+				act_index += 1
+				current_round = 0
+				match_phase = "easy"
+				off_path_results.clear()
 		else:
-			_between_match_event = _make_between_match_event(round_index)
+			if not orchestrated_campaign:
+				_between_match_event = _make_between_match_event(round_index)
 	return OK
 
 
@@ -837,6 +903,13 @@ func _initialize_bracket() -> void:
 	results.clear()
 	eliminated = false
 	champion = false
+	act_index = 0
+	match_phase = "bracket"
+	orchestrated_campaign = false
+
+
+func _lead_in_opponent(kind: String) -> String:
+	return "%s Act %d" % ["Easy Tune-up" if kind == "easy" else "Hard Tune-up", act_index + 1]
 
 
 func _resolve_off_path(round_index: int) -> void:

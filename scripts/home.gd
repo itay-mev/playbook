@@ -255,9 +255,13 @@ func _launch_campaign_match(round_index: int) -> void:
 	match_view.run_deck = campaign.run_deck()
 	match_view.campaign_coach_id = StringName(campaign.coach_id)
 	match_view.campaign_match_seed = campaign.encounter_seed(round_index)
+	match_view.campaign_match_kind = campaign.current_match_kind()
+	match_view.campaign_act_index = campaign.current_act()
+	match_view.campaign_opponent_strength = campaign.encounter_strength(round_index)
 	match_view.campaign_opponent_name = campaign.encounter_opponent_name(round_index)
 	match_view.preferences = preferences
-	match_view.campaign_result.connect(_on_campaign_result.bind(round_index))
+	match_view.campaign_result.connect(_on_campaign_result.bind(round_index,
+		campaign.current_match_kind(), campaign.current_act()))
 	match_view.return_to_bracket.connect(_return_to_bracket)
 	match_view.run_it_back.connect(_show_campaign)
 	match_view.exit_to_lobby.connect(_on_match_exit.bind(round_index))
@@ -266,8 +270,10 @@ func _launch_campaign_match(round_index: int) -> void:
 	queue_redraw()
 
 
-func _on_campaign_result(player_score: int, opponent_score: int, round_index: int) -> void:
-	if campaign == null or round_index != campaign.current_round:
+func _on_campaign_result(player_score: int, opponent_score: int, round_index: int,
+		match_kind: String, act_index: int) -> void:
+	if campaign == null or round_index != campaign.current_round \
+			or match_kind != campaign.current_match_kind() or act_index != campaign.current_act():
 		return
 	if player_score != opponent_score:
 		var result := campaign.record_result(round_index, player_score, opponent_score)
@@ -293,11 +299,8 @@ func _return_to_bracket() -> void:
 
 
 func _on_match_exit(round_index: int) -> void:
-	var active_match := _active_content as Node
-	var active_game := active_match.get("game") as GameState if active_match != null else null
-	var result_drained := bool(active_match.get("_campaign_result_reported")) if active_match != null else false
-	if active_game != null and active_game.is_final and result_drained:
-		_on_campaign_result(active_game.player_score, active_game.opponent_score, round_index)
+	# The results signal records the final score before the exit signal. Replaying it
+	# here is unsafe for easy/hard matches because those phases share round zero.
 	_return_to_bracket()
 
 
