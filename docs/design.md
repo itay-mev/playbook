@@ -64,7 +64,7 @@ Theme decision: Itay rejected both the salmon (`#ef987d`, menu) and gold (`#c08a
 #### Theme
 - "Arena at night": a dark arena with crowd silhouettes and court glow behind every screen. A scene, never a void. Menus, bracket, and results all sit in the arena; the court is the third surface (warm wood + maroon).
 - The clipboard, draft, bracket, and existing paper screens use cream cards with ink outlines. Use Team Roster as the visual reference for new menus and roster flows.
-- **Decision Dec 3 (Itay): A — cream everything, confirmed.** The cream-vs-night question was assessed with three mocks (cream everything / dark panels / hybrid); A won.
+- **Modal direction confirmed Dec 13 (Itay).** Use the in-match Team Roster and Timeout/Substitution as the dark modal reference.
 
 #### Construction (the rules, not the look)
 - Thick ink outlines on every panel, card, and button. Flat fills, no gradients, no thin 1px borders on a void.
@@ -97,7 +97,7 @@ Theme decision: Itay rejected both the salmon (`#ef987d`, menu) and gold (`#c08a
 
 #### Interaction rules
 - Match new menus to Team Roster. Reuse its dark panels, cream lettering, player portraits, and control styles where applicable.
-- Every overlay is opaque — no court bleeding through (the #133/#109 lesson).
+- Every modal panel is opaque. Dim the visible arena around its edges. Follow the [modal and player card rules](art-style.md#modals-and-player-cards).
 - Dismiss by clicking off or Esc. Nothing overlaps anything (the commentary line gets its own ticker home under the scoreboard).
 - Every screen usable at 1152x648, the default window size.
 
@@ -108,7 +108,7 @@ Theme decision: Itay rejected both the salmon (`#ef987d`, menu) and gold (`#c08a
 - Timeouts: animate both teams into their huddles before opening the Timeout · Roster panel, and back to play after Continue. Show the Team Roster portraits and recovery indicators in the panel.
 - Bracket: highlight your path; final scores on completed games; opponent identity on matchup cards (record, style, gimmick); roster accessible from the bracket.
 - End of match: win → draft-a-play reward that feels like opening a pack (three cards, pick one, it flies into the deck) → bracket. Lose → run summary (how far, what to try next) + "Run it back".
-- Draft: headshots on top, less wordy (#116) — cards follow the one card language.
+- Draft and Tryouts use the shared player profile portraits. Every card representing a player includes that portrait, including roster cards, free agents and trade prospects.
 
 #### What this replaces
 - The salmon-vs-gold question is closed by construction: accents are chosen by job, and the two old accents are retired as UI chrome. The clipboard fixes (11 fixes, Dec 2) were the first pass; this guide stops the next clipboard situation.

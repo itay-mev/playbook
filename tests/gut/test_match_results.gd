@@ -498,10 +498,13 @@ func test_home_round_trip_win_reward_persists_into_next_match() -> void:
 	view._continue_button.pressed.emit()
 	# Resolve any lead-in event, then continue to the bracket.
 	if run.has_between_match_event():
-		var event_view: Node = app.get("_active_content")
+		var event_view: EventPopupShell = app.get("_active_content")
 		var skip_button := event_view.find_child("Skip", true, false) as Button
 		assert_not_null(skip_button)
 		skip_button.pressed.emit()
+		assert_true(event_view.is_closing())
+		await event_view.closed
+		await get_tree().process_frame
 	var bracket = app.get("_active_content")
 	assert_eq(bracket.scene_file_path, "res://scenes/campaign_bracket.tscn")
 	# The reward survives into the next match's deck.
@@ -563,3 +566,32 @@ func test_home_round_trip_loss_run_it_back_returns_to_draft() -> void:
 	view._run_it_back_button.pressed.emit()
 	var draft = app.get("_active_content")
 	assert_eq(draft.scene_file_path, "res://scenes/campaign_draft.tscn")
+
+func test_free_agent_offer_uses_the_shared_dark_event_shell_and_profile_portrait() -> void:
+	var view := FreeAgentOfferView.new()
+	add_child_autofree(view)
+	var player := Player.new()
+	player.id = &"event_portrait_test"
+	player.display_name = "Casey Reed"
+	player.position = Player.Position.PG
+	view.show_offer(player, true, StarterAppearances.new(), {})
+	assert_true(view is EventPopupShell)
+	assert_not_null(view.find_child("EventModal", true, false))
+	assert_not_null(view.find_child("EventBackdropDim", true, false))
+	assert_not_null(view.find_child("PlayerPortrait", true, false))
+	assert_not_null(view.find_child("Sign", true, false))
+	assert_not_null(view.find_child("Skip", true, false))
+
+func test_free_agent_backdrop_click_requests_skip() -> void:
+	var view := FreeAgentOfferView.new()
+	add_child_autofree(view)
+	var player := Player.new()
+	var click := InputEventMouseButton.new()
+	player.id = &"event_backdrop_test"
+	player.display_name = "Jordan Vale"
+	view.show_offer(player, true, StarterAppearances.new(), {})
+	watch_signals(view)
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	view._on_backdrop_gui_input(click)
+	assert_signal_emitted_with_parameters(view, "decided", [false])

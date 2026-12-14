@@ -882,6 +882,21 @@ func _make_between_match_event(round_index: int) -> Dictionary:
 	return {"type": "trade", "players": candidates, "teams": source_teams}
 
 
+func free_agent_appearance() -> Dictionary:
+	if not has_free_agent_offer():
+		return {}
+	var player_data: Dictionary = _between_match_event.get("player", {})
+	return player_data.get("appearance", {}).duplicate(true)
+
+
+func trade_player_appearance(index: int) -> Dictionary:
+	var offers: Array = _between_match_event.get("players", [])
+	if between_match_event_type() != "trade" or index < 0 or index >= offers.size():
+		return {}
+	var offer: Dictionary = offers[index]
+	return offer.get("appearance", {}).duplicate(true)
+
+
 func trade_players() -> Array[Player]:
 	var result: Array[Player] = []
 	if between_match_event_type() != "trade":

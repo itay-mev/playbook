@@ -544,6 +544,9 @@ func test_free_agent_offer_resumes_and_signs_to_the_next_match_bench() -> void:
 	assert_eq(resumed.free_agent_player().display_name, expected.display_name)
 	offer = app.get("_active_content")
 	(offer.find_child("Sign", true, false) as Button).pressed.emit()
+	assert_true(offer.is_closing())
+	await offer.closed
+	await get_tree().process_frame
 	assert_eq(resumed.bench.size(), 3)
 	assert_eq(resumed.bench.back().id, expected.id)
 	assert_true(resumed.can_launch(1))
@@ -725,9 +728,11 @@ func test_trade_offer_presents_two_opposing_players_and_requires_outgoing_choice
 	picker.item_selected.emit(0)
 	assert_false((offer.find_child("Trade0", true, false) as Button).disabled)
 	(offer.find_child("Trade0", true, false) as Button).pressed.emit()
+	assert_true(offer.is_closing())
 	assert_true(run.can_launch(2), "Completing the trade returns to the next match.")
+	await offer.closed
+	await get_tree().process_frame
 	assert_eq(app._screen, HomeScript.Screen.CAMPAIGN_BRACKET)
-
 
 func _saved_drafted_campaign(slot: int = 0) -> CampaignRun:
 	var run := Run.new(null, 6031)

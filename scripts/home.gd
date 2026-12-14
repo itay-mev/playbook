@@ -71,7 +71,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if _screen == Screen.HOME:
 		return
-	if _screen == Screen.MATCH:
+	if _screen in [Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE]:
 		# The live match owns Esc so it can pause instead of dropping the possession.
 		return
 	get_viewport().set_input_as_handled()
@@ -191,7 +191,7 @@ func _show_campaign_progress() -> void:
 	offer.decided.connect(_on_free_agent_decided.bind(offer))
 	_screen = Screen.FREE_AGENT
 	_replace_content(offer)
-	offer.show_offer(campaign.free_agent_player(), campaign.can_sign_free_agent())
+	offer.show_offer(campaign.free_agent_player(), campaign.can_sign_free_agent(), campaign.starter_appearances, campaign.free_agent_appearance())
 	queue_redraw()
 
 
@@ -202,27 +202,30 @@ func _on_free_agent_decided(sign_player: bool, offer: FreeAgentOfferView) -> voi
 	if result != OK:
 		offer.show_save_error(result)
 		return
-	_show_bracket()
+	offer.closed.connect(_show_bracket, CONNECT_ONE_SHOT)
+	offer.close()
 
 
-func _on_trade_decided(outgoing_id: String, incoming_index: int, offer: Node) -> void:
+func _on_trade_decided(outgoing_id: String, incoming_index: int, offer: TradeOfferView) -> void:
 	if campaign == null or offer != _active_content:
 		return
 	var result := campaign.resolve_trade_offer(outgoing_id, incoming_index)
 	if result != OK:
 		offer.call("show_error", result)
 		return
-	_show_bracket()
+	offer.closed.connect(_show_bracket, CONNECT_ONE_SHOT)
+	offer.close()
 
 
-func _on_trade_skipped(offer: Node) -> void:
+func _on_trade_skipped(offer: TradeOfferView) -> void:
 	if campaign == null or offer != _active_content:
 		return
 	var result := campaign.skip_between_match_event()
 	if result != OK:
 		offer.call("show_error", result)
 		return
-	_show_bracket()
+	offer.closed.connect(_show_bracket, CONNECT_ONE_SHOT)
+	offer.close()
 
 
 func _show_bracket() -> void:
