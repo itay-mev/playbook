@@ -121,6 +121,15 @@ func _make_modal() -> void:
 	rows_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rows_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	frame.add_child(rows_scroll)
+	var scrollbar := rows_scroll.get_v_scroll_bar()
+	var track := StyleBoxFlat.new()
+	track.bg_color = PlaybookTheme.ARENA_LINE
+	track.content_margin_left = 5.0
+	var thumb := track.duplicate() as StyleBoxFlat
+	thumb.bg_color = PlaybookTheme.PANEL_EDGE
+	scrollbar.add_theme_stylebox_override("scroll", track)
+	for style: String in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		scrollbar.add_theme_stylebox_override(style, thumb)
 	_rows = VBoxContainer.new()
 	_rows.name = "DeckRows"
 	_rows.add_theme_constant_override("separation", 6)
