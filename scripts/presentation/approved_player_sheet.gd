@@ -105,6 +105,9 @@ static func _outer_color(
 
 
 static func _tint(color: Color, layer: int, inks: Dictionary[String, Color]) -> Color:
+	# Alpha-border padding inherits nearby RGB, including skin palette colors.
+	if color.a == 0.0:
+		return color
 	var ink: String = MATERIALS[layer].get(color.to_rgba32() >> 8, "")
 	return color if ink.is_empty() else inks[ink]
 
