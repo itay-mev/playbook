@@ -32,6 +32,21 @@ var exit_caption := "Exit to Lobby":
 
 func _ready() -> void:
 	theme = _make_theme()
+	$Tint.color = PlaybookTheme.BACKDROP
+	for page: CenterContainer in [_menu, _settings_page]:
+		var panel := page.get_node("Panel") as PanelContainer
+		panel.add_theme_stylebox_override("panel", PlaybookTheme.dark_modal_box(24.0, 18.0))
+		var column := panel.get_node("Column") as VBoxContainer
+		var rule := ColorRect.new()
+		rule.color = PlaybookTheme.PANEL_EDGE
+		rule.custom_minimum_size.y = 1.0
+		rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(rule)
+		column.move_child(rule, 1)
+	PlaybookTheme.style_dark_modal_button(_unpause, true)
+	for button: BaseButton in [_settings_button, _exit, _back, _fullscreen, _window_size, _starting_five]:
+		PlaybookTheme.style_dark_modal_button(button)
+	_status.add_theme_color_override("font_color", PlaybookTheme.WARNING)
 	_exit.text = exit_caption
 	_unpause.pressed.connect(close_pause)
 	_settings_button.pressed.connect(_show_settings)
@@ -159,39 +174,12 @@ func _ensure_preferences() -> CoachPreferences:
 
 func _make_theme() -> Theme:
 	var overlay_theme := Theme.new()
-	overlay_theme.default_font_size = PlaybookTheme.FONT_HEADING
+	overlay_theme.default_font = PlaybookTheme.DISPLAY_FONT
+	overlay_theme.default_font_size = PlaybookTheme.FONT_PRIMARY_BUTTON
 	overlay_theme.set_color("font_color", "Label", PlaybookTheme.TEXT_ON_DARK)
-	_add_button_theme(overlay_theme, "Button")
-	_add_button_theme(overlay_theme, "OptionButton")
-	_add_button_theme(overlay_theme, "CheckButton")
-	overlay_theme.set_type_variation("PrimaryButton", "Button")
-	_add_button_theme(overlay_theme, "PrimaryButton", PlaybookTheme.ACCENT, PlaybookTheme.ARENA, PlaybookTheme.ACCENT, PlaybookTheme.ACCENT_HOVER)
-	overlay_theme.set_stylebox("panel", "PopupMenu", _box(PlaybookTheme.ARENA_PANEL, PlaybookTheme.ARENA_LINE))
-	overlay_theme.set_stylebox("hover", "PopupMenu", _box(PlaybookTheme.ARENA_HOVER, PlaybookTheme.ACCENT))
+	overlay_theme.set_stylebox("panel", "PopupMenu", PlaybookTheme.dark_modal_box(10.0, 7.0))
+	overlay_theme.set_stylebox("hover", "PopupMenu",
+		PlaybookTheme.dark_modal_button_box(PlaybookTheme.ARENA_HOVER))
 	overlay_theme.set_color("font_color", "PopupMenu", PlaybookTheme.TEXT_ON_DARK)
-	overlay_theme.set_constant("v_separation", "PopupMenu", 15)
+	overlay_theme.set_constant("v_separation", "PopupMenu", 12)
 	return overlay_theme
-
-
-func _add_button_theme(
-	output: Theme, type: String, fill := PlaybookTheme.ARENA_PANEL, text := PlaybookTheme.TEXT_ON_DARK,
-	border := PlaybookTheme.ARENA_LINE, hover := PlaybookTheme.ARENA_HOVER,
-) -> void:
-	for key: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
-		output.set_color(key, type, text)
-	output.set_color("font_disabled_color", type, PlaybookTheme.ARENA_MUTED)
-	output.set_stylebox("normal", type, _box(fill, border))
-	output.set_stylebox("hover", type, _box(hover, PlaybookTheme.ACCENT))
-	output.set_stylebox("pressed", type, _box(fill.darkened(0.11), border))
-	output.set_stylebox("disabled", type, _box(PlaybookTheme.ARENA_PANEL, PlaybookTheme.ARENA_LINE))
-	output.set_stylebox("focus", type, _box(Color.TRANSPARENT, PlaybookTheme.TEXT_ON_DARK, PlaybookTheme.OUTLINE_MEDIUM))
-
-
-func _box(fill: Color, border: Color, stroke := PlaybookTheme.OUTLINE_FINE) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = border
-	style.set_border_width_all(stroke)
-	style.content_margin_left = 16
-	style.content_margin_right = 16
-	return style
