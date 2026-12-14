@@ -11,10 +11,11 @@ const TrainingCampView := preload("res://scripts/presentation/campaign_training_
 const TryoutsView := preload("res://scripts/presentation/campaign_tryouts.gd")
 const ButtonStateFeedbackScript := preload("res://scripts/presentation/button_state_feedback.gd")
 const FullCourtMatchScene := preload("res://scenes/full_court_match.tscn")
+const MatchResults := preload("res://scripts/presentation/match_results.gd")
 
 # Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
 
-enum Screen { HOME, SETTINGS, SETTINGS_LINEUP, CAMPAIGN_DRAFT, CAMPAIGN_BRACKET, MATCH, FREE_AGENT, TRADE, TRAINING_CAMP, TRYOUTS }
+enum Screen { HOME, SETTINGS, SETTINGS_LINEUP, CAMPAIGN_DRAFT, CAMPAIGN_BRACKET, MATCH, FREE_AGENT, TRADE, TRAINING_CAMP, TRYOUTS, DECK_REWARD }
 
 var preferences := Preferences.new()
 var campaign: CampaignRun
@@ -73,7 +74,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if _screen == Screen.HOME:
 		return
-	if _screen in [Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE, Screen.TRAINING_CAMP]:
+	if _screen in [Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE, Screen.TRAINING_CAMP, Screen.DECK_REWARD]:
 		# The live match owns Esc so it can pause instead of dropping the possession.
 		return
 	get_viewport().set_input_as_handled()
@@ -177,6 +178,15 @@ func _on_campaign_ready(run: CampaignRun) -> void:
 
 
 func _show_campaign_progress() -> void:
+	if campaign != null and campaign.has_pending_lead_in_reward():
+		var reward := MatchResults.new()
+		reward.continue_to_bracket.connect(_show_campaign_progress)
+		_screen = Screen.DECK_REWARD
+		_home.hide()
+		_replace_content(reward)
+		reward.show_saved_win(campaign)
+		queue_redraw()
+		return
 	if campaign != null and campaign.has_training_camp():
 		var camp := TrainingCampView.new()
 		camp.decided.connect(_on_training_camp_decided.bind(camp))
@@ -337,6 +347,8 @@ func _on_campaign_result(player_score: int, opponent_score: int, round_index: in
 			match_exhaustion)
 		if result != OK and result != ERR_ALREADY_EXISTS:
 			return
+		if result == OK and player_score > opponent_score and match_kind in ["easy", "hard"]:
+			campaign.queue_lead_in_reward(match_game.overtime_number if match_game != null else 0)
 	if _campaign_slot >= 0:
 		var saved := campaign.save_to_slot(_campaign_slot, true)
 		if saved != OK:
@@ -419,6 +431,8 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), PlaybookTheme.ARENA)
 	_draw_crowd()
 	_draw_court_glow()
+	if _screen == Screen.DECK_REWARD:
+		return
 	if _screen == Screen.HOME:
 		draw_rect(Rect2(74, 166, 46, 5), PlaybookTheme.ACCENT)
 	else:
