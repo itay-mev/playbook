@@ -7,12 +7,13 @@ const CampaignDraftScene := preload("res://scenes/campaign_draft.tscn")
 const CampaignBracketScene := preload("res://scenes/campaign_bracket.tscn")
 const FreeAgentOfferView := preload("res://scripts/presentation/campaign_free_agent_offer.gd")
 const TradeOfferView := preload("res://scripts/presentation/campaign_trade_offer.gd")
+const TrainingCampView := preload("res://scripts/presentation/campaign_training_camp.gd")
 const ButtonStateFeedbackScript := preload("res://scripts/presentation/button_state_feedback.gd")
 const FullCourtMatchScene := preload("res://scenes/full_court_match.tscn")
 
 # Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
 
-enum Screen { HOME, SETTINGS, SETTINGS_LINEUP, CAMPAIGN_DRAFT, CAMPAIGN_BRACKET, MATCH, FREE_AGENT, TRADE }
+enum Screen { HOME, SETTINGS, SETTINGS_LINEUP, CAMPAIGN_DRAFT, CAMPAIGN_BRACKET, MATCH, FREE_AGENT, TRADE, TRAINING_CAMP }
 
 var preferences := Preferences.new()
 var campaign: CampaignRun
@@ -71,7 +72,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if _screen == Screen.HOME:
 		return
-	if _screen in [Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE]:
+	if _screen in [Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE, Screen.TRAINING_CAMP]:
 		# The live match owns Esc so it can pause instead of dropping the possession.
 		return
 	get_viewport().set_input_as_handled()
@@ -175,6 +176,14 @@ func _on_campaign_ready(run: CampaignRun) -> void:
 
 
 func _show_campaign_progress() -> void:
+	if campaign != null and campaign.has_training_camp():
+		var camp := TrainingCampView.new()
+		camp.decided.connect(_on_training_camp_decided.bind(camp))
+		_screen = Screen.TRAINING_CAMP
+		_replace_content(camp)
+		camp.show_camp(campaign)
+		queue_redraw()
+		return
 	if campaign == null or not campaign.has_between_match_event():
 		_show_bracket()
 		return
@@ -202,8 +211,20 @@ func _on_free_agent_decided(sign_player: bool, offer: FreeAgentOfferView) -> voi
 	if result != OK:
 		offer.show_save_error(result)
 		return
-	offer.closed.connect(_show_bracket, CONNECT_ONE_SHOT)
+	offer.closed.connect(_show_campaign_progress, CONNECT_ONE_SHOT)
 	offer.close()
+
+
+func _on_training_camp_decided(choice: CampaignRun.CampChoice, player_id: String,
+		option_index: int, camp: TrainingCampView) -> void:
+	if campaign == null or camp != _active_content:
+		return
+	var result := campaign.resolve_training_camp(choice, player_id, option_index)
+	if result != OK:
+		camp.show_save_error(result)
+		return
+	camp.closed.connect(_show_campaign_progress, CONNECT_ONE_SHOT)
+	camp.close()
 
 
 func _on_trade_decided(outgoing_id: String, incoming_index: int, offer: TradeOfferView) -> void:
@@ -242,7 +263,7 @@ func _show_bracket() -> void:
 
 
 func _launch_campaign_match(round_index: int) -> void:
-	if campaign == null or not campaign.can_launch(round_index):
+	if campaign == null or campaign.has_training_camp() or not campaign.can_launch(round_index):
 		return
 	var match_view := FullCourtMatchScene.instantiate()
 	match_view.starting_roster = campaign.roster.duplicate()
@@ -368,7 +389,7 @@ func _save_preferences() -> void:
 
 func _draw() -> void:
 	if _screen in [Screen.SETTINGS_LINEUP, Screen.CAMPAIGN_DRAFT, Screen.CAMPAIGN_BRACKET,
-			Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE]:
+			Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE, Screen.TRAINING_CAMP]:
 		return
 	draw_rect(Rect2(Vector2.ZERO, size), PlaybookTheme.ARENA)
 	_draw_crowd()

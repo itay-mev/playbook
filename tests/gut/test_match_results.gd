@@ -496,7 +496,7 @@ func test_home_round_trip_win_reward_persists_into_next_match() -> void:
 	assert_true(run.deck_play_paths().has(first_play.resource_path))
 	assert_eq(run.deck_size(), 18)
 	view._continue_button.pressed.emit()
-	# Resolve any lead-in event, then continue to the bracket.
+	# Resolve the lead-in offer before the camp opens.
 	if run.has_between_match_event():
 		var event_view: EventPopupShell = app.get("_active_content")
 		var skip_button := event_view.find_child("Skip", true, false) as Button
@@ -505,6 +505,16 @@ func test_home_round_trip_win_reward_persists_into_next_match() -> void:
 		assert_true(event_view.is_closing())
 		await event_view.closed
 		await get_tree().process_frame
+	assert_true(run.has_training_camp())
+	var camp: EventPopupShell = app.get("_active_content")
+	assert_eq(camp.get_script().resource_path, "res://scripts/presentation/campaign_training_camp.gd")
+	var skip_camp := camp.find_child("Skip", true, false) as Button
+	assert_not_null(skip_camp)
+	skip_camp.pressed.emit()
+	assert_true(camp.is_closing())
+	await camp.closed
+	await get_tree().process_frame
+	assert_false(run.has_training_camp())
 	var bracket = app.get("_active_content")
 	assert_eq(bracket.scene_file_path, "res://scenes/campaign_bracket.tscn")
 	# The reward survives into the next match's deck.
