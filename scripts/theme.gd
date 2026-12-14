@@ -232,3 +232,58 @@ static func secondary_button_box() -> StyleBoxFlat:
 	box.content_margin_top = 6
 	box.content_margin_bottom = 6
 	return box
+
+
+## Shared charcoal surfaces used by the roster and campaign overlays.
+static func dark_modal_box(horizontal_margin: float = 14.0, vertical_margin: float = 12.0) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = ARENA_PANEL
+	style.border_color = PANEL_EDGE
+	style.set_border_width_all(OUTLINE_MEDIUM)
+	style.set_corner_radius_all(CORNER_MODAL)
+	style.content_margin_left = horizontal_margin
+	style.content_margin_right = horizontal_margin
+	style.content_margin_top = vertical_margin
+	style.content_margin_bottom = vertical_margin
+	return style
+
+
+static func dark_modal_tile_box(horizontal_margin: float = 12.0, vertical_margin: float = 8.0) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = CARD_DARK
+	style.border_color = ARENA_LINE
+	style.set_border_width_all(OUTLINE_FINE)
+	style.set_corner_radius_all(CORNER_CARD)
+	style.content_margin_left = horizontal_margin
+	style.content_margin_right = horizontal_margin
+	style.content_margin_top = vertical_margin
+	style.content_margin_bottom = vertical_margin
+	return style
+
+
+static func dark_modal_button_box(fill: Color, border: Color = PANEL_EDGE) -> StyleBoxFlat:
+	var box := primary_button_box()
+	box.bg_color = fill
+	box.border_color = border
+	return box
+
+
+static func dark_modal_focus_box() -> StyleBoxFlat:
+	var box := dark_modal_button_box(Color.TRANSPARENT, TEXT_ON_DARK)
+	box.draw_center = false
+	return box
+
+
+static func style_dark_modal_button(button: BaseButton, primary: bool = false) -> void:
+	var fill := ACCENT if primary else ARENA
+	var border := INK if primary else PANEL_EDGE
+	var hover := ACCENT_HOVER if primary else ARENA_HOVER
+	button.add_theme_font_override("font", DISPLAY_FONT)
+	for color_name: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
+		button.add_theme_color_override(color_name, TEXT_ON_DARK)
+	button.add_theme_color_override("font_disabled_color", ARENA_MUTED)
+	button.add_theme_stylebox_override("normal", dark_modal_button_box(fill, border))
+	button.add_theme_stylebox_override("hover", dark_modal_button_box(hover, border))
+	button.add_theme_stylebox_override("pressed", dark_modal_button_box(fill.darkened(0.13), border))
+	button.add_theme_stylebox_override("disabled", dark_modal_button_box(CARD_DARK, ARENA_LINE))
+	button.add_theme_stylebox_override("focus", dark_modal_focus_box())
