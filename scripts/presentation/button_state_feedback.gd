@@ -58,6 +58,8 @@ func _on_button_gui_input(event: InputEvent, button: Button) -> void:
 
 
 func _restore_keyboard_focus_style() -> void:
+	if not is_inside_tree():
+		return
 	var focused := get_viewport().gui_get_focus_owner()
 	if focused is Button and _focus_styles.has(focused.get_instance_id()):
 		(focused as Button).add_theme_stylebox_override("focus",
