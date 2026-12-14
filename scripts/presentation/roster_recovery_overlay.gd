@@ -275,7 +275,7 @@ func _input(event: InputEvent) -> void:
 	if key_event.is_action_pressed("ui_accept") or key_event.is_action_pressed("ui_focus_next") \
 		or key_event.is_action_pressed("ui_focus_prev"):
 		var focused := get_viewport().gui_get_focus_owner()
-		if focused not in [_bench_button, _close_button]:
+		if focused not in [_bench_button, _close_button, _playbook_button]:
 			_close_button.grab_focus()
 			get_viewport().set_input_as_handled()
 
