@@ -134,7 +134,7 @@ func _build_board() -> void:
 	_skip.name = "Skip"
 	_skip.text = "SKIP TRYOUTS"
 	_skip.custom_minimum_size = Vector2(170, 54)
-	_skip.pressed.connect(func() -> void: decided.emit([], []))
+	_skip.pressed.connect(_skip_tryouts)
 	footer.add_child(_skip)
 	var feedback := ButtonStateFeedbackScript.new()
 	feedback.name = "ButtonStateFeedback"
@@ -307,6 +307,12 @@ func _replacements_valid() -> bool:
 			return false
 		selected_ids[player_id] = true
 	return true
+
+
+func _skip_tryouts() -> void:
+	var selected: Array[int] = []
+	var replacements: Array[String] = []
+	decided.emit(selected, replacements)
 
 
 func _submit() -> void:

@@ -882,6 +882,10 @@ func test_between_match_event_precedes_tryouts_and_tryouts_screen_shows_five_car
 	if gut_layer != null:
 		gut_layer.visible = gut_layer_was_visible
 	await wait_process_frames(2)
+	view._skip.pressed.emit()
+	assert_false(run.has_pending_tryouts(), "Skip resolves Tryouts without signing either selected player.")
+	assert_eq(run.roster.size() + run.bench.size(), 10)
+	assert_eq(app._screen, HomeScript.Screen.CAMPAIGN_BRACKET)
 
 
 func _push_click_at(viewport: Viewport, point: Vector2) -> void:
