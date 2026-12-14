@@ -119,11 +119,11 @@ func test_menu_continue_resumes_the_saved_campaign() -> void:
 	app.campaign_save_directory = _campaign_path
 	add_child_autofree(app)
 	var saved := _draft_campaign(app, 0).to_dictionary()
-	var bracket: Node = app.get("_active_content")
-	assert_eq(bracket.scene_file_path, "res://scenes/campaign_bracket.tscn")
-	var bracket_return: Node = app.get("_active_content")
-	bracket_return.open_pause()
-	bracket_return.get_node("Pause").get_node("%PauseExit").pressed.emit()
+	var itinerary := app.get("_active_content") as ActItineraryView
+	assert_not_null(itinerary)
+	assert_eq(itinerary._advance_button.text, "Play Easy Lead-In")
+	itinerary.open_pause()
+	itinerary.get_node("Pause").get_node("%PauseExit").pressed.emit()
 	assert_true(app.get_node("%Continue").visible)
 	assert_null(app.get_node_or_null("%TeamRecord"))
 	assert_eq(app.get_node("%Continue").theme_type_variation, &"PrimaryButton")
@@ -131,7 +131,9 @@ func test_menu_continue_resumes_the_saved_campaign() -> void:
 	assert_true(app.get_node("%Play").has_focus())
 	app.get_node("%Continue").pressed.emit()
 	assert_eq(app.campaign.to_dictionary(), saved)
-	assert_eq(app.get("_active_content").scene_file_path, "res://scenes/campaign_bracket.tscn")
+	var resumed := app.get("_active_content") as ActItineraryView
+	assert_not_null(resumed)
+	assert_eq(resumed._advance_button.text, "Play Easy Lead-In")
 
 
 func test_menu_hides_continue_for_a_finished_run_without_home_record() -> void:
