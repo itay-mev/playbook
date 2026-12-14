@@ -2,9 +2,9 @@ class_name MatchResultsView
 extends Control
 ## End-of-match results screen (#165).
 ##
-## Win: draft-a-play reward — three cards, pick one, it flies into the deck
+## Win: Add Cards to Deck — three cards, pick one, it flies into the deck
 ## (pack opening itself is DEFERRED per Q15: face-up pick, no sealed-pack
-## animation), then Continue to Bracket. Deck full: replace a card or skip
+## animation), then Continue. Deck full: replace a card or skip
 ## the reward (Q17); every reward is always skippable.
 ## Lose: run summary — record, top scorer, best play, numbers only (Q16) —
 ## plus "Run it back". Champion: the same summary, no reward (there is no
@@ -21,7 +21,11 @@ signal run_it_back
 
 const FLY_DURATION := 0.2
 const FADE_DURATION := 0.2
-const CARD_SIZE := Vector2(228, 196)
+enum RewardLayout { NONE, OFFER, REPLACE, RESOLVED }
+
+const REWARD_SIZE := Vector2(888, 412)
+const REPLACE_SIZE := Vector2(888, 498)
+const RESOLVED_SIZE := Vector2(694, 290)
 
 var _campaign: CampaignRun
 var _candidates: Array[Play] = []
@@ -30,12 +34,18 @@ var _picked_card: PanelContainer
 var _resolved := false
 var _replace_target := ""
 var _uses_reward_checkpoint := false
+var _reward_layout := RewardLayout.NONE
 
 var _modal: PanelContainer
+var _backdrop: ColorRect
 var _frame: VBoxContainer
 var _status: Label
 var _cards_row: HBoxContainer
-var _picked_line: Label
+var _reward_help: Label
+var _selected_offer: VBoxContainer
+var _resolution: PanelContainer
+var _resolution_body: VBoxContainer
+var _reward_error: Label
 var _deck_pile: PanelContainer
 var _deck_pile_label: Label
 var _replace_section: VBoxContainer
@@ -53,8 +63,9 @@ func _ready() -> void:
 	backdrop.name = "ResultsBackdrop"
 	backdrop.color = PlaybookTheme.BACKDROP
 	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
-	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	add_child(backdrop)
+	_backdrop = backdrop
 	_modal = PanelContainer.new()
 	_modal.name = "ResultsModal"
 	_modal.add_theme_stylebox_override("panel", _paper_box())
@@ -67,6 +78,7 @@ func _ready() -> void:
 	_frame.name = "ResultsFrame"
 	_frame.add_theme_constant_override("separation", 10)
 	_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_frame)
 	get_viewport().size_changed.connect(_fit_to_viewport)
 	_fit_to_viewport()
@@ -94,49 +106,97 @@ func _show_win(campaign: CampaignRun, player_score: int, opponent_score: int, ov
 	rng.seed = campaign.reward_seed(maxi(campaign.current_round - 1, 0))
 	_candidates = campaign.reward_candidates(rng)
 	_clear_frame()
-	_add_header("YOU WIN" if overtime <= 0 else "YOU WIN IN OT%d" % overtime, player_score, opponent_score)
-	_add_label(_frame, "RewardSubtitle", "Choose a play — it joins your deck.",
-		PlaybookTheme.FONT_BODY, PlaybookTheme.INK)
+	_reward_layout = RewardLayout.OFFER
+	_modal.add_theme_stylebox_override("panel", PlaybookTheme.dark_modal_box(24.0, 18.0))
+	_add_reward_header(player_score, opponent_score, overtime)
+	_reward_help = _add_label(_frame, "RewardSubtitle", "Choose one play to add.",
+		PlaybookTheme.FONT_BODY, PlaybookTheme.ARENA_MUTED)
 	_cards_row = HBoxContainer.new()
 	_cards_row.name = "RewardCards"
-	_cards_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_cards_row.add_theme_constant_override("separation", 12)
 	_frame.add_child(_cards_row)
 	for play: Play in _candidates:
-		_cards_row.add_child(_make_reward_card(play))
-	_picked_line = _add_label(_frame, "PickedLine", "", PlaybookTheme.FONT_BODY, PlaybookTheme.ACCENT)
-	_picked_line.hide()
+		var card := _make_reward_card(play)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_cards_row.add_child(card)
+	_replace_section = _build_replace_section()
+	_replace_section.hide()
+	_frame.add_child(_replace_section)
+	_resolution = PanelContainer.new()
+	_resolution.name = "SavedReward"
+	_resolution.add_theme_stylebox_override("panel", PlaybookTheme.dark_modal_tile_box(16.0, 10.0))
+	_resolution_body = VBoxContainer.new()
+	_resolution.add_child(_resolution_body)
+	_resolution.hide()
+	_frame.add_child(_resolution)
+	_reward_error = _add_label(_frame, "RewardSaveError", "", PlaybookTheme.FONT_META, PlaybookTheme.WARNING)
+	_reward_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_reward_error.hide()
+	_status = _add_label(_frame, "Status", "", PlaybookTheme.FONT_META, PlaybookTheme.WARNING)
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.hide()
+	var footer_space := Control.new()
+	footer_space.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_frame.add_child(footer_space)
+	_build_reward_footer()
+	_present()
+	_skip_button.grab_focus()
+
+
+func _add_reward_header(player_score: int, opponent_score: int, overtime: int) -> void:
+	var header := HBoxContainer.new()
+	_frame.add_child(header)
+	var title := _add_label(header, "ResultsTitle", "Add Cards to Deck", 38, PlaybookTheme.TEXT_ON_DARK)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var win := "WIN" if overtime <= 0 else "WIN OT%d" % overtime
+	_add_label(header, "WinLabel", win, PlaybookTheme.FONT_BUTTON, PlaybookTheme.TEXT_ON_DARK)
+	_add_label(header, "FinalScore", "%d – %d" % [player_score, opponent_score],
+		PlaybookTheme.FONT_HEADING, PlaybookTheme.TEXT_ON_DARK)
+	var rule := ColorRect.new()
+	rule.name = "ResultsRule"
+	rule.color = PlaybookTheme.PANEL_EDGE
+	rule.custom_minimum_size.y = 1.0
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame.add_child(rule)
+
+
+func _build_reward_footer() -> void:
 	var deck_row := HBoxContainer.new()
 	deck_row.name = "DeckRow"
-	deck_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	deck_row.add_theme_constant_override("separation", 12)
 	_frame.add_child(deck_row)
 	_deck_pile = PanelContainer.new()
 	_deck_pile.name = "DeckPile"
-	_deck_pile.add_theme_stylebox_override("panel", _pile_box())
-	_deck_pile.custom_minimum_size = Vector2(190, 40)
+	_deck_pile.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	deck_row.add_child(_deck_pile)
-	_deck_pile_label = _add_label(_deck_pile, "DeckPileLabel",
-		"DECK · %d PLAYS" % campaign.deck_size(), PlaybookTheme.FONT_BUTTON, PlaybookTheme.INK)
-	_deck_pile_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_deck_pile_label = _add_label(_deck_pile, "DeckPileLabel", _deck_count_text(),
+		PlaybookTheme.FONT_BODY, PlaybookTheme.ARENA_MUTED)
 	_deck_pile_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_skip_button = _secondary_button("Skip reward")
+	var space := Control.new()
+	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	deck_row.add_child(space)
+	_skip_button = _reward_button("Skip reward")
 	_skip_button.name = "SkipReward"
 	_skip_button.pressed.connect(_on_skip)
 	deck_row.add_child(_skip_button)
-	_continue_button = _accent_button("Continue to Bracket")
+	_continue_button = _reward_button("Continue", true)
 	_continue_button.name = "ContinueToBracket"
 	_continue_button.pressed.connect(func() -> void: continue_to_bracket.emit())
 	_continue_button.hide()
 	deck_row.add_child(_continue_button)
-	_replace_section = _build_replace_section()
-	_replace_section.hide()
-	_frame.add_child(_replace_section)
-	_status = _add_label(_frame, "Status", "", PlaybookTheme.FONT_META, PlaybookTheme.PAPER_MUTED)
-	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.hide()
-	_present()
-	_skip_button.grab_focus()
+
+
+func _deck_count_text() -> String:
+	return "Deck %d / %d" % [_campaign.deck_size(), CampaignRun.MAX_DECK_SIZE]
+
+
+func _reward_button(text: String, primary: bool = false) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(150, 42)
+	button.add_theme_font_size_override("font_size", PlaybookTheme.FONT_PRIMARY_BUTTON)
+	PlaybookTheme.style_dark_modal_button(button, primary)
+	return button
 
 
 func show_loss(campaign: CampaignRun, game: GameState) -> void:
@@ -175,8 +235,9 @@ func show_champion(campaign: CampaignRun, game: GameState) -> void:
 func show_save_error(error_code: int) -> void:
 	if _status == null:
 		return
-	_status.text = "Checkpoint save failed (error %d). Continue retries the save." % error_code
-	_status.show()
+	var label := _reward_error if _reward_layout != RewardLayout.NONE else _status
+	label.text = "Checkpoint save failed (error %d). Continue retries the save." % error_code
+	label.show()
 
 
 func focus_primary() -> void:
@@ -285,108 +346,99 @@ func _add_summary_row(label_text: String, value_text: String) -> void:
 func _build_replace_section() -> VBoxContainer:
 	var section := VBoxContainer.new()
 	section.name = "ReplaceSection"
-	section.add_theme_constant_override("separation", 8)
-	var header := _add_label(section, "ReplaceHeader",
-		"Deck is full (%d/%d) — choose a play to replace." % [CampaignRun.MAX_DECK_SIZE, CampaignRun.MAX_DECK_SIZE],
-		PlaybookTheme.FONT_BODY, PlaybookTheme.INK)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 20)
+	section.add_child(columns)
+	_selected_offer = VBoxContainer.new()
+	_selected_offer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_selected_offer.size_flags_stretch_ratio = 0.55
+	columns.add_child(_selected_offer)
+	_add_label(_selected_offer, "SelectedPlay", "Selected play", PlaybookTheme.FONT_BODY, PlaybookTheme.ARENA_MUTED)
+	var replacements := VBoxContainer.new()
+	replacements.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(replacements)
+	var header := _add_label(replacements, "ReplaceHeader", "Deck full · Choose a play to replace",
+		PlaybookTheme.FONT_BODY, PlaybookTheme.TEXT_ON_DARK)
 	header.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var scroll := ScrollContainer.new()
 	scroll.name = "ReplaceScroll"
-	scroll.custom_minimum_size.y = 150.0
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	section.add_child(scroll)
+	scroll.custom_minimum_size.y = 245.0
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	replacements.add_child(scroll)
 	_replace_rows = VBoxContainer.new()
 	_replace_rows.name = "ReplaceRows"
 	_replace_rows.add_theme_constant_override("separation", 6)
 	_replace_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_replace_rows)
+	var scroll_bar := scroll.get_v_scroll_bar()
+	var track := StyleBoxFlat.new()
+	track.bg_color = PlaybookTheme.ARENA_LINE
+	track.content_margin_left = 5.0
+	var thumb := track.duplicate() as StyleBoxFlat
+	thumb.bg_color = PlaybookTheme.PANEL_EDGE
+	scroll_bar.add_theme_stylebox_override("scroll", track)
+	for style: String in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		scroll_bar.add_theme_stylebox_override(style, thumb)
 	return section
-
 
 func _make_reward_card(play: Play) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.name = "RewardCard"
-	card.custom_minimum_size = CARD_SIZE
+	card.custom_minimum_size.y = 198.0
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	card.add_theme_stylebox_override("panel", _card_box())
 	var body := VBoxContainer.new()
 	body.name = "RewardCardBody"
-	body.add_theme_constant_override("separation", 4)
+	body.add_theme_constant_override("separation", 6)
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(body)
-	var card_name := Label.new()
-	card_name.name = "RewardCardName"
-	card_name.text = play.display_name
+	var card_name := _add_label(body, "RewardCardName", play.display_name,
+		PlaybookTheme.FONT_HEADING, PlaybookTheme.TEXT_ON_DARK)
 	card_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	card_name.add_theme_font_size_override("font_size", PlaybookTheme.FONT_HEADING)
-	card_name.add_theme_color_override("font_color", PlaybookTheme.INK)
-	body.add_child(card_name)
-	var meta := Label.new()
-	meta.name = "RewardCardMeta"
-	meta.text = "%d %s · %d %s" % [
-		play.call_cost, "CALL" if play.call_cost == 1 else "CALLS",
-		play.points, "PT" if play.points == 1 else "PTS",
-	]
-	meta.add_theme_font_size_override("font_size", PlaybookTheme.FONT_META)
-	meta.add_theme_color_override("font_color", PlaybookTheme.INK)
-	body.add_child(meta)
+	_add_label(body, "RewardCardMeta", _reward_meta(play), PlaybookTheme.FONT_BUTTON, PlaybookTheme.ARENA_MUTED)
 	if play.is_heat_check:
-		var tag := Label.new()
-		tag.name = "RewardCardTag"
-		tag.text = "HEAT CHECK"
-		tag.add_theme_font_size_override("font_size", PlaybookTheme.FONT_CAPTION)
-		tag.add_theme_color_override("font_color", PlaybookTheme.HEAT)
-		body.add_child(tag)
+		_add_label(body, "RewardCardTag", "HEAT CHECK", PlaybookTheme.FONT_CAPTION, PlaybookTheme.HEAT)
 	elif _campaign.deck_play_paths().has(play.resource_path):
-		var copy_tag := Label.new()
-		copy_tag.name = "RewardCardTag"
-		copy_tag.text = "2ND COPY"
-		copy_tag.add_theme_font_size_override("font_size", PlaybookTheme.FONT_CAPTION)
-		copy_tag.add_theme_color_override("font_color", PlaybookTheme.PAPER_MUTED)
-		body.add_child(copy_tag)
-	var effect := Label.new()
-	effect.name = "RewardCardEffect"
-	effect.text = play.description if not play.description.is_empty() else "—"
+		_add_label(body, "RewardCardTag", "2ND COPY", PlaybookTheme.FONT_CAPTION, PlaybookTheme.ARENA_MUTED)
+	var divider := ColorRect.new()
+	divider.color = PlaybookTheme.ARENA_LINE
+	divider.custom_minimum_size.y = 1.0
+	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(divider)
+	var effect := _add_label(body, "RewardCardEffect", play.description if not play.description.is_empty() else "—",
+		PlaybookTheme.FONT_BUTTON, PlaybookTheme.TEXT_ON_DARK)
 	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	effect.add_theme_font_size_override("font_size", PlaybookTheme.FONT_META)
-	effect.add_theme_color_override("font_color", PlaybookTheme.INK)
-	effect.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(effect)
 	card.mouse_entered.connect(func() -> void: _hover_card(card, true))
 	card.mouse_exited.connect(func() -> void: _hover_card(card, false))
 	card.gui_input.connect(_on_card_input.bind(card, play))
 	return card
 
 
+func _reward_meta(play: Play) -> String:
+	return "%d %s · %d %s" % [play.call_cost, "CALL" if play.call_cost == 1 else "CALLS",
+		play.points, "PT" if play.points == 1 else "PTS"]
+
+
 func _make_replace_row(play: Play, path: String) -> PanelContainer:
 	var row := PanelContainer.new()
 	row.name = "ReplaceRow"
+	row.custom_minimum_size.y = 43.0
+	row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	row.add_theme_stylebox_override("panel", _row_box())
 	var body := HBoxContainer.new()
 	body.name = "ReplaceRowBody"
 	body.add_theme_constant_override("separation", 8)
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(body)
-	var row_name := Label.new()
-	row_name.name = "ReplaceRowName"
-	row_name.text = play.display_name
-	row_name.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
-	row_name.add_theme_color_override("font_color", PlaybookTheme.INK)
+	var row_name := _add_label(body, "ReplaceRowName", play.display_name,
+		PlaybookTheme.FONT_PRIMARY_BUTTON, PlaybookTheme.TEXT_ON_DARK)
 	row_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_child(row_name)
-	var meta := Label.new()
-	meta.name = "ReplaceRowMeta"
-	meta.text = "%d %s · %d %s" % [
-		play.call_cost, "CALL" if play.call_cost == 1 else "CALLS",
-		play.points, "PT" if play.points == 1 else "PTS",
-	]
-	meta.add_theme_font_size_override("font_size", PlaybookTheme.FONT_META)
-	meta.add_theme_color_override("font_color", PlaybookTheme.INK)
-	body.add_child(meta)
+	row_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_add_label(body, "ReplaceRowMeta", _reward_meta(play), PlaybookTheme.FONT_META, PlaybookTheme.ARENA_MUTED)
 	row.mouse_entered.connect(func() -> void: row.add_theme_stylebox_override("panel", _row_hover_box()))
 	row.mouse_exited.connect(func() -> void: row.add_theme_stylebox_override("panel", _row_box()))
 	row.gui_input.connect(_on_replace_row_input.bind(path))
 	return row
-
 
 func _on_card_input(event: InputEvent, card: PanelContainer, play: Play) -> void:
 	if _resolved or _picked != null:
@@ -411,22 +463,19 @@ func _on_pick(card: PanelContainer, play: Play) -> void:
 
 
 func _show_replace_step() -> void:
-	# The cards row stays visible (picked card highlighted, the rest dimmed):
-	# hiding it would shift the picked card's rect and the fly animation's
-	# start point. The deck pile sits above this section, so hiding the
-	# section later moves nothing above it.
-	_picked_line.text = "Picked: %s — choose a play to replace, or skip." % _picked.display_name
-	_picked_line.show()
-	for child: Node in _replace_rows.get_children():
-		_replace_rows.remove_child(child)
-		child.queue_free()
-	for path: String in _campaign.deck_play_paths():
-		var play := load(path) as Play
-		if play != null:
-			_replace_rows.add_child(_make_replace_row(play, path))
+	_reward_layout = RewardLayout.REPLACE
+	_reward_help.hide()
+	if _picked_card.get_parent() != _selected_offer:
+		_picked_card.reparent(_selected_offer, false)
+		_picked_card.custom_minimum_size.y = 245.0
+		for path: String in _campaign.deck_play_paths():
+			var play := load(path) as Play
+			if play != null:
+				_replace_rows.add_child(_make_replace_row(play, path))
+	_cards_row.hide()
 	_replace_section.show()
+	_fit_to_viewport()
 	_skip_button.grab_focus()
-
 
 func _on_replace_row_input(event: InputEvent, path: String) -> void:
 	if _resolved or _picked == null or _skip_button.disabled:
@@ -435,8 +484,6 @@ func _on_replace_row_input(event: InputEvent, path: String) -> void:
 		var click := event as InputEventMouseButton
 		if click.button_index == MOUSE_BUTTON_LEFT and click.pressed:
 			_replace_target = path
-			_replace_section.hide()
-			_picked_line.hide()
 			_fly_card_to_deck(_picked_card)
 
 
@@ -447,6 +494,7 @@ func _fly_card_to_deck(card: PanelContainer) -> void:
 	var ghost := _make_reward_card(_picked)
 	ghost.name = "RewardGhost"
 	ghost.z_index = 10
+	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(ghost)
 	var card_rect := card.get_global_rect()
 	var to_local := get_global_transform_with_canvas().affine_inverse()
@@ -496,18 +544,12 @@ func _commit_reward() -> void:
 
 
 func _show_reward_save_error(error: Error) -> void:
-	_status.text = "Could not save the reward choice (error %d). Try again." % error
-	_status.show()
+	_reward_error.text = "Could not save the reward choice (error %d). Try again." % error
+	_reward_error.show()
 
 
 func _finish_reward() -> void:
-	_resolved = true
-	_deck_pile_label.text = "DECK · %d PLAYS" % _campaign.deck_size()
-	_skip_button.hide()
-	_continue_button.show()
-	_continue_button.grab_focus()
-	_status.text = "%s joins your deck." % _picked.display_name
-	_status.show()
+	_resolve_reward("%s added" % _picked.display_name, _reward_meta(_picked))
 
 
 func _on_skip() -> void:
@@ -518,15 +560,28 @@ func _on_skip() -> void:
 		if saved != OK:
 			_show_reward_save_error(saved)
 			return
+	_resolve_reward("Reward skipped", "Your deck is unchanged.")
+
+
+func _resolve_reward(title: String, detail: String) -> void:
 	_resolved = true
-	if _replace_section != null:
-		_replace_section.hide()
+	_reward_layout = RewardLayout.RESOLVED
+	_reward_help.hide()
+	_cards_row.hide()
+	_replace_section.hide()
+	_reward_error.hide()
+	_status.reparent(_resolution_body, false)
+	_status.text = title
+	_status.add_theme_font_size_override("font_size", PlaybookTheme.FONT_TITLE)
+	_status.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK)
+	_status.show()
+	_add_label(_resolution_body, "RewardConfirmationDetails", detail, PlaybookTheme.FONT_META, PlaybookTheme.ARENA_MUTED)
+	_resolution.show()
+	_deck_pile_label.text = _deck_count_text()
 	_skip_button.hide()
 	_continue_button.show()
 	_continue_button.grab_focus()
-	_status.text = "Reward skipped — your deck is unchanged."
-	_status.show()
-
+	_fit_to_viewport()
 
 func _hover_card(card: PanelContainer, hovering: bool) -> void:
 	if _picked != null and card == _picked_card:
@@ -546,7 +601,13 @@ func _present() -> void:
 
 func _clear_frame() -> void:
 	_cards_row = null
-	_picked_line = null
+	_reward_layout = RewardLayout.NONE
+	_modal.add_theme_stylebox_override("panel", _paper_box())
+	_reward_help = null
+	_selected_offer = null
+	_resolution = null
+	_resolution_body = null
+	_reward_error = null
 	_deck_pile = null
 	_deck_pile_label = null
 	_replace_section = null
@@ -564,11 +625,20 @@ func _fit_to_viewport() -> void:
 	if not is_inside_tree() or _modal == null:
 		return
 	var viewport_size := get_viewport_rect().size
+	_backdrop.size = viewport_size
 	var modal_size := Vector2(minf(viewport_size.x - 32.0, 780.0), minf(viewport_size.y - 40.0, 560.0))
 	modal_size.x = maxf(modal_size.x, 360.0)
 	modal_size.y = maxf(modal_size.y, 300.0)
+	if _reward_layout != RewardLayout.NONE:
+		var target := REWARD_SIZE
+		match _reward_layout:
+			RewardLayout.REPLACE:
+				target = REPLACE_SIZE
+			RewardLayout.RESOLVED:
+				target = RESOLVED_SIZE
+		modal_size = target.min(viewport_size - Vector2(32.0, 32.0))
 	_modal.size = modal_size
-	_modal.position = (viewport_size - modal_size) * 0.5
+	_modal.position = (viewport_size - _modal.size) * 0.5
 
 
 func _paper_box() -> StyleBoxFlat:
@@ -584,56 +654,33 @@ func _paper_box() -> StyleBoxFlat:
 
 
 func _card_box() -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = PlaybookTheme.PAPER_DEEP
-	box.border_color = PlaybookTheme.INK
-	box.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
-	box.set_corner_radius_all(PlaybookTheme.CORNER_CARD)
-	box.set_content_margin_all(12.0)
-	return box
+	return PlaybookTheme.dark_modal_tile_box(14.0, 12.0)
 
 
 func _card_hover_box() -> StyleBoxFlat:
 	var box := _card_box()
-	box.bg_color = PlaybookTheme.PAPER_TILE
+	box.bg_color = PlaybookTheme.ARENA_HOVER
+	box.border_color = PlaybookTheme.PANEL_EDGE
 	return box
 
 
 func _card_picked_box() -> StyleBoxFlat:
 	var box := _card_box()
+	box.bg_color = PlaybookTheme.CARD_DARK.lerp(PlaybookTheme.ACCENT, 0.09)
 	box.border_color = PlaybookTheme.ACCENT
-	box.set_border_width_all(PlaybookTheme.OUTLINE_THICK + 1)
-	return box
-
-
-func _pile_box() -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = PlaybookTheme.PAPER_DEEP
-	box.border_color = PlaybookTheme.INK
-	box.set_border_width_all(PlaybookTheme.OUTLINE_MEDIUM)
-	box.set_corner_radius_all(PlaybookTheme.CORNER_CARD)
-	box.set_content_margin_all(8.0)
+	box.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
 	return box
 
 
 func _row_box() -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = PlaybookTheme.PAPER_DEEP
-	box.border_color = PlaybookTheme.INK
-	box.set_border_width_all(PlaybookTheme.OUTLINE_MEDIUM)
-	box.set_corner_radius_all(PlaybookTheme.CORNER_CARD)
-	box.content_margin_left = 10
-	box.content_margin_top = 6
-	box.content_margin_right = 10
-	box.content_margin_bottom = 6
-	return box
+	return PlaybookTheme.dark_modal_tile_box(12.0, 6.0)
 
 
 func _row_hover_box() -> StyleBoxFlat:
 	var box := _row_box()
-	box.bg_color = PlaybookTheme.PAPER_TILE
+	box.bg_color = PlaybookTheme.ARENA_HOVER
+	box.border_color = PlaybookTheme.PANEL_EDGE
 	return box
-
 
 func _accent_button(text: String) -> Button:
 	var button := Button.new()
