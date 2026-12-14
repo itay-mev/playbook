@@ -28,8 +28,8 @@ func test_end_of_quarter_card_shows_scoreless_quarter_then_continue_opens_panel(
 	assert_true(card.is_open, "The End of Qn card opens at the quarter break.")
 	assert_eq((card.get_node("Card/Frame/Title") as Label).text, "End of Q1")
 	assert_eq((card.get_node("Card/Frame/Score") as Label).text, "%d  –  %d" % [game.player_score, game.opponent_score])
-	assert_eq((card.get_node("Card/Frame/TopScorer") as Label).text, "No scoring this quarter")
-	assert_false((card.get_node("Card/Frame/Run") as Label).visible)
+	assert_eq((card.get_node("Card/Frame/TopScorerRow/TopScorer") as Label).text, "No scoring this quarter")
+	assert_false((card.get_node("Card/Frame/RunRow") as Control).visible)
 	assert_false(panel.is_open, "The roster panel waits behind the card.")
 	assert_false(match_scene._coach_can_act(), "No coaching while the card is open.")
 
@@ -86,9 +86,9 @@ func test_end_of_quarter_card_shows_top_scorer_and_run() -> void:
 	_drive_quarter(match_scene, court)
 	assert_true(card.is_open)
 	assert_eq((card.get_node("Card/Frame/Title") as Label).text, "End of Q1")
-	assert_string_contains((card.get_node("Card/Frame/TopScorer") as Label).text, "PG")
-	assert_string_contains((card.get_node("Card/Frame/TopScorer") as Label).text, "15 pts")
-	var run_label := card.get_node("Card/Frame/Run") as Label
+	assert_string_contains((card.get_node("Card/Frame/TopScorerRow/TopScorer") as Label).text, "PG")
+	assert_string_contains((card.get_node("Card/Frame/TopScorerRow/TopScorer") as Label).text, "15 pts")
+	var run_label := card.get_node("Card/Frame/RunRow/Run") as Label
 	assert_true(run_label.visible)
 	assert_string_contains(run_label.text, "15-2 run")
 

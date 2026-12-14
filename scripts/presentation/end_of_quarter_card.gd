@@ -13,7 +13,9 @@ const CARD_SIZE := Vector2(600.0, 346.0)
 var is_open: bool = false
 var _title: Label
 var _score: Label
+var _scorer_key: Label
 var _top_scorer: Label
+var _run_row: HBoxContainer
 var _run: Label
 var _card: PanelContainer
 var _backdrop: ColorRect
@@ -61,16 +63,24 @@ func _ready() -> void:
 	var caption := _make_label(frame, "ScoreCaption", PlaybookTheme.FONT_META, PlaybookTheme.ARENA_MUTED)
 	caption.text = "HOME  –  AWAY"
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_top_scorer = _make_label(frame, "TopScorer", PlaybookTheme.FONT_BODY, PlaybookTheme.TEXT_ON_DARK)
-	_top_scorer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# No autowrap: an autowrap label reports its minimum height at a 1px
-	# width (one line per character), which forces the fixed-size card
-	# to ~800px tall. The line is short and fits the 520px card; clip
-	# instead so a very long name cannot blow the card up.
-	_top_scorer.clip_text = true
-	_run = _make_label(frame, "Run", PlaybookTheme.FONT_BODY, PlaybookTheme.TEXT_ON_DARK)
-	_run.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_run.clip_text = true
+	var scorer_row := HBoxContainer.new()
+	scorer_row.name = "TopScorerRow"
+	frame.add_child(scorer_row)
+	_scorer_key = _make_label(scorer_row, "TopScorerKey", PlaybookTheme.FONT_BODY, PlaybookTheme.ARENA_MUTED)
+	_scorer_key.text = "Top scorer"
+	_top_scorer = _make_label(scorer_row, "TopScorer", PlaybookTheme.FONT_BODY, PlaybookTheme.TEXT_ON_DARK)
+	_top_scorer.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_top_scorer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_top_scorer.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_run_row = HBoxContainer.new()
+	_run_row.name = "RunRow"
+	frame.add_child(_run_row)
+	var run_key := _make_label(_run_row, "RunKey", PlaybookTheme.FONT_BODY, PlaybookTheme.ARENA_MUTED)
+	run_key.text = "Biggest run"
+	_run = _make_label(_run_row, "Run", PlaybookTheme.FONT_BODY, PlaybookTheme.TEXT_ON_DARK)
+	_run.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_run.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_run.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var space := Control.new()
 	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	frame.add_child(space)
@@ -93,16 +103,18 @@ func open_card(summary: Dictionary) -> void:
 	_title.text = "End of %s" % str(summary.get("quarter_label", "Q1"))
 	_score.text = "%d  –  %d" % [int(summary.get("player_score", 0)), int(summary.get("opponent_score", 0))]
 	var top_points := int(summary.get("top_scorer_points", 0))
+	_scorer_key.visible = top_points > 0
+	_top_scorer.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if top_points > 0 else HORIZONTAL_ALIGNMENT_CENTER
 	if top_points > 0:
 		var side_name := "Home" if int(summary.get("top_scorer_side", 0)) == GameState.Side.PLAYER else "Away"
-		_top_scorer.text = "Top scorer: %s (%s) — %d pts" % [
+		_top_scorer.text = "%s (%s) · %d pts" % [
 			str(summary.get("top_scorer_name", "")), side_name, top_points,
 		]
 	else:
 		_top_scorer.text = "No scoring this quarter"
 	var run_text := str(summary.get("run_text", ""))
-	_run.text = "Biggest run: %s" % run_text
-	_run.visible = not run_text.is_empty()
+	_run.text = run_text
+	_run_row.visible = not run_text.is_empty()
 	_fit_to_viewport()
 	is_open = true
 	visible = true
