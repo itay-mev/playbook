@@ -304,9 +304,32 @@ func test_roster_panel_fits_reference_viewports_and_accepts_mouse_drag() -> void
 		motion.relative = finish - start
 		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
 		viewport.push_input(motion)
+		assert_true(viewport.gui_is_dragging())
+		assert_lt(bench_box.modulate.a, 0.5)
+		var preview := viewport.find_child("RosterDragPreview", true, false) as Control
+		assert_not_null(preview)
+		if preview != null:
+			var lifted := preview.get_child(0) as RosterPanel.PlayerBox
+			assert_eq(lifted.size, bench_box.size)
+			assert_eq(lifted.name_label.text, bench_box.name_label.text)
+			assert_not_null(lifted.find_child("PlayerPortrait", true, false))
+			assert_almost_eq(lifted.rotation_degrees, -3.0, 0.01)
+			assert_eq(lifted.pivot_offset, bench_box.size / 2.0)
 		var release := InputEventMouseButton.new()
 		release.button_index = MOUSE_BUTTON_LEFT
 		release.pressed = false
+		# A release over the original row cancels without leaving a faded slot.
+		var back := motion.duplicate() as InputEventMouseMotion
+		back.position = start
+		back.relative = start - finish
+		viewport.push_input(back)
+		release.position = start
+		viewport.push_input(release)
+		assert_false(viewport.gui_is_dragging())
+		assert_eq(bench_box.modulate.a, 1.0)
+		assert_same(match_scene.game.get_bench_roster()[0], reserve)
+		viewport.push_input(press)
+		viewport.push_input(motion)
 		release.position = finish
 		viewport.push_input(release)
 		assert_same(match_scene.game.roster[0], reserve,

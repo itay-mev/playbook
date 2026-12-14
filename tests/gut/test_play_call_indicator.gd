@@ -81,6 +81,16 @@ func test_match_scene_shows_indicator_not_scoreboard_calls() -> void:
 	assert_true(indicator.visible, "The indicator shows while the game is live.")
 
 
+func test_counter_sits_behind_match_modals_and_their_backdrops() -> void:
+	var scene := Match.instantiate()
+	add_child_autofree(scene)
+	var indicator: Control = scene._call_indicator
+	for modal: Control in [scene._roster_recovery, scene._roster_panel, scene._quarter_card, scene._results_view]:
+		assert_same(indicator.get_parent(), modal.get_parent())
+		assert_lt(indicator.get_index(), modal.get_index())
+		assert_lte(indicator.z_index, modal.z_index)
+
+
 func test_buffed_total_after_banked_extra_call() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)

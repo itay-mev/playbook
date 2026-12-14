@@ -68,7 +68,9 @@ class PlayerBox extends Button:
 	var roster_index := -1
 	var roster_owner_id := 0
 	var drag_enabled := true
-	## Plain-text summary for the tooltip and the drag preview; the card
+	var make_preview_card: Callable
+	var _saved_hover: StyleBox
+	## Plain-text summary for the tooltip. The card
 	## itself renders name/meta/ability/rings as child controls.
 	var summary_text := ""
 	var name_label: Label
@@ -78,13 +80,29 @@ class PlayerBox extends Button:
 	var heat_ring: RingMeter
 	var exhaustion_ring: RingMeter
 
-	func _get_drag_data(_at_position: Vector2) -> Variant:
-		if not drag_enabled:
+	func _get_drag_data(at_position: Vector2) -> Variant:
+		if not drag_enabled or disabled:
 			return null
 		if get_viewport().gui_is_dragging():
-			var preview := Label.new()
-			preview.text = summary_text
+			var preview := Control.new()
+			preview.name = "RosterDragPreview"
+			preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			# Build the same card so the scripted portrait and meters keep their data.
+			var card: Button = make_preview_card.call()
+			card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			card.focus_mode = Control.FOCUS_NONE
+			card.size = size
+			card.position = -at_position
+			card.pivot_offset = at_position
+			card.rotation_degrees = -3.0
+			var style := card.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
+			style.shadow_size = 9
+			style.shadow_offset = Vector2(2, 7)
+			style.shadow_color = Color(0, 0, 0, 0.45)
+			card.add_theme_stylebox_override("normal", style)
+			preview.add_child(card)
 			set_drag_preview(preview)
+			modulate.a = 0.24
 		return {
 			"playbook_roster_drag": true,
 			"roster_kind": roster_kind,
@@ -92,8 +110,18 @@ class PlayerBox extends Button:
 			"owner_id": roster_owner_id,
 		}
 
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_DRAG_BEGIN and _can_drop_data(Vector2.ZERO, get_viewport().gui_get_drag_data()):
+			_saved_hover = get_theme_stylebox("hover")
+			add_theme_stylebox_override("hover", get_theme_stylebox("focus"))
+		elif what == NOTIFICATION_DRAG_END:
+			modulate.a = 1.0
+			if _saved_hover != null:
+				add_theme_stylebox_override("hover", _saved_hover)
+				_saved_hover = null
+
 	func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
-		return data is Dictionary and data.get("playbook_roster_drag", false) \
+		return drag_enabled and not disabled and data is Dictionary and data.get("playbook_roster_drag", false) \
 			and int(data.get("owner_id", 0)) == roster_owner_id \
 			and data.get("roster_kind", "") != roster_kind
 
@@ -580,6 +608,7 @@ func _make_player_box(kind: String, index: int, player: Player) -> PlayerBox:
 	box.roster_index = index
 	box.roster_owner_id = get_instance_id()
 	box.drag_enabled = not is_view_only
+	box.make_preview_card = _make_player_box.bind(kind, index, player)
 	box.focus_mode = Control.FOCUS_ALL
 	var heat := _heat_for(player)
 	var exhaustion := _exhaustion_for(player)
