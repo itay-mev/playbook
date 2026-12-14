@@ -33,8 +33,16 @@ Skin and hair colors are independent catalog swatches. Preserve the outline acro
 - Keep X and O marks readable without color. Give each authored path a clear start and endpoint. Distinguish a move, a pass and a screen with line or endpoint shapes. Ball markers, labels and symbols belong to the play. Clip hardware and a table edge may frame the paper and should stay outside its active diagram area.
 - Use labels and controls that remain readable at the smaller viewport. Keep enough contrast between text, button states and the surface that carries them.
 
+## Modals and player cards
+
+- Use the in-match Team Roster and Timeout/Substitution modals as the visual reference for all new and refreshed modals. Reuse their opaque charcoal panel, warm brown edge, rounded corners, cream VT323 lettering and dimmed arena backdrop. Keep the arena legible around the panel.
+- Event popups share that modal shell. Use dark warm player tiles with muted outlines, Deep Ember for the primary action and selected cards, and the Roster and Timeout treatments for secondary controls. Use the existing theme values and panel styles in [PlaybookTheme](../scripts/theme.gd) and [RosterRecoveryOverlay](../scripts/presentation/roster_recovery_overlay.gd).
+- The approved editable event popup sources are committed under [docs/art-source/act-events](art-source/act-events/); Training Camp remains a design source until its behavior is implemented in #195.
+- Include a pixel-art profile portrait anywhere a card represents a player, including Draft, Roster, Timeout/Substitution, Free Agent, Trade and Tryouts. Render the player's existing appearance with the shared portrait treatment, using the same skin, hair and outline at every entry point. Reuse the framing and integer pixel scaling from the relevant Draft or Roster card. Keep the name, position and rating readable alongside the portrait.
+
 ## Review and updates
 
 1. Update the relevant rule here when a palette, proportion, lighting or mark convention changes. Keep the [player template](player-style.md), [appearance catalog guide](player-variations.md) and [arena preview](arena-preview.md) aligned with the affected rules. Refer to the labeled historical previews for their original grids.
 2. Review a contact sheet at source size, at match scale on both teams, and with the ball over the court. Compare the same pose and profile at both review sizes. Include light and dark skins, each haircut and cuff, one and two digits, and both facings.
 3. For production sprite requests, attach this sheet, the corresponding grid and pose template, and an approved reference to every prompt. Clean indexed pixels and registration in Aseprite, then get human review of the sheet and the in-game crop before importing production art under `assets/sprites/`. Code-drawn previews are available for iteration.
+4. Keep each new visual design in a layered, editable `.ASE` file. Commit the approved source with the design. Pair runtime exports with their source file. Keep PNG previews available for review.

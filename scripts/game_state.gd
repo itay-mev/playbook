@@ -2568,6 +2568,28 @@ func get_player_exhaustion(player: Player, side: int = Side.PLAYER) -> int:
 	return condition.exhaustion if condition != null else 0
 
 
+## Exact pip value used by campaign persistence, including the fractional part.
+func get_player_exhaustion_value(player: Player, side: int = Side.PLAYER) -> float:
+	var conditions := _player_conditions if side == Side.PLAYER else _opponent_conditions
+	var condition: PlayerCondition = conditions.get(player)
+	if condition == null and side == Side.PLAYER:
+		condition = _bench_conditions.get(player)
+	return float(condition.exhaustion) + condition.exhaustion_fraction if condition != null else 0.0
+
+
+## Restore a persisted condition by player object; the caller resolves stable ids.
+func set_player_exhaustion_value(player: Player, value: float) -> void:
+	if player == null or not is_finite(value) or value < 0.0:
+		return
+	var condition: PlayerCondition = _player_conditions.get(player)
+	if condition == null:
+		condition = _bench_conditions.get(player)
+	if condition == null:
+		return
+	condition.exhaustion = floori(value)
+	condition.exhaustion_fraction = value - float(condition.exhaustion)
+
+
 func previous_play_has_tag(tag: StringName) -> bool:
 	return tag != &"" and _previous_play != null and tag in _previous_play.tags
 

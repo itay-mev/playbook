@@ -7,13 +7,14 @@ const CampaignDraftScene := preload("res://scenes/campaign_draft.tscn")
 const CampaignBracketScene := preload("res://scenes/campaign_bracket.tscn")
 const FreeAgentOfferView := preload("res://scripts/presentation/campaign_free_agent_offer.gd")
 const TradeOfferView := preload("res://scripts/presentation/campaign_trade_offer.gd")
+const TrainingCampView := preload("res://scripts/presentation/campaign_training_camp.gd")
 const TryoutsView := preload("res://scripts/presentation/campaign_tryouts.gd")
 const ButtonStateFeedbackScript := preload("res://scripts/presentation/button_state_feedback.gd")
 const FullCourtMatchScene := preload("res://scenes/full_court_match.tscn")
 
 # Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
 
-enum Screen { HOME, SETTINGS, SETTINGS_LINEUP, CAMPAIGN_DRAFT, CAMPAIGN_BRACKET, MATCH, FREE_AGENT, TRADE, TRYOUTS }
+enum Screen { HOME, SETTINGS, SETTINGS_LINEUP, CAMPAIGN_DRAFT, CAMPAIGN_BRACKET, MATCH, FREE_AGENT, TRADE, TRAINING_CAMP, TRYOUTS }
 
 var preferences := Preferences.new()
 var campaign: CampaignRun
@@ -72,7 +73,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if _screen == Screen.HOME:
 		return
-	if _screen == Screen.MATCH:
+	if _screen in [Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE, Screen.TRAINING_CAMP]:
 		# The live match owns Esc so it can pause instead of dropping the possession.
 		return
 	get_viewport().set_input_as_handled()
@@ -176,6 +177,14 @@ func _on_campaign_ready(run: CampaignRun) -> void:
 
 
 func _show_campaign_progress() -> void:
+	if campaign != null and campaign.has_training_camp():
+		var camp := TrainingCampView.new()
+		camp.decided.connect(_on_training_camp_decided.bind(camp))
+		_screen = Screen.TRAINING_CAMP
+		_replace_content(camp)
+		camp.show_camp(campaign)
+		queue_redraw()
+		return
 	if campaign == null:
 		_show_bracket()
 		return
@@ -194,7 +203,8 @@ func _show_campaign_progress() -> void:
 		offer.decided.connect(_on_free_agent_decided.bind(offer))
 		_screen = Screen.FREE_AGENT
 		_replace_content(offer)
-		offer.show_offer(campaign.free_agent_player(), campaign.can_sign_free_agent())
+		offer.show_offer(campaign.free_agent_player(), campaign.can_sign_free_agent(),
+			campaign.starter_appearances, campaign.free_agent_appearance())
 		queue_redraw()
 		return
 	if campaign.has_pending_tryouts():
@@ -226,27 +236,42 @@ func _on_free_agent_decided(sign_player: bool, offer: FreeAgentOfferView) -> voi
 	if result != OK:
 		offer.show_save_error(result)
 		return
-	_show_campaign_progress()
+	offer.closed.connect(_show_campaign_progress, CONNECT_ONE_SHOT)
+	offer.close()
 
 
-func _on_trade_decided(outgoing_id: String, incoming_index: int, offer: Node) -> void:
+func _on_training_camp_decided(choice: CampaignRun.CampChoice, player_id: String,
+		option_index: int, camp: TrainingCampView) -> void:
+	if campaign == null or camp != _active_content:
+		return
+	var result := campaign.resolve_training_camp(choice, player_id, option_index)
+	if result != OK:
+		camp.show_save_error(result)
+		return
+	camp.closed.connect(_show_campaign_progress, CONNECT_ONE_SHOT)
+	camp.close()
+
+
+func _on_trade_decided(outgoing_id: String, incoming_index: int, offer: TradeOfferView) -> void:
 	if campaign == null or offer != _active_content:
 		return
 	var result := campaign.resolve_trade_offer(outgoing_id, incoming_index)
 	if result != OK:
 		offer.call("show_error", result)
 		return
-	_show_campaign_progress()
+	offer.closed.connect(_show_campaign_progress, CONNECT_ONE_SHOT)
+	offer.close()
 
 
-func _on_trade_skipped(offer: Node) -> void:
+func _on_trade_skipped(offer: TradeOfferView) -> void:
 	if campaign == null or offer != _active_content:
 		return
 	var result := campaign.skip_between_match_event()
 	if result != OK:
 		offer.call("show_error", result)
 		return
-	_show_campaign_progress()
+	offer.closed.connect(_show_campaign_progress, CONNECT_ONE_SHOT)
+	offer.close()
 
 
 func _show_bracket() -> void:
@@ -263,7 +288,7 @@ func _show_bracket() -> void:
 
 
 func _launch_campaign_match(round_index: int) -> void:
-	if campaign == null or not campaign.can_launch(round_index):
+	if campaign == null or campaign.has_training_camp() or not campaign.can_launch(round_index):
 		return
 	var match_view := FullCourtMatchScene.instantiate()
 	match_view.starting_roster = campaign.roster.duplicate()
@@ -283,6 +308,7 @@ func _launch_campaign_match(round_index: int) -> void:
 	match_view.campaign_act_index = campaign.current_act()
 	match_view.campaign_opponent_strength = campaign.encounter_strength(round_index)
 	match_view.campaign_opponent_name = campaign.encounter_opponent_name(round_index)
+	match_view.campaign_starting_exhaustion = campaign.match_start_exhaustion()
 	match_view.preferences = preferences
 	match_view.campaign_result.connect(_on_campaign_result.bind(round_index,
 		campaign.current_match_kind(), campaign.current_act()))
@@ -301,7 +327,14 @@ func _on_campaign_result(player_score: int, opponent_score: int, round_index: in
 			or match_kind != campaign.current_match_kind() or act_index != campaign.current_act():
 		return
 	if player_score != opponent_score:
-		var result := campaign.record_result(round_index, player_score, opponent_score)
+		var match_exhaustion: Dictionary = {}
+		var match_view: Node = _active_content
+		var match_game := match_view.get("game") as GameState if match_view != null else null
+		if match_game != null:
+			match_exhaustion = campaign.match_exhaustion_snapshot(
+				match_game, match_kind)
+		var result := campaign.record_result(round_index, player_score, opponent_score,
+			match_exhaustion)
 		if result != OK and result != ERR_ALREADY_EXISTS:
 			return
 	if _campaign_slot >= 0:
@@ -381,7 +414,7 @@ func _save_preferences() -> void:
 
 func _draw() -> void:
 	if _screen in [Screen.SETTINGS_LINEUP, Screen.CAMPAIGN_DRAFT, Screen.CAMPAIGN_BRACKET,
-			Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE, Screen.TRYOUTS]:
+			Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE, Screen.TRAINING_CAMP, Screen.TRYOUTS]:
 		return
 	draw_rect(Rect2(Vector2.ZERO, size), PlaybookTheme.ARENA)
 	_draw_crowd()

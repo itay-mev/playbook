@@ -131,6 +131,12 @@ var champion := false
 var slot_index := -1
 var off_path_results: Dictionary = {}
 var coach_id := Coaches.NONE
+## Fatigue carried between games of the current tournament, keyed by stable player id.
+## Values retain the fractional pip accumulated by trait-based fatigue.
+var tournament_exhaustion: Dictionary = {}
+
+enum CampChoice {SKIP, STAT, CATEGORY, TEAM_DRILL}
+var _training_camp_state := ""
 
 
 func _init(lineup: StarterAppearances = null, run_seed: int = 0) -> void:
@@ -178,6 +184,8 @@ func begin_draft() -> void:
 	roster.clear()
 	bench.clear()
 	_between_match_event.clear()
+	tournament_exhaustion.clear()
+	_training_camp_state = ""
 	tryouts_completed_acts.clear()
 	_free_agent_pity = FreeAgentPityState.new()
 	deck_plays = starter_deck_paths()
@@ -296,7 +304,8 @@ func to_dictionary() -> Dictionary:
 		reserves.append(_player_to_data(player))
 	if bracket_teams.size() != BRACKET_TEAMS:
 		_initialize_bracket()
-	return {"version": 8, "seed": seed, "coach_id": coach_id, "roster": players, "bench": reserves,
+	var saved_exhaustion := _current_player_exhaustion()
+	return {"version": 10, "seed": seed, "coach_id": coach_id, "roster": players, "bench": reserves,
 		"appearances": appearance_overrides.duplicate(true),
 		"player_appearances": player_appearances.duplicate(true),
 		"deck_plays": deck_play_paths(),
@@ -307,12 +316,14 @@ func to_dictionary() -> Dictionary:
 		"eliminated": eliminated, "champion": champion,
 		"off_path_results": off_path_results.duplicate(true),
 		"between_match_event": _between_match_event.duplicate(true),
+		"tournament_exhaustion": saved_exhaustion,
+		"training_camp_state": _training_camp_state,
 		"tryouts_completed_acts": tryouts_completed_acts.duplicate()}
 
 
 func from_dictionary(data: Dictionary) -> Error:
 	var version := int(data.get("version", 0))
-	if version not in [1, 2, 3, 4, 5, 6, 7, 8]:
+	if version not in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]:
 		return ERR_PARSE_ERROR
 	_free_agent_pity = FreeAgentPityState.new()
 	var loaded_coach_id := str(data.get("coach_id", Coaches.NONE))
@@ -345,6 +356,17 @@ func from_dictionary(data: Dictionary) -> Error:
 	var expected_ids: Dictionary = {}
 	for player: Player in loaded_roster + loaded_bench:
 		expected_ids[String(player.id)] = true
+	var loaded_exhaustion: Dictionary = {}
+	if version >= 9:
+		var raw_exhaustion: Variant = data.get("tournament_exhaustion", {})
+		if not raw_exhaustion is Dictionary:
+			return ERR_PARSE_ERROR
+		for player_id: Variant in raw_exhaustion:
+			var raw_value: Variant = raw_exhaustion[player_id]
+			if not expected_ids.has(str(player_id)) or (not raw_value is int and not raw_value is float) \
+					or not is_finite(float(raw_value)) or float(raw_value) < 0.0:
+				return ERR_PARSE_ERROR
+			loaded_exhaustion[str(player_id)] = float(raw_value)
 	if raw_player_appearances.size() != expected_ids.size():
 		return ERR_PARSE_ERROR
 	for player_id: String in expected_ids:
@@ -360,6 +382,7 @@ func from_dictionary(data: Dictionary) -> Error:
 	bench = loaded_bench
 	appearance_overrides = loaded_appearances
 	player_appearances = raw_player_appearances.duplicate(true)
+	tournament_exhaustion = loaded_exhaustion
 	_initialize_bracket()
 	if version >= 2:
 		var raw_teams: Variant = data.get("bracket_teams", [])
@@ -409,6 +432,12 @@ func from_dictionary(data: Dictionary) -> Error:
 		if not raw_off_path is Dictionary:
 			return ERR_PARSE_ERROR
 		off_path_results = raw_off_path.duplicate(true)
+	var camp_state: Variant = data.get("training_camp_state", "")
+	if not camp_state is String or camp_state not in ["", "pending", "drill"]:
+		return ERR_PARSE_ERROR
+	if not camp_state.is_empty() and not _has_camp_lead_in_win():
+		return ERR_PARSE_ERROR
+	_training_camp_state = camp_state
 	_between_match_event = {}
 	var raw_event: Variant = {}
 	if version >= 5:
@@ -439,18 +468,34 @@ func from_dictionary(data: Dictionary) -> Error:
 					or eliminated or champion:
 				return ERR_PARSE_ERROR
 		elif event_type == "trade":
-			if current_round <= 0 or current_round >= ROUND_COUNT or eliminated or champion:
+			var end_act_trade := str(raw_event.get("source", "")) == "end_act"
+			if end_act_trade:
+				if not orchestrated_campaign or act_index not in [1, 2] or current_round != 0 \
+						or match_phase != "easy" or eliminated or champion \
+						or results.is_empty():
+					return ERR_PARSE_ERROR
+				var prior_result: Dictionary = results.back()
+				if int(prior_result.get("act", -1)) != act_index - 1 \
+						or str(prior_result.get("match_kind", "")) != "bracket" \
+						or int(prior_result.get("round", -1)) != ROUND_COUNT - 1 \
+						or int(prior_result.get("player_score", 0)) <= int(prior_result.get("opponent_score", 0)):
+					return ERR_PARSE_ERROR
+			elif current_round <= 0 or current_round >= ROUND_COUNT or eliminated or champion:
 				return ERR_PARSE_ERROR
 			var trade_players: Variant = raw_event.get("players", [])
 			var source_teams: Variant = raw_event.get("teams", [])
-			if not trade_players is Array or trade_players.size() != 2 \
-					or not source_teams is Array or source_teams.size() != 2 \
-					or str(source_teams[0]) == str(source_teams[1]) \
-					or not bracket_teams.has(str(source_teams[0])) \
-					or not bracket_teams.has(str(source_teams[1])) \
-					or str(source_teams[0]) == encounter_opponent_name(current_round) \
-					or str(source_teams[1]) == encounter_opponent_name(current_round):
+			var expected_offer_count := 3 if end_act_trade else 2
+			if not trade_players is Array or trade_players.size() != expected_offer_count \
+					or not source_teams is Array or source_teams.size() != expected_offer_count:
 				return ERR_PARSE_ERROR
+			var seen_source_teams: Dictionary = {}
+			for source_team: Variant in source_teams:
+				var source_name := str(source_team)
+				if seen_source_teams.has(source_name) \
+						or not bracket_teams.has(source_name) \
+						or (not end_act_trade and source_name == encounter_opponent_name(current_round)):
+					return ERR_PARSE_ERROR
+				seen_source_teams[source_name] = true
 			var offer_ids := expected_ids.duplicate()
 			for trade_player: Variant in trade_players:
 				if not _valid_offer_player(trade_player, offer_ids):
@@ -459,7 +504,7 @@ func from_dictionary(data: Dictionary) -> Error:
 		else:
 			return ERR_PARSE_ERROR
 		if version >= 5:
-			if str(raw_event.get("source", "")) != "lead_in":
+			if str(raw_event.get("source", "")) not in ["lead_in", "end_act"]:
 				var expected_event := ""
 				if current_round == 2:
 					expected_event = "trade"
@@ -541,6 +586,32 @@ func can_launch(round_index: int) -> bool:
 
 func current_match_kind() -> String:
 	return match_phase if orchestrated_campaign else "bracket"
+
+
+## Restore fatigue only for games inside a tournament. Lead-in games always start fresh.
+func match_start_exhaustion() -> Dictionary:
+	if match_phase != "bracket":
+		return {}
+	return _current_player_exhaustion()
+
+
+## Capture all roster and bench fatigue before recording the result.
+func match_exhaustion_snapshot(game: GameState, match_kind: String) -> Dictionary:
+	if match_kind != "bracket":
+		return {}
+	var captured: Dictionary = {}
+	for player: Player in roster + bench:
+		captured[String(player.id)] = game.get_player_exhaustion_value(player)
+	return captured
+
+
+func _current_player_exhaustion() -> Dictionary:
+	var current: Dictionary = {}
+	for player: Player in roster + bench:
+		var player_id := String(player.id)
+		if tournament_exhaustion.has(player_id):
+			current[player_id] = float(tournament_exhaustion[player_id])
+	return current
 
 
 func current_act() -> int:
@@ -701,7 +772,8 @@ static func first_saved_slot(save_directory: String) -> int:
 	return -1
 
 
-func record_result(round_index: int, player_score: int, opponent_score: int) -> Error:
+func record_result(round_index: int, player_score: int, opponent_score: int,
+		match_exhaustion: Dictionary = {}) -> Error:
 	if not can_launch(round_index) or player_score == opponent_score:
 		return ERR_INVALID_PARAMETER
 	var match_number := results.size()
@@ -712,12 +784,17 @@ func record_result(round_index: int, player_score: int, opponent_score: int) -> 
 				and int(last_result.get("round", -1)) == round_index:
 			return ERR_ALREADY_EXISTS
 	var recorded_phase := current_match_kind()
+	if recorded_phase == "bracket":
+		tournament_exhaustion = match_exhaustion.duplicate(true)
+	else:
+		tournament_exhaustion.clear()
 	var opponent := encounter_opponent_name(round_index) if recorded_phase == "bracket" else _lead_in_opponent(recorded_phase)
 	results.append({"round": round_index, "match_number": match_number, "act": act_index,
 		"match_kind": recorded_phase, "opponent": opponent,
 		"player_score": player_score, "opponent_score": opponent_score,
 		"seed": encounter_seed(round_index)})
 	if recorded_phase != "bracket":
+		_training_camp_state = "pending" if recorded_phase == "easy" and player_score > opponent_score else ""
 		if player_score > opponent_score:
 			var rng := RandomNumberGenerator.new()
 			rng.seed = encounter_seed(round_index) ^ 0x50495459
@@ -730,20 +807,75 @@ func record_result(round_index: int, player_score: int, opponent_score: int) -> 
 		return OK
 	if player_score < opponent_score:
 		eliminated = true
+		tournament_exhaustion.clear()
 	else:
-		# Tournament wins advance straight to the next game. Pending offers from
-		# older saves remain intact, but new tournament offers are never created.
+		# Tournament wins advance directly. Acts 1 and 2 queue their three trades
+		# before the next act begins; Act 3 proceeds straight to the summary.
+		var end_act_event: Dictionary = {}
+		if orchestrated_campaign and act_index + 1 < ACT_COUNT \
+				and round_index == ROUND_COUNT - 1:
+			end_act_event = _make_end_act_trade_event()
 		_resolve_off_path(round_index)
 		current_round += 1
 		if current_round == ROUND_COUNT:
+			tournament_exhaustion.clear()
 			if not orchestrated_campaign or act_index + 1 == ACT_COUNT:
 				champion = true
 			else:
+				_between_match_event = end_act_event
 				act_index += 1
 				current_round = 0
 				match_phase = "easy"
 				off_path_results.clear()
 	return OK
+
+
+func _has_camp_lead_in_win() -> bool:
+	if not orchestrated_campaign or match_phase != "hard" or eliminated or champion or results.is_empty():
+		return false
+	var previous: Dictionary = results.back()
+	return str(previous.get("match_kind", "")) == "easy" and int(previous.get("act", -1)) == act_index \
+		and int(previous.get("player_score", 0)) > int(previous.get("opponent_score", 0))
+
+
+func has_training_camp() -> bool:
+	return _training_camp_state == "pending" and not has_between_match_event() and _has_camp_lead_in_win()
+
+
+func training_camp_heat_stage() -> int:
+	return int(_training_camp_state == "drill" and _has_camp_lead_in_win())
+
+
+func resolve_training_camp(choice: CampChoice, player_id := "", choice_index := -1) -> Error:
+	if not has_training_camp():
+		return ERR_UNAVAILABLE
+	var player: Player
+	var previous_stats: PlayerStats
+	match choice:
+		CampChoice.STAT, CampChoice.CATEGORY:
+			player = _find_player(player_id)
+			var options := Stats.Stat.size() if choice == CampChoice.STAT else Stats.STAT_GROUPS.size()
+			if player == null or choice_index < 0 or choice_index >= options:
+				return ERR_INVALID_PARAMETER
+			previous_stats = player.stats
+			player.stats = previous_stats.duplicate() as PlayerStats if previous_stats != null else Stats.new()
+			var attributes: Array = [choice_index] if choice == CampChoice.STAT else Stats.STAT_GROUPS[choice_index][1]
+			var increase := 3 if choice == CampChoice.STAT else 1
+			for attribute: int in attributes:
+				player.stats.set_value(attribute, player.stats.value_of(attribute) + increase)
+		CampChoice.SKIP, CampChoice.TEAM_DRILL:
+			pass
+		_:
+			return ERR_INVALID_PARAMETER
+	_training_camp_state = "drill" if choice == CampChoice.TEAM_DRILL else ""
+	if slot_index < 0:
+		return OK
+	var saved := save_to_slot(slot_index, true)
+	if saved != OK:
+		_training_camp_state = "pending"
+		if player != null:
+			player.stats = previous_stats
+	return saved
 
 
 func has_free_agent_offer() -> bool:
@@ -964,6 +1096,74 @@ func _make_between_match_event(round_index: int) -> Dictionary:
 	return {"type": "trade", "players": candidates, "teams": source_teams}
 
 
+## Builds the three distinct end-of-act trades. Kept separate from the legacy
+## between-match event so old saves retain their two-player offer data.
+func _make_end_act_trade_event() -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = encounter_seed(current_round) ^ 0x454E4454
+	var name_rng := RandomNumberGenerator.new()
+	name_rng.seed = rng.seed ^ 0x4E414D45
+	var available_names: Array[String] = []
+	available_names.append_array(FIRST_NAMES)
+	for player: Player in roster + bench:
+		available_names.erase(player.display_name.get_slice(" ", 0))
+	var roster_overall_total := 0
+	for player: Player in roster + bench:
+		roster_overall_total += Stats.overall_for(player)
+	var roster_size := maxi(roster.size() + bench.size(), 1)
+	var target_overall := mini(99, roundi(float(roster_overall_total) / roster_size)
+		+ rng.randi_range(3, 5))
+	var candidates: Array[Dictionary] = []
+	var available_teams := bracket_teams.duplicate()
+	available_teams.erase(encounter_opponent_name(current_round))
+	var source_teams: Array[String] = []
+	for option_index: int in 3:
+		var position: Player.Position = POSITIONS[rng.randi_range(0, POSITIONS.size() - 1)]
+		var offer_id := "act_trade_%d_%d_%d" % [seed, act_index, option_index]
+		var candidate := _candidate(position, rng, name_rng, available_names, offer_id)
+		_raise_candidate_to_overall(candidate, target_overall)
+		candidates.append(candidate)
+		source_teams.append(str(available_teams.pop_at(rng.randi_range(0, available_teams.size() - 1))))
+	return {"type": "trade", "source": "end_act", "players": candidates, "teams": source_teams}
+
+
+func _raise_candidate_to_overall(candidate: Dictionary, target_overall: int) -> void:
+	var stats := _stats_from_data(candidate.get("stats", {}))
+	var low_offset := -99
+	var high_offset := 99
+	while low_offset < high_offset:
+		var offset := floori(float(low_offset + high_offset) / 2.0)
+		if _overall_after_offset(stats, offset) >= target_overall:
+			high_offset = offset
+		else:
+			low_offset = offset + 1
+	for stat: int in Stats.Stat.values():
+		stats.set_value(stat, clampi(stats.value_of(stat) + low_offset, 0, 99))
+	candidate["stats"] = _stats_to_data(stats)
+
+
+func _overall_after_offset(stats: PlayerStats, offset: int) -> int:
+	var total := 0
+	for stat: int in Stats.Stat.values():
+		total += clampi(stats.value_of(stat) + offset, 0, 99)
+	return roundi(float(total) / Stats.Stat.size())
+
+
+func free_agent_appearance() -> Dictionary:
+	if not has_free_agent_offer():
+		return {}
+	var player_data: Dictionary = _between_match_event.get("player", {})
+	return player_data.get("appearance", {}).duplicate(true)
+
+
+func trade_player_appearance(index: int) -> Dictionary:
+	var offers: Array = _between_match_event.get("players", [])
+	if between_match_event_type() != "trade" or index < 0 or index >= offers.size():
+		return {}
+	var offer: Dictionary = offers[index]
+	return offer.get("appearance", {}).duplicate(true)
+
+
 func trade_players() -> Array[Player]:
 	var result: Array[Player] = []
 	if between_match_event_type() != "trade":
@@ -971,6 +1171,11 @@ func trade_players() -> Array[Player]:
 	for data: Dictionary in _between_match_event.get("players", []):
 		result.append(_player_from_data(data))
 	return result
+
+
+func is_end_act_trade_offer() -> bool:
+	return between_match_event_type() == "trade" \
+		and str(_between_match_event.get("source", "")) == "end_act"
 
 
 func trade_offer_team(index: int) -> String:

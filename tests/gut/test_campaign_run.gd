@@ -1,6 +1,8 @@
 extends GutTest
 
 const Run := preload("res://scripts/campaign_run.gd")
+const PlayerStats := preload("res://scripts/player_stats.gd")
+const Appearances := preload("res://scripts/starter_appearances.gd")
 const DraftScript := preload("res://scenes/campaign_draft.gd")
 const TradeOfferView := preload("res://scripts/presentation/campaign_trade_offer.gd")
 const TryoutsView := preload("res://scripts/presentation/campaign_tryouts.gd")
@@ -434,6 +436,165 @@ func test_campaign_progress_reload_and_legacy_roster_save_compatibility() -> voi
 	assert_eq(legacy.from_dictionary(legacy_data), OK)
 	assert_eq(legacy.current_round, 0)
 	assert_true(legacy.can_launch(0))
+	assert_eq(legacy.match_start_exhaustion(), {}, "Legacy saves start the next tournament fresh.")
+
+
+func test_tournament_exhaustion_roundtrips_through_result_wiring_and_substitutions() -> void:
+	var run := _saved_drafted_campaign()
+	var app = HomeScene.instantiate()
+	app.campaign_save_directory = _save_directory
+	add_child_autofree(app)
+	app._on_campaign_ready(run)
+	app._launch_campaign_match(0)
+	var match_view = app.get("_active_content")
+	var game: GameState = match_view.game
+	var starter: Player = run.roster[0]
+	var reserve: Player = run.bench[0]
+	game.set_player_exhaustion_value(starter, 4.375)
+	game.set_player_exhaustion_value(reserve, 2.625)
+	game.add_team_heat(GameState.Side.PLAYER)
+	assert_eq(game.get_team_heat(), 1)
+	assert_true(game.exchange_roster_players(0, 0))
+	match_view.campaign_result.emit(72, 65)
+	assert_almost_eq(float(run.tournament_exhaustion[String(starter.id)]), 4.375, 0.0001)
+	assert_almost_eq(float(run.tournament_exhaustion[String(reserve.id)]), 2.625, 0.0001)
+
+	var restored := Run.new(null, 1)
+	restored.save_directory = _save_directory
+	assert_eq(restored.load_from_slot(0), OK)
+	assert_almost_eq(float(restored.match_start_exhaustion()[String(starter.id)]), 4.375, 0.0001)
+	assert_almost_eq(float(restored.match_start_exhaustion()[String(reserve.id)]), 2.625, 0.0001)
+	app.campaign = restored
+	app._campaign_slot = 0
+	app._launch_campaign_match(1)
+	match_view = app.get("_active_content")
+	game = match_view.game
+	var restored_starter := restored.roster[0]
+	var restored_reserve := restored.bench[0]
+	assert_eq(game.get_team_heat(), 0, "Team heat starts at base in the next match.")
+	assert_almost_eq(game.get_player_exhaustion_value(restored_starter), 4.375, 0.0001)
+	assert_almost_eq(game.get_player_exhaustion_value(restored_reserve), 2.625, 0.0001)
+
+	var legacy_data: Dictionary = restored.to_dictionary().duplicate(true)
+	legacy_data.version = 8
+	legacy_data.erase("tournament_exhaustion")
+	var legacy := Run.new(null, 2)
+	assert_eq(legacy.from_dictionary(legacy_data), OK)
+	assert_eq(legacy.match_start_exhaustion(), {})
+	legacy.tournament_exhaustion[String(legacy.roster[0].id)] = 3.5
+	var stale_snapshot := {String(legacy.roster[0].id): 99.0}
+	assert_eq(legacy.record_result(legacy.current_round, 70, 65, stale_snapshot), OK)
+	assert_eq(legacy.record_result(legacy.current_round - 1, 80, 60, {String(legacy.roster[0].id): 0.0}), ERR_INVALID_PARAMETER)
+	assert_almost_eq(float(legacy.match_start_exhaustion()[String(legacy.roster[0].id)]), 99.0, 0.0001)
+
+
+func test_tournament_exhaustion_resets_at_lead_in_elimination_and_tournament_end() -> void:
+	var run := _saved_drafted_campaign()
+	run.orchestrated_campaign = true
+	run.match_phase = "easy"
+	run.tournament_exhaustion[String(run.roster[0].id)] = 6.5
+	assert_eq(run.record_result(0, 55, 65), OK)
+	assert_eq(run.tournament_exhaustion, {}, "Lead-in results begin the tournament fresh.")
+	assert_eq(run.record_result(0, 70, 65), OK)
+	assert_eq(run.tournament_exhaustion, {}, "The hard lead-in also starts fresh.")
+	if run.has_between_match_event():
+		assert_eq(run.skip_between_match_event(), OK)
+	assert_eq(run.record_result(0, 70, 65, {String(run.roster[0].id): 3.25}), OK)
+	assert_almost_eq(float(run.match_start_exhaustion()[String(run.roster[0].id)]), 3.25, 0.0001)
+	assert_eq(run.record_result(1, 55, 65, {String(run.roster[0].id): 7.25}), OK)
+	assert_true(run.eliminated)
+	assert_eq(run.tournament_exhaustion, {}, "Elimination clears the tournament fatigue record.")
+
+	var champion := Run.new(null, 994)
+	champion.begin_draft()
+	champion.orchestrated_campaign = true
+	champion.act_index = Run.ACT_COUNT - 1
+	champion.current_round = Run.ROUND_COUNT - 1
+	champion.tournament_exhaustion["test_player"] = 7.5
+	assert_eq(champion.record_result(Run.ROUND_COUNT - 1, 80, 60), OK)
+	assert_true(champion.champion)
+	assert_eq(champion.tournament_exhaustion, {}, "Winning the final clears the tournament fatigue record.")
+
+
+func test_training_camp_individual_focus_is_saved_as_one_choice() -> void:
+	var run := _saved_drafted_campaign()
+	run.orchestrated_campaign = true
+	run.match_phase = "easy"
+	assert_eq(run.record_result(0, 80, 60), OK)
+	if run.has_between_match_event():
+		assert_false(run.has_training_camp(), "The lead-in reward comes first.")
+		assert_eq(run.skip_between_match_event(), OK)
+	assert_true(run.has_training_camp())
+	var player: Player = run.bench[0]
+	var player_id := String(player.id)
+	var attribute := PlayerStats.Stat.THREE_POINT_SHOT
+	var before := player.stat_value(attribute)
+	assert_eq(run.resolve_training_camp(Run.CampChoice.STAT, player_id, attribute), OK)
+	assert_eq(player.stat_value(attribute), mini(99, before + 3))
+	assert_false(run.has_training_camp())
+	assert_eq(run.resolve_training_camp(Run.CampChoice.TEAM_DRILL), ERR_UNAVAILABLE)
+
+	var restored := Run.new(null, 2)
+	restored.save_directory = _save_directory
+	assert_eq(restored.load_from_slot(0), OK)
+	assert_false(restored.has_training_camp())
+	assert_eq(restored.bench[0].stat_value(attribute), mini(99, before + 3))
+
+
+func test_training_camp_boosts_one_category_and_never_exceeds_99() -> void:
+	var run := _saved_drafted_campaign()
+	run.orchestrated_campaign = true
+	run.match_phase = "easy"
+	assert_eq(run.record_result(0, 80, 60), OK)
+	if run.has_between_match_event():
+		assert_eq(run.skip_between_match_event(), OK)
+	var player: Player = run.roster[0]
+	var player_id := String(player.id)
+	player.stats.set_value(PlayerStats.Stat.CLOSE_SHOT, 99)
+	var shot := player.stat_value(PlayerStats.Stat.THREE_POINT_SHOT)
+	var passing := player.stat_value(PlayerStats.Stat.PASS_ACCURACY)
+	assert_eq(run.resolve_training_camp(Run.CampChoice.CATEGORY, player_id, -1), ERR_INVALID_PARAMETER)
+	assert_true(run.has_training_camp())
+	assert_eq(run.resolve_training_camp(Run.CampChoice.CATEGORY, player_id, 0), OK)
+	assert_eq(player.stat_value(PlayerStats.Stat.CLOSE_SHOT), 99)
+	assert_eq(player.stat_value(PlayerStats.Stat.THREE_POINT_SHOT), mini(99, shot + 1))
+	assert_eq(player.stat_value(PlayerStats.Stat.PASS_ACCURACY), passing)
+
+
+func test_drill_survives_reload_and_only_seeds_the_hard_lead_in() -> void:
+	var run := _saved_drafted_campaign()
+	run.orchestrated_campaign = true
+	run.match_phase = "easy"
+	assert_eq(run.record_result(0, 80, 60), OK)
+	if run.has_between_match_event():
+		assert_eq(run.skip_between_match_event(), OK)
+	assert_eq(run.resolve_training_camp(Run.CampChoice.TEAM_DRILL), OK)
+
+	var restored := Run.new(null, 2)
+	restored.save_directory = _save_directory
+	assert_eq(restored.load_from_slot(0), OK)
+	assert_eq(restored.training_camp_heat_stage(), 1)
+	var app = HomeScene.instantiate()
+	app.campaign_save_directory = _save_directory
+	add_child_autofree(app)
+	app._on_campaign_ready(restored)
+	app._launch_campaign_match(0)
+	var hard_match = app.get("_active_content")
+	assert_eq(hard_match.game.get_team_heat(), 1)
+	assert_eq(hard_match.game.get_team_heat(GameState.Side.OPPONENT), 0)
+	hard_match.campaign_result.emit(55, 60)
+	assert_eq(restored.training_camp_heat_stage(), 0)
+	var after_hard_result := Run.new(null, 3)
+	after_hard_result.save_directory = _save_directory
+	assert_eq(after_hard_result.load_from_slot(0), OK,
+		"The saved checkpoint after the drilled hard match remains resumable.")
+	assert_eq(after_hard_result.training_camp_heat_stage(), 0)
+	assert_false(after_hard_result.has_training_camp())
+	app._launch_campaign_match(0)
+	var bracket_match = app.get("_active_content")
+	assert_eq(bracket_match.game.get_team_heat(), 0)
+
+
 
 
 func test_free_agent_offer_resumes_and_signs_to_the_next_match_bench() -> void:
@@ -467,6 +628,9 @@ func test_free_agent_offer_resumes_and_signs_to_the_next_match_bench() -> void:
 	assert_eq(resumed.free_agent_player().display_name, expected.display_name)
 	offer = app.get("_active_content")
 	(offer.find_child("Sign", true, false) as Button).pressed.emit()
+	assert_true(offer.is_closing())
+	await offer.closed
+	await get_tree().process_frame
 	assert_eq(resumed.bench.size(), 3)
 	assert_eq(resumed.bench.back().id, expected.id)
 	assert_true(resumed.can_launch(1))
@@ -526,7 +690,68 @@ func test_between_match_events_follow_sign_trade_sign_cadence_and_skip() -> void
 	assert_false(run.has_between_match_event())
 
 
-func test_orchestrated_tournament_wins_never_queue_between_bracket_events() -> void:
+func test_end_act_trade_generation_is_seeded_three_distinct_and_roster_aware() -> void:
+	for run_seed: int in [11, 6031, 99173]:
+		var run := Run.new(null, run_seed)
+		run.begin_new_campaign()
+		for _pick: int in run.draft_candidates.size():
+			assert_eq(run.choose_draft_candidate(0), OK)
+		var first: Dictionary = run._make_end_act_trade_event()
+		var repeat: Dictionary = run._make_end_act_trade_event()
+		assert_eq(first, repeat, "The same run seed generates identical offers, looks, and teams.")
+		assert_eq(first.type, "trade")
+		assert_eq(first.players.size(), 3)
+		assert_eq(first.teams.size(), 3)
+		var base_total := 0
+		for player: Player in run.roster + run.bench:
+			base_total += PlayerStats.overall_for(player)
+		var base_overall := roundi(float(base_total) / (run.roster.size() + run.bench.size()))
+		var ids: Dictionary = {}
+		var names: Dictionary = {}
+		for data: Dictionary in first.players:
+			var incoming := run._player_from_data(data)
+			var player_id := String(incoming.id)
+			ids[player_id] = true
+			names[incoming.display_name] = true
+			assert_between(PlayerStats.overall_for(incoming) - base_overall, 3, 5,
+				"Each offer is 3–5 OVR above the entire roster average when attainable.")
+			assert_eq(data.appearance.size(), Appearances.Catalog.FIELDS.size())
+			var values: Array[int] = []
+			for stat: int in PlayerStats.Stat.values():
+				values.append(incoming.stat_value(stat))
+			assert_gt(values.max() - values.min(), 0, "Generated player stat profiles keep their variation.")
+		assert_eq(ids.size(), 3)
+		assert_eq(names.size(), 3)
+
+
+func test_end_act_trade_generation_caps_stats_and_preserves_legacy_two_offer_shape() -> void:
+	var run := Run.new(null, 451)
+	run.begin_new_campaign()
+	for _pick: int in run.draft_candidates.size():
+		assert_eq(run.choose_draft_candidate(0), OK)
+	for player: Player in run.roster + run.bench:
+		for stat: int in PlayerStats.Stat.values():
+			player.stats.set_value(stat, 95)
+	var generated: Dictionary = run._make_end_act_trade_event()
+	assert_eq(generated.players.size(), 3)
+	for data: Dictionary in generated.players:
+		var player := run._player_from_data(data)
+		assert_between(PlayerStats.overall_for(player), 98, 99,
+			"A 95 OVR roster can generate prospects at the capped +3–5 target.")
+		for stat: int in PlayerStats.Stat.values():
+			assert_between(player.stat_value(stat), 0, 99)
+	for player: Player in run.roster + run.bench:
+		for stat: int in PlayerStats.Stat.values():
+			player.stats.set_value(stat, 99)
+	generated = run._make_end_act_trade_event()
+	for data: Dictionary in generated.players:
+		assert_eq(PlayerStats.overall_for(run._player_from_data(data)), 99,
+			"A 99 OVR roster is correctly bounded by the stat ceiling.")
+	var legacy: Dictionary = run._make_between_match_event(1)
+	assert_eq(legacy.players.size(), 2, "Existing between-match generation keeps its legacy format.")
+
+
+func test_orchestrated_end_act_trades_persist_block_launch_and_act_three_has_none() -> void:
 	var run := Run.new(null, 6031)
 	run.save_directory = _save_directory
 	run.begin_new_campaign()
@@ -544,14 +769,38 @@ func test_orchestrated_tournament_wins_never_queue_between_bracket_events() -> v
 		assert_eq(run.current_match_kind(), "bracket")
 		for round_index: int in Run.ROUND_COUNT:
 			assert_eq(run.record_result(round_index, 80, 60), OK)
-			assert_false(run.has_between_match_event(),
-				"Tournament wins do not create signing or trade offers.")
 			if round_index < Run.ROUND_COUNT - 1:
+				assert_false(run.has_between_match_event(),
+					"Tournament round wins have no inter-round events.")
 				assert_true(run.can_launch(round_index + 1))
+			elif act < Run.ACT_COUNT - 1:
+				assert_eq(run.between_match_event_type(), "trade")
+				assert_eq(run.trade_players().size(), 3)
+				assert_false(run.can_launch(0), "The next act is blocked while its trade is pending.")
+				if act == 0:
+					var pending := run._between_match_event.duplicate(true)
+					assert_eq(run.save_to_slot(0, true), OK)
+					var restored := Run.new(null, 1)
+					restored.save_directory = _save_directory
+					assert_eq(restored.load_from_slot(0), OK)
+					assert_eq(restored._between_match_event, JSON.parse_string(JSON.stringify(pending)),
+						"The pending end-of-act offer resumes without regeneration.")
+					assert_false(restored.can_launch(0))
+					var outgoing_id := String(restored.roster[0].id)
+					assert_eq(restored.resolve_trade_offer(outgoing_id, 2), OK)
+					assert_ne(String(restored.roster[0].id), outgoing_id)
+					assert_false(restored.can_launch(0), "Tryouts follows the trade.")
+					run = restored
+				else:
+					assert_eq(run.skip_between_match_event(), OK)
+					assert_false(run.can_launch(0), "Tryouts follows the trade.")
+			else:
+				assert_false(run.has_between_match_event(), "Act 3 goes straight to the championship summary.")
 		if act < Run.ACT_COUNT - 1:
 			assert_eq(run.current_match_kind(), "easy")
 			assert_true(run.has_pending_tryouts())
 			assert_eq(run.resolve_tryouts([], []), OK)
+			assert_true(run.can_launch(0))
 	assert_true(run.champion)
 
 
@@ -567,7 +816,7 @@ func test_v4_pending_signing_offer_migrates_to_v5_event() -> void:
 	assert_eq(restored.from_dictionary(legacy), OK)
 	assert_eq(restored.between_match_event_type(), "signing")
 	assert_eq(restored.free_agent_player().id, run.free_agent_player().id)
-	assert_eq(restored.to_dictionary().version, 8)
+	assert_eq(restored.to_dictionary().version, 10)
 
 	assert_eq(run.skip_between_match_event(), OK)
 	assert_eq(run.record_result(1, 80, 60), OK)
@@ -637,6 +886,8 @@ func test_trade_offer_presents_two_opposing_players_and_requires_outgoing_choice
 	app._on_campaign_ready(run)
 	var offer := app.get("_active_content") as TradeOfferView
 	assert_not_null(offer, "The second between-match break opens the trade offer.")
+	assert_eq((offer.find_child("Title", true, false) as Label).text, "Trade offer",
+		"Legacy trade saves keep their existing title.")
 	assert_eq(run.trade_players().size(), 2)
 	assert_not_null(offer.find_child("Trade0", true, false))
 	assert_not_null(offer.find_child("Trade1", true, false))
@@ -644,14 +895,41 @@ func test_trade_offer_presents_two_opposing_players_and_requires_outgoing_choice
 	assert_true((offer.find_child("Trade0", true, false) as Button).disabled)
 	var picker := offer.find_child("OutgoingPlayer", true, false) as OptionButton
 	assert_not_null(picker)
+	assert_eq(picker.get_item_text(0), "Select a player from your roster")
 	picker.select(0)
 	assert_true((offer.find_child("Trade0", true, false) as Button).disabled,
 		"Changing selection programmatically does not simulate user input.")
-	picker.item_selected.emit(0)
+	picker.select(1)
+	assert_true((offer.find_child("Trade0", true, false) as Button).disabled)
+	picker.item_selected.emit(1)
 	assert_false((offer.find_child("Trade0", true, false) as Button).disabled)
 	(offer.find_child("Trade0", true, false) as Button).pressed.emit()
+	assert_true(offer.is_closing())
 	assert_true(run.can_launch(2), "Completing the trade returns to the next match.")
+	await offer.closed
+	await get_tree().process_frame
 	assert_eq(app._screen, HomeScript.Screen.CAMPAIGN_BRACKET)
+
+
+func test_end_act_trade_view_uses_shared_shell_and_three_approved_portraits() -> void:
+	var run := _saved_drafted_campaign()
+	run._between_match_event = run._make_end_act_trade_event()
+	var app = HomeScene.instantiate()
+	app.campaign_save_directory = _save_directory
+	add_child_autofree(app)
+	app._on_campaign_ready(run)
+	var offer := app.get("_active_content") as TradeOfferView
+	assert_not_null(offer)
+	assert_eq((offer.find_child("Title", true, false) as Label).text, "End-of-Act Trade")
+	assert_eq(run.trade_players().size(), 3)
+	for index: int in 3:
+		var trade_button := offer.find_child("Trade%d" % index, true, false) as Button
+		assert_not_null(trade_button)
+		var prospect := offer.find_child("Prospect%d" % index, true, false) as Control
+		assert_not_null(prospect)
+		assert_not_null(prospect.find_child("PlayerPortrait", true, false))
+	var picker := offer.find_child("OutgoingPlayer", true, false) as OptionButton
+	assert_eq(picker.get_item_text(0), "Select a player from your roster")
 
 
 func test_tryouts_offers_are_five_seeded_distinct_players_with_act_ovr_caps() -> void:
@@ -824,7 +1102,11 @@ func test_between_match_event_precedes_tryouts_and_tryouts_screen_shows_five_car
 	app.campaign = run
 	app._show_campaign_progress()
 	assert_eq(app._screen, HomeScript.Screen.TRADE, "A pending trade renders before Tryouts.")
-	app._on_trade_skipped(app._active_content)
+	var offer := app._active_content as EventPopupShell
+	app._on_trade_skipped(offer)
+	assert_true(offer.is_closing())
+	await offer.closed
+	await get_tree().process_frame
 	assert_eq(app._screen, HomeScript.Screen.TRYOUTS)
 	var view := app._active_content as TryoutsView
 	assert_not_null(view)
@@ -901,7 +1183,6 @@ func _push_click_at(viewport: Viewport, point: Vector2) -> void:
 	click.pressed = false
 	viewport.push_input(click, true)
 
-
 func _saved_drafted_campaign(slot: int = 0) -> CampaignRun:
 	var run := Run.new(null, 6031)
 	run.save_directory = _save_directory
@@ -953,6 +1234,8 @@ func test_new_campaign_runs_easy_hard_and_three_tournaments_with_legacy_safe_res
 			assert_eq(resumed.current_act(), act)
 			assert_eq(resumed.current_match_kind(), "easy")
 			assert_true(resumed.has_pending_tryouts())
+			if resumed.has_between_match_event():
+				assert_eq(resumed.skip_between_match_event(), OK)
 			assert_eq(resumed.resolve_tryouts([], []), OK)
 			assert_eq(resumed.record_result(0, 70, 60), OK)
 			if resumed.has_free_agent_offer():
@@ -965,6 +1248,9 @@ func test_new_campaign_runs_easy_hard_and_three_tournaments_with_legacy_safe_res
 			assert_true(resumed.can_launch(round_index))
 			assert_eq(resumed.record_result(round_index, 80, 60), OK)
 		if act < Run.ACT_COUNT - 1:
+			assert_eq(resumed.between_match_event_type(), "trade")
+			assert_eq(resumed.trade_players().size(), 3)
+			assert_eq(resumed.skip_between_match_event(), OK)
 			assert_eq(resumed.current_act(), act + 1)
 			assert_eq(resumed.current_round, 0)
 			assert_eq(resumed.current_match_kind(), "easy")
