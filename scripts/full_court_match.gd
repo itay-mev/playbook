@@ -75,6 +75,7 @@ var campaign_match_kind := "bracket"
 var campaign_act_index := 0
 var campaign_opponent_strength := -1
 var campaign_opponent_name := ""
+var campaign_starting_exhaustion: Dictionary = {}
 var campaign_coach_id: StringName = &""
 ## Shared with the title screen so in-match display edits persist in one object.
 var preferences: CoachPreferences
@@ -200,6 +201,7 @@ func _start_game(seed: int = 0) -> void:
 		campaign_lineup_slots,
 		run_deck,
 		campaign_opponent_strength,
+		campaign_starting_exhaustion,
 	)
 	team_roster = TeamRoster.new(game)
 	_last_presented_quarter = game.quarter

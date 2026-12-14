@@ -12,6 +12,7 @@ static func start(
 	coach_id: StringName = &"", starting_lineup_slots: Array[Player.Position] = [],
 	run_deck: Deck = null,
 	opponent_overall: int = -1,
+	starting_exhaustion: Dictionary = {},
 ) -> GameState:
 	var use_default_roster := starting_roster.is_empty()
 	if starting_roster.is_empty():
@@ -31,13 +32,18 @@ static func start(
 		opponents.append(player)
 	if opponent_overall >= 0:
 		_tune_opponent_overall(opponents, opponent_overall)
-	return GameState.new(
+	var game := GameState.new(
 		starting_roster, starter_playbook, POSSESSIONS_PER_SIDE_PER_QUARTER, seed,
 		opponent_playbook, opponents, auto_run_opponent, QUARTER_COUNT, starting_bench,
 		campaign_rules_enabled,
 		coach_id,
 		starting_lineup_slots,
 	)
+	for player: Player in starting_roster + starting_bench:
+		var player_id := String(player.id)
+		if starting_exhaustion.has(player_id):
+			game.set_player_exhaustion_value(player, float(starting_exhaustion[player_id]))
+	return game
 
 
 static func _tune_opponent_overall(opponents: Array[Player], target: int) -> void:
