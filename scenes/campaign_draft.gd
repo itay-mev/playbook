@@ -184,13 +184,6 @@ func _build_screens() -> void:
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.add_theme_color_override("font_color", PlaybookTheme.PAPER)
 	root.add_child(_status)
-	_overwrite_dimmer = ColorRect.new()
-	_overwrite_dimmer.name = "OverwriteDimmer"
-	_overwrite_dimmer.color = PlaybookTheme.BACKDROP
-	_overwrite_dimmer.mouse_filter = Control.MOUSE_FILTER_STOP
-	_overwrite_dimmer.hide()
-	add_child(_overwrite_dimmer)
-	_overwrite_dimmer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_overwrite_dialog = ConfirmationDialog.new()
 	_overwrite_dialog.title = "Replace campaign slot?"
 	_overwrite_dialog.dialog_text = "This replaces the saved run in this slot."
@@ -227,7 +220,20 @@ func _build_screens() -> void:
 
 
 func _sync_overwrite_dimmer() -> void:
-	_overwrite_dimmer.visible = _overwrite_dialog.visible
+	if not _overwrite_dialog.visible:
+		if _overwrite_dimmer != null:
+			remove_child(_overwrite_dimmer)
+			_overwrite_dimmer.queue_free()
+			_overwrite_dimmer = null
+		return
+	if _overwrite_dimmer != null:
+		return
+	_overwrite_dimmer = ColorRect.new()
+	_overwrite_dimmer.name = "OverwriteDimmer"
+	_overwrite_dimmer.color = PlaybookTheme.BACKDROP
+	_overwrite_dimmer.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_overwrite_dimmer)
+	_overwrite_dimmer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
 func _show_slots() -> void:
