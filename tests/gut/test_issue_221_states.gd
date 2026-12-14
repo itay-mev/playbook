@@ -72,7 +72,7 @@ func test_disabled_bracket_nodes_are_static_and_only_next_match_is_focusable() -
 		PlaybookTheme.ARENA_PANEL, "Future nodes use a muted static surface")
 
 
-func test_replace_slot_dialog_uses_opaque_readable_paper_and_labeled_actions() -> void:
+func test_replace_slot_dialog_uses_opaque_charcoal_and_labeled_actions() -> void:
 	var screen := DraftScreen.instantiate()
 	add_child_autofree(screen)
 	await wait_process_frames(1)
@@ -80,18 +80,18 @@ func test_replace_slot_dialog_uses_opaque_readable_paper_and_labeled_actions() -
 	assert_true(dialog.is_embedded(), "The confirmation is rendered in the game UI")
 	assert_eq(dialog.title, "Replace campaign slot?")
 	assert_string_contains(dialog.dialog_text, "saved run")
-	assert_string_contains(dialog.dialog_text, "Continue?")
+	assert_string_contains(dialog.dialog_text, "replaces")
 	var panel := dialog.get_theme_stylebox("panel") as StyleBoxFlat
 	var title_frame := dialog.get_theme_stylebox("embedded_border") as StyleBoxFlat
-	assert_eq(title_frame.bg_color, PlaybookTheme.PAPER)
-	assert_eq(title_frame.border_color, PlaybookTheme.INK)
+	assert_eq(title_frame.bg_color, PlaybookTheme.ARENA_PANEL)
+	assert_eq(title_frame.border_color, PlaybookTheme.PANEL_EDGE)
 	assert_gte(title_frame.expand_margin_top, float(dialog.get_theme_constant("title_height")))
-	assert_eq(dialog.get_theme_color("title_color"), PlaybookTheme.INK)
-	assert_eq(panel.bg_color, PlaybookTheme.PAPER)
+	assert_eq(dialog.get_theme_color("title_color"), PlaybookTheme.TEXT_ON_DARK)
+	assert_eq(panel.bg_color, PlaybookTheme.ARENA_PANEL)
 	assert_eq(panel.bg_color.a, 1.0)
-	assert_eq(dialog.get_ok_button().text, "OK")
+	assert_eq(dialog.get_ok_button().text, "Replace run")
 	assert_eq(dialog.get_cancel_button().text, "Cancel")
 	assert_eq((dialog.get_ok_button().get_theme_stylebox("normal") as StyleBoxFlat).bg_color,
 		PlaybookTheme.ACCENT)
 	assert_eq((dialog.get_cancel_button().get_theme_stylebox("normal") as StyleBoxFlat).bg_color,
-		PlaybookTheme.PAPER)
+		PlaybookTheme.ARENA)
