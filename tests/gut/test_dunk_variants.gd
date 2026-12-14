@@ -5,6 +5,16 @@ const Court := preload("res://scenes/court.tscn")
 const Match := preload("res://scenes/full_court_match.tscn")
 
 
+func test_skin_tint_preserves_transparent_border_pixels() -> void:
+	# Imported transparent pixels can carry the adjacent face's RGB.
+	var inks: Dictionary[String, Color] = {"s": Color.RED, "S": Color.GREEN, "J": Color.BLUE}
+	for rgb: String in ["985b3b", "c88a59", "dfa572"]:
+		var transparent := Color(rgb + "00")
+		assert_eq(Sprite.Sheet._tint(transparent, 0, inks).a, 0.0)
+		assert_eq(Sprite.Sheet._tint(Color(rgb), 0, inks).a, 1.0)
+	assert_eq(Sprite.Sheet._tint(Color("c88a59"), 0, inks), Color.GREEN)
+
+
 func test_approved_grips_mirror_and_keep_the_raised_ball_at_the_hand() -> void:
 	for pose: Sprite.Pose in [Sprite.Pose.SHOT, Sprite.Pose.ONE_HAND_DUNK, Sprite.Pose.TWO_HAND_DUNK]:
 		var right := Sprite.ball_grip_offset(pose, false, Sprite.PIXEL)
