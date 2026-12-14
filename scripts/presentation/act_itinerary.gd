@@ -127,6 +127,8 @@ func _build_destination(active: CampaignRun.ActStop) -> void:
 	_advance_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_advance_button.add_theme_font_override("font", PlaybookTheme.DISPLAY_FONT)
 	_advance_button.add_theme_font_size_override("font_size", 27)
+	for state: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+		_advance_button.add_theme_color_override(state, PlaybookTheme.TEXT_ON_DARK)
 	var primary := PlaybookTheme.primary_button_box()
 	var hover := primary.duplicate() as StyleBoxFlat
 	hover.bg_color = PlaybookTheme.ACCENT_HOVER
