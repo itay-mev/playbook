@@ -3,6 +3,7 @@ extends GutTest
 const Run := preload("res://scripts/campaign_run.gd")
 const DraftScript := preload("res://scenes/campaign_draft.gd")
 const TradeOfferView := preload("res://scripts/presentation/campaign_trade_offer.gd")
+const TryoutsView := preload("res://scripts/presentation/campaign_tryouts.gd")
 const Skill := preload("res://scripts/player_skill.gd")
 const Coaches := preload("res://scripts/coach_catalog.gd")
 const DraftScreen := preload("res://scenes/campaign_draft.tscn")
@@ -549,6 +550,8 @@ func test_orchestrated_tournament_wins_never_queue_between_bracket_events() -> v
 				assert_true(run.can_launch(round_index + 1))
 		if act < Run.ACT_COUNT - 1:
 			assert_eq(run.current_match_kind(), "easy")
+			assert_true(run.has_pending_tryouts())
+			assert_eq(run.resolve_tryouts([], []), OK)
 	assert_true(run.champion)
 
 
@@ -651,6 +654,174 @@ func test_trade_offer_presents_two_opposing_players_and_requires_outgoing_choice
 	assert_eq(app._screen, HomeScript.Screen.CAMPAIGN_BRACKET)
 
 
+func test_tryouts_offers_are_five_seeded_distinct_players_with_act_ovr_caps() -> void:
+	for act_index: int in [1, 2]:
+		var run := _saved_drafted_campaign()
+		run.act_index = act_index
+		run.orchestrated_campaign = true
+		run.tryouts_completed_acts = [1] if act_index == 2 else []
+		assert_true(run.has_pending_tryouts())
+		assert_false(run.can_launch(0), "The act opener blocks the easy match until resolved.")
+		var offers := run.tryouts_offers()
+		assert_eq(offers, run.tryouts_offers(), "The offer pool is stable after save/resume.")
+		assert_eq(offers.size(), 5)
+		var ids: Dictionary = {}
+		var positions: Dictionary = {}
+		for offer: Dictionary in offers:
+			ids[offer.id] = true
+			positions[offer.position] = true
+			var player := run._player_from_data(offer)
+			var cap := 70 if act_index == 1 else 75
+			assert_lte(PlayerStats.overall_for(player), cap)
+		assert_eq(ids.size(), 5)
+		assert_eq(positions.size(), 5)
+		var resumed := Run.new(null, 3)
+		assert_eq(resumed.from_dictionary(run.to_dictionary()), OK)
+		assert_true(resumed.has_pending_tryouts())
+		assert_eq(resumed.tryouts_offers(), offers)
+
+
+func test_tryouts_signings_replace_any_original_roster_slot_and_save_atomically() -> void:
+	var run := _saved_drafted_campaign()
+	run.act_index = 1
+	run.orchestrated_campaign = true
+	run.tryouts_completed_acts.clear()
+	while run.roster.size() + run.bench.size() < 10:
+		var source := run.bench[0]
+		var duplicate := source.duplicate(true) as Player
+		duplicate.id = "extra_%d" % run.bench.size()
+		run.bench.append(duplicate)
+		run.player_appearances[String(duplicate.id)] = run._appearance_for(String(source.id))
+	var offers := run.tryouts_offers()
+	var outgoing_starter := run.roster[0]
+	var outgoing_bench := run.bench[0]
+	assert_eq(run.resolve_tryouts([0, 1], [String(outgoing_starter.id), String(outgoing_starter.id)]),
+		ERR_INVALID_PARAMETER, "Two signings cannot evict the same original player.")
+	assert_eq(run.resolve_tryouts([0, 1], [String(outgoing_starter.id), String(outgoing_bench.id)]), OK)
+	assert_eq(run.roster.size() + run.bench.size(), 10)
+	assert_eq(run.roster[0].id, StringName(offers[0].id), "Starter slot ordering is retained.")
+	assert_eq(run.bench[0].id, StringName(offers[1].id), "Bench slot ordering is retained.")
+	assert_false(run.player_appearances.has(String(outgoing_starter.id)))
+	assert_false(run.player_appearances.has(String(outgoing_bench.id)))
+	assert_true(run.has_pending_tryouts() == false)
+	var resumed := Run.new(null, 4)
+	resumed.save_directory = _save_directory
+	assert_eq(resumed.load_from_slot(0), OK)
+	assert_false(resumed.has_pending_tryouts(), "The completed act marker survives resume.")
+	assert_eq(resumed.tryouts_completed_acts, [1], "JSON numeric markers normalize to integer acts.")
+	assert_eq(resumed.roster[0].id, StringName(offers[0].id))
+	assert_eq(resumed._appearance_for(String(offers[0].id)), offers[0].appearance)
+
+
+func test_tryouts_at_nine_players_fill_first_then_replace_an_original_for_second() -> void:
+	var run := _saved_drafted_campaign()
+	run.act_index = 1
+	run.orchestrated_campaign = true
+	run.tryouts_completed_acts.clear()
+	var source := run.bench[0]
+	var duplicate := source.duplicate(true) as Player
+	duplicate.id = "extra_ninth"
+	run.bench.append(duplicate)
+	run.player_appearances[String(duplicate.id)] = run._appearance_for(String(source.id))
+	var offers := run.tryouts_offers()
+	var original_starter := run.roster[1]
+	assert_eq(run.resolve_tryouts([2, 3], [str(offers[2].id)]), ERR_INVALID_PARAMETER,
+		"A prospect signed by this submission is not an eligible replacement.")
+	assert_eq(run.resolve_tryouts([2, 3], [String(original_starter.id)]), OK)
+	assert_eq(run.roster.size() + run.bench.size(), 10)
+	assert_eq(run.bench.back().id, StringName(offers[2].id), "The first signing uses the open roster spot.")
+	assert_eq(run.roster[1].id, StringName(offers[3].id), "The second signing replaces an original player.")
+	assert_true(run.player_appearances.has(String(offers[2].id)), "The first signing fills the open reserve slot.")
+
+
+func test_tryouts_save_failure_rolls_back_roster_appearances_and_completion_marker() -> void:
+	var run := _saved_drafted_campaign()
+	run.act_index = 1
+	run.orchestrated_campaign = true
+	run.tryouts_completed_acts.clear()
+	var offers := run.tryouts_offers()
+	var original_roster := run.roster.duplicate()
+	var original_bench := run.bench.duplicate()
+	var original_appearances := run.player_appearances.duplicate(true)
+	var blocker_path := "user://tryout_save_blocker_%d" % Time.get_ticks_usec()
+	var blocker := FileAccess.open(blocker_path, FileAccess.WRITE)
+	assert_not_null(blocker)
+	blocker.close()
+	run.save_directory = blocker_path + "/nested"
+	var result := run.resolve_tryouts([0], [])
+	assert_ne(result, OK, "The invalid save location forces the transaction to roll back.")
+	assert_eq(run.roster, original_roster)
+	assert_eq(run.bench, original_bench)
+	assert_eq(run.player_appearances, original_appearances)
+	assert_true(run.has_pending_tryouts())
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(blocker_path))
+
+
+func test_tryouts_reject_duplicate_or_invalid_choices_without_mutation_and_old_saves_do_not_replay() -> void:
+	var run := _saved_drafted_campaign()
+	run.act_index = 1
+	run.orchestrated_campaign = true
+	run.tryouts_completed_acts.clear()
+	var offer := run.tryouts_offers()[0]
+	var initial_roster := run.roster.duplicate()
+	assert_eq(run.resolve_tryouts([0, 0], []), ERR_INVALID_PARAMETER)
+	assert_eq(run.resolve_tryouts([0], [String(run.roster[0].id)]), ERR_INVALID_PARAMETER)
+	assert_eq(run.roster, initial_roster)
+	var old_save := run.to_dictionary()
+	old_save.erase("tryouts_completed_acts")
+	var restored := Run.new(null, 5)
+	assert_eq(restored.from_dictionary(old_save), OK)
+	assert_false(restored.has_pending_tryouts(), "Legacy Act 2 saves are already past the opening node.")
+	assert_ne(offer.id, "")
+	var fractional_marker := run.to_dictionary()
+	fractional_marker["tryouts_completed_acts"] = [1.5]
+	assert_eq(Run.new(null, 6).from_dictionary(fractional_marker), ERR_PARSE_ERROR,
+		"The optional save field accepts integral JSON numbers only.")
+
+
+func test_tryouts_only_resolve_at_act_opening_after_pending_event() -> void:
+	var run := _saved_drafted_campaign()
+	run.act_index = 1
+	run.orchestrated_campaign = true
+	run.match_phase = "easy"
+	assert_true(run.has_pending_tryouts())
+	run.match_phase = "hard"
+	assert_false(run.has_pending_tryouts())
+	assert_eq(run.resolve_tryouts([], []), ERR_INVALID_PARAMETER)
+	run.match_phase = "easy"
+	run.current_round = 1
+	assert_false(run.has_pending_tryouts())
+	run.current_round = 0
+	run._between_match_event = run._make_between_match_event(1)
+	assert_true(run.has_pending_tryouts(), "The Tryouts node remains queued behind a trade.")
+	assert_eq(run.resolve_tryouts([], []), ERR_INVALID_PARAMETER,
+		"The pending trade must resolve before Tryouts.")
+	run._between_match_event.clear()
+	assert_true(run.has_pending_tryouts())
+	assert_eq(run.resolve_tryouts([], []), OK)
+
+
+func test_between_match_event_precedes_tryouts_and_tryouts_screen_shows_five_cards() -> void:
+	var run := _saved_drafted_campaign()
+	run.act_index = 1
+	run.orchestrated_campaign = true
+	run.tryouts_completed_acts.clear()
+	run._between_match_event = run._make_between_match_event(1)
+	var app := HomeScene.instantiate() as HomeScript
+	add_child_autofree(app)
+	app.campaign = run
+	app._show_campaign_progress()
+	assert_eq(app._screen, HomeScript.Screen.TRADE, "A pending trade renders before Tryouts.")
+	app._on_trade_skipped(app._active_content)
+	assert_eq(app._screen, HomeScript.Screen.TRYOUTS)
+	var view := app._active_content as TryoutsView
+	assert_not_null(view)
+	assert_eq(view._cards.size(), 5)
+	assert_eq(view._heading.text, "ACT 2 TRYOUTS")
+	assert_true(view._continue.disabled, "Continue matches the mock's disabled zero-pick state.")
+	assert_not_null(view.find_child("Skip", true, false))
+
+
 func _saved_drafted_campaign(slot: int = 0) -> CampaignRun:
 	var run := Run.new(null, 6031)
 	run.save_directory = _save_directory
@@ -701,6 +872,8 @@ func test_new_campaign_runs_easy_hard_and_three_tournaments_with_legacy_safe_res
 		if act > 0:
 			assert_eq(resumed.current_act(), act)
 			assert_eq(resumed.current_match_kind(), "easy")
+			assert_true(resumed.has_pending_tryouts())
+			assert_eq(resumed.resolve_tryouts([], []), OK)
 			assert_eq(resumed.record_result(0, 70, 60), OK)
 			if resumed.has_free_agent_offer():
 				assert_eq(resumed.skip_between_match_event(), OK)
