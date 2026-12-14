@@ -435,8 +435,7 @@ func _append_shot(
 	var preparation := beat.duration * (0.35 / 0.85)
 	if beat.free_throw:
 		if shooter != null:
-			var spots := free_throw_positions(shooter)
-			_append_move(shooter, spots.get(shooter, _at_attack_end(FREE_THROW_LINE)), preparation)
+			_append_move(shooter, FREE_THROW_LINE, preparation)
 		else:
 			_sequence_tween.tween_interval(preparation)
 		_sequence_tween.tween_callback(ball.begin_flight.bind(self))
