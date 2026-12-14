@@ -17,8 +17,11 @@ func test_court_owns_a_persistent_official_outside_the_playing_floor() -> void:
 	assert_lt(referee.position.x, 40.0)
 	assert_true(referee.has_method("call_foul"))
 	assert_true(referee.has_method("announce"))
+	court._begin_replay_beat(Timeline.Beat.new(Action.FOUL, &"PG", 0.55), court.get_player(&"PG"))
+	assert_eq(court.referee.pose, CourtReferee.Pose.FOUL)
 	referee.position = Vector2(180.0, 220.0)
 	court.cancel_playback()
+	assert_eq(court.referee.pose, CourtReferee.Pose.READY)
 	assert_eq(referee.position, referee.home_position)
 	court.queue_free()
 

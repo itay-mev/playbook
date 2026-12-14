@@ -1,27 +1,33 @@
 class_name CourtReferee
 extends Node2D
-## Persistent, presentation-only official. Future foul-call and announcement roles belong here.
+## Persistent, presentation-only official. Frame order matches referee.ase.
 
-const STRIPE_BLACK := Color("#20232a")
-const STRIPE_WHITE := Color("#f4eee2")
-const SKIN := Color("#bd8060")
+enum Pose { READY, MOVING, FOUL }
+
+const SHEET := preload("res://assets/sprites/referee/referee.png")
+const PlayerArt := preload("res://scripts/presentation/player_sprite.gd")
 
 var home_position := Vector2(22.0, 300.0)
 var handoff_active := false
 var in_handoff := false
+var pose := Pose.READY:
+	set(value):
+		if pose != value:
+			pose = value
+			queue_redraw()
 
 
 func _ready() -> void:
 	position = home_position
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 func hand_position() -> Vector2:
 	return to_global(Vector2(13.0, -2.0))
 
 
-## Reserved role hook for future foul-call presentation.
-func call_foul(_event: GameState.PossessionEvent) -> void:
-	pass
+func call_foul(_event: GameState.PossessionEvent = null) -> void:
+	pose = Pose.FOUL
 
 
 ## Reserved role hook for future announcements.
@@ -30,10 +36,10 @@ func announce(_message: String) -> void:
 
 
 func _draw() -> void:
-	draw_circle(Vector2(0.0, 3.0), 14.0, Color(0.05, 0.04, 0.06, 0.48))
-	draw_rect(Rect2(-8.0, -13.0, 16.0, 23.0), STRIPE_BLACK)
-	for stripe_y in [-11.0, -5.0, 1.0, 7.0]:
-		draw_rect(Rect2(-8.0, stripe_y, 16.0, 3.0), STRIPE_WHITE)
-	draw_circle(Vector2(0.0, -19.0), 7.0, SKIN)
-	draw_arc(Vector2(0.0, -19.0), 7.0, PI, TAU, 16, STRIPE_BLACK, 2.0)
-	draw_line(Vector2(4.0, -17.0), Vector2(9.0, -13.0), Color("#f4c85c"), 2.0)
+	var cell := Vector2(PlayerArt.CELL)
+	var origin := PlayerArt.GROUND_OFFSET - Vector2(PlayerArt.ANCHOR) * PlayerArt.PIXEL
+	var source := Rect2(Vector2(cell.x * pose, 0), cell)
+	draw_set_transform(PlayerArt.GROUND_OFFSET, 0.0, Vector2(1.0, 0.35))
+	draw_circle(Vector2.ZERO, 18.0, PlayerArt.SHADOW)
+	draw_set_transform(Vector2.ZERO)
+	draw_texture_rect_region(SHEET, Rect2(origin, cell * PlayerArt.PIXEL), source)

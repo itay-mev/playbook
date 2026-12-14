@@ -104,7 +104,7 @@ func cancel_playback() -> void:
 			referee.position = referee.home_position
 		referee.handoff_active = false
 		referee.in_handoff = false
-		referee.queue_redraw()
+		referee.pose = Referee.Pose.READY
 
 
 ## Plays the walk to each bench without starting a possession replay.
@@ -194,7 +194,10 @@ func play_replay(
 
 
 func _begin_replay_beat(beat: Timeline.Beat, actor: CourtPlayer) -> void:
+	referee.pose = Referee.Pose.READY
 	match beat.action:
+		Action.FOUL:
+			referee.call_foul()
 		Action.DRIBBLE, Action.PASS, Action.CATCH, Action.SHOT, Action.RESET, Action.EXCHANGE:
 			if actor != null:
 				ball.attach_to(actor)
@@ -620,6 +623,7 @@ func _append_referee_handoff(beat: Timeline.Beat, shooter: CourtPlayer) -> void:
 
 func _begin_referee_approach() -> void:
 	referee.in_handoff = true
+	referee.pose = Referee.Pose.MOVING
 	_referee_approach_origin = referee.position
 
 
@@ -659,7 +663,7 @@ func _begin_referee_pass(shooter: CourtPlayer) -> void:
 	ball.presentation_height = CourtBall.HAND_HEIGHT
 	_referee_pass_origin = ball.global_position
 	referee.handoff_active = true
-	referee.queue_redraw()
+	referee.pose = Referee.Pose.READY
 
 
 func _advance_referee_pass(progress: float, shooter: CourtPlayer) -> void:
@@ -667,11 +671,12 @@ func _advance_referee_pass(progress: float, shooter: CourtPlayer) -> void:
 	ball.presentation_height = CourtBall.HAND_HEIGHT
 	if progress >= 1.0:
 		referee.handoff_active = false
-		referee.queue_redraw()
+		referee.pose = Referee.Pose.MOVING
 
 
 func _finish_referee_handoff() -> void:
 	referee.in_handoff = false
+	referee.pose = Referee.Pose.READY
 
 
 func _append_call_movement(
@@ -811,6 +816,7 @@ func _can_play(
 
 func _finish_sequence(play_id: StringName) -> void:
 	_sequence_tween = null
+	referee.pose = Referee.Pose.READY
 	sequence_completed.emit(play_id)
 
 
