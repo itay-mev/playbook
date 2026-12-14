@@ -15,6 +15,7 @@ var _actions: HBoxContainer
 var _backdrop: ColorRect
 var _tween: Tween
 var _closing := false
+var _feedback: ButtonStateFeedback
 
 
 func build(title: String, content_min_size: Vector2 = Vector2(860, 0)) -> VBoxContainer:
@@ -63,33 +64,19 @@ func build(title: String, content_min_size: Vector2 = Vector2(860, 0)) -> VBoxCo
 	_actions.alignment = BoxContainer.ALIGNMENT_END
 	_actions.add_theme_constant_override("separation", 12)
 	frame.add_child(_actions)
-	var feedback := ButtonStateFeedbackScript.new()
-	feedback.name = "ButtonStateFeedback"
-	add_child(feedback)
-	feedback.configure_tree(self)
+	_feedback = ButtonStateFeedbackScript.new()
+	_feedback.name = "ButtonStateFeedback"
+	add_child(_feedback)
+	_feedback.configure_tree(self)
 	modulate.a = 0.0
 	return _content
 
 
 func add_action(button: Button, primary: bool = false, parent: Container = null) -> void:
-	var normal_box: StyleBoxFlat = PlaybookTheme.primary_button_box() if primary else PlaybookTheme.secondary_button_box()
-	button.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK if primary else PlaybookTheme.INK)
-	button.add_theme_color_override("font_hover_color", PlaybookTheme.TEXT_ON_DARK if primary else PlaybookTheme.INK)
-	var hover_box := normal_box.duplicate() as StyleBoxFlat
-	hover_box.bg_color = PlaybookTheme.ACCENT_HOVER if primary else PlaybookTheme.PAPER_POPUP_HOVER
-	var pressed_box := normal_box.duplicate() as StyleBoxFlat
-	pressed_box.bg_color = PlaybookTheme.ACCENT.darkened(0.12) if primary else PlaybookTheme.PAPER_TILE_DEEP
-	var disabled_box := normal_box.duplicate() as StyleBoxFlat
-	disabled_box.bg_color = PlaybookTheme.ARENA_PANEL if primary else PlaybookTheme.PAPER_DISABLED
-	button.add_theme_stylebox_override("normal", normal_box)
-	button.add_theme_stylebox_override("hover", hover_box)
-	button.add_theme_stylebox_override("pressed", pressed_box)
-	button.add_theme_stylebox_override("disabled", disabled_box)
-	button.add_theme_color_override("font_disabled_color",
-		PlaybookTheme.ARENA_MUTED if primary else PlaybookTheme.PAPER_FONT_DISABLED)
+	PlaybookTheme.style_dark_modal_button(button, primary)
 	var action_parent := _actions if parent == null else parent
 	action_parent.add_child(button)
-
+	_feedback.configure_buttons([button])
 
 func open() -> void:
 	_closing = false
