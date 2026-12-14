@@ -200,7 +200,7 @@ func test_clicking_backdrop_continues_quarter_break() -> void:
 	assert_false(match_scene.team_roster.substitution_window_open)
 
 
-func test_break_roster_matches_team_roster_and_recap_retains_paper() -> void:
+func test_break_roster_and_recap_match_the_dark_team_roster() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
 	match_scene._enter_quarter_break()
@@ -210,8 +210,8 @@ func test_break_roster_matches_team_roster_and_recap_retains_paper() -> void:
 	assert_eq(style.border_color, PlaybookTheme.PANEL_EDGE)
 	assert_eq(style.border_width_left, PlaybookTheme.OUTLINE_MEDIUM)
 	var card_style := (match_scene._quarter_card.get_node("Card") as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
-	assert_eq(card_style.bg_color, PlaybookTheme.PAPER)
-	assert_eq(card_style.border_color, PlaybookTheme.INK)
+	assert_eq(card_style.bg_color, PlaybookTheme.ARENA_PANEL)
+	assert_eq(card_style.border_color, PlaybookTheme.PANEL_EDGE)
 
 
 func _neuter_opponent_scoring(game: GameState) -> void:
