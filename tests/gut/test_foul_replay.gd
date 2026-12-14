@@ -73,23 +73,32 @@ func test_opponent_free_throw_stays_at_the_away_end_through_handoff_and_shot() -
 	var markers: Dictionary[StringName, CourtPlayer] = {away_id: shooter}
 	var handoff := Timeline.Beat.new(Action.REFEREE_HANDOFF, away_id, 0.95)
 	handoff.team = Timeline.Team.AWAY
-	handoff.destinations[away_id] = expected_line
 	var shot := Timeline.Beat.new(Action.SHOT, away_id, 0.85)
 	shot.team = Timeline.Team.AWAY
 	shot.free_throw = true
-	shot.landing = Vector2(150.0, 60.0)
+	shot.shot_result = Timeline.ShotResult.MAKE
 	var second_handoff := Timeline.Beat.new(Action.REFEREE_HANDOFF, away_id, 0.95)
 	second_handoff.team = Timeline.Team.AWAY
-	second_handoff.destinations[away_id] = expected_line
 	var second_shot := Timeline.Beat.new(Action.SHOT, away_id, 0.85)
 	second_shot.team = Timeline.Team.AWAY
 	second_shot.free_throw = true
-	second_shot.landing = Vector2(150.0, 60.0)
+	second_shot.shot_result = Timeline.ShotResult.MAKE
 	var beats: Array[Timeline.Beat] = [handoff, shot, second_handoff, second_shot]
 	var referee: CourtReferee = court.referee
 	var home_sideline := referee.home_position
 	var away_sideline := Vector2(758.0, 860.0)
 	var away_rim_base := Vector2(390.0, 1050.0)
+	var shooter_at_shot_start: Array[Vector2] = []
+	var shooter_at_landing: Array[Vector2] = []
+	var ball_at_landing: Array[Vector2] = []
+	court.beat_started.connect(func(beat: Timeline.Beat) -> void:
+		if beat.free_throw:
+			shooter_at_shot_start.append(shooter.position)
+	)
+	court.shot_landed.connect(func(_beat: Timeline.Beat) -> void:
+		shooter_at_landing.append(shooter.position)
+		ball_at_landing.append(court.to_local(court.ball.global_position))
+	)
 	assert_eq(referee.position, home_sideline)
 	court.play_replay(beats, &"free_throw", markers, null, null)
 	await get_tree().create_timer(0.20).timeout
@@ -102,7 +111,12 @@ func test_opponent_free_throw_stays_at_the_away_end_through_handoff_and_shot() -
 	assert_eq(court.ball.handler, shooter)
 	await get_tree().create_timer(0.35).timeout
 	assert_eq(court.ball.handler, shooter)
-	await get_tree().create_timer(3.75).timeout
+	await wait_for_signal(court.sequence_completed, 5.0)
+	assert_eq(shooter_at_shot_start, [expected_line, expected_line])
+	assert_eq(shooter_at_landing, [expected_line, expected_line],
+		"The away shooter stays behind the away line for both shots.")
+	var away_hoop := Vector2(390.0, 1065.0)
+	assert_eq(ball_at_landing, [away_hoop, away_hoop])
 	assert_eq(referee.position, away_sideline)
 	court.reset_formation(shooter)
 	assert_eq(referee.position, away_sideline)
