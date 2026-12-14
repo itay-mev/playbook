@@ -3,10 +3,6 @@ extends GutTest
 const DeckViewerScript := preload("res://scripts/presentation/deck_viewer.gd")
 const Match := preload("res://scenes/full_court_match.tscn")
 
-const PAPER := PlaybookTheme.PAPER
-const INK := PlaybookTheme.INK
-const ACCENT := PlaybookTheme.ACCENT
-
 
 func test_viewer_lists_every_play_with_cost_points_and_effect() -> void:
 	var viewer := DeckViewerScript.new()
@@ -18,7 +14,7 @@ func test_viewer_lists_every_play_with_cost_points_and_effect() -> void:
 
 	assert_true(viewer.is_open())
 	assert_eq(viewer.row_count(), 3)
-	assert_eq(viewer.get_node("DeckModal/DeckFrame/DeckHeading/DeckTitle").text, "PLAYBOOK · 3 PLAYS")
+	assert_eq(viewer.get_node("DeckModal/DeckFrame/DeckHeading/DeckTitle").text, "Playbook · 3 plays")
 	var rows: Control = viewer.get_node("DeckModal/DeckFrame/DeckRowsScroll/DeckRows")
 	assert_eq(_row_name(rows, 0), "Finish Drive")
 	assert_eq(_row_meta(rows, 0), "1 CALL · 2 PTS")
@@ -45,7 +41,7 @@ func test_viewer_stays_correct_as_the_deck_changes() -> void:
 	assert_eq(viewer.row_count(), 2)
 	var rows: Control = viewer.get_node("DeckModal/DeckFrame/DeckRowsScroll/DeckRows")
 	assert_eq(_row_name(rows, 1), "Kick-Out Three")
-	assert_eq(viewer.get_node("DeckModal/DeckFrame/DeckHeading/DeckTitle").text, "PLAYBOOK · 2 PLAYS")
+	assert_eq(viewer.get_node("DeckModal/DeckFrame/DeckHeading/DeckTitle").text, "Playbook · 2 plays")
 
 
 func test_empty_deck_shows_a_message_instead_of_rows() -> void:
@@ -54,26 +50,26 @@ func test_empty_deck_shows_a_message_instead_of_rows() -> void:
 	viewer.open_deck([])
 
 	assert_true(viewer.is_open())
-	assert_eq(viewer.get_node("DeckModal/DeckFrame/DeckHeading/DeckTitle").text, "PLAYBOOK · 0 PLAYS")
+	assert_eq(viewer.get_node("DeckModal/DeckFrame/DeckHeading/DeckTitle").text, "Playbook · 0 plays")
 	var empty: Label = viewer.get_node("DeckModal/DeckFrame/DeckRowsScroll/DeckRows/DeckEmpty")
 	assert_eq(empty.text, "No plays in the playbook yet.")
 
 
-func test_viewer_uses_the_one_card_language() -> void:
+func test_viewer_uses_the_dark_roster_language() -> void:
 	var viewer := DeckViewerScript.new()
 	add_child_autofree(viewer)
 	viewer.open_deck([_play("Pick and Roll", "Screen and drive.", 1, 2, false)])
 
 	var modal: PanelContainer = viewer.get_node("DeckModal")
 	var panel_box := modal.get_theme_stylebox("panel") as StyleBoxFlat
-	assert_eq(panel_box.bg_color, PAPER)
-	assert_eq(panel_box.border_color, INK)
-	assert_eq(panel_box.border_width_left, 3)
-	assert_eq(panel_box.border_width_top, 3)
+	assert_eq(panel_box.bg_color, PlaybookTheme.ARENA_PANEL)
+	assert_eq(panel_box.border_color, PlaybookTheme.PANEL_EDGE)
+	assert_eq(panel_box.border_width_left, PlaybookTheme.OUTLINE_MEDIUM)
+	assert_eq(panel_box.border_width_top, PlaybookTheme.OUTLINE_MEDIUM)
 	var close_button: Button = viewer.get_node("DeckModal/DeckFrame/DeckHeading/DeckClose")
 	var close_box := close_button.get_theme_stylebox("normal") as StyleBoxFlat
-	assert_eq(close_box.bg_color, ACCENT)
-	assert_eq(close_box.border_color, INK)
+	assert_eq(close_box.bg_color, PlaybookTheme.ARENA)
+	assert_eq(close_box.border_color, PlaybookTheme.PANEL_EDGE)
 
 
 func test_playbook_button_opens_the_viewer_with_the_match_deck() -> void:
@@ -90,10 +86,16 @@ func test_playbook_button_opens_the_viewer_with_the_match_deck() -> void:
 	await wait_process_frames(1)
 	assert_true(overlay.is_open())
 
-	_push_mouse_click(overlay.get_node("RosterModal/RosterFrame/RosterHeading/RosterPlaybook"))
+	var playbook := overlay.get_node("RosterModal/RosterFrame/RosterHeading/RosterPlaybook") as Button
+	playbook.grab_focus()
+	for pressed: bool in [true, false]:
+		var enter := InputEventKey.new()
+		enter.keycode = KEY_ENTER
+		enter.pressed = pressed
+		viewport.push_input(enter)
 	await wait_process_frames(1)
 	var viewer: Control = overlay.get_node("DeckViewer")
-	assert_true(viewer.is_open(), "Playbook opens the deck viewer.")
+	assert_true(viewer.is_open(), "Enter on the focused Playbook button opens the deck viewer.")
 	assert_eq(viewer.row_count(), game.deck.size())
 	var rows: Control = viewer.get_node("DeckModal/DeckFrame/DeckRowsScroll/DeckRows")
 	assert_eq(_row_name(rows, 0), game.deck[0].display_name)
