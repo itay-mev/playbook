@@ -433,6 +433,84 @@ func test_campaign_progress_reload_and_legacy_roster_save_compatibility() -> voi
 	assert_eq(legacy.from_dictionary(legacy_data), OK)
 	assert_eq(legacy.current_round, 0)
 	assert_true(legacy.can_launch(0))
+	assert_eq(legacy.match_start_exhaustion(), {}, "Legacy saves start the next tournament fresh.")
+
+
+func test_tournament_exhaustion_roundtrips_through_result_wiring_and_substitutions() -> void:
+	var run := _saved_drafted_campaign()
+	var app = HomeScene.instantiate()
+	app.campaign_save_directory = _save_directory
+	add_child_autofree(app)
+	app._on_campaign_ready(run)
+	app._launch_campaign_match(0)
+	var match_view = app.get("_active_content")
+	var game: GameState = match_view.game
+	var starter: Player = run.roster[0]
+	var reserve: Player = run.bench[0]
+	game.set_player_exhaustion_value(starter, 4.375)
+	game.set_player_exhaustion_value(reserve, 2.625)
+	game.add_team_heat(GameState.Side.PLAYER)
+	assert_eq(game.get_team_heat(), 1)
+	assert_true(game.exchange_roster_players(0, 0))
+	match_view.campaign_result.emit(72, 65)
+	assert_almost_eq(float(run.tournament_exhaustion[String(starter.id)]), 4.375, 0.0001)
+	assert_almost_eq(float(run.tournament_exhaustion[String(reserve.id)]), 2.625, 0.0001)
+
+	var restored := Run.new(null, 1)
+	restored.save_directory = _save_directory
+	assert_eq(restored.load_from_slot(0), OK)
+	assert_almost_eq(float(restored.match_start_exhaustion()[String(starter.id)]), 4.375, 0.0001)
+	assert_almost_eq(float(restored.match_start_exhaustion()[String(reserve.id)]), 2.625, 0.0001)
+	app.campaign = restored
+	app._campaign_slot = 0
+	app._launch_campaign_match(1)
+	match_view = app.get("_active_content")
+	game = match_view.game
+	var restored_starter := restored.roster[0]
+	var restored_reserve := restored.bench[0]
+	assert_eq(game.get_team_heat(), 0, "Team heat starts at base in the next match.")
+	assert_almost_eq(game.get_player_exhaustion_value(restored_starter), 4.375, 0.0001)
+	assert_almost_eq(game.get_player_exhaustion_value(restored_reserve), 2.625, 0.0001)
+
+	var legacy_data: Dictionary = restored.to_dictionary().duplicate(true)
+	legacy_data.version = 8
+	legacy_data.erase("tournament_exhaustion")
+	var legacy := Run.new(null, 2)
+	assert_eq(legacy.from_dictionary(legacy_data), OK)
+	assert_eq(legacy.match_start_exhaustion(), {})
+	legacy.tournament_exhaustion[String(legacy.roster[0].id)] = 3.5
+	var stale_snapshot := {String(legacy.roster[0].id): 99.0}
+	assert_eq(legacy.record_result(legacy.current_round, 70, 65, stale_snapshot), OK)
+	assert_eq(legacy.record_result(legacy.current_round - 1, 80, 60, {String(legacy.roster[0].id): 0.0}), ERR_INVALID_PARAMETER)
+	assert_almost_eq(float(legacy.match_start_exhaustion()[String(legacy.roster[0].id)]), 99.0, 0.0001)
+
+
+func test_tournament_exhaustion_resets_at_lead_in_elimination_and_tournament_end() -> void:
+	var run := _saved_drafted_campaign()
+	run.orchestrated_campaign = true
+	run.match_phase = "easy"
+	run.tournament_exhaustion[String(run.roster[0].id)] = 6.5
+	assert_eq(run.record_result(0, 55, 65), OK)
+	assert_eq(run.tournament_exhaustion, {}, "Lead-in results begin the tournament fresh.")
+	assert_eq(run.record_result(0, 70, 65), OK)
+	assert_eq(run.tournament_exhaustion, {}, "The hard lead-in also starts fresh.")
+	if run.has_between_match_event():
+		assert_eq(run.skip_between_match_event(), OK)
+	assert_eq(run.record_result(0, 70, 65, {String(run.roster[0].id): 3.25}), OK)
+	assert_almost_eq(float(run.match_start_exhaustion()[String(run.roster[0].id)]), 3.25, 0.0001)
+	assert_eq(run.record_result(1, 55, 65, {String(run.roster[0].id): 7.25}), OK)
+	assert_true(run.eliminated)
+	assert_eq(run.tournament_exhaustion, {}, "Elimination clears the tournament fatigue record.")
+
+	var champion := Run.new(null, 994)
+	champion.begin_draft()
+	champion.orchestrated_campaign = true
+	champion.act_index = Run.ACT_COUNT - 1
+	champion.current_round = Run.ROUND_COUNT - 1
+	champion.tournament_exhaustion["test_player"] = 7.5
+	assert_eq(champion.record_result(Run.ROUND_COUNT - 1, 80, 60), OK)
+	assert_true(champion.champion)
+	assert_eq(champion.tournament_exhaustion, {}, "Winning the final clears the tournament fatigue record.")
 
 
 func test_free_agent_offer_resumes_and_signs_to_the_next_match_bench() -> void:
@@ -564,7 +642,7 @@ func test_v4_pending_signing_offer_migrates_to_v5_event() -> void:
 	assert_eq(restored.from_dictionary(legacy), OK)
 	assert_eq(restored.between_match_event_type(), "signing")
 	assert_eq(restored.free_agent_player().id, run.free_agent_player().id)
-	assert_eq(restored.to_dictionary().version, 8)
+	assert_eq(restored.to_dictionary().version, 9)
 
 	assert_eq(run.skip_between_match_event(), OK)
 	assert_eq(run.record_result(1, 80, 60), OK)

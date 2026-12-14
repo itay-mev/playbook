@@ -259,6 +259,7 @@ func _launch_campaign_match(round_index: int) -> void:
 	match_view.campaign_act_index = campaign.current_act()
 	match_view.campaign_opponent_strength = campaign.encounter_strength(round_index)
 	match_view.campaign_opponent_name = campaign.encounter_opponent_name(round_index)
+	match_view.campaign_starting_exhaustion = campaign.match_start_exhaustion()
 	match_view.preferences = preferences
 	match_view.campaign_result.connect(_on_campaign_result.bind(round_index,
 		campaign.current_match_kind(), campaign.current_act()))
@@ -277,7 +278,14 @@ func _on_campaign_result(player_score: int, opponent_score: int, round_index: in
 			or match_kind != campaign.current_match_kind() or act_index != campaign.current_act():
 		return
 	if player_score != opponent_score:
-		var result := campaign.record_result(round_index, player_score, opponent_score)
+		var match_exhaustion: Dictionary = {}
+		var match_view: Node = _active_content
+		var match_game := match_view.get("game") as GameState if match_view != null else null
+		if match_game != null:
+			match_exhaustion = campaign.match_exhaustion_snapshot(
+				match_game, match_kind)
+		var result := campaign.record_result(round_index, player_score, opponent_score,
+			match_exhaustion)
 		if result != OK and result != ERR_ALREADY_EXISTS:
 			return
 	if _campaign_slot >= 0:
