@@ -302,7 +302,7 @@ func to_dictionary() -> Dictionary:
 	if bracket_teams.size() != BRACKET_TEAMS:
 		_initialize_bracket()
 	var saved_exhaustion := _current_player_exhaustion()
-	return {"version": 9, "seed": seed, "coach_id": coach_id, "roster": players, "bench": reserves,
+	return {"version": 10, "seed": seed, "coach_id": coach_id, "roster": players, "bench": reserves,
 		"appearances": appearance_overrides.duplicate(true),
 		"player_appearances": player_appearances.duplicate(true),
 		"deck_plays": deck_play_paths(),
@@ -319,7 +319,7 @@ func to_dictionary() -> Dictionary:
 
 func from_dictionary(data: Dictionary) -> Error:
 	var version := int(data.get("version", 0))
-	if version not in [1, 2, 3, 4, 5, 6, 7, 8, 9]:
+	if version not in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]:
 		return ERR_PARSE_ERROR
 	_free_agent_pity = FreeAgentPityState.new()
 	var loaded_coach_id := str(data.get("coach_id", Coaches.NONE))
@@ -446,18 +446,34 @@ func from_dictionary(data: Dictionary) -> Error:
 					or eliminated or champion:
 				return ERR_PARSE_ERROR
 		elif event_type == "trade":
-			if current_round <= 0 or current_round >= ROUND_COUNT or eliminated or champion:
+			var end_act_trade := str(raw_event.get("source", "")) == "end_act"
+			if end_act_trade:
+				if not orchestrated_campaign or act_index not in [1, 2] or current_round != 0 \
+						or match_phase != "easy" or eliminated or champion \
+						or results.is_empty():
+					return ERR_PARSE_ERROR
+				var prior_result: Dictionary = results.back()
+				if int(prior_result.get("act", -1)) != act_index - 1 \
+						or str(prior_result.get("match_kind", "")) != "bracket" \
+						or int(prior_result.get("round", -1)) != ROUND_COUNT - 1 \
+						or int(prior_result.get("player_score", 0)) <= int(prior_result.get("opponent_score", 0)):
+					return ERR_PARSE_ERROR
+			elif current_round <= 0 or current_round >= ROUND_COUNT or eliminated or champion:
 				return ERR_PARSE_ERROR
 			var trade_players: Variant = raw_event.get("players", [])
 			var source_teams: Variant = raw_event.get("teams", [])
-			if not trade_players is Array or trade_players.size() != 2 \
-					or not source_teams is Array or source_teams.size() != 2 \
-					or str(source_teams[0]) == str(source_teams[1]) \
-					or not bracket_teams.has(str(source_teams[0])) \
-					or not bracket_teams.has(str(source_teams[1])) \
-					or str(source_teams[0]) == encounter_opponent_name(current_round) \
-					or str(source_teams[1]) == encounter_opponent_name(current_round):
+			var expected_offer_count := 3 if end_act_trade else 2
+			if not trade_players is Array or trade_players.size() != expected_offer_count \
+					or not source_teams is Array or source_teams.size() != expected_offer_count:
 				return ERR_PARSE_ERROR
+			var seen_source_teams: Dictionary = {}
+			for source_team: Variant in source_teams:
+				var source_name := str(source_team)
+				if seen_source_teams.has(source_name) \
+						or not bracket_teams.has(source_name) \
+						or (not end_act_trade and source_name == encounter_opponent_name(current_round)):
+					return ERR_PARSE_ERROR
+				seen_source_teams[source_name] = true
 			var offer_ids := expected_ids.duplicate()
 			for trade_player: Variant in trade_players:
 				if not _valid_offer_player(trade_player, offer_ids):
@@ -466,7 +482,7 @@ func from_dictionary(data: Dictionary) -> Error:
 		else:
 			return ERR_PARSE_ERROR
 		if version >= 5:
-			if str(raw_event.get("source", "")) != "lead_in":
+			if str(raw_event.get("source", "")) not in ["lead_in", "end_act"]:
 				var expected_event := ""
 				if current_round == 2:
 					expected_event = "trade"
@@ -660,8 +676,12 @@ func record_result(round_index: int, player_score: int, opponent_score: int,
 		eliminated = true
 		tournament_exhaustion.clear()
 	else:
-		# Tournament wins advance straight to the next game. Pending offers from
-		# older saves remain intact, but new tournament offers are never created.
+		# Tournament wins advance directly. Acts 1 and 2 queue their three trades
+		# before the next act begins; Act 3 proceeds straight to the summary.
+		var end_act_event: Dictionary = {}
+		if orchestrated_campaign and act_index + 1 < ACT_COUNT \
+				and round_index == ROUND_COUNT - 1:
+			end_act_event = _make_end_act_trade_event()
 		_resolve_off_path(round_index)
 		current_round += 1
 		if current_round == ROUND_COUNT:
@@ -669,6 +689,7 @@ func record_result(round_index: int, player_score: int, opponent_score: int,
 			if not orchestrated_campaign or act_index + 1 == ACT_COUNT:
 				champion = true
 			else:
+				_between_match_event = end_act_event
 				act_index += 1
 				current_round = 0
 				match_phase = "easy"
@@ -942,6 +963,59 @@ func _make_between_match_event(round_index: int) -> Dictionary:
 	return {"type": "trade", "players": candidates, "teams": source_teams}
 
 
+## Builds the three distinct end-of-act trades. Kept separate from the legacy
+## between-match event so old saves retain their two-player offer data.
+func _make_end_act_trade_event() -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = encounter_seed(current_round) ^ 0x454E4454
+	var name_rng := RandomNumberGenerator.new()
+	name_rng.seed = rng.seed ^ 0x4E414D45
+	var available_names: Array[String] = []
+	available_names.append_array(FIRST_NAMES)
+	for player: Player in roster + bench:
+		available_names.erase(player.display_name.get_slice(" ", 0))
+	var roster_overall_total := 0
+	for player: Player in roster + bench:
+		roster_overall_total += Stats.overall_for(player)
+	var roster_size := maxi(roster.size() + bench.size(), 1)
+	var target_overall := mini(99, roundi(float(roster_overall_total) / roster_size)
+		+ rng.randi_range(3, 5))
+	var candidates: Array[Dictionary] = []
+	var available_teams := bracket_teams.duplicate()
+	available_teams.erase(encounter_opponent_name(current_round))
+	var source_teams: Array[String] = []
+	for option_index: int in 3:
+		var position: Player.Position = POSITIONS[rng.randi_range(0, POSITIONS.size() - 1)]
+		var offer_id := "act_trade_%d_%d_%d" % [seed, act_index, option_index]
+		var candidate := _candidate(position, rng, name_rng, available_names, offer_id)
+		_raise_candidate_to_overall(candidate, target_overall)
+		candidates.append(candidate)
+		source_teams.append(str(available_teams.pop_at(rng.randi_range(0, available_teams.size() - 1))))
+	return {"type": "trade", "source": "end_act", "players": candidates, "teams": source_teams}
+
+
+func _raise_candidate_to_overall(candidate: Dictionary, target_overall: int) -> void:
+	var stats := _stats_from_data(candidate.get("stats", {}))
+	var low_offset := -99
+	var high_offset := 99
+	while low_offset < high_offset:
+		var offset := floori(float(low_offset + high_offset) / 2.0)
+		if _overall_after_offset(stats, offset) >= target_overall:
+			high_offset = offset
+		else:
+			low_offset = offset + 1
+	for stat: int in Stats.Stat.values():
+		stats.set_value(stat, clampi(stats.value_of(stat) + low_offset, 0, 99))
+	candidate["stats"] = _stats_to_data(stats)
+
+
+func _overall_after_offset(stats: PlayerStats, offset: int) -> int:
+	var total := 0
+	for stat: int in Stats.Stat.values():
+		total += clampi(stats.value_of(stat) + offset, 0, 99)
+	return roundi(float(total) / Stats.Stat.size())
+
+
 func free_agent_appearance() -> Dictionary:
 	if not has_free_agent_offer():
 		return {}
@@ -964,6 +1038,11 @@ func trade_players() -> Array[Player]:
 	for data: Dictionary in _between_match_event.get("players", []):
 		result.append(_player_from_data(data))
 	return result
+
+
+func is_end_act_trade_offer() -> bool:
+	return between_match_event_type() == "trade" \
+		and str(_between_match_event.get("source", "")) == "end_act"
 
 
 func trade_offer_team(index: int) -> String:
