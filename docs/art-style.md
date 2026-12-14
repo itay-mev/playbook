@@ -37,6 +37,7 @@ Skin and hair colors are independent catalog swatches. Preserve the outline acro
 
 - Use the in-match Team Roster and Timeout/Substitution modals as the visual reference for all new and refreshed modals. Reuse their opaque charcoal panel, warm brown edge, rounded corners, cream VT323 lettering and dimmed arena backdrop. Keep the arena legible around the panel.
 - Event popups share that modal shell. Use dark warm player tiles with muted outlines, Deep Ember for the primary action and selected cards, and the Roster and Timeout treatments for secondary controls. Use the existing theme values and panel styles in [PlaybookTheme](../scripts/theme.gd) and [RosterRecoveryOverlay](../scripts/presentation/roster_recovery_overlay.gd).
+- The approved editable event popup sources are committed under [docs/art-source/act-events](art-source/act-events/); Training Camp remains a design source until its behavior is implemented in #195.
 - Include a pixel-art profile portrait anywhere a card represents a player, including Draft, Roster, Timeout/Substitution, Free Agent, Trade and Tryouts. Render the player's existing appearance with the shared portrait treatment, using the same skin, hair and outline at every entry point. Reuse the framing and integer pixel scaling from the relevant Draft or Roster card. Keep the name, position and rating readable alongside the portrait.
 
 ## Review and updates

@@ -563,3 +563,18 @@ func test_home_round_trip_loss_run_it_back_returns_to_draft() -> void:
 	view._run_it_back_button.pressed.emit()
 	var draft = app.get("_active_content")
 	assert_eq(draft.scene_file_path, "res://scenes/campaign_draft.tscn")
+
+func test_free_agent_offer_uses_the_shared_dark_event_shell_and_profile_portrait() -> void:
+	var view := FreeAgentOfferView.new()
+	add_child_autofree(view)
+	var player := Player.new()
+	player.id = &"event_portrait_test"
+	player.display_name = "Casey Reed"
+	player.position = Player.Position.PG
+	view.show_offer(player, true, StarterAppearances.new(), {})
+	assert_true(view is EventPopupShell)
+	assert_not_null(view.find_child("EventModal", true, false))
+	assert_not_null(view.find_child("EventBackdropDim", true, false))
+	assert_not_null(view.find_child("PlayerPortrait", true, false))
+	assert_not_null(view.find_child("Sign", true, false))
+	assert_not_null(view.find_child("Skip", true, false))

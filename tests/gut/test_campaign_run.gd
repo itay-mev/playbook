@@ -648,6 +648,7 @@ func test_trade_offer_presents_two_opposing_players_and_requires_outgoing_choice
 	assert_false((offer.find_child("Trade0", true, false) as Button).disabled)
 	(offer.find_child("Trade0", true, false) as Button).pressed.emit()
 	assert_true(run.can_launch(2), "Completing the trade returns to the next match.")
+	await get_tree().create_timer(0.22).timeout
 	assert_eq(app._screen, HomeScript.Screen.CAMPAIGN_BRACKET)
 
 
