@@ -1107,6 +1107,10 @@ func test_between_match_event_precedes_tryouts_and_tryouts_screen_shows_five_car
 	assert_true(offer.is_closing())
 	await offer.closed
 	await get_tree().process_frame
+	assert_eq(app._screen, HomeScript.Screen.ITINERARY)
+	var tryouts_stop := app._active_content as ActItineraryView
+	assert_eq(tryouts_stop._advance_button.text, "Open Tryouts")
+	tryouts_stop._advance_button.pressed.emit()
 	assert_eq(app._screen, HomeScript.Screen.TRYOUTS)
 	var view := app._active_content as TryoutsView
 	assert_not_null(view)
@@ -1167,7 +1171,45 @@ func test_between_match_event_precedes_tryouts_and_tryouts_screen_shows_five_car
 	view._skip.pressed.emit()
 	assert_false(run.has_pending_tryouts(), "Skip resolves Tryouts without signing either selected player.")
 	assert_eq(run.roster.size() + run.bench.size(), 10)
-	assert_eq(app._screen, HomeScript.Screen.CAMPAIGN_BRACKET)
+	assert_eq(app._screen, HomeScript.Screen.ITINERARY)
+	var easy_stop := app._active_content as ActItineraryView
+	assert_eq(easy_stop._advance_button.text, "Play Easy Lead-In")
+
+
+func test_resumed_easy_loss_shows_hard_lead_in_before_the_tournament_bracket() -> void:
+	var run := _saved_drafted_campaign()
+	run.orchestrated_campaign = true
+	run.match_phase = "easy"
+	assert_eq(run.record_result(0, 32, 35), OK)
+	assert_eq(run.save_to_slot(0, true), OK)
+	var app := HomeScene.instantiate() as HomeScript
+	app.campaign_save_directory = _save_directory
+	add_child_autofree(app)
+	app._continue_button.pressed.emit()
+	var hard_stop := app._active_content as ActItineraryView
+	assert_not_null(hard_stop)
+	assert_eq(hard_stop.find_child("EasyLeadInStatus", true, false).text, "Lost 32–35")
+	assert_eq(hard_stop.find_child("TrainingCampStatus", true, false).text, "Skipped")
+	assert_eq(hard_stop._advance_button.text, "Play Hard Lead-In")
+	hard_stop._advance_button.pressed.emit()
+	var hard_match = app._active_content
+	assert_eq(hard_match.campaign_match_kind, "hard")
+	hard_match.game.player_score = 25
+	hard_match.game.opponent_score = 40
+	hard_match.game._is_final = true
+	hard_match._refresh()
+	hard_match._results_view._continue_button.pressed.emit()
+	var tournament_stop := app._active_content as ActItineraryView
+	assert_not_null(tournament_stop)
+	assert_eq(tournament_stop._advance_button.text, "Enter Tournament")
+	tournament_stop._advance_button.pressed.emit()
+	var bracket: Node = app._active_content
+	assert_eq(bracket.scene_file_path, "res://scenes/campaign_bracket.tscn")
+	var start := bracket.find_child("ContinueToMatch", true, false) as Button
+	assert_false(start.disabled)
+	start.pressed.emit()
+	var tournament_match = app._active_content
+	assert_eq(tournament_match.campaign_match_kind, "bracket")
 
 
 func _push_click_at(viewport: Viewport, point: Vector2) -> void:

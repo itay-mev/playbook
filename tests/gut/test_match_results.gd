@@ -506,6 +506,10 @@ func test_home_round_trip_win_reward_persists_into_next_match() -> void:
 		await event_view.closed
 		await get_tree().process_frame
 	assert_true(run.has_training_camp())
+	var camp_stop := app.get("_active_content") as ActItineraryView
+	assert_not_null(camp_stop)
+	assert_eq(camp_stop._advance_button.text, "Enter Training Camp")
+	camp_stop._advance_button.pressed.emit()
 	var camp: EventPopupShell = app.get("_active_content")
 	assert_eq(camp.get_script().resource_path, "res://scripts/presentation/campaign_training_camp.gd")
 	var skip_camp := camp.find_child("Skip", true, false) as Button
@@ -515,10 +519,11 @@ func test_home_round_trip_win_reward_persists_into_next_match() -> void:
 	await camp.closed
 	await get_tree().process_frame
 	assert_false(run.has_training_camp())
-	var bracket = app.get("_active_content")
-	assert_eq(bracket.scene_file_path, "res://scenes/campaign_bracket.tscn")
+	var hard_stop := app.get("_active_content") as ActItineraryView
+	assert_not_null(hard_stop)
+	assert_eq(hard_stop._advance_button.text, "Play Hard Lead-In")
 	# The reward survives into the next match's deck.
-	app._launch_campaign_match(0)
+	hard_stop._advance_button.pressed.emit()
 	var next_match = app.get("_active_content")
 	var deck_ids: Array[StringName] = []
 	for play: Play in next_match.game.deck:

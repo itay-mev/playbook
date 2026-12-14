@@ -135,6 +135,8 @@ var coach_id := Coaches.NONE
 ## Values retain the fractional pip accumulated by trait-based fatigue.
 var tournament_exhaustion: Dictionary = {}
 
+enum ActStop {NONE, DRAFT, TRYOUTS, EASY, CAMP, HARD, TOURNAMENT}
+
 enum CampChoice {SKIP, STAT, CATEGORY, TEAM_DRILL}
 var _training_camp_state := ""
 
@@ -612,6 +614,31 @@ func _current_player_exhaustion() -> Dictionary:
 		if tournament_exhaustion.has(player_id):
 			current[player_id] = float(tournament_exhaustion[player_id])
 	return current
+
+
+func next_act_stop() -> ActStop:
+	if not orchestrated_campaign or is_finished() or has_between_match_event():
+		return ActStop.NONE
+	if has_pending_tryouts():
+		return ActStop.TRYOUTS
+	if has_training_camp():
+		return ActStop.CAMP
+	match match_phase:
+		"easy":
+			return ActStop.EASY
+		"hard":
+			return ActStop.HARD
+		"bracket":
+			if current_round == 0:
+				return ActStop.TOURNAMENT
+	return ActStop.NONE
+
+
+func lead_in_result(kind: String) -> Dictionary:
+	for result: Dictionary in results:
+		if int(result.get("act", -1)) == act_index and result.get("match_kind") == kind:
+			return result.duplicate()
+	return {}
 
 
 func current_act() -> int:

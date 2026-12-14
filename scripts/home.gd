@@ -11,10 +11,11 @@ const TrainingCampView := preload("res://scripts/presentation/campaign_training_
 const TryoutsView := preload("res://scripts/presentation/campaign_tryouts.gd")
 const ButtonStateFeedbackScript := preload("res://scripts/presentation/button_state_feedback.gd")
 const FullCourtMatchScene := preload("res://scenes/full_court_match.tscn")
+const ItineraryView := preload("res://scripts/presentation/act_itinerary.gd")
 
 # Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
 
-enum Screen { HOME, SETTINGS, SETTINGS_LINEUP, CAMPAIGN_DRAFT, CAMPAIGN_BRACKET, MATCH, FREE_AGENT, TRADE, TRAINING_CAMP, TRYOUTS }
+enum Screen { HOME, SETTINGS, SETTINGS_LINEUP, CAMPAIGN_DRAFT, CAMPAIGN_BRACKET, MATCH, FREE_AGENT, TRADE, TRAINING_CAMP, TRYOUTS, ITINERARY }
 
 var preferences := Preferences.new()
 var campaign: CampaignRun
@@ -73,7 +74,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if _screen == Screen.HOME:
 		return
-	if _screen in [Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE, Screen.TRAINING_CAMP]:
+	if _screen in [Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE, Screen.TRAINING_CAMP, Screen.ITINERARY]:
 		# The live match owns Esc so it can pause instead of dropping the possession.
 		return
 	get_viewport().set_input_as_handled()
@@ -177,18 +178,10 @@ func _on_campaign_ready(run: CampaignRun) -> void:
 
 
 func _show_campaign_progress() -> void:
-	if campaign != null and campaign.has_training_camp():
-		var camp := TrainingCampView.new()
-		camp.decided.connect(_on_training_camp_decided.bind(camp))
-		_screen = Screen.TRAINING_CAMP
-		_replace_content(camp)
-		camp.show_camp(campaign)
-		queue_redraw()
-		return
 	if campaign == null:
-		_show_bracket()
 		return
-	# A pending trade/signing always resolves before the act-opening Tryouts node.
+	_home.hide()
+	# Rewards and roster offers resolve before the team travels to the next stop.
 	if campaign.has_between_match_event() and campaign.between_match_event_type() == "trade":
 		var trade := TradeOfferView.new()
 		trade.decided.connect(_on_trade_decided.bind(trade))
@@ -207,15 +200,45 @@ func _show_campaign_progress() -> void:
 			campaign.starter_appearances, campaign.free_agent_appearance())
 		queue_redraw()
 		return
-	if campaign.has_pending_tryouts():
-		var tryouts := TryoutsView.new()
-		tryouts.decided.connect(_on_tryouts_decided.bind(tryouts))
-		_screen = Screen.TRYOUTS
-		_replace_content(tryouts)
-		tryouts.show_board(campaign)
-		queue_redraw()
+	if campaign.next_act_stop() != CampaignRun.ActStop.NONE:
+		_show_act_itinerary()
+	else:
+		_show_bracket()
+
+
+func _show_act_itinerary() -> void:
+	var itinerary := ItineraryView.new()
+	itinerary.run = campaign
+	itinerary.preferences = preferences
+	itinerary.advance_requested.connect(_advance_itinerary)
+	itinerary.back_requested.connect(_show_home.bind(_play))
+	_screen = Screen.ITINERARY
+	_replace_content(itinerary)
+	queue_redraw()
+
+
+func _advance_itinerary() -> void:
+	if campaign == null or _screen != Screen.ITINERARY:
 		return
-	_show_bracket()
+	match campaign.next_act_stop():
+		CampaignRun.ActStop.CAMP:
+			var camp := TrainingCampView.new()
+			camp.decided.connect(_on_training_camp_decided.bind(camp))
+			_screen = Screen.TRAINING_CAMP
+			_replace_content(camp)
+			camp.show_camp(campaign)
+			queue_redraw()
+		CampaignRun.ActStop.TRYOUTS:
+			var tryouts := TryoutsView.new()
+			tryouts.decided.connect(_on_tryouts_decided.bind(tryouts))
+			_screen = Screen.TRYOUTS
+			_replace_content(tryouts)
+			tryouts.show_board(campaign)
+			queue_redraw()
+		CampaignRun.ActStop.EASY, CampaignRun.ActStop.HARD:
+			_launch_campaign_match(campaign.current_round)
+		CampaignRun.ActStop.TOURNAMENT:
+			_show_bracket()
 
 
 func _on_tryouts_decided(selected_indices: Array[int], replacement_ids: Array[String],
@@ -226,7 +249,7 @@ func _on_tryouts_decided(selected_indices: Array[int], replacement_ids: Array[St
 	if result != OK:
 		tryouts.show_error(result)
 		return
-	_show_bracket()
+	_show_campaign_progress()
 
 
 func _on_free_agent_decided(sign_player: bool, offer: FreeAgentOfferView) -> void:
@@ -414,7 +437,7 @@ func _save_preferences() -> void:
 
 func _draw() -> void:
 	if _screen in [Screen.SETTINGS_LINEUP, Screen.CAMPAIGN_DRAFT, Screen.CAMPAIGN_BRACKET,
-			Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE, Screen.TRAINING_CAMP, Screen.TRYOUTS]:
+			Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE, Screen.TRAINING_CAMP, Screen.TRYOUTS, Screen.ITINERARY]:
 		return
 	draw_rect(Rect2(Vector2.ZERO, size), PlaybookTheme.ARENA)
 	_draw_crowd()
