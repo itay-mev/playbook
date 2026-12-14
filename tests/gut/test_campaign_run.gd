@@ -513,6 +513,87 @@ func test_tournament_exhaustion_resets_at_lead_in_elimination_and_tournament_end
 	assert_eq(champion.tournament_exhaustion, {}, "Winning the final clears the tournament fatigue record.")
 
 
+func test_training_camp_individual_focus_is_saved_as_one_choice() -> void:
+	var run := _saved_drafted_campaign()
+	run.orchestrated_campaign = true
+	run.match_phase = "easy"
+	assert_eq(run.record_result(0, 80, 60), OK)
+	if run.has_between_match_event():
+		assert_false(run.has_training_camp(), "The lead-in reward comes first.")
+		assert_eq(run.skip_between_match_event(), OK)
+	assert_true(run.has_training_camp())
+	var player: Player = run.bench[0]
+	var player_id := String(player.id)
+	var attribute := PlayerStats.Stat.THREE_POINT_SHOT
+	var before := player.stat_value(attribute)
+	assert_eq(run.resolve_training_camp(Run.CampChoice.STAT, player_id, attribute), OK)
+	assert_eq(player.stat_value(attribute), mini(99, before + 3))
+	assert_false(run.has_training_camp())
+	assert_eq(run.resolve_training_camp(Run.CampChoice.TEAM_DRILL), ERR_UNAVAILABLE)
+
+	var restored := Run.new(null, 2)
+	restored.save_directory = _save_directory
+	assert_eq(restored.load_from_slot(0), OK)
+	assert_false(restored.has_training_camp())
+	assert_eq(restored.bench[0].stat_value(attribute), mini(99, before + 3))
+
+
+func test_training_camp_boosts_one_category_and_never_exceeds_99() -> void:
+	var run := _saved_drafted_campaign()
+	run.orchestrated_campaign = true
+	run.match_phase = "easy"
+	assert_eq(run.record_result(0, 80, 60), OK)
+	if run.has_between_match_event():
+		assert_eq(run.skip_between_match_event(), OK)
+	var player: Player = run.roster[0]
+	var player_id := String(player.id)
+	player.stats.set_value(PlayerStats.Stat.CLOSE_SHOT, 99)
+	var shot := player.stat_value(PlayerStats.Stat.THREE_POINT_SHOT)
+	var passing := player.stat_value(PlayerStats.Stat.PASS_ACCURACY)
+	assert_eq(run.resolve_training_camp(Run.CampChoice.CATEGORY, player_id, -1), ERR_INVALID_PARAMETER)
+	assert_true(run.has_training_camp())
+	assert_eq(run.resolve_training_camp(Run.CampChoice.CATEGORY, player_id, 0), OK)
+	assert_eq(player.stat_value(PlayerStats.Stat.CLOSE_SHOT), 99)
+	assert_eq(player.stat_value(PlayerStats.Stat.THREE_POINT_SHOT), mini(99, shot + 1))
+	assert_eq(player.stat_value(PlayerStats.Stat.PASS_ACCURACY), passing)
+
+
+func test_drill_survives_reload_and_only_seeds_the_hard_lead_in() -> void:
+	var run := _saved_drafted_campaign()
+	run.orchestrated_campaign = true
+	run.match_phase = "easy"
+	assert_eq(run.record_result(0, 80, 60), OK)
+	if run.has_between_match_event():
+		assert_eq(run.skip_between_match_event(), OK)
+	assert_eq(run.resolve_training_camp(Run.CampChoice.TEAM_DRILL), OK)
+
+	var restored := Run.new(null, 2)
+	restored.save_directory = _save_directory
+	assert_eq(restored.load_from_slot(0), OK)
+	assert_eq(restored.training_camp_heat_stage(), 1)
+	var app = HomeScene.instantiate()
+	app.campaign_save_directory = _save_directory
+	add_child_autofree(app)
+	app._on_campaign_ready(restored)
+	app._launch_campaign_match(0)
+	var hard_match = app.get("_active_content")
+	assert_eq(hard_match.game.get_team_heat(), 1)
+	assert_eq(hard_match.game.get_team_heat(GameState.Side.OPPONENT), 0)
+	hard_match.campaign_result.emit(55, 60)
+	assert_eq(restored.training_camp_heat_stage(), 0)
+	var after_hard_result := Run.new(null, 3)
+	after_hard_result.save_directory = _save_directory
+	assert_eq(after_hard_result.load_from_slot(0), OK,
+		"The saved checkpoint after the drilled hard match remains resumable.")
+	assert_eq(after_hard_result.training_camp_heat_stage(), 0)
+	assert_false(after_hard_result.has_training_camp())
+	app._launch_campaign_match(0)
+	var bracket_match = app.get("_active_content")
+	assert_eq(bracket_match.game.get_team_heat(), 0)
+
+
+
+
 func test_free_agent_offer_resumes_and_signs_to_the_next_match_bench() -> void:
 	var run := _saved_drafted_campaign()
 	var app = HomeScene.instantiate()

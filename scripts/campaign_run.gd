@@ -133,6 +133,9 @@ var coach_id := Coaches.NONE
 ## Values retain the fractional pip accumulated by trait-based fatigue.
 var tournament_exhaustion: Dictionary = {}
 
+enum CampChoice {SKIP, STAT, CATEGORY, TEAM_DRILL}
+var _training_camp_state := ""
+
 
 func _init(lineup: StarterAppearances = null, run_seed: int = 0) -> void:
 	seed = run_seed if run_seed != 0 else randi()
@@ -180,6 +183,7 @@ func begin_draft() -> void:
 	bench.clear()
 	_between_match_event.clear()
 	tournament_exhaustion.clear()
+	_training_camp_state = ""
 	_free_agent_pity = FreeAgentPityState.new()
 	deck_plays = starter_deck_paths()
 	draft_candidates = make_draft()
@@ -309,7 +313,8 @@ func to_dictionary() -> Dictionary:
 		"eliminated": eliminated, "champion": champion,
 		"off_path_results": off_path_results.duplicate(true),
 		"between_match_event": _between_match_event.duplicate(true),
-		"tournament_exhaustion": saved_exhaustion}
+		"tournament_exhaustion": saved_exhaustion,
+		"training_camp_state": _training_camp_state}
 
 
 func from_dictionary(data: Dictionary) -> Error:
@@ -405,6 +410,12 @@ func from_dictionary(data: Dictionary) -> Error:
 		if not raw_off_path is Dictionary:
 			return ERR_PARSE_ERROR
 		off_path_results = raw_off_path.duplicate(true)
+	var camp_state: Variant = data.get("training_camp_state", "")
+	if not camp_state is String or camp_state not in ["", "pending", "drill"]:
+		return ERR_PARSE_ERROR
+	if not camp_state.is_empty() and not _has_camp_lead_in_win():
+		return ERR_PARSE_ERROR
+	_training_camp_state = camp_state
 	_between_match_event = {}
 	var raw_event: Variant = {}
 	if version >= 5:
@@ -634,6 +645,7 @@ func record_result(round_index: int, player_score: int, opponent_score: int,
 		"player_score": player_score, "opponent_score": opponent_score,
 		"seed": encounter_seed(round_index)})
 	if recorded_phase != "bracket":
+		_training_camp_state = "pending" if recorded_phase == "easy" and player_score > opponent_score else ""
 		if player_score > opponent_score:
 			var rng := RandomNumberGenerator.new()
 			rng.seed = encounter_seed(round_index) ^ 0x50495459
@@ -662,6 +674,54 @@ func record_result(round_index: int, player_score: int, opponent_score: int,
 				match_phase = "easy"
 				off_path_results.clear()
 	return OK
+
+
+func _has_camp_lead_in_win() -> bool:
+	if not orchestrated_campaign or match_phase != "hard" or eliminated or champion or results.is_empty():
+		return false
+	var previous: Dictionary = results.back()
+	return str(previous.get("match_kind", "")) == "easy" and int(previous.get("act", -1)) == act_index \
+		and int(previous.get("player_score", 0)) > int(previous.get("opponent_score", 0))
+
+
+func has_training_camp() -> bool:
+	return _training_camp_state == "pending" and not has_between_match_event() and _has_camp_lead_in_win()
+
+
+func training_camp_heat_stage() -> int:
+	return int(_training_camp_state == "drill" and _has_camp_lead_in_win())
+
+
+func resolve_training_camp(choice: CampChoice, player_id := "", choice_index := -1) -> Error:
+	if not has_training_camp():
+		return ERR_UNAVAILABLE
+	var player: Player
+	var previous_stats: PlayerStats
+	match choice:
+		CampChoice.STAT, CampChoice.CATEGORY:
+			player = _find_player(player_id)
+			var options := Stats.Stat.size() if choice == CampChoice.STAT else Stats.STAT_GROUPS.size()
+			if player == null or choice_index < 0 or choice_index >= options:
+				return ERR_INVALID_PARAMETER
+			previous_stats = player.stats
+			player.stats = previous_stats.duplicate() as PlayerStats if previous_stats != null else Stats.new()
+			var attributes: Array = [choice_index] if choice == CampChoice.STAT else Stats.STAT_GROUPS[choice_index][1]
+			var increase := 3 if choice == CampChoice.STAT else 1
+			for attribute: int in attributes:
+				player.stats.set_value(attribute, player.stats.value_of(attribute) + increase)
+		CampChoice.SKIP, CampChoice.TEAM_DRILL:
+			pass
+		_:
+			return ERR_INVALID_PARAMETER
+	_training_camp_state = "drill" if choice == CampChoice.TEAM_DRILL else ""
+	if slot_index < 0:
+		return OK
+	var saved := save_to_slot(slot_index, true)
+	if saved != OK:
+		_training_camp_state = "pending"
+		if player != null:
+			player.stats = previous_stats
+	return saved
 
 
 func has_free_agent_offer() -> bool:

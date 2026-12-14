@@ -203,6 +203,8 @@ func _start_game(seed: int = 0) -> void:
 		campaign_opponent_strength,
 		campaign_starting_exhaustion,
 	)
+	if campaign_mode and campaign != null:
+		game.add_team_heat(GameState.Side.PLAYER, campaign.training_camp_heat_stage())
 	team_roster = TeamRoster.new(game)
 	_last_presented_quarter = game.quarter
 	_bind_replay_rosters()
