@@ -35,6 +35,7 @@ var _resolved := false
 var _replace_target := ""
 var _uses_reward_checkpoint := false
 var _reward_layout := RewardLayout.NONE
+var _summary_size := Vector2(618, 398)
 
 var _modal: PanelContainer
 var _backdrop: ColorRect
@@ -68,7 +69,7 @@ func _ready() -> void:
 	_backdrop = backdrop
 	_modal = PanelContainer.new()
 	_modal.name = "ResultsModal"
-	_modal.add_theme_stylebox_override("panel", _paper_box())
+	_modal.add_theme_stylebox_override("panel", PlaybookTheme.dark_modal_box(24.0, 18.0))
 	add_child(_modal)
 	var scroll := ScrollContainer.new()
 	scroll.name = "ResultsScroll"
@@ -207,17 +208,18 @@ func show_tournament_win(campaign: CampaignRun, game: GameState) -> void:
 	_campaign = campaign
 	_resolved = true
 	_clear_frame()
+	_summary_size = Vector2(600, 254)
 	_add_header("YOU WIN" if game.overtime_number <= 0 else "YOU WIN IN OT%d" % game.overtime_number,
 		game.player_score, game.opponent_score)
 	var actions := HBoxContainer.new()
 	actions.name = "SummaryActions"
-	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.alignment = BoxContainer.ALIGNMENT_END
 	_frame.add_child(actions)
 	_continue_button = _accent_button("Continue to Next Game")
 	_continue_button.name = "ContinueToBracket"
 	_continue_button.pressed.connect(func() -> void: continue_to_bracket.emit())
 	actions.add_child(_continue_button)
-	_status = _add_label(_frame, "Status", "", PlaybookTheme.FONT_META, PlaybookTheme.PAPER_MUTED)
+	_status = _add_label(_frame, "Status", "", PlaybookTheme.FONT_META, PlaybookTheme.WARNING)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.hide()
 	_present()
@@ -254,6 +256,7 @@ func _show_summary(campaign: CampaignRun, game: GameState, title: String, is_cha
 	_campaign = campaign
 	_resolved = true
 	_clear_frame()
+	_summary_size = Vector2(618, 398)
 	_add_header(title, game.player_score, game.opponent_score)
 	var champion_copy := "Champions — three acts complete." if campaign.orchestrated_campaign \
 		else "Champions — four wins, run complete."
@@ -261,7 +264,7 @@ func _show_summary(campaign: CampaignRun, game: GameState, title: String, is_cha
 		"Lead-in complete. Continue to the next game." if is_lead_in else "Eliminated — the run ends here."
 	)
 	_add_label(_frame, "SummarySubtitle", subtitle,
-		PlaybookTheme.FONT_BODY, PlaybookTheme.INK)
+		PlaybookTheme.FONT_BODY, PlaybookTheme.TEXT_ON_DARK)
 	var record := campaign.record()
 	_add_summary_row("Record", "%d–%d" % [int(record.wins), int(record.losses)])
 	var players := game.roster.duplicate()
@@ -280,7 +283,7 @@ func _show_summary(campaign: CampaignRun, game: GameState, title: String, is_cha
 		_add_summary_row("Best play", "%s · %d PTS" % [best_play.display_name, int(best.points)])
 	var actions := HBoxContainer.new()
 	actions.name = "SummaryActions"
-	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.alignment = BoxContainer.ALIGNMENT_END
 	actions.add_theme_constant_override("separation", 12)
 	_frame.add_child(actions)
 	if is_lead_in:
@@ -292,12 +295,12 @@ func _show_summary(campaign: CampaignRun, game: GameState, title: String, is_cha
 		_run_it_back_button = _accent_button("Run it back")
 		_run_it_back_button.name = "RunItBack"
 		_run_it_back_button.pressed.connect(func() -> void: run_it_back.emit())
-		actions.add_child(_run_it_back_button)
 		var view_bracket := _secondary_button("View Bracket")
 		view_bracket.name = "ViewBracket"
 		view_bracket.pressed.connect(func() -> void: continue_to_bracket.emit())
 		actions.add_child(view_bracket)
-	_status = _add_label(_frame, "Status", "", PlaybookTheme.FONT_META, PlaybookTheme.PAPER_MUTED)
+		actions.add_child(_run_it_back_button)
+	_status = _add_label(_frame, "Status", "", PlaybookTheme.FONT_META, PlaybookTheme.WARNING)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.hide()
 	_present()
@@ -308,17 +311,15 @@ func _show_summary(campaign: CampaignRun, game: GameState, title: String, is_cha
 
 
 func _add_header(title: String, player_score: int, opponent_score: int) -> void:
-	var heading := _add_label(_frame, "ResultsTitle", title, PlaybookTheme.FONT_TITLE, PlaybookTheme.INK)
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var accent := ColorRect.new()
-	accent.name = "ResultsRule"
-	accent.color = PlaybookTheme.ACCENT
-	accent.custom_minimum_size.y = PlaybookTheme.OUTLINE_THICK
-	accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_frame.add_child(accent)
-	var score := _add_label(_frame, "FinalScore",
-		"%d – %d" % [player_score, opponent_score],
-		PlaybookTheme.FONT_TITLE, PlaybookTheme.INK)
+	_add_label(_frame, "ResultsTitle", title, 37, PlaybookTheme.TEXT_ON_DARK)
+	var rule := ColorRect.new()
+	rule.name = "ResultsRule"
+	rule.color = PlaybookTheme.PANEL_EDGE
+	rule.custom_minimum_size.y = 1.0
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame.add_child(rule)
+	var score := _add_label(_frame, "FinalScore", "%d – %d" % [player_score, opponent_score],
+		43, PlaybookTheme.TEXT_ON_DARK)
 	PlaybookTheme.apply_scoreboard_font(score)
 	score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
@@ -326,22 +327,16 @@ func _add_header(title: String, player_score: int, opponent_score: int) -> void:
 func _add_summary_row(label_text: String, value_text: String) -> void:
 	var row := HBoxContainer.new()
 	row.name = "SummaryRow"
+	row.custom_minimum_size.y = 30.0
 	row.add_theme_constant_override("separation", 12)
 	_frame.add_child(row)
-	var label := Label.new()
-	label.name = "SummaryLabel"
-	label.text = label_text
-	label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BODY)
-	label.add_theme_color_override("font_color", PlaybookTheme.PAPER_MUTED)
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(label)
-	var value := Label.new()
-	value.name = "SummaryValue"
-	value.text = value_text
-	value.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BODY)
-	value.add_theme_color_override("font_color", PlaybookTheme.INK)
-	row.add_child(value)
-
+	var heading := _add_label(row, "SummaryLabel", label_text, PlaybookTheme.FONT_BODY, PlaybookTheme.ARENA_MUTED)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var value := _add_label(row, "SummaryValue", value_text, PlaybookTheme.FONT_BODY, PlaybookTheme.TEXT_ON_DARK)
+	value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	value.size_flags_stretch_ratio = 2.0
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 func _build_replace_section() -> VBoxContainer:
 	var section := VBoxContainer.new()
@@ -602,7 +597,7 @@ func _present() -> void:
 func _clear_frame() -> void:
 	_cards_row = null
 	_reward_layout = RewardLayout.NONE
-	_modal.add_theme_stylebox_override("panel", _paper_box())
+	_modal.add_theme_stylebox_override("panel", PlaybookTheme.dark_modal_box(24.0, 18.0))
 	_reward_help = null
 	_selected_offer = null
 	_resolution = null
@@ -626,9 +621,7 @@ func _fit_to_viewport() -> void:
 		return
 	var viewport_size := get_viewport_rect().size
 	_backdrop.size = viewport_size
-	var modal_size := Vector2(minf(viewport_size.x - 32.0, 780.0), minf(viewport_size.y - 40.0, 560.0))
-	modal_size.x = maxf(modal_size.x, 360.0)
-	modal_size.y = maxf(modal_size.y, 300.0)
+	var modal_size := _summary_size.min(viewport_size - Vector2(32.0, 32.0))
 	if _reward_layout != RewardLayout.NONE:
 		var target := REWARD_SIZE
 		match _reward_layout:
@@ -641,16 +634,6 @@ func _fit_to_viewport() -> void:
 	_modal.position = (viewport_size - _modal.size) * 0.5
 
 
-func _paper_box() -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = PlaybookTheme.PAPER
-	box.border_color = PlaybookTheme.INK
-	box.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
-	box.set_corner_radius_all(PlaybookTheme.CORNER_MODAL)
-	box.set_content_margin_all(16.0)
-	box.shadow_color = PlaybookTheme.SHADOW
-	box.shadow_size = 6
-	return box
 
 
 func _card_box() -> StyleBoxFlat:
@@ -683,58 +666,11 @@ func _row_hover_box() -> StyleBoxFlat:
 	return box
 
 func _accent_button(text: String) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
-	for key: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
-		button.add_theme_color_override(key, Color.WHITE)
-	button.add_theme_stylebox_override("normal", _accent_box(PlaybookTheme.ACCENT))
-	button.add_theme_stylebox_override("hover", _accent_box(PlaybookTheme.ACCENT_HOVER))
-	button.add_theme_stylebox_override("pressed", _accent_box(PlaybookTheme.ACCENT.darkened(0.11)))
-	return button
+	return _reward_button(text, true)
 
 
 func _secondary_button(text: String) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
-	for key: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
-		button.add_theme_color_override(key, PlaybookTheme.INK)
-	button.add_theme_stylebox_override("normal", _paper_button_box())
-	button.add_theme_stylebox_override("hover", _paper_button_hover_box())
-	button.add_theme_stylebox_override("pressed", _paper_button_box(PlaybookTheme.PAPER_TILE_DEEP))
-	return button
-
-
-func _accent_box(fill: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = fill
-	box.border_color = PlaybookTheme.INK
-	box.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
-	box.set_corner_radius_all(PlaybookTheme.CORNER_CARD)
-	box.content_margin_left = 16
-	box.content_margin_right = 16
-	box.content_margin_top = 6
-	box.content_margin_bottom = 6
-	return box
-
-
-func _paper_button_box(fill: Color = PlaybookTheme.PAPER_DEEP) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = fill
-	box.border_color = PlaybookTheme.INK
-	box.set_border_width_all(PlaybookTheme.OUTLINE_MEDIUM)
-	box.set_corner_radius_all(PlaybookTheme.CORNER_CARD)
-	box.content_margin_left = 16
-	box.content_margin_right = 16
-	box.content_margin_top = 6
-	box.content_margin_bottom = 6
-	return box
-
-
-func _paper_button_hover_box() -> StyleBoxFlat:
-	return _paper_button_box(PlaybookTheme.PAPER_TILE)
-
+	return _reward_button(text)
 
 func _add_label(parent: Container, label_name: String, copy: String, font_size: int, color: Color) -> Label:
 	var label := Label.new()

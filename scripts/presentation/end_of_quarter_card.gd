@@ -2,13 +2,13 @@ class_name EndOfQuarterCard
 extends Control
 ## "End of Qn" card (#162): the quarter ends on a card — score, top scorer,
 ## biggest run — then one Continue opens the quarter-break roster panel.
-## Opaque cream card in the one card language, click-only; Esc or clicking
+## Uses the dark modal treatment. Esc or clicking
 ## outside the card is the same as Continue.
 
 signal continue_requested
 
 const SCORE_FONT_SIZE := 44
-const CARD_SIZE := Vector2(520.0, 330.0)
+const CARD_SIZE := Vector2(600.0, 346.0)
 
 var is_open: bool = false
 var _title: Label
@@ -39,7 +39,7 @@ func _ready() -> void:
 	_backdrop = backdrop
 	var card := PanelContainer.new()
 	card.name = "Card"
-	card.add_theme_stylebox_override("panel", PlaybookTheme.paper_panel_box())
+	card.add_theme_stylebox_override("panel", PlaybookTheme.dark_modal_box(24.0, 18.0))
 	add_child(card)
 	# TOP_LEFT anchors: the real layout is explicit in _fit_to_viewport()
 	# (open_card), because centre/full-rect presets set in _ready()
@@ -50,49 +50,43 @@ func _ready() -> void:
 	frame.name = "Frame"
 	frame.add_theme_constant_override("separation", 6)
 	card.add_child(frame)
-	# Expanding spacers top and bottom: the content (~212px) is shorter
-	# than the 330px card, and without them it sits top-anchored with a
-	# conspicuous empty band below the Continue button.
-	var top_spacer := Control.new()
-	top_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	frame.add_child(top_spacer)
-	_title = _make_label(frame, "Title", PlaybookTheme.FONT_TITLE, PlaybookTheme.INK)
-	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_score = _make_label(frame, "Score", SCORE_FONT_SIZE, PlaybookTheme.INK)
+	_title = _make_label(frame, "Title", 38, PlaybookTheme.TEXT_ON_DARK)
+	var rule := ColorRect.new()
+	rule.color = PlaybookTheme.PANEL_EDGE
+	rule.custom_minimum_size.y = 1.0
+	frame.add_child(rule)
+	_score = _make_label(frame, "Score", SCORE_FONT_SIZE, PlaybookTheme.TEXT_ON_DARK)
 	_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	PlaybookTheme.apply_scoreboard_font(_score)
-	var caption := _make_label(frame, "ScoreCaption", PlaybookTheme.FONT_META, PlaybookTheme.PAPER_MUTED)
+	var caption := _make_label(frame, "ScoreCaption", PlaybookTheme.FONT_META, PlaybookTheme.ARENA_MUTED)
 	caption.text = "HOME  –  AWAY"
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_top_scorer = _make_label(frame, "TopScorer", PlaybookTheme.FONT_BODY, PlaybookTheme.INK)
+	_top_scorer = _make_label(frame, "TopScorer", PlaybookTheme.FONT_BODY, PlaybookTheme.TEXT_ON_DARK)
 	_top_scorer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# No autowrap: an autowrap label reports its minimum height at a 1px
 	# width (one line per character), which forces the fixed-size card
 	# to ~800px tall. The line is short and fits the 520px card; clip
 	# instead so a very long name cannot blow the card up.
 	_top_scorer.clip_text = true
-	_run = _make_label(frame, "Run", PlaybookTheme.FONT_BODY, PlaybookTheme.INK)
+	_run = _make_label(frame, "Run", PlaybookTheme.FONT_BODY, PlaybookTheme.TEXT_ON_DARK)
 	_run.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_run.clip_text = true
+	var space := Control.new()
+	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	frame.add_child(space)
 	var actions := HBoxContainer.new()
 	actions.name = "ActionRow"
-	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.alignment = BoxContainer.ALIGNMENT_END
 	actions.add_theme_constant_override("separation", 8)
 	frame.add_child(actions)
 	_continue_button = Button.new()
 	_continue_button.name = "ContinueButton"
 	_continue_button.text = "Continue"
 	_continue_button.add_theme_font_size_override("font_size", PlaybookTheme.FONT_PRIMARY_BUTTON)
-	_continue_button.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK)
-	_continue_button.add_theme_color_override("font_hover_color", PlaybookTheme.TEXT_ON_DARK)
-	_continue_button.add_theme_stylebox_override("normal", PlaybookTheme.primary_button_box())
-	_continue_button.add_theme_stylebox_override("hover", PlaybookTheme.primary_button_hover_box())
-	_continue_button.add_theme_stylebox_override("pressed", PlaybookTheme.primary_button_box())
+	_continue_button.custom_minimum_size = Vector2(138.0, 42.0)
+	PlaybookTheme.style_dark_modal_button(_continue_button, true)
 	_continue_button.pressed.connect(_on_continue_pressed)
 	actions.add_child(_continue_button)
-	var bottom_spacer := Control.new()
-	bottom_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	frame.add_child(bottom_spacer)
 
 
 func open_card(summary: Dictionary) -> void:
@@ -151,8 +145,8 @@ func _fit_to_viewport() -> void:
 		_backdrop.size = vp_size
 	if _card != null:
 		_card.set_anchors_preset(Control.PRESET_TOP_LEFT)
-		_card.size = CARD_SIZE
-		_card.position = (vp_size - CARD_SIZE) * 0.5
+		_card.size = CARD_SIZE.min(vp_size - Vector2(32.0, 32.0))
+		_card.position = (vp_size - _card.size) * 0.5
 
 
 func _make_label(parent: Control, node_name: String, font_size: int, font_color: Color) -> Label:
