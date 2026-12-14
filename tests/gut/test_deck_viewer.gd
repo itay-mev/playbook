@@ -18,7 +18,7 @@ func test_viewer_lists_every_play_with_cost_points_and_effect() -> void:
 
 	assert_true(viewer.is_open())
 	assert_eq(viewer.row_count(), 3)
-	assert_eq(viewer.get_node("DeckModal/DeckFrame/DeckHeading/DeckTitle").text, "PLAYBOOK · 3 PLAYS")
+	assert_eq(viewer.get_node("DeckModal/DeckFrame/DeckHeading/DeckTitle").text, "Playbook · 3 plays")
 	var rows: Control = viewer.get_node("DeckModal/DeckFrame/DeckRowsScroll/DeckRows")
 	assert_eq(_row_name(rows, 0), "Finish Drive")
 	assert_eq(_row_meta(rows, 0), "1 CALL · 2 PTS")
@@ -45,7 +45,7 @@ func test_viewer_stays_correct_as_the_deck_changes() -> void:
 	assert_eq(viewer.row_count(), 2)
 	var rows: Control = viewer.get_node("DeckModal/DeckFrame/DeckRowsScroll/DeckRows")
 	assert_eq(_row_name(rows, 1), "Kick-Out Three")
-	assert_eq(viewer.get_node("DeckModal/DeckFrame/DeckHeading/DeckTitle").text, "PLAYBOOK · 2 PLAYS")
+	assert_eq(viewer.get_node("DeckModal/DeckFrame/DeckHeading/DeckTitle").text, "Playbook · 2 plays")
 
 
 func test_empty_deck_shows_a_message_instead_of_rows() -> void:
@@ -54,7 +54,7 @@ func test_empty_deck_shows_a_message_instead_of_rows() -> void:
 	viewer.open_deck([])
 
 	assert_true(viewer.is_open())
-	assert_eq(viewer.get_node("DeckModal/DeckFrame/DeckHeading/DeckTitle").text, "PLAYBOOK · 0 PLAYS")
+	assert_eq(viewer.get_node("DeckModal/DeckFrame/DeckHeading/DeckTitle").text, "Playbook · 0 plays")
 	var empty: Label = viewer.get_node("DeckModal/DeckFrame/DeckRowsScroll/DeckRows/DeckEmpty")
 	assert_eq(empty.text, "No plays in the playbook yet.")
 

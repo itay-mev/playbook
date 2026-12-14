@@ -160,6 +160,9 @@ func _build() -> void:
 	# heat and exhaustion read as 0.
 	_roster_panel = RosterPanelScript.new() as RosterPanel
 	_roster_panel.name = "RosterPanel"
+	if run != null:
+		_roster_panel.match_appearances = run.starter_appearances
+		_roster_panel.match_profiles = run.player_appearances
 	add_child(_roster_panel)
 
 
