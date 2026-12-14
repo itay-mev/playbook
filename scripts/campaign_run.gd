@@ -139,6 +139,7 @@ enum ActStop {NONE, DRAFT, TRYOUTS, EASY, CAMP, HARD, TOURNAMENT}
 
 enum CampChoice {SKIP, STAT, CATEGORY, TEAM_DRILL}
 var _training_camp_state := ""
+var _pending_reward_overtime := -1
 
 
 func _init(lineup: StarterAppearances = null, run_seed: int = 0) -> void:
@@ -188,6 +189,7 @@ func begin_draft() -> void:
 	_between_match_event.clear()
 	tournament_exhaustion.clear()
 	_training_camp_state = ""
+	_pending_reward_overtime = -1
 	tryouts_completed_acts.clear()
 	_free_agent_pity = FreeAgentPityState.new()
 	deck_plays = starter_deck_paths()
@@ -320,6 +322,7 @@ func to_dictionary() -> Dictionary:
 		"between_match_event": _between_match_event.duplicate(true),
 		"tournament_exhaustion": saved_exhaustion,
 		"training_camp_state": _training_camp_state,
+		"pending_reward_overtime": _pending_reward_overtime,
 		"tryouts_completed_acts": tryouts_completed_acts.duplicate()}
 
 
@@ -440,6 +443,14 @@ func from_dictionary(data: Dictionary) -> Error:
 	if not camp_state.is_empty() and not _has_camp_lead_in_win():
 		return ERR_PARSE_ERROR
 	_training_camp_state = camp_state
+	var reward_overtime: Variant = data.get("pending_reward_overtime", -1)
+	if not reward_overtime is int and not reward_overtime is float:
+		return ERR_PARSE_ERROR
+	_pending_reward_overtime = int(reward_overtime)
+	if float(reward_overtime) != float(_pending_reward_overtime) or _pending_reward_overtime < -1:
+		return ERR_PARSE_ERROR
+	if has_pending_lead_in_reward() and not _is_last_result_a_lead_in_win():
+		return ERR_PARSE_ERROR
 	_between_match_event = {}
 	var raw_event: Variant = {}
 	if version >= 5:
@@ -582,7 +593,7 @@ func _opponent_identity_seed(team_name: String) -> int:
 
 func can_launch(round_index: int) -> bool:
 	return not eliminated and not champion and not has_between_match_event() and not has_pending_tryouts() \
-		and round_index == current_round and round_index < ROUND_COUNT \
+		and not has_pending_lead_in_reward() and round_index == current_round and round_index < ROUND_COUNT \
 		and (match_phase != "bracket" or act_index < ACT_COUNT)
 
 
@@ -617,7 +628,7 @@ func _current_player_exhaustion() -> Dictionary:
 
 
 func next_act_stop() -> ActStop:
-	if not orchestrated_campaign or is_finished() or has_between_match_event():
+	if not orchestrated_campaign or is_finished() or has_between_match_event() or has_pending_lead_in_reward():
 		return ActStop.NONE
 	if has_pending_tryouts():
 		return ActStop.TRYOUTS
@@ -962,6 +973,52 @@ func deck_size() -> int:
 
 func is_deck_full() -> bool:
 	return deck_size() >= MAX_DECK_SIZE
+
+
+func queue_lead_in_reward(overtime: int) -> void:
+	if _is_last_result_a_lead_in_win():
+		_pending_reward_overtime = overtime
+
+
+func has_pending_lead_in_reward() -> bool:
+	return _pending_reward_overtime >= 0
+
+
+func pending_lead_in_reward() -> Dictionary:
+	if not has_pending_lead_in_reward():
+		return {}
+	var result: Dictionary = results.back().duplicate()
+	result["overtime"] = _pending_reward_overtime
+	return result
+
+
+func _is_last_result_a_lead_in_win() -> bool:
+	if not orchestrated_campaign or is_finished() or current_round != 0 or results.is_empty():
+		return false
+	var result: Dictionary = results.back()
+	var kind := str(result.get("match_kind", ""))
+	return int(result.get("act", -1)) == act_index \
+		and int(result.get("player_score", 0)) > int(result.get("opponent_score", 0)) \
+		and ((kind == "easy" and match_phase == "hard") or (kind == "hard" and match_phase == "bracket"))
+
+
+func resolve_lead_in_reward(play: Play = null, replaced_path := "") -> Error:
+	if not has_pending_lead_in_reward():
+		return ERR_DOES_NOT_EXIST
+	var previous_deck := deck_plays.duplicate()
+	if play != null:
+		var changed := add_reward_play(play) if replaced_path.is_empty() else replace_reward_play(play, replaced_path)
+		if changed != OK:
+			return changed
+	var previous_overtime := _pending_reward_overtime
+	_pending_reward_overtime = -1
+	if slot_index < 0:
+		return OK
+	var saved := save_to_slot(slot_index, true)
+	if saved != OK:
+		deck_plays = previous_deck
+		_pending_reward_overtime = previous_overtime
+	return saved
 
 
 func reward_seed(round_index: int) -> int:

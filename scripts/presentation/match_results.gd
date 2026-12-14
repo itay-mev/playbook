@@ -24,12 +24,12 @@ const FADE_DURATION := 0.2
 const CARD_SIZE := Vector2(228, 196)
 
 var _campaign: CampaignRun
-var _game: GameState
 var _candidates: Array[Play] = []
 var _picked: Play
 var _picked_card: PanelContainer
 var _resolved := false
 var _replace_target := ""
+var _uses_reward_checkpoint := false
 
 var _modal: PanelContainer
 var _frame: VBoxContainer
@@ -74,8 +74,17 @@ func _ready() -> void:
 
 
 func show_win(campaign: CampaignRun, game: GameState) -> void:
+	_show_win(campaign, game.player_score, game.opponent_score, game.overtime_number)
+
+
+func show_saved_win(campaign: CampaignRun) -> void:
+	var result := campaign.pending_lead_in_reward()
+	_show_win(campaign, int(result.player_score), int(result.opponent_score), int(result.overtime))
+
+
+func _show_win(campaign: CampaignRun, player_score: int, opponent_score: int, overtime: int) -> void:
 	_campaign = campaign
-	_game = game
+	_uses_reward_checkpoint = campaign.has_pending_lead_in_reward()
 	_picked = null
 	_picked_card = null
 	_resolved = false
@@ -85,7 +94,7 @@ func show_win(campaign: CampaignRun, game: GameState) -> void:
 	rng.seed = campaign.reward_seed(maxi(campaign.current_round - 1, 0))
 	_candidates = campaign.reward_candidates(rng)
 	_clear_frame()
-	_add_header("YOU WIN" if game.overtime_number <= 0 else "YOU WIN IN OT%d" % game.overtime_number)
+	_add_header("YOU WIN" if overtime <= 0 else "YOU WIN IN OT%d" % overtime, player_score, opponent_score)
 	_add_label(_frame, "RewardSubtitle", "Choose a play — it joins your deck.",
 		PlaybookTheme.FONT_BODY, PlaybookTheme.INK)
 	_cards_row = HBoxContainer.new()
@@ -136,10 +145,10 @@ func show_loss(campaign: CampaignRun, game: GameState) -> void:
 
 func show_tournament_win(campaign: CampaignRun, game: GameState) -> void:
 	_campaign = campaign
-	_game = game
 	_resolved = true
 	_clear_frame()
-	_add_header("YOU WIN" if game.overtime_number <= 0 else "YOU WIN IN OT%d" % game.overtime_number)
+	_add_header("YOU WIN" if game.overtime_number <= 0 else "YOU WIN IN OT%d" % game.overtime_number,
+		game.player_score, game.opponent_score)
 	var actions := HBoxContainer.new()
 	actions.name = "SummaryActions"
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -182,10 +191,9 @@ func focus_primary() -> void:
 func _show_summary(campaign: CampaignRun, game: GameState, title: String, is_champion: bool,
 		is_lead_in := false) -> void:
 	_campaign = campaign
-	_game = game
 	_resolved = true
 	_clear_frame()
-	_add_header(title)
+	_add_header(title, game.player_score, game.opponent_score)
 	var champion_copy := "Champions — three acts complete." if campaign.orchestrated_campaign \
 		else "Champions — four wins, run complete."
 	var subtitle := champion_copy if is_champion else (
@@ -238,7 +246,7 @@ func _show_summary(campaign: CampaignRun, game: GameState, title: String, is_cha
 		_run_it_back_button.grab_focus()
 
 
-func _add_header(title: String) -> void:
+func _add_header(title: String, player_score: int, opponent_score: int) -> void:
 	var heading := _add_label(_frame, "ResultsTitle", title, PlaybookTheme.FONT_TITLE, PlaybookTheme.INK)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var accent := ColorRect.new()
@@ -248,7 +256,7 @@ func _add_header(title: String) -> void:
 	accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_frame.add_child(accent)
 	var score := _add_label(_frame, "FinalScore",
-		"%d – %d" % [_game.player_score, _game.opponent_score],
+		"%d – %d" % [player_score, opponent_score],
 		PlaybookTheme.FONT_TITLE, PlaybookTheme.INK)
 	PlaybookTheme.apply_scoreboard_font(score)
 	score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -421,7 +429,7 @@ func _show_replace_step() -> void:
 
 
 func _on_replace_row_input(event: InputEvent, path: String) -> void:
-	if _resolved or _picked == null:
+	if _resolved or _picked == null or _skip_button.disabled:
 		return
 	if event is InputEventMouseButton:
 		var click := event as InputEventMouseButton
@@ -435,6 +443,7 @@ func _on_replace_row_input(event: InputEvent, path: String) -> void:
 func _fly_card_to_deck(card: PanelContainer) -> void:
 	if card == null or _picked == null:
 		return
+	_skip_button.disabled = true
 	var ghost := _make_reward_card(_picked)
 	ghost.name = "RewardGhost"
 	ghost.z_index = 10
@@ -463,15 +472,32 @@ func _on_fly_finished(ghost: PanelContainer) -> void:
 
 func _commit_reward() -> void:
 	var error: Error
-	if not _replace_target.is_empty():
+	if _uses_reward_checkpoint:
+		error = _campaign.resolve_lead_in_reward(_picked, _replace_target)
+	elif not _replace_target.is_empty():
 		error = _campaign.replace_reward_play(_picked, _replace_target)
 	else:
 		error = _campaign.add_reward_play(_picked)
-	if error != OK:
-		_status.text = "Could not add the play to your deck."
-		_status.show()
+	_skip_button.disabled = false
+	if error == OK:
+		_finish_reward()
 		return
-	_finish_reward()
+	_picked_card.modulate.a = 1.0
+	if not _replace_target.is_empty():
+		_replace_target = ""
+		_show_replace_step()
+	else:
+		_picked_card.add_theme_stylebox_override("panel", _card_box())
+		_picked = null
+		_picked_card = null
+		for child: PanelContainer in _cards_row.get_children():
+			child.modulate.a = 1.0
+	_show_reward_save_error(error)
+
+
+func _show_reward_save_error(error: Error) -> void:
+	_status.text = "Could not save the reward choice (error %d). Try again." % error
+	_status.show()
 
 
 func _finish_reward() -> void:
@@ -485,8 +511,13 @@ func _finish_reward() -> void:
 
 
 func _on_skip() -> void:
-	if _resolved:
+	if _resolved or _skip_button.disabled:
 		return
+	if _uses_reward_checkpoint:
+		var saved := _campaign.resolve_lead_in_reward()
+		if saved != OK:
+			_show_reward_save_error(saved)
+			return
 	_resolved = true
 	if _replace_section != null:
 		_replace_section.hide()

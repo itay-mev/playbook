@@ -532,6 +532,107 @@ func test_home_round_trip_win_reward_persists_into_next_match() -> void:
 	assert_eq(run.deck_size(), 18)
 
 
+func test_saved_easy_win_restores_the_same_cards_and_saves_the_pick_before_continue() -> void:
+	var live := _finish_saved_lead_in("easy")
+	var offers := live._candidates.duplicate()
+	var resumed = _resume_from_home()
+	var view := resumed._active_content as ResultsView
+	assert_not_null(view, "Continue should open the unresolved reward first.")
+	if view == null:
+		return
+	assert_eq(view._candidates, offers)
+	assert_eq(view.find_child("FinalScore", true, false).text, "90 – 70")
+	assert_false(resumed.campaign.can_launch(0))
+	var card := view._cards_row.get_child(0) as PanelContainer
+	view._on_pick(card, offers[0])
+	await wait_seconds(0.4)
+	var after_pick = _resume_from_home()
+	assert_false(after_pick._active_content is ResultsView)
+	assert_eq(after_pick.campaign.deck_size(), 18)
+	assert_true(after_pick.campaign.deck_play_paths().has(offers[0].resource_path))
+	assert_true(after_pick.campaign.has_free_agent_offer() or after_pick.campaign.has_training_camp())
+
+
+func test_saved_hard_win_keeps_full_deck_choice_open_after_failed_save() -> void:
+	var live := _finish_saved_lead_in("hard", true)
+	var resumed = _resume_from_home()
+	var view := resumed._active_content as ResultsView
+	assert_not_null(view, "Continue should reopen a full-deck offer.")
+	if view == null:
+		return
+	assert_eq(view._candidates, live._candidates)
+	var run: CampaignRun = resumed.campaign
+	var deck_before := run.deck_play_paths()
+	var replacement := view._candidates[0]
+	var replace_path := deck_before[0]
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	view._on_pick(view._cards_row.get_child(0) as PanelContainer, replacement)
+	assert_true(view._replace_section.visible)
+	run.save_directory = _save_directory.path_join("slot_1.json")
+	view._on_replace_row_input(click, replace_path)
+	await wait_seconds(0.4)
+	assert_eq(run.deck_play_paths(), deck_before)
+	assert_false(view._continue_button.visible)
+	assert_true(view._replace_section.visible, "The existing replacement action remains available.")
+	run.save_directory = _save_directory
+	view._on_replace_row_input(click, replace_path)
+	await wait_seconds(0.4)
+	var after_retry = _resume_from_home()
+	assert_false(after_retry._active_content is ResultsView)
+	var expected := deck_before.duplicate()
+	expected[0] = replacement.resource_path
+	assert_eq(after_retry.campaign.deck_play_paths(), expected)
+
+
+func test_skipping_restored_card_reward_saves_the_choice_before_continue() -> void:
+	_finish_saved_lead_in("easy")
+	var resumed = _resume_from_home()
+	var view := resumed._active_content as ResultsView
+	assert_not_null(view)
+	if view == null:
+		return
+	view._skip_button.pressed.emit()
+	var after_skip = _resume_from_home()
+	assert_false(after_skip._active_content is ResultsView)
+	assert_eq(after_skip.campaign.deck_play_paths(), Run.starter_deck_paths())
+	assert_true(after_skip.campaign.has_free_agent_offer() or after_skip.campaign.has_training_camp())
+
+
+func _finish_saved_lead_in(kind: String, fill_deck := false) -> ResultsView:
+	var run := _make_run()
+	run.orchestrated_campaign = true
+	run.match_phase = kind
+	if fill_deck:
+		var rng := _reward_rng(run)
+		while not run.is_deck_full():
+			assert_eq(run.add_reward_play(run.reward_candidates(rng)[0]), OK)
+	run.save_directory = _save_directory
+	assert_eq(run.save_to_slot(0), OK)
+	var app := HomeScene.instantiate()
+	app.campaign_save_directory = _save_directory
+	add_child_autofree(app)
+	app._on_campaign_ready(run)
+	app._launch_campaign_match(0)
+	var match_view = app.get("_active_content")
+	match_view.game.player_score = 90
+	match_view.game.opponent_score = 70
+	match_view.game._is_final = true
+	match_view._refresh()
+	app.hide()
+	return match_view._results_view as ResultsView
+
+
+func _resume_from_home() -> Node:
+	var app := HomeScene.instantiate()
+	app.campaign_save_directory = _save_directory
+	add_child_autofree(app)
+	assert_true(app._continue_button.visible)
+	app._continue_button.pressed.emit()
+	return app
+
+
 func test_tournament_results_continue_launches_the_next_game_after_saving() -> void:
 	var run := _make_run()
 	run.orchestrated_campaign = true
