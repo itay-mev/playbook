@@ -33,8 +33,9 @@ func show_offer(player: Player, can_sign: bool, appearances: StarterAppearances 
 	var total := 0
 	for stat: PlayerStats.Stat in PlayerStats.Stat.values():
 		total += player.stat_value(stat)
-	_add_label(details, "PositionRating", "%s   ·   OVR %d" % [Player.Position.keys()[player.position],
-		roundi(float(total) / PlayerStats.Stat.size())])
+	_add_label(details, "Position", Player.Position.keys()[player.position])
+	var overall := roundi(float(total) / PlayerStats.Stat.size())
+	_add_label(details, "Overall", "Overall %d" % overall, PlaybookTheme.FONT_META)
 	_add_label(details, "Ability", Draft.ABILITIES[player.position], PlaybookTheme.FONT_META)
 	_status = _add_label(content, "Status", "Your bench is full." if not can_sign else "")
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

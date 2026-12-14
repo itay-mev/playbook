@@ -18,6 +18,7 @@ var _closing := false
 
 
 func build(title: String, content_min_size: Vector2 = Vector2(860, 0)) -> VBoxContainer:
+	PlaybookTheme.apply_default_font()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var arena := ArenaBackdropScript.new()
 	arena.name = "ArenaBackdrop"
@@ -26,15 +27,13 @@ func build(title: String, content_min_size: Vector2 = Vector2(860, 0)) -> VBoxCo
 	_backdrop.name = "EventBackdropDim"
 	_backdrop.color = PlaybookTheme.BACKDROP
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_backdrop.gui_input.connect(_on_backdrop_gui_input)
 	add_child(_backdrop)
 	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
 	center.name = "EventCenter"
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.add_theme_constant_override("margin_left", 24)
-	center.add_theme_constant_override("margin_right", 24)
-	center.add_theme_constant_override("margin_top", 24)
-	center.add_theme_constant_override("margin_bottom", 24)
 	add_child(center)
 	_modal = PanelContainer.new()
 	_modal.name = "EventModal"
@@ -72,28 +71,25 @@ func build(title: String, content_min_size: Vector2 = Vector2(860, 0)) -> VBoxCo
 	return _content
 
 
-func add_action(button: Button, primary: bool = false) -> void:
-	var normal_box: StyleBoxFlat
-	if primary:
-		normal_box = PlaybookTheme.primary_button_box()
-		button.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK)
-		button.add_theme_color_override("font_hover_color", PlaybookTheme.TEXT_ON_DARK)
-	else:
-		normal_box = RosterRecoveryOverlay.roster_card_box()
-		button.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK)
-		button.add_theme_color_override("font_hover_color", PlaybookTheme.TEXT_ON_DARK)
+func add_action(button: Button, primary: bool = false, parent: Container = null) -> void:
+	var normal_box: StyleBoxFlat = PlaybookTheme.primary_button_box() if primary else PlaybookTheme.secondary_button_box()
+	button.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK if primary else PlaybookTheme.INK)
+	button.add_theme_color_override("font_hover_color", PlaybookTheme.TEXT_ON_DARK if primary else PlaybookTheme.INK)
 	var hover_box := normal_box.duplicate() as StyleBoxFlat
-	hover_box.bg_color = PlaybookTheme.ACCENT_HOVER if primary else PlaybookTheme.ARENA_HOVER
+	hover_box.bg_color = PlaybookTheme.ACCENT_HOVER if primary else PlaybookTheme.PAPER_POPUP_HOVER
 	var pressed_box := normal_box.duplicate() as StyleBoxFlat
-	pressed_box.bg_color = PlaybookTheme.ACCENT.darkened(0.12) if primary else PlaybookTheme.ARENA_PANEL
+	pressed_box.bg_color = PlaybookTheme.ACCENT.darkened(0.12) if primary else PlaybookTheme.PAPER_TILE_DEEP
 	var disabled_box := normal_box.duplicate() as StyleBoxFlat
-	disabled_box.bg_color = PlaybookTheme.ARENA_PANEL
+	disabled_box.bg_color = PlaybookTheme.ARENA_PANEL if primary else PlaybookTheme.PAPER_DISABLED
 	button.add_theme_stylebox_override("normal", normal_box)
 	button.add_theme_stylebox_override("hover", hover_box)
 	button.add_theme_stylebox_override("pressed", pressed_box)
 	button.add_theme_stylebox_override("disabled", disabled_box)
-	button.add_theme_color_override("font_disabled_color", PlaybookTheme.ARENA_MUTED)
-	_actions.add_child(button)
+	button.add_theme_color_override("font_disabled_color",
+		PlaybookTheme.ARENA_MUTED if primary else PlaybookTheme.PAPER_FONT_DISABLED)
+	var action_parent := _actions if parent == null else parent
+	action_parent.add_child(button)
+
 
 func open() -> void:
 	_closing = false
@@ -129,6 +125,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func request_skip() -> void:
 	close()
+
+
+func _on_backdrop_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_backdrop.accept_event()
+		request_skip()
 
 
 func _fit_modal() -> void:

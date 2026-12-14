@@ -66,7 +66,7 @@ func show_offer(run: CampaignRun) -> void:
 		trade_button.text = "Trade"
 		trade_button.disabled = true
 		trade_button.pressed.connect(_trade.bind(index))
-		add_action(trade_button, true)
+		add_action(trade_button, true, details)
 		_trade_buttons.append(trade_button)
 	_status = _add_label(content, "Status", "")
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
