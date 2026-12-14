@@ -121,6 +121,7 @@ const COACH_LABEL := Color(0.95, 0.72, 0.48)
 ## do not spread it to new screens.
 const CARD_DISABLED := Color("#adb7c1")
 ## Card shadow (ink at ~27% alpha).
+const DRAG_SHADOW := Color(0, 0, 0, 0.45)
 const SHADOW := Color("#17191b44")
 
 ## Team Roster sets the shared typeface for menus and ordinary game text.

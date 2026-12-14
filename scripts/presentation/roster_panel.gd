@@ -98,7 +98,7 @@ class PlayerBox extends Button:
 			var style := card.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
 			style.shadow_size = 9
 			style.shadow_offset = Vector2(2, 7)
-			style.shadow_color = Color(0, 0, 0, 0.45)
+			style.shadow_color = PlaybookTheme.DRAG_SHADOW
 			card.add_theme_stylebox_override("normal", style)
 			preview.add_child(card)
 			set_drag_preview(preview)
