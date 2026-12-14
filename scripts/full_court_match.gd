@@ -170,7 +170,10 @@ func _ready() -> void:
 	_call_indicator.offset_top = -116.0
 	_call_indicator.offset_right = -16.0
 	_call_indicator.offset_bottom = -16.0
-	get_node("OverlayLayer/Overlay").add_child(_call_indicator)
+	# Keep the counter under drawers, modal backdrops and their content.
+	var overlay := get_node("OverlayLayer/Overlay")
+	overlay.add_child(_call_indicator)
+	overlay.move_child(_call_indicator, _clipboard.get_index())
 	_roster_panel.substitute_requested.connect(_on_substitute_requested)
 	_roster_panel.continue_requested.connect(_on_roster_continue_requested)
 	quarter_break_continued.connect(_on_quarter_break_continued)
