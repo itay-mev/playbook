@@ -659,7 +659,7 @@ func _referee_home_position() -> Vector2:
 
 func _begin_referee_pass(shooter: CourtPlayer) -> void:
 	ball.begin_flight(self)
-	ball.global_position = referee.hand_position()
+	ball.global_position = referee.hand_position(full_court, attack_direction)
 	ball.presentation_height = CourtBall.HAND_HEIGHT
 	_referee_pass_origin = ball.global_position
 	referee.handoff_active = true

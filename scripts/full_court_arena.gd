@@ -146,7 +146,8 @@ func update_projection() -> void:
 	referee_art.position = camera.project(referee_floor).round()
 	referee_art.scale = Vector2.ONE * PLAYER_SCALE * camera.scale_at(referee_floor)
 	referee_art.z_index = FOREGROUND if court.referee.in_handoff else _depth_layer(referee_floor)
-	var hand_floor := CameraProjection.to_floor(court.to_local(court.referee.hand_position()))
+	var hand := court.referee.hand_position(true, court.attack_direction)
+	var hand_floor := CameraProjection.to_floor(court.to_local(hand))
 	referee_hand_art.position = camera.project(hand_floor, CourtBall.HAND_HEIGHT).round()
 	referee_hand_art.z_index = _depth_layer(hand_floor, CourtBall.HAND_HEIGHT) + 2
 	referee_hand_art.visible = court.referee.handoff_active

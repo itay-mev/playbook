@@ -22,8 +22,12 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
-func hand_position() -> Vector2:
-	return to_global(Vector2(13.0, -2.0))
+func hand_position(full_court: bool, attack_direction: float) -> Vector2:
+	# The broadcast camera maps court Y to screen X and adds the ball's height.
+	# Release from the hand facing the free-throw line at either basket.
+	if full_court:
+		return to_global(Vector2(-13.0, -35.0 * attack_direction))
+	return to_global(Vector2(19.0, -21.0))
 
 
 func call_foul(_event: GameState.PossessionEvent = null) -> void:
