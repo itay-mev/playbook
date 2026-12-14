@@ -217,6 +217,15 @@ func _build_screens() -> void:
 	cancel.text = "Cancel"
 	cancel.custom_minimum_size = Vector2(135, 42)
 	PlaybookTheme.style_dark_modal_button(cancel)
+	var actions := confirm.get_parent() as HBoxContainer
+	if actions != null and cancel.get_parent() == actions:
+		actions.alignment = BoxContainer.ALIGNMENT_END
+		actions.add_theme_constant_override("separation", 12)
+		for item: Node in actions.get_children(true):
+			if item is Control and item != cancel and item != confirm:
+				(item as Control).hide()
+		cancel.move_to_front()
+		confirm.move_to_front()
 
 
 func _sync_overwrite_dimmer() -> void:

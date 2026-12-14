@@ -168,8 +168,9 @@ theme_override_font_sizes/font_size = 20
 
 [node name="PauseBack" type="Button" parent="PauseSettingsPage/Panel/Column"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 46)
+custom_minimum_size = Vector2(208, 42)
 layout_mode = 2
+size_flags_horizontal = 8
 mouse_default_cursor_shape = 2
 focus_neighbor_top = NodePath("../LineupRow/PauseStartingFive")
 focus_neighbor_bottom = NodePath("../FullscreenRow/PauseFullscreen")
