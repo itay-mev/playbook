@@ -108,6 +108,8 @@ var save_directory := SAVE_DIRECTORY
 var roster: Array[Player] = []
 var bench: Array[Player] = []
 var _between_match_event: Dictionary = {}
+## Optional save field: records act-opening Tryouts already completed.
+var tryouts_completed_acts: Array[int] = []
 var _free_agent_pity = FreeAgentPityState.new()
 var starter_appearances: StarterAppearances
 var appearance_overrides: Array[Dictionary] = []
@@ -184,6 +186,7 @@ func begin_draft() -> void:
 	_between_match_event.clear()
 	tournament_exhaustion.clear()
 	_training_camp_state = ""
+	tryouts_completed_acts.clear()
 	_free_agent_pity = FreeAgentPityState.new()
 	deck_plays = starter_deck_paths()
 	draft_candidates = make_draft()
@@ -314,7 +317,8 @@ func to_dictionary() -> Dictionary:
 		"off_path_results": off_path_results.duplicate(true),
 		"between_match_event": _between_match_event.duplicate(true),
 		"tournament_exhaustion": saved_exhaustion,
-		"training_camp_state": _training_camp_state}
+		"training_camp_state": _training_camp_state,
+		"tryouts_completed_acts": tryouts_completed_acts.duplicate()}
 
 
 func from_dictionary(data: Dictionary) -> Error:
@@ -402,6 +406,24 @@ func from_dictionary(data: Dictionary) -> Error:
 		if act_index < 0 or act_index >= ACT_COUNT or match_phase not in ["easy", "hard", "bracket"]:
 			return ERR_PARSE_ERROR
 		orchestrated_campaign = bool(data.get("orchestrated_campaign", false)) if version >= 7 else false
+		tryouts_completed_acts.clear()
+		var raw_tryouts: Variant = data.get("tryouts_completed_acts", null)
+		if raw_tryouts == null:
+			# Pre-Tryouts saves are already past their current act's opening node.
+			for completed_act: int in range(1, act_index + 1):
+				tryouts_completed_acts.append(completed_act)
+		elif not raw_tryouts is Array:
+			return ERR_PARSE_ERROR
+		else:
+			for completed_act: Variant in raw_tryouts:
+				if not completed_act is int and not completed_act is float:
+					return ERR_PARSE_ERROR
+				var completed_act_index := int(completed_act)
+				if float(completed_act) != float(completed_act_index) \
+						or completed_act_index not in [1, 2] \
+						or tryouts_completed_acts.has(completed_act_index):
+					return ERR_PARSE_ERROR
+				tryouts_completed_acts.append(completed_act_index)
 		if version >= 8 and _free_agent_pity.from_array(data.get("free_agent_pity_acts", [])) != OK:
 			return ERR_PARSE_ERROR
 		eliminated = bool(data.get("eliminated", false))
@@ -557,7 +579,7 @@ func _opponent_identity_seed(team_name: String) -> int:
 
 
 func can_launch(round_index: int) -> bool:
-	return not eliminated and not champion and not has_between_match_event() \
+	return not eliminated and not champion and not has_between_match_event() and not has_pending_tryouts() \
 		and round_index == current_round and round_index < ROUND_COUNT \
 		and (match_phase != "bracket" or act_index < ACT_COUNT)
 
@@ -594,6 +616,117 @@ func _current_player_exhaustion() -> Dictionary:
 
 func current_act() -> int:
 	return act_index if orchestrated_campaign else 0
+
+
+func has_pending_tryouts() -> bool:
+	return orchestrated_campaign and not eliminated and not champion \
+		and match_phase == "easy" and current_round == 0 and act_index in [1, 2] \
+		and not tryouts_completed_acts.has(act_index)
+
+
+func tryouts_offers() -> Array[Dictionary]:
+	var offers: Array[Dictionary] = []
+	if not has_pending_tryouts():
+		return offers
+	var rng := RandomNumberGenerator.new()
+	rng.seed = abs(seed * 104729 + (act_index + 1) * 13007) + 1
+	var name_rng := RandomNumberGenerator.new()
+	name_rng.seed = rng.seed ^ 0x5452594F
+	var available_names: Array[String] = []
+	available_names.append_array(FIRST_NAMES)
+	for player: Player in roster + bench:
+		available_names.erase(player.display_name.get_slice(" ", 0))
+	var cap := 70 if act_index == 1 else 75
+	for option_index: int in 5:
+		var position: Player.Position = POSITIONS[option_index]
+		var player_id := "tryout_%d_act_%d_%d" % [seed, act_index, option_index]
+		var candidate := _candidate(position, rng, name_rng, available_names, player_id)
+		var stats := _stats_from_data(candidate.stats)
+		_cap_overall(stats, cap)
+		candidate.stats = _stats_to_data(stats)
+		candidate.ability_index = option_index
+		offers.append(candidate)
+	return offers
+
+
+## Selected indices and replacement IDs are validated before any mutation. A
+## replacement can only be one of the players present when this screen opened.
+func resolve_tryouts(selected_indices: Array[int], replacement_ids: Array[String]) -> Error:
+	if has_between_match_event() or not has_pending_tryouts() or selected_indices.size() > 2:
+		return ERR_INVALID_PARAMETER
+	var offers := tryouts_offers()
+	var selected: Array[Dictionary] = []
+	var selected_seen: Dictionary = {}
+	for index: int in selected_indices:
+		if index < 0 or index >= offers.size() or selected_seen.has(index):
+			return ERR_INVALID_PARAMETER
+		selected_seen[index] = true
+		selected.append(offers[index])
+	var original_count := roster.size() + bench.size()
+	var replacement_count := maxi(0, original_count + selected.size() - Appearances.STARTER_COUNT - MAX_RESERVES)
+	if replacement_ids.size() != replacement_count:
+		return ERR_INVALID_PARAMETER
+	var originals: Dictionary = {}
+	for player: Player in roster + bench:
+		originals[String(player.id)] = player
+	var replacement_seen: Dictionary = {}
+	var replacements: Array[Player] = []
+	for player_id: String in replacement_ids:
+		if replacement_seen.has(player_id) or not originals.has(player_id):
+			return ERR_INVALID_PARAMETER
+		replacement_seen[player_id] = true
+		replacements.append(originals[player_id])
+	for offer: Dictionary in selected:
+		if originals.has(str(offer.id)):
+			return ERR_INVALID_DATA
+	var old_roster := roster.duplicate()
+	var old_bench := bench.duplicate()
+	var old_appearances := player_appearances.duplicate(true)
+	var old_completed := tryouts_completed_acts.duplicate()
+	var replacement_index := 0
+	for offer_index: int in selected.size():
+		var offer: Dictionary = selected[offer_index]
+		var incoming := _player_from_data(offer)
+		if roster.size() + bench.size() < Appearances.STARTER_COUNT + MAX_RESERVES:
+			bench.append(incoming)
+		else:
+			var outgoing: Player = replacements[replacement_index]
+			replacement_index += 1
+			var starter_index := roster.find(outgoing)
+			if starter_index >= 0:
+				roster[starter_index] = incoming
+			else:
+				var bench_index := bench.find(outgoing)
+				if bench_index < 0:
+					roster = old_roster
+					bench = old_bench
+					return ERR_INVALID_DATA
+				bench[bench_index] = incoming
+			player_appearances.erase(String(outgoing.id))
+		player_appearances[String(incoming.id)] = offer.appearance.duplicate(true)
+	tryouts_completed_acts.append(act_index)
+	if slot_index < 0:
+		return OK
+	var saved := save_to_slot(slot_index, true)
+	if saved != OK:
+		roster = old_roster
+		bench = old_bench
+		player_appearances = old_appearances
+		tryouts_completed_acts = old_completed
+	return saved
+
+
+func _cap_overall(stats: PlayerStats, cap: int) -> void:
+	var total := 0
+	for stat: PlayerStats.Stat in PlayerStats.Stat.values():
+		total += stats.value_of(stat)
+	while roundi(float(total) / PlayerStats.Stat.size()) > cap:
+		var highest := PlayerStats.Stat.CLOSE_SHOT
+		for stat: PlayerStats.Stat in PlayerStats.Stat.values():
+			if stats.value_of(stat) > stats.value_of(highest):
+				highest = stat
+		stats.set_value(highest, stats.value_of(highest) - 1)
+		total -= 1
 
 
 ## Target opponent roster overall rises with each act and bracket round.
