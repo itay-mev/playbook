@@ -148,7 +148,7 @@ func _card_placeholder(card: Button) -> void:
 	style.bg_color = PlaybookTheme.CARD_DARK
 	style.border_color = PlaybookTheme.ARENA_LINE
 	style.set_border_width_all(2)
-	style.content_margin_all(10)
+	style.set_content_margin_all(10)
 	card.add_theme_stylebox_override("normal", style)
 	card.add_theme_stylebox_override("hover", style)
 	card.add_theme_stylebox_override("pressed", style)

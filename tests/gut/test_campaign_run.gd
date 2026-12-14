@@ -656,10 +656,13 @@ func test_trade_offer_presents_two_opposing_players_and_requires_outgoing_choice
 
 func test_tryouts_offers_are_five_seeded_distinct_players_with_act_ovr_caps() -> void:
 	for act_index: int in [1, 2]:
-		var run := _saved_drafted_campaign()
+		var run := _saved_drafted_campaign(act_index - 1)
 		run.act_index = act_index
 		run.orchestrated_campaign = true
-		run.tryouts_completed_acts = [1] if act_index == 2 else []
+		run.match_phase = "easy"
+		run.tryouts_completed_acts.clear()
+		if act_index == 2:
+			run.tryouts_completed_acts.append(1)
 		assert_true(run.has_pending_tryouts())
 		assert_false(run.can_launch(0), "The act opener blocks the easy match until resolved.")
 		var offers := run.tryouts_offers()
@@ -685,6 +688,7 @@ func test_tryouts_signings_replace_any_original_roster_slot_and_save_atomically(
 	var run := _saved_drafted_campaign()
 	run.act_index = 1
 	run.orchestrated_campaign = true
+	run.match_phase = "easy"
 	run.tryouts_completed_acts.clear()
 	while run.roster.size() + run.bench.size() < 10:
 		var source := run.bench[0]
@@ -717,12 +721,14 @@ func test_tryouts_at_nine_players_fill_first_then_replace_an_original_for_second
 	var run := _saved_drafted_campaign()
 	run.act_index = 1
 	run.orchestrated_campaign = true
+	run.match_phase = "easy"
 	run.tryouts_completed_acts.clear()
-	var source := run.bench[0]
-	var duplicate := source.duplicate(true) as Player
-	duplicate.id = "extra_ninth"
-	run.bench.append(duplicate)
-	run.player_appearances[String(duplicate.id)] = run._appearance_for(String(source.id))
+	while run.roster.size() + run.bench.size() < 9:
+		var source := run.bench[0]
+		var duplicate := source.duplicate(true) as Player
+		duplicate.id = "extra_%d" % run.bench.size()
+		run.bench.append(duplicate)
+		run.player_appearances[String(duplicate.id)] = run._appearance_for(String(source.id))
 	var offers := run.tryouts_offers()
 	var original_starter := run.roster[1]
 	assert_eq(run.resolve_tryouts([2, 3], [str(offers[2].id)]), ERR_INVALID_PARAMETER,
@@ -738,29 +744,28 @@ func test_tryouts_save_failure_rolls_back_roster_appearances_and_completion_mark
 	var run := _saved_drafted_campaign()
 	run.act_index = 1
 	run.orchestrated_campaign = true
+	run.match_phase = "easy"
 	run.tryouts_completed_acts.clear()
 	var offers := run.tryouts_offers()
 	var original_roster := run.roster.duplicate()
 	var original_bench := run.bench.duplicate()
 	var original_appearances := run.player_appearances.duplicate(true)
-	var blocker_path := "user://tryout_save_blocker_%d" % Time.get_ticks_usec()
-	var blocker := FileAccess.open(blocker_path, FileAccess.WRITE)
-	assert_not_null(blocker)
-	blocker.close()
-	run.save_directory = blocker_path + "/nested"
+	# An invalid slot exercises the transaction's failed-save rollback path
+	# without depending on platform-specific filesystem permission behavior.
+	run.slot_index = Run.SLOT_COUNT
 	var result := run.resolve_tryouts([0], [])
 	assert_ne(result, OK, "The invalid save location forces the transaction to roll back.")
 	assert_eq(run.roster, original_roster)
 	assert_eq(run.bench, original_bench)
 	assert_eq(run.player_appearances, original_appearances)
 	assert_true(run.has_pending_tryouts())
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(blocker_path))
 
 
 func test_tryouts_reject_duplicate_or_invalid_choices_without_mutation_and_old_saves_do_not_replay() -> void:
 	var run := _saved_drafted_campaign()
 	run.act_index = 1
 	run.orchestrated_campaign = true
+	run.match_phase = "easy"
 	run.tryouts_completed_acts.clear()
 	var offer := run.tryouts_offers()[0]
 	var initial_roster := run.roster.duplicate()
@@ -805,7 +810,14 @@ func test_between_match_event_precedes_tryouts_and_tryouts_screen_shows_five_car
 	var run := _saved_drafted_campaign()
 	run.act_index = 1
 	run.orchestrated_campaign = true
+	run.match_phase = "easy"
 	run.tryouts_completed_acts.clear()
+	while run.roster.size() + run.bench.size() < 10:
+		var source := run.bench[0]
+		var duplicate := source.duplicate(true) as Player
+		duplicate.id = "screen_extra_%d" % run.bench.size()
+		run.bench.append(duplicate)
+		run.player_appearances[String(duplicate.id)] = run._appearance_for(String(source.id))
 	run._between_match_event = run._make_between_match_event(1)
 	var app := HomeScene.instantiate() as HomeScript
 	add_child_autofree(app)
@@ -820,6 +832,70 @@ func test_between_match_event_precedes_tryouts_and_tryouts_screen_shows_five_car
 	assert_eq(view._heading.text, "ACT 2 TRYOUTS")
 	assert_true(view._continue.disabled, "Continue matches the mock's disabled zero-pick state.")
 	assert_not_null(view.find_child("Skip", true, false))
+	var viewport := view.get_viewport()
+	var original_size: Vector2i = viewport.size
+	var screenshot_directory := ProjectSettings.globalize_path("res://build/pb245-rendered")
+	DirAccess.make_dir_recursive_absolute(screenshot_directory)
+	var gut_layer := get_tree().root.find_child("GutLayer", true, false) as CanvasLayer
+	var gut_layer_was_visible := gut_layer.visible if gut_layer != null else false
+	if gut_layer != null:
+		gut_layer.hide()
+	viewport.size = Vector2i(1152, 648)
+	await wait_process_frames(3)
+	var normal_frame := view._frame.get_global_rect()
+	assert_true(normal_frame.encloses(view._cards[0].get_global_rect()),
+		"Normal size prospect cards stay inside the board.")
+	if DisplayServer.get_name() != "headless":
+		var normal_image := viewport.get_texture().get_image()
+		assert_eq(normal_image.save_png(screenshot_directory.path_join("tryouts-1152x648.png")), OK)
+	var portrait := view._cards[0].find_child("Portrait", true, false) as Control
+	_push_click_at(viewport, portrait.get_global_rect().get_center())
+	await wait_process_frames(2)
+	assert_true(view._selected.has(0), "Clicking the portrait activates its parent prospect card.")
+	var player_name := view._cards[1].find_child("PlayerName", true, false) as Control
+	_push_click_at(viewport, player_name.get_global_rect().get_center())
+	await wait_process_frames(2)
+	assert_eq(view._selected, [0, 1], "Clicking card text also activates its parent card.")
+	viewport.size = Vector2i(960, 540)
+	await wait_process_frames(3)
+	assert_eq(view._replacement_pickers.size(), 2,
+		"Two full-roster signings show two distinct replacement choices.")
+	view._replacement_pickers[0].select(1)
+	view._replacement_pickers[0].item_selected.emit(1)
+	view._replacement_pickers[1].select(2)
+	view._replacement_pickers[1].item_selected.emit(2)
+	await wait_process_frames(2)
+	var compact_frame := view._frame.get_global_rect()
+	for card: Button in view._cards:
+		assert_true(compact_frame.encloses(card.get_global_rect()),
+			"Compact cards fit inside the Tryouts board.")
+	for picker: OptionButton in view._replacement_pickers:
+		assert_true(compact_frame.encloses(picker.get_global_rect()),
+			"Compact replacement choices stay inside the Tryouts board.")
+	assert_true(compact_frame.encloses(view._continue.get_global_rect()))
+	assert_true(compact_frame.encloses(view._skip.get_global_rect()))
+	assert_false(view._continue.disabled)
+	if DisplayServer.get_name() != "headless":
+		var compact_image := viewport.get_texture().get_image()
+		assert_eq(compact_image.save_png(screenshot_directory.path_join("tryouts-960x540-full-roster.png")), OK)
+	viewport.size = original_size
+	if gut_layer != null:
+		gut_layer.visible = gut_layer_was_visible
+	await wait_process_frames(2)
+
+
+func _push_click_at(viewport: Viewport, point: Vector2) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	viewport.push_input(motion, true)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = point
+	click.pressed = true
+	viewport.push_input(click, true)
+	click = click.duplicate() as InputEventMouseButton
+	click.pressed = false
+	viewport.push_input(click, true)
 
 
 func _saved_drafted_campaign(slot: int = 0) -> CampaignRun:
