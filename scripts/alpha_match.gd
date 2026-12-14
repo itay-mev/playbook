@@ -11,6 +11,7 @@ static func start(
 	starting_bench: Array[Player] = [], campaign_rules_enabled: bool = false,
 	coach_id: StringName = &"", starting_lineup_slots: Array[Player.Position] = [],
 	run_deck: Deck = null,
+	opponent_overall: int = -1,
 ) -> GameState:
 	var use_default_roster := starting_roster.is_empty()
 	if starting_roster.is_empty():
@@ -28,6 +29,8 @@ static func start(
 		player.position = position
 		player.stats = PlayerStats.for_position(position)
 		opponents.append(player)
+	if opponent_overall >= 0:
+		_tune_opponent_overall(opponents, opponent_overall)
 	return GameState.new(
 		starting_roster, starter_playbook, POSSESSIONS_PER_SIDE_PER_QUARTER, seed,
 		opponent_playbook, opponents, auto_run_opponent, QUARTER_COUNT, starting_bench,
@@ -35,6 +38,24 @@ static func start(
 		coach_id,
 		starting_lineup_slots,
 	)
+
+
+static func _tune_opponent_overall(opponents: Array[Player], target: int) -> void:
+	var best_offset := 0
+	var best_distance := 1000.0
+	for offset: int in range(-99, 100):
+		var total := 0
+		for player: Player in opponents:
+			for stat: int in PlayerStats.Stat.values():
+				total += clampi(player.stats.value_of(stat) + offset, 0, 99)
+		var average := float(total) / float(opponents.size() * PlayerStats.Stat.size())
+		var distance := absf(average - float(target))
+		if distance < best_distance:
+			best_distance = distance
+			best_offset = offset
+	for player: Player in opponents:
+		for stat: int in PlayerStats.Stat.values():
+			player.stats.set_value(stat, clampi(player.stats.value_of(stat) + best_offset, 0, 99))
 
 
 ## The opening demo possession uses the default help read. Later screens get stay-home coverage.
