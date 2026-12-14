@@ -134,6 +134,27 @@ func show_loss(campaign: CampaignRun, game: GameState) -> void:
 	_show_summary(campaign, game, "RUN OVER", false)
 
 
+func show_tournament_win(campaign: CampaignRun, game: GameState) -> void:
+	_campaign = campaign
+	_game = game
+	_resolved = true
+	_clear_frame()
+	_add_header("YOU WIN" if game.overtime_number <= 0 else "YOU WIN IN OT%d" % game.overtime_number)
+	var actions := HBoxContainer.new()
+	actions.name = "SummaryActions"
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	_frame.add_child(actions)
+	_continue_button = _accent_button("Continue to Next Game")
+	_continue_button.name = "ContinueToBracket"
+	_continue_button.pressed.connect(func() -> void: continue_to_bracket.emit())
+	actions.add_child(_continue_button)
+	_status = _add_label(_frame, "Status", "", PlaybookTheme.FONT_META, PlaybookTheme.PAPER_MUTED)
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.hide()
+	_present()
+	_continue_button.grab_focus()
+
+
 func show_lead_in(campaign: CampaignRun, game: GameState, match_kind: String) -> void:
 	_show_summary(campaign, game, "%s LEAD-IN COMPLETE" % match_kind.to_upper(), false, true)
 
@@ -165,7 +186,9 @@ func _show_summary(campaign: CampaignRun, game: GameState, title: String, is_cha
 	_resolved = true
 	_clear_frame()
 	_add_header(title)
-	var subtitle := "Champions — three acts complete." if is_champion else (
+	var champion_copy := "Champions — three acts complete." if campaign.orchestrated_campaign \
+		else "Champions — four wins, run complete."
+	var subtitle := champion_copy if is_champion else (
 		"Lead-in complete. Continue to the next game." if is_lead_in else "Eliminated — the run ends here."
 	)
 	_add_label(_frame, "SummarySubtitle", subtitle,

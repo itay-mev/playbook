@@ -127,7 +127,6 @@ func test_record_counts_wins_and_losses() -> void:
 	var run := _make_run()
 	assert_eq(run.record(), {"wins": 0, "losses": 0})
 	assert_eq(run.record_result(0, 80, 70), OK)
-	assert_eq(run.skip_between_match_event(), OK)
 	assert_eq(run.record_result(1, 60, 72), OK)
 	assert_eq(run.record(), {"wins": 1, "losses": 1})
 
@@ -374,8 +373,6 @@ func test_champion_view_shows_summary_without_a_reward() -> void:
 	var run := _make_run()
 	for round_index: int in Run.ROUND_COUNT:
 		assert_eq(run.record_result(round_index, 80 + round_index, 60), OK)
-		if round_index < Run.ROUND_COUNT - 1:
-			assert_eq(run.skip_between_match_event(), OK)
 	assert_true(run.champion)
 	var game := _make_final_game(true)
 	var view := ResultsView.new()
@@ -388,11 +385,14 @@ func test_champion_view_shows_summary_without_a_reward() -> void:
 	assert_true(view._run_it_back_button.visible)
 
 
-func _make_campaign_scene(won: bool) -> Dictionary:
+func _make_campaign_scene(won: bool, match_kind: String = "easy") -> Dictionary:
 	var run := _make_run()
+	run.orchestrated_campaign = true
+	run.match_phase = match_kind
 	var scene := MatchScene.instantiate()
 	scene.campaign_mode = true
 	scene.campaign = run
+	scene.campaign_match_kind = match_kind
 	scene.run_deck = run.run_deck()
 	add_child_autofree(scene)
 	var roster: Array[Player] = scene.game.roster
@@ -429,8 +429,23 @@ func test_campaign_win_final_shows_reward_view_not_the_legacy_panel() -> void:
 	assert_true(view._continue_button.visible)
 
 
+func test_tournament_win_shows_only_score_and_continue() -> void:
+	var setup := _make_campaign_scene(true, "bracket")
+	var scene: Node = setup.scene
+	var view: MatchResultsView = scene._results_view
+	assert_true(view.visible)
+	assert_null(view._cards_row)
+	assert_null(view._skip_button)
+	assert_eq(view.find_child("FinalScore", true, false).text, "90 – 70")
+	assert_eq(view._continue_button.text, "Continue to Next Game")
+	assert_not_null(view._status)
+	view.show_save_error(ERR_CANT_CREATE)
+	assert_true(view._status.visible)
+	assert_true(view._status.text.contains("Checkpoint save failed"))
+
+
 func test_campaign_loss_final_shows_summary_view_with_run_it_back() -> void:
-	var setup := _make_campaign_scene(false)
+	var setup := _make_campaign_scene(false, "bracket")
 	var scene: Node = setup.scene
 	assert_false(scene.get_node("%ResultPanel").visible)
 	assert_true(scene._results_view.visible)
@@ -457,6 +472,8 @@ func test_standalone_final_keeps_the_restyled_legacy_panel() -> void:
 
 func test_home_round_trip_win_reward_persists_into_next_match() -> void:
 	var run := _make_run()
+	run.orchestrated_campaign = true
+	run.match_phase = "easy"
 	var app := HomeScene.instantiate()
 	add_child_autofree(app)
 	app._on_campaign_ready(run)
@@ -479,20 +496,50 @@ func test_home_round_trip_win_reward_persists_into_next_match() -> void:
 	assert_true(run.deck_play_paths().has(first_play.resource_path))
 	assert_eq(run.deck_size(), 18)
 	view._continue_button.pressed.emit()
-	# A round-0 win queues the signing event before the bracket.
-	var offer = app.get("_active_content")
-	assert_true(offer is FreeAgentOfferView)
-	offer.decided.emit(false)
+	# Resolve any lead-in event, then continue to the bracket.
+	if run.has_between_match_event():
+		var event_view: Node = app.get("_active_content")
+		var skip_button := event_view.find_child("Skip", true, false) as Button
+		assert_not_null(skip_button)
+		skip_button.pressed.emit()
 	var bracket = app.get("_active_content")
 	assert_eq(bracket.scene_file_path, "res://scenes/campaign_bracket.tscn")
 	# The reward survives into the next match's deck.
-	app._launch_campaign_match(1)
+	app._launch_campaign_match(0)
 	var next_match = app.get("_active_content")
 	var deck_ids: Array[StringName] = []
 	for play: Play in next_match.game.deck:
 		deck_ids.append(play.id)
 	assert_true(deck_ids.has(first_play.id))
 	assert_eq(run.deck_size(), 18)
+
+
+func test_tournament_results_continue_launches_the_next_game_after_saving() -> void:
+	var run := _make_run()
+	run.orchestrated_campaign = true
+	run.match_phase = "bracket"
+	run.save_directory = _save_directory
+	assert_eq(run.save_to_slot(0), OK)
+	var app := HomeScene.instantiate()
+	app.campaign_save_directory = _save_directory
+	add_child_autofree(app)
+	app._on_campaign_ready(run)
+	app._launch_campaign_match(0)
+	var match_view = app.get("_active_content")
+	var fixture := GameState.new(match_view.game.roster, Deck.new(), 1, 0, null, [Player.new()], true)
+	fixture.player_score = 90
+	fixture.opponent_score = 70
+	fixture.resolve_end_possession()
+	match_view.campaign_result.emit(90, 70)
+	match_view.game = fixture
+	match_view._refresh()
+	assert_true(match_view._results_view.visible)
+	assert_null(match_view._results_view._cards_row)
+	match_view._results_view._continue_button.pressed.emit()
+	var next_match = app.get("_active_content")
+	assert_eq(next_match.scene_file_path, "res://scenes/full_court_match.tscn")
+	assert_eq(run.current_round, 1)
+	assert_eq(next_match.campaign_match_kind, "bracket")
 
 
 func test_home_round_trip_loss_run_it_back_returns_to_draft() -> void:

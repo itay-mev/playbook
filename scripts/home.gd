@@ -263,6 +263,7 @@ func _launch_campaign_match(round_index: int) -> void:
 	match_view.campaign_result.connect(_on_campaign_result.bind(round_index,
 		campaign.current_match_kind(), campaign.current_act()))
 	match_view.return_to_bracket.connect(_return_to_bracket)
+	match_view.continue_to_next_tournament_game.connect(_return_to_bracket.bind(true))
 	match_view.run_it_back.connect(_show_campaign)
 	match_view.exit_to_lobby.connect(_on_match_exit.bind(round_index))
 	_screen = Screen.MATCH
@@ -287,7 +288,7 @@ func _on_campaign_result(player_score: int, opponent_score: int, round_index: in
 				active_match.call("show_campaign_save_error", saved)
 
 
-func _return_to_bracket() -> void:
+func _return_to_bracket(advance_to_next_game := false) -> void:
 	if campaign != null and _campaign_slot >= 0:
 		var saved := campaign.save_to_slot(_campaign_slot, true)
 		if saved != OK:
@@ -295,7 +296,11 @@ func _return_to_bracket() -> void:
 			if active_match != null:
 				active_match.call("show_campaign_save_error", saved)
 			return
-	_show_campaign_progress()
+	if advance_to_next_game and campaign != null and campaign.current_match_kind() == "bracket" \
+			and not campaign.champion and not campaign.has_between_match_event():
+		_launch_campaign_match(campaign.current_round)
+	else:
+		_show_campaign_progress()
 
 
 func _on_match_exit(round_index: int) -> void:

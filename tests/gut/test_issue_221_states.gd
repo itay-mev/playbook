@@ -50,7 +50,6 @@ func test_disabled_bracket_nodes_are_static_and_only_next_match_is_focusable() -
 	var run := Run.new(null, 221)
 	run.begin_draft()
 	assert_eq(run.record_result(0, 80, 70), OK)
-	assert_eq(run.skip_between_match_event(), OK)
 	var screen = BracketScreen.instantiate()
 	screen.run = run
 	add_child_autofree(screen)

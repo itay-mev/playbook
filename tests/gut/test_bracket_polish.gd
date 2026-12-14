@@ -103,7 +103,6 @@ func test_completed_games_show_final_scores() -> void:
 	var run := Run.new(null, 9917)
 	run.begin_draft()
 	assert_eq(run.record_result(0, 80, 70), OK)
-	assert_eq(run.skip_between_match_event(), OK)
 	var screen = BracketScreen.instantiate()
 	screen.run = run
 	add_child_autofree(screen)
@@ -212,7 +211,6 @@ func test_bracket_content_is_centered_and_fits_both_reference_sizes() -> void:
 		# Record a round-0 result so the completed-game card lines
 		# (winner + compact score + loser) get the width check too.
 		assert_eq(run.record_result(0, 80, 70), OK)
-		assert_eq(run.skip_between_match_event(), OK)
 		var screen = BracketScreen.instantiate()
 		screen.run = run
 		screen.theme = home_theme
