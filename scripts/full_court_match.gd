@@ -500,6 +500,7 @@ func _refresh(selection: int = 0) -> void:
 	# Campaign finals use the results screen (#165); the legacy panel only
 	# serves standalone matches.
 	%ResultPanel.visible = game.is_final and not campaign_mode
+	%ResultDimmer.visible = %ResultPanel.visible
 	%ReturnToBracket.visible = false
 	_restart.visible = not campaign_mode
 	super._refresh(selection)
@@ -674,42 +675,15 @@ func _on_results_continue() -> void:
 		return_to_bracket.emit()
 
 
-## Standalone finals keep the legacy panel, restyled into the one card
-## language (cream paper, thick ink outline, Deep Ember primary).
+## Standalone finals use the same dark treatment as campaign results.
 func _style_result_panel() -> void:
 	var panel := %ResultPanel as PanelContainer
-	var paper := StyleBoxFlat.new()
-	paper.bg_color = PlaybookTheme.PAPER
-	paper.border_color = PlaybookTheme.INK
-	paper.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
-	paper.set_corner_radius_all(PlaybookTheme.CORNER_CARD)
-	paper.set_content_margin_all(16.0)
-	paper.shadow_color = PlaybookTheme.SHADOW
-	paper.shadow_size = 6
-	panel.add_theme_stylebox_override("panel", paper)
-	_result_title.add_theme_color_override("font_color", PlaybookTheme.INK)
+	panel.add_theme_stylebox_override("panel", PlaybookTheme.dark_modal_box(24.0, 18.0))
+	%ResultDimmer.color = PlaybookTheme.BACKDROP
+	_result_title.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK)
 	for button: Button in [_restart, %ReturnToBracket]:
-		button.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
-		for key: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
-			button.add_theme_color_override(key, Color.WHITE)
-		button.add_theme_stylebox_override("normal", _result_button_box(PlaybookTheme.ACCENT))
-		button.add_theme_stylebox_override("hover", _result_button_box(PlaybookTheme.ACCENT_HOVER))
-		button.add_theme_stylebox_override("pressed",
-			_result_button_box(PlaybookTheme.ACCENT.darkened(0.11)))
-
-
-func _result_button_box(fill: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = fill
-	box.border_color = PlaybookTheme.INK
-	box.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
-	box.set_corner_radius_all(PlaybookTheme.CORNER_CARD)
-	box.content_margin_left = 16
-	box.content_margin_right = 16
-	box.content_margin_top = 6
-	box.content_margin_bottom = 6
-	return box
-
+		button.add_theme_font_size_override("font_size", PlaybookTheme.FONT_PRIMARY_BUTTON)
+		PlaybookTheme.style_dark_modal_button(button, true)
 
 func _bind_replay_rosters() -> void:
 	super._bind_replay_rosters()
