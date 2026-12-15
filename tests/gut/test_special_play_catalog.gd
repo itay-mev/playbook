@@ -302,22 +302,57 @@ func test_workhorse_guaranteed_make_does_not_consume_shot_rng() -> void:
 	assert_eq(game._rng.state, before_state)
 
 
-func test_clipboard_huddle_hint_only_shows_the_brief_description() -> void:
+func test_clipboard_pointer_shows_the_full_wrapped_play_hint() -> void:
 	var match_scene := preload("res://scenes/full_court_match.tscn").instantiate()
 	add_child_autofree(match_scene)
-	var leader := _player_with_trait(&"leader")
-	var huddle := SpecialPlayCatalog.find_play(&"captains_huddle")
-	var offer := GameState.CallOffer.new()
-	offer.play = huddle
-	offer.participant = leader
-	offer.description = huddle.description
 	var clipboard: Control = match_scene._clipboard
-	var offers: Array[GameState.CallOffer] = [offer]
-	var hand: Array[Play] = [huddle]
+	var ordinary := preload("res://resources/plays/pick_and_roll.tres") as Play
+	var huddle := SpecialPlayCatalog.find_play(&"captains_huddle")
+	var hand: Array[Play] = [ordinary, huddle]
+	var offers: Array[GameState.CallOffer] = []
+	for index in hand.size():
+		var offer := GameState.CallOffer.new()
+		offer.play = hand[index]
+		offer.hand_index = index
+		offer.participant = _player_with_trait(&"leader")
+		offers.append(offer)
+	clipboard.set_active(true)
 	clipboard.present(offers, 0, match_scene._picker_label, hand)
 	clipboard._set_open(true, false)
-	clipboard._show_hint(clipboard._buttons[0])
-	assert_eq(clipboard._hint_label.text, "Setup: add one team heat.")
+	await wait_process_frames(2)
+
+	var bubble: PanelContainer = clipboard._hint_bubble
+	var label: Label = clipboard._hint_label
+	var descriptions := [ordinary.description, "Setup: add one team heat."]
+	for index in hand.size():
+		var tile: Button = clipboard._buttons[index]
+		var tile_rect := tile.get_global_rect()
+		_move_clipboard_pointer(tile_rect.get_center())
+		await wait_process_frames(2)
+		assert_true(bubble.is_visible_in_tree(), hand[index].display_name)
+		assert_eq(label.text, descriptions[index])
+		assert_gte(label.get_theme_font_size("font_size"), PlaybookTheme.FONT_LABEL)
+		assert_gt(label.get_visible_line_count(), 0)
+		assert_eq(label.get_visible_line_count(), label.get_line_count(), "Every wrapped line fits.")
+		assert_true(get_viewport().get_visible_rect().encloses(bubble.get_global_rect()))
+		assert_lt(bubble.get_global_rect().end.y, tile_rect.position.y)
+		assert_almost_eq(bubble.get_global_rect().get_center().x, tile_rect.get_center().x, 1.0)
+		if index == 0:
+			assert_gt(label.get_line_count(), 1, "The ordinary play wraps.")
+
+	_move_clipboard_pointer(Vector2(10, 100))
+	assert_false(bubble.visible, "Leaving the play tiles hides the hint.")
+	_move_clipboard_pointer(clipboard._buttons[0].get_global_rect().get_center())
+	assert_true(bubble.visible)
+	clipboard.close_drawer()
+	assert_false(bubble.visible, "Closing the clipboard hides the hint.")
+
+
+func _move_clipboard_pointer(position: Vector2) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = position
+	motion.global_position = position
+	get_viewport().push_input(motion, true)
 
 
 func _player_with_trait(trait_id: StringName) -> Player:

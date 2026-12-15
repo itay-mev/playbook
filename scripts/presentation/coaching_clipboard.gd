@@ -38,11 +38,11 @@ var _present_signature := ""
 ## The hover hint bubble lives on the clipboard root (not on the tile: the
 ## scroll container would clip anything above the tile). One bubble, reused:
 ## cream, ink outline, squarer corners, anchored above the hovered card.
-const HINT_WIDTH := 154.0
+const HINT_WIDTH := 296.0
 const HINT_GAP := 6.0
 const HINT_SCREEN_MARGIN := 8.0
-const HINT_PAD_X := 8.0
-const HINT_PAD_Y := 6.0
+const HINT_PAD_X := 12.0
+const HINT_PAD_Y := 10.0
 var _hint_bubble: PanelContainer
 var _hint_label: Label
 var _hint_button: Button
@@ -68,13 +68,12 @@ func _ready() -> void:
 	_hint_label = Label.new()
 	_hint_label.name = "HintText"
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint_label.max_lines_visible = 4
-	_hint_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint_label.add_theme_color_override("font_color", PlaybookTheme.INK)
 	_hint_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_LABEL)
 	_hint_bubble.add_child(_hint_label)
 	add_child(_hint_bubble)
+	set_process(false)
 	_style_scrollbar(_scroll.get_h_scroll_bar(), true)
 	_style_scrollbar((get_node("%ContentScroll") as ScrollContainer).get_v_scroll_bar(), false)
 	# The drawn clamp is the tab's resting art. Keep hover and focus styling
@@ -539,10 +538,7 @@ func _refresh_tile_offer(button: Button, offer: GameState.CallOffer) -> void:
 			glow.tween_property(chain_edge, "modulate:a", 1.0, PlaybookTheme.CHAIN_GLOW_DURATION)
 
 
-## Show the hint bubble above the hovered card: same width as the tile,
-## centered on it, its height measured from the wrapped description so it
-## hugs the text. The bubble is a child of the clipboard root, so the scroll
-## container cannot clip it.
+## Wrap the sentence at the hint width and reserve space for every line.
 func _show_hint(button: Button) -> void:
 	var offer: GameState.CallOffer = _tile_offers.get(button)
 	if offer == null or not _open:
@@ -556,26 +552,37 @@ func _show_hint(button: Button) -> void:
 		_hide_hint()
 		return
 	_hint_label.text = description
-	# Measure the wrapped height from the label itself: pin its width to
-	# the bubble's inner width and read its minimum height — that already
-	# includes inter-line spacing, which get_line_height() leaves out.
-	_hint_label.size = Vector2(HINT_WIDTH - HINT_PAD_X * 2.0, 0)
-	var height := _hint_label.get_minimum_size().y + HINT_PAD_Y * 2.0
-	_hint_bubble.custom_minimum_size = Vector2(HINT_WIDTH, height)
-	_hint_bubble.size = Vector2(HINT_WIDTH, height)
-	var tile_rect := button.get_global_rect()
+	var width := minf(HINT_WIDTH, get_viewport_rect().size.x - HINT_SCREEN_MARGIN * 2.0)
+	_hint_label.size.x = width - HINT_PAD_X * 2.0
+	var line_count := _hint_label.get_line_count()
+	var height := float(_hint_label.get_theme_constant("line_spacing") * (line_count - 1))
+	for line in line_count:
+		height += _hint_label.get_line_height(line)
+	_hint_bubble.size = Vector2(width, height + HINT_PAD_Y * 2.0)
+	_position_hint()
+	_hint_bubble.show()
+	set_process(true)
+
+
+func _process(_delta: float) -> void:
+	_position_hint()
+
+
+func _position_hint() -> void:
+	var tile_rect := _hint_button.get_global_rect()
 	var viewport := get_viewport_rect().grow(-HINT_SCREEN_MARGIN)
-	var above := tile_rect.position.y - height - HINT_GAP
+	var hint_size := _hint_bubble.size
+	var above := tile_rect.position.y - hint_size.y - HINT_GAP
 	var y := above if above >= viewport.position.y else tile_rect.end.y + HINT_GAP
 	_hint_bubble.global_position = Vector2(
-		clampf(tile_rect.get_center().x - HINT_WIDTH * 0.5, viewport.position.x,
-			maxf(viewport.position.x, viewport.end.x - HINT_WIDTH)),
-		clampf(y, viewport.position.y, maxf(viewport.position.y, viewport.end.y - height)),
+		clampf(tile_rect.get_center().x - hint_size.x * 0.5, viewport.position.x,
+			maxf(viewport.position.x, viewport.end.x - hint_size.x)),
+		clampf(y, viewport.position.y, maxf(viewport.position.y, viewport.end.y - hint_size.y)),
 	)
-	_hint_bubble.visible = true
 
 
 func _hide_hint() -> void:
+	set_process(false)
 	_hint_button = null
 	if _hint_bubble != null:
 		_hint_bubble.visible = false
