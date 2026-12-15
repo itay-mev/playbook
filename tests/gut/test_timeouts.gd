@@ -129,3 +129,91 @@ func test_timeout_button_opens_the_panel_and_is_spent_afterwards() -> void:
 	match_scene._on_timeout_pressed()
 	assert_false(match_scene._roster_panel.is_open)
 	assert_false(match_scene.team_roster.substitution_window_open)
+
+
+func _finish_replay(scene: Node) -> void:
+	var court: CourtView = scene.get_node("%Court")
+	for sequence: int in range(24):
+		if not court.is_playing():
+			return
+		var playback := court._sequence_tween
+		playback.pause()
+		playback.custom_step(10.0)
+	fail_test("Possession replay did not finish")
+
+
+func test_opponent_timeout_waits_for_coaching_and_only_spends_one_whistle() -> void:
+	var scene := Match.instantiate()
+	scene.campaign_mode = true
+	scene.campaign_coach_id = StringName(preload("res://scripts/coach_catalog.gd").GRINDER)
+	add_child_autofree(scene)
+	var button: Button = scene.get_node("%TimeoutButton")
+	var caption: Label = scene.get_node("%TimeoutQueued")
+	# Resolve ahead of the presentation so the simulation already shows Home.
+	var game: GameState = scene.game
+	var events := game.resolve_end_possession()
+	while game.active_side == GameState.Side.OPPONENT:
+		events.append_array(game.step_opponent())
+	scene._start_playback(events, 0)
+	assert_eq(game.active_side, GameState.Side.PLAYER)
+	assert_eq(scene._playing_event.side, GameState.Side.OPPONENT)
+	assert_false(button.disabled)
+	button.pressed.emit()
+	button.pressed.emit()
+	assert_true(button.disabled)
+	assert_true(caption.visible)
+	assert_eq(caption.text, "Timeout queued")
+	assert_true(scene._playback_locked)
+	assert_false(scene._timeout_open)
+	assert_true(scene.game.get_last_timeout_recovery().is_empty())
+	assert_eq(scene.game.timeouts_remaining(), 2)
+	_finish_replay(scene)
+	assert_false(caption.visible)
+	assert_false(scene._timeout_queued)
+	assert_true(scene._timeout_open)
+	assert_eq(scene.game.timeouts_remaining(), 1)
+	scene._intermission_tween.custom_step(2.0)
+	scene.continue_after_timeout()
+	scene._intermission_tween.custom_step(2.0)
+	assert_false(button.disabled)
+	scene._on_end_possession()
+	_finish_replay(scene)
+	assert_false(scene._timeout_open)
+	assert_eq(scene.game.timeouts_remaining(), 1)
+
+
+func test_opponent_timeout_expires_at_quarter_or_final(params = use_parameters([1, 4])) -> void:
+	var scene := Match.instantiate()
+	add_child_autofree(scene)
+	var game: GameState = scene.game
+	game._remaining_possessions = (game.quarter_count - params) * game.possessions_per_side_per_quarter * 2 + 2
+	game.player_score = 30
+	scene._last_presented_quarter = params
+	scene._refresh()
+	scene._on_end_possession()
+	scene._on_timeout_pressed()
+	assert_true(scene.get_node("%TimeoutQueued").visible)
+	_finish_replay(scene)
+	assert_false(scene.get_node("%TimeoutQueued").visible)
+	assert_false(scene._timeout_queued)
+	assert_false(scene._timeout_open)
+	assert_eq(game.timeouts_remaining(), 1)
+	assert_eq(game.is_final, params == 4)
+	assert_eq(scene._quarter_card_open, params == 1)
+
+
+func test_restart_clears_request_and_spent_timeout_cannot_queue() -> void:
+	var scene := Match.instantiate()
+	add_child_autofree(scene)
+	scene._on_end_possession()
+	scene._on_timeout_pressed()
+	assert_true(scene._timeout_queued)
+	scene._start_game(1)
+	assert_false(scene._timeout_queued)
+	assert_false(scene.get_node("%TimeoutQueued").visible)
+	assert_true(scene.game.call_timeout())
+	scene._refresh()
+	scene._on_end_possession()
+	assert_true(scene.get_node("%TimeoutButton").disabled)
+	scene._on_timeout_pressed()
+	assert_false(scene._timeout_queued)
