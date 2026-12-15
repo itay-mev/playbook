@@ -2,6 +2,26 @@
 
 A solo basketball roguelike deckbuilder. Your deck is your playbook, and you coach persistent players through a game decided on the scoreboard. The [design](docs/design.md) describes the alpha and later milestones.
 
+## Debug cheats
+
+Cheats are enabled by default, including in release exports. During a full-court
+match, wait until you can call a play, then use the top-row number keys.
+**Campaign results save normally.** Use a separate slot for testing.
+
+| Shortcut | Effect |
+| --- | --- |
+| Ctrl + Shift + 1 | Win immediately. Continue through the usual rewards or tournament results. |
+| Ctrl + Shift + 2 | Lose immediately. Test the loss or elimination flow. |
+| Ctrl + Shift + 3 | End the current period at the current score. At the final buzzer, a tie starts overtime. |
+| Ctrl + Shift + 4 | Tie the score and jump to the break before overtime. In overtime, advance to another overtime. |
+
+Win and loss preserve an existing lead for the chosen winner or put that team
+one point ahead. Skipped plays add no individual scoring stats.
+
+To disable shortcuts for a build, set `playbook/cheats_enabled=false` under
+`[debug]` in [project.godot](project.godot) before exporting. Set it back to
+`true` to enable them again. Restart the game after changing the setting.
+
 ## Development
 
 Start with [Agent onboarding](docs/onboarding.md) for the repository map,

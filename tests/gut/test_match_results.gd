@@ -633,6 +633,38 @@ func _resume_from_home() -> Node:
 	return app
 
 
+func test_debug_win_advances_tournament_once_through_results() -> void:
+	var run := _make_run()
+	run.orchestrated_campaign = true
+	run.match_phase = "bracket"
+	run.save_directory = _save_directory
+	assert_eq(run.save_to_slot(0), OK)
+	var app := HomeScene.instantiate()
+	app.campaign_save_directory = _save_directory
+	add_child_autofree(app)
+	app._on_campaign_ready(run)
+	app._launch_campaign_match(0)
+	var scene = app.get("_active_content")
+	scene.game.opponent_score = 17
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.ctrl_pressed = true
+	key.shift_pressed = true
+	key.keycode = KEY_1
+	var setting := "debug/playbook/cheats_enabled"
+	var original: Variant = ProjectSettings.get_setting(setting)
+	ProjectSettings.set_setting(setting, true)
+	get_viewport().push_input(key)
+	assert_true(scene.game.is_final)
+	assert_eq(scene.game.player_score, 18)
+	assert_true(scene._results_view.visible)
+	assert_false(scene._try_debug_shortcut(key))
+	ProjectSettings.set_setting(setting, original)
+	scene._results_view._continue_button.pressed.emit()
+	assert_eq(run.current_round, 1)
+	assert_ne(app.get("_active_content"), scene)
+
+
 func test_tournament_results_continue_launches_the_next_game_after_saving() -> void:
 	var run := _make_run()
 	run.orchestrated_campaign = true
