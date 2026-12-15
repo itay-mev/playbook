@@ -453,7 +453,9 @@ func test_tournament_exhaustion_roundtrips_through_result_wiring_and_substitutio
 	game.set_player_exhaustion_value(starter, 4.375)
 	game.set_player_exhaustion_value(reserve, 2.625)
 	game.add_team_heat(GameState.Side.PLAYER)
+	game.add_team_heat(GameState.Side.OPPONENT, 2)
 	assert_eq(game.get_team_heat(), 1)
+	assert_eq(game.get_team_heat(GameState.Side.OPPONENT), 2)
 	assert_true(game.exchange_roster_players(0, 0))
 	match_view.campaign_result.emit(72, 65)
 	assert_almost_eq(float(run.tournament_exhaustion[String(starter.id)]), 4.375, 0.0001)
@@ -472,6 +474,7 @@ func test_tournament_exhaustion_roundtrips_through_result_wiring_and_substitutio
 	var restored_starter := restored.roster[0]
 	var restored_reserve := restored.bench[0]
 	assert_eq(game.get_team_heat(), 0, "Team heat starts at base in the next match.")
+	assert_eq(game.get_team_heat(GameState.Side.OPPONENT), 0)
 	assert_almost_eq(game.get_player_exhaustion_value(restored_starter), 4.375, 0.0001)
 	assert_almost_eq(game.get_player_exhaustion_value(restored_reserve), 2.625, 0.0001)
 
@@ -514,6 +517,30 @@ func test_tournament_exhaustion_resets_at_lead_in_elimination_and_tournament_end
 	assert_eq(champion.record_result(Run.ROUND_COUNT - 1, 80, 60), OK)
 	assert_true(champion.champion)
 	assert_eq(champion.tournament_exhaustion, {}, "Winning the final clears the tournament fatigue record.")
+
+
+func test_stale_exhaustion_is_discarded_outside_active_bracket_rounds() -> void:
+	var run := _saved_drafted_campaign()
+	run.orchestrated_campaign = true
+	var player_id := String(run.roster[0].id)
+	var stale_exhaustion := {player_id: 6.5}
+
+	for checkpoint: Dictionary in [
+		{"match_phase": "easy", "current_round": 0},
+		{"match_phase": "hard", "current_round": 0},
+		{"match_phase": "bracket", "current_round": 0},
+		{"match_phase": "bracket", "current_round": 1, "eliminated": true},
+		{"match_phase": "bracket", "current_round": Run.ROUND_COUNT, "champion": true},
+	]:
+		var saved := run.to_dictionary()
+		saved.merge(checkpoint, true)
+		saved["tournament_exhaustion"] = stale_exhaustion.duplicate()
+		var restored := Run.new(null, 2)
+		assert_eq(restored.from_dictionary(saved), OK, "Resume checkpoint %s." % checkpoint)
+		assert_eq(restored.match_start_exhaustion(), {}, "Start fresh at %s." % checkpoint)
+		assert_eq(restored.tournament_exhaustion, {}, "Discard stale exhaustion at %s." % checkpoint)
+		assert_eq(restored.to_dictionary()["tournament_exhaustion"], {},
+			"Save a clean checkpoint at %s." % checkpoint)
 
 
 func test_training_camp_individual_focus_is_saved_as_one_choice() -> void:
@@ -565,7 +592,17 @@ func test_drill_survives_reload_and_only_seeds_the_hard_lead_in() -> void:
 	var run := _saved_drafted_campaign()
 	run.orchestrated_campaign = true
 	run.match_phase = "easy"
-	assert_eq(run.record_result(0, 80, 60), OK)
+	var app = HomeScene.instantiate()
+	app.campaign_save_directory = _save_directory
+	add_child_autofree(app)
+	app._on_campaign_ready(run)
+	app._launch_campaign_match(0)
+	var easy_match = app.get("_active_content")
+	var easy_game: GameState = easy_match.game
+	easy_game.add_team_heat(GameState.Side.PLAYER, 2)
+	easy_game.set_player_exhaustion_value(run.roster[0], 4.25)
+	easy_match.campaign_result.emit(80, 60)
+	assert_eq(run.resolve_lead_in_reward(), OK)
 	if run.has_between_match_event():
 		assert_eq(run.skip_between_match_event(), OK)
 	assert_eq(run.resolve_training_camp(Run.CampChoice.TEAM_DRILL), OK)
@@ -574,14 +611,16 @@ func test_drill_survives_reload_and_only_seeds_the_hard_lead_in() -> void:
 	restored.save_directory = _save_directory
 	assert_eq(restored.load_from_slot(0), OK)
 	assert_eq(restored.training_camp_heat_stage(), 1)
-	var app = HomeScene.instantiate()
-	app.campaign_save_directory = _save_directory
-	add_child_autofree(app)
 	app._on_campaign_ready(restored)
 	app._launch_campaign_match(0)
 	var hard_match = app.get("_active_content")
 	assert_eq(hard_match.game.get_team_heat(), 1)
 	assert_eq(hard_match.game.get_team_heat(GameState.Side.OPPONENT), 0)
+	var hard_game: GameState = hard_match.game
+	assert_almost_eq(hard_game.get_player_exhaustion_value(restored.roster[0]), 0.0, 0.0001)
+	hard_game.add_team_heat(GameState.Side.PLAYER, 2)
+	hard_game.set_player_exhaustion_value(restored.roster[0], 6.25)
+	hard_game.set_player_exhaustion_value(restored.bench[0], 3.5)
 	hard_match.campaign_result.emit(55, 60)
 	assert_eq(restored.training_camp_heat_stage(), 0)
 	var after_hard_result := Run.new(null, 3)
@@ -590,9 +629,13 @@ func test_drill_survives_reload_and_only_seeds_the_hard_lead_in() -> void:
 		"The saved checkpoint after the drilled hard match remains resumable.")
 	assert_eq(after_hard_result.training_camp_heat_stage(), 0)
 	assert_false(after_hard_result.has_training_camp())
+	app._on_campaign_ready(after_hard_result)
 	app._launch_campaign_match(0)
 	var bracket_match = app.get("_active_content")
-	assert_eq(bracket_match.game.get_team_heat(), 0)
+	var bracket_game: GameState = bracket_match.game
+	assert_eq(bracket_game.get_team_heat(), 0)
+	assert_almost_eq(bracket_game.get_player_exhaustion_value(after_hard_result.roster[0]), 0.0, 0.0001)
+	assert_almost_eq(bracket_game.get_player_exhaustion_value(after_hard_result.bench[0]), 0.0, 0.0001)
 
 
 
@@ -1288,7 +1331,11 @@ func test_new_campaign_runs_easy_hard_and_three_tournaments_with_legacy_safe_res
 		assert_eq(resumed.current_match_kind(), "bracket")
 		for round_index: int in Run.ROUND_COUNT:
 			assert_true(resumed.can_launch(round_index))
-			assert_eq(resumed.record_result(round_index, 80, 60), OK)
+			var fatigue := {String(resumed.roster[0].id): 3.25 + round_index}
+			assert_eq(resumed.record_result(round_index, 80, 60, fatigue), OK)
+			if round_index < Run.ROUND_COUNT - 1:
+				assert_eq(resumed.match_start_exhaustion(), fatigue)
+		assert_eq(resumed.tournament_exhaustion, {}, "Finishing an act clears its bracket fatigue.")
 		if act < Run.ACT_COUNT - 1:
 			assert_eq(resumed.between_match_event_type(), "trade")
 			assert_eq(resumed.trade_players().size(), 3)
