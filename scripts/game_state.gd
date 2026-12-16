@@ -2594,6 +2594,33 @@ func previous_play_has_tag(tag: StringName) -> bool:
 	return tag != &"" and _previous_play != null and tag in _previous_play.tags
 
 
+## Debug shortcuts skip unplayed possessions without inventing player stats.
+## Close both sides through the normal period transition so the coach gets
+## the next hand, including after a tie at the regulation buzzer.
+func debug_skip_period(force_overtime: bool = false) -> void:
+	if is_final or active_side != Side.PLAYER:
+		return
+	if force_overtime:
+		player_score = maxi(player_score, opponent_score)
+		opponent_score = player_score
+		_remaining_possessions = 2
+	else:
+		_remaining_possessions -= 2 * (possessions_in_period(quarter) - quarter_possession_number)
+	_finish_possession([], EndReason.COACH_ENDED)
+	_finish_possession([], EndReason.COACH_ENDED)
+
+
+func debug_finish_match(win: bool) -> void:
+	if is_final:
+		return
+	if win:
+		player_score = maxi(player_score, opponent_score + 1)
+	else:
+		opponent_score = maxi(opponent_score, player_score + 1)
+	_remaining_possessions = 1
+	_finish_possession([], EndReason.COACH_ENDED)
+
+
 ## Convenience wrapper for callers that do not need the ordered events.
 func end_possession() -> void:
 	resolve_end_possession()

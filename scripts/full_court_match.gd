@@ -448,11 +448,35 @@ func _project_play_bounds(play_rect: Rect2) -> Rect2:
 	return bounds
 
 
+func _try_debug_shortcut(key: InputEventKey) -> bool:
+	if not ProjectSettings.get_setting("debug/playbook/cheats_enabled", false):
+		return false
+	if not key.pressed or key.echo or not key.ctrl_pressed or not key.shift_pressed \
+			or key.alt_pressed or key.meta_pressed or not _coach_can_act():
+		return false
+	match key.keycode:
+		KEY_1, KEY_2:
+			game.debug_finish_match(key.keycode == KEY_1)
+		KEY_3, KEY_4:
+			game.debug_skip_period(key.keycode == KEY_4)
+			if not game.is_final:
+				_court.reset_formation(_court_player(game.ball_handler, game.active_side))
+		_:
+			return false
+	_feedback.text = ""
+	_pending_selection = 0
+	_advance_playback()
+	return true
+
+
 ## Esc pauses a live match instead of dropping it — unless a break panel
 ## or the End of Qn card is open, where Esc dismisses it (Continue).
 ## The overlay owns the resume path.
 func _unhandled_key_input(event: InputEvent) -> void:
 	if _pause.is_open():
+		return
+	if event is InputEventKey and _try_debug_shortcut(event):
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
