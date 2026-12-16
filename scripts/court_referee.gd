@@ -4,9 +4,11 @@ extends Node2D
 
 enum Pose { READY, MOVING, FOUL }
 
-const SHEET := preload("res://assets/sprites/referee/referee.png")
+const SHEET_PATH := "res://assets/sprites/referee/referee.png"
+const Sheet := preload("res://scripts/presentation/optional_sprite_sheet.gd")
 const PlayerArt := preload("res://scripts/presentation/player_sprite.gd")
 
+var _sheet: Texture2D
 var home_position := Vector2(22.0, 300.0)
 var handoff_active := false
 var in_handoff := false
@@ -19,6 +21,7 @@ var pose := Pose.READY:
 
 func _ready() -> void:
 	position = home_position
+	_sheet = Sheet.load_texture(SHEET_PATH, Vector2i(PlayerArt.CELL.x * Pose.size(), PlayerArt.CELL.y))
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
@@ -46,4 +49,11 @@ func _draw() -> void:
 	draw_set_transform(PlayerArt.GROUND_OFFSET, 0.0, Vector2(1.0, 0.35))
 	draw_circle(Vector2.ZERO, 18.0, PlayerArt.SHADOW)
 	draw_set_transform(Vector2.ZERO)
-	draw_texture_rect_region(SHEET, Rect2(origin, cell * PlayerArt.PIXEL), source)
+	if _sheet != null:
+		draw_texture_rect_region(_sheet, Rect2(origin, cell * PlayerArt.PIXEL), source)
+		return
+	var center := PlayerArt.GROUND_OFFSET - Vector2(0.0, 32.0)
+	draw_circle(center, 17.0, Color("#191d2a"))
+	draw_circle(center, 14.0, Color("#fff4db"))
+	draw_rect(Rect2(center - Vector2(8.0, 9.0), Vector2(4.0, 18.0)), Color("#191d2a"))
+	draw_rect(Rect2(center + Vector2(4.0, -9.0), Vector2(4.0, 18.0)), Color("#191d2a"))

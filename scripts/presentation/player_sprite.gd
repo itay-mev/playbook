@@ -25,6 +25,7 @@ var _hair: Array
 var _socks: Array
 var _close_crop: bool
 var _textures: Array
+var _textures_loaded := false
 
 
 func configure(appearances: Appearances, starter: int, kit: PlayerKit) -> void:
@@ -36,6 +37,7 @@ func configure(appearances: Appearances, starter: int, kit: PlayerKit) -> void:
 	_build = appearances.get_id(starter, "build")
 	_close_crop = appearances.get_id(starter, "hair") == "crop"
 	_textures = []
+	_textures_loaded = false
 	_socks = Array(catalog.value("socks", appearances.get_id(starter, "socks")))
 	_inks = {
 		"O": Pixels.OUTLINE, "s": Color(skin[0]), "S": Color(skin[1]), "J": Color(skin[2]),
@@ -57,6 +59,12 @@ func draw(
 	var origin := sprite_origin(anchor, pixel)
 	var target := Rect2(origin, Vector2(CELL) * pixel)
 	_draw_ground(canvas, anchor, pixel / Pixels.PIXEL, carries)
+	if _textures.is_empty():
+		var center := origin + Vector2(16.0, 16.5) * pixel
+		canvas.draw_circle(center, 9.0 * pixel, Pixels.OUTLINE)
+		canvas.draw_circle(center, 7.5 * pixel, _inks["M"])
+		_draw_number(canvas, origin, number, pixel)
+		return
 	canvas.draw_texture_rect_region(_textures[0], target, Sheet.rect(pose, west))
 	if not _close_crop:
 		_draw_layer(canvas, origin, HAIR_OFFSET + Vector2i(0, 1), _hair, west, pixel)
@@ -88,12 +96,13 @@ static func foreground_rect(pose: Pose, west: bool) -> Rect2:
 
 func foreground_texture(pose: Pose) -> Texture2D:
 	_load_textures()
-	return _textures[0 if pose == Pose.READY else 1]
+	return null if _textures.is_empty() else _textures[0 if pose == Pose.READY else 1]
 
 
 func _load_textures() -> void:
-	if _textures.is_empty():
+	if not _textures_loaded:
 		_textures = Sheet.textures(_build, _inks, _socks, _close_crop)
+		_textures_loaded = true
 
 
 func draw_headshot(canvas: CanvasItem, center: Vector2, pixel: float = 3.0) -> void:
