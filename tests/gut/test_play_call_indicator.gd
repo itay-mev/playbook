@@ -26,6 +26,26 @@ func test_used_fraction_clamps() -> void:
 	assert_eq(PlayCallIndicator.used_fraction(0, 0), 0.0, "No total means no wedge.")
 
 
+func test_exported_ball_is_loaded_with_nearest_filtering() -> void:
+	var indicator := PlayCallIndicator.new()
+	add_child_autofree(indicator)
+	assert_not_null(indicator._ball_texture)
+	assert_eq(indicator._ball_texture.resource_path, PlayCallIndicator.BALL_TEXTURE_PATH)
+	assert_eq(indicator._ball_texture.get_size(), PlayCallIndicator.ART_SIZE)
+	assert_eq(indicator.texture_filter, CanvasItem.TEXTURE_FILTER_NEAREST)
+
+
+func test_missing_export_keeps_the_indicator_usable() -> void:
+	var indicator := PlayCallIndicator.new("res://assets/sprites/play_calls/missing.png")
+	add_child_autofree(indicator)
+	indicator.size = Vector2(100, 100)
+	assert_null(indicator._ball_texture)
+	for remaining in range(5, -1, -1):
+		indicator.set_calls(remaining, 5)
+		await get_tree().process_frame
+		assert_eq(indicator.get_node("Count").text, "%d/5" % remaining)
+
+
 func test_set_calls_shows_n_over_x_and_clamps() -> void:
 	var indicator := PlayCallIndicator.new()
 	add_child_autofree(indicator)

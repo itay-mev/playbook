@@ -12,7 +12,10 @@ extends Control
 ## reads over the seams. The slice is computed from the percentage remaining,
 ## so it works for any total — including buffs that raise total calls.
 ##
-## Seams follow the basketball emoji (Twemoji geometry — the flat version of
+## The normal draw uses the editable ball sprite. The procedural fallback
+## preserves the original art when the exported PNG is unavailable.
+##
+## Fallback seams follow the basketball emoji (Twemoji geometry — the flat version of
 ## the same pattern Apple draws in 3D): a STRAIGHT vertical line and a
 ## STRAIGHT horizontal line, full diameter, plus four quadrant arcs. Each arc
 ## runs from the horizontal midline at ±0.50r out to (±0.767r, ∓0.641r) near
@@ -23,6 +26,11 @@ extends Control
 
 ## On-theme colors live in PlaybookTheme. Only the missing piece and the
 ## torn edge stay literals: the hole is a picture, not a UI surface.
+const BALL_TEXTURE_PATH := "res://assets/sprites/play_calls/play_call_indicator.png"
+const ART_SIZE := Vector2(102.0, 102.0)
+const ART_CENTER := Vector2(50.0, 50.0)
+const ART_RADIUS := 48.0
+
 const BALL_FILL := PlaybookTheme.PAPER
 const SEAM := PlaybookTheme.INK
 const OUTLINE := PlaybookTheme.INK
@@ -43,9 +51,12 @@ const OUTLINE_WIDTH := 3.0
 var _remaining := 0
 var _total := 1
 var _count: Label
+var _ball_texture: Texture2D
 
 
-func _init() -> void:
+func _init(ball_texture_path: String = BALL_TEXTURE_PATH) -> void:
+	_ball_texture = _load_ball_texture(ball_texture_path)
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# ~20% smaller than the first pass (124): the old icon crowded the
 	# corner and its N/X still didn't read.
@@ -63,6 +74,20 @@ func _init() -> void:
 	_count.add_theme_font_size_override("font_size", 42)
 	add_child(_count)
 	_update_count_text()
+
+
+## Use the fixed canvas so the texture and depletion geometry stay aligned.
+static func _load_ball_texture(path: String) -> Texture2D:
+	# Source PNGs are absent in packaged builds. In the editor, ignore a
+	# cached import when the source has been deleted.
+	if OS.has_feature("editor") and not FileAccess.file_exists(path):
+		return null
+	if not ResourceLoader.exists(path, "Texture2D"):
+		return null
+	var texture := ResourceLoader.load(path, "Texture2D") as Texture2D
+	if texture == null or texture.get_size() != ART_SIZE:
+		return null
+	return texture
 
 
 ## Fraction of the ball torn away: 0.0 when full, 1.0 when empty.
@@ -95,37 +120,44 @@ func _draw() -> void:
 	if radius <= 0.0:
 		return
 	var used := used_fraction(_remaining, _total)
+	var cut_radius := radius
+	if _ball_texture != null:
+		var art_scale := radius / ART_RADIUS
+		draw_texture_rect(_ball_texture, Rect2(
+			center - ART_CENTER * art_scale, ART_SIZE * art_scale), false)
+		# The sprite includes the outer half of the outline. Cover that ink
+		# along with the paper where a piece has been torn away.
+		cut_radius += OUTLINE_WIDTH * 0.5 * art_scale
+	else:
+		draw_circle(center + Vector2(2, 3), radius, PlaybookTheme.SHADOW)
+		draw_circle(center, radius, BALL_FILL)
+		_draw_seams(center, radius)
+	if used >= 1.0:
+		# A full-circle wedge would produce a degenerate polygon.
+		draw_circle(center, cut_radius, MISSING)
+		return
+
 	var a0 := WEDGE_START_DEGREES
 	var a1 := a0 + used * 360.0
-	# Card-language drop shadow, same offset/size as the hand tiles.
-	draw_circle(center + Vector2(2, 3), radius, PlaybookTheme.SHADOW)
-	draw_circle(center, radius, BALL_FILL)
-	_draw_seams(center, radius)
 	if used > 0.0:
-		if used >= 1.0:
-			# Nothing left: the whole ball is the missing piece. A wedge
-			# here would be a degenerate full-circle slit the triangulator
-			# rejects, so draw the dark disc instead.
-			draw_circle(center, radius, MISSING)
-		else:
-			var edge_a := _jagged_radial(center, radius, a0, JAG_SEED_A)
-			var edge_b := _jagged_radial(center, radius, a1, JAG_SEED_B)
-			# Godot's polygon triangulation rejects duplicate consecutive
-			# points, so the shared endpoints (center, arc start, arc end)
-			# appear exactly once: edge_a starts at the center, the arc
-			# starts where edge_a ends, and edge_b runs back to the center.
-			var wedge := PackedVector2Array([center])
-			wedge.append_array(edge_a.slice(1))
-			wedge.append_array(_arc_points(center, radius, a0, a1, 64).slice(1))
-			var reversed_b := edge_b.duplicate()
-			reversed_b.reverse()
-			wedge.append_array(reversed_b.slice(1, -1))
-			draw_colored_polygon(wedge, MISSING)
-			draw_polyline(edge_a, TORN_EDGE, OUTLINE_WIDTH)
-			draw_polyline(edge_b, TORN_EDGE, OUTLINE_WIDTH)
-			draw_arc(center, radius, deg_to_rad(a1), deg_to_rad(a0 + 360.0), 96, OUTLINE, OUTLINE_WIDTH)
-	else:
-		draw_arc(center, radius, 0.0, TAU, 96, OUTLINE, OUTLINE_WIDTH)
+		_draw_torn_wedge(center, cut_radius, a0, a1)
+	if _ball_texture == null:
+		draw_arc(center, radius, deg_to_rad(a1), deg_to_rad(a0 + 360.0), 96, OUTLINE, OUTLINE_WIDTH)
+
+
+func _draw_torn_wedge(center: Vector2, radius: float, a0: float, a1: float) -> void:
+	var edge_a := _jagged_radial(center, radius, a0, JAG_SEED_A)
+	var edge_b := _jagged_radial(center, radius, a1, JAG_SEED_B)
+	# Each shared endpoint appears exactly once for Godot's triangulator.
+	var wedge := PackedVector2Array([center])
+	wedge.append_array(edge_a.slice(1))
+	wedge.append_array(_arc_points(center, radius, a0, a1, 64).slice(1))
+	var reversed_b := edge_b.duplicate()
+	reversed_b.reverse()
+	wedge.append_array(reversed_b.slice(1, -1))
+	draw_colored_polygon(wedge, MISSING)
+	draw_polyline(edge_a, TORN_EDGE, OUTLINE_WIDTH)
+	draw_polyline(edge_b, TORN_EDGE, OUTLINE_WIDTH)
 
 
 func _draw_seams(center: Vector2, radius: float) -> void:
