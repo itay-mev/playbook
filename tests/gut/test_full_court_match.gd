@@ -23,7 +23,7 @@ func test_referee_is_projected_and_ball_origin_tracks_the_raised_handoff_point()
 	assert_eq(arena.referee_art.z_index, arena._depth_layer(floor_point))
 
 	var shooter := court.get_player(&"PG")
-	assert_eq(CourtReferee.SHEET.get_size(), Vector2(96, 36))
+	assert_eq(arena.referee_art._sheet.get_size(), Vector2(96, 36))
 	referee.call_foul()
 	arena.update_projection()
 	assert_eq(arena.referee_art.pose, CourtReferee.Pose.FOUL)
