@@ -1,1 +1,6 @@
-{}
+{
+  "assets/sprites/play_calls/play_call_indicator.aseprite": {
+    "png_sha256": "96c33cf347bdc30288b2c50d0cd301c0b62ea60e42128279bd008c861e3a58a6",
+    "source_sha256": "2567f40a669a57bf41617d3962258f2e794b3bcf0779490573cfdadd32b865b9"
+  }
+}

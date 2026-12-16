@@ -11,7 +11,7 @@ in-game preview and obtain human approval before landing new production art.
   and snake_case filenames. Match the consuming script's name where practical.
 - Commit the layered `<name>.aseprite` source beside its Godot-ready `<name>.png`.
   New sources use `.aseprite`. The four existing player and referee `.ase`
-  sources remain in place and use the same export workflow.
+  sources remain in place and use the legacy sheet export steps below.
 - One PNG represents the entire source canvas at 1×. Lay out any poses, states,
   or atlas cells on that canvas. Document the cell size, order, and registration
   where the game loads the asset. Leave reference layers hidden when saving.
@@ -69,6 +69,40 @@ against both references.
    For an unchanged re-export, compare decoded RGBA pixels to the previous PNG.
    Keep both files together in the review.
 
+## Batch export and verification
+
+With Aseprite and Python 3 installed on Windows, run this from the repository
+root in PowerShell. Update the executable path for your installation. Omit the
+first line if `aseprite` already resolves on PATH.
+
+```powershell
+$env:ASEPRITE_BIN = 'C:\Program Files\Aseprite\Aseprite.exe'
+python ci/sprite_exports.py export
+```
+
+The batch exports every runtime `.aseprite` under `assets/sprites/` beside its
+source. It excludes review mockups and the legacy player and referee `.ase`
+files. Keep using their existing sheet export settings. Each new source should
+have one frame, with every pose or state already arranged on its canvas.
+
+Open the project in Godot to import new PNGs and apply the settings above.
+Godot's project default under **Rendering → Textures → Canvas Textures →
+Default Texture Filter** is **Nearest**. Leave sprite nodes on that inherited
+setting or explicitly use **Nearest**. Commit each edited source, its PNG,
+its Godot-generated `.png.import` metadata, and the generated
+[`exports.json`](../assets/sprites/exports.json). Refresh the manifest through
+the batch command whenever either file in a pair changes or a pair is moved
+or removed.
+
+Run `python ci/sprite_exports.py check` to verify the exports and imports.
+The checker uses SHA-256 of both files in each pair so the result survives a
+fresh checkout. It also checks the nearest default and confirms mipmaps are
+off in every runtime PNG's import metadata, including legacy sprites.
+GitHub Actions runs this check before Godot imports resources. Export stays
+local because the hosted workflow has no licensed Aseprite installation.
+The [Aseprite FAQ](https://www.aseprite.org/faq/) describes its compiled binary
+distribution terms.
+
 ## Missing exports
 
 An independently missing art PNG must leave startup and the affected surface
@@ -85,7 +119,7 @@ and reimport it before committing.
 | --- | --- | --- |
 | Player body sheets | Three paired sources and PNGs, palette-swapped by `approved_player_sheet.gd` | Existing production art and missing-export coverage [#290](https://github.com/itay-mev/playbook/issues/290) |
 | Referee | Paired three-pose source and PNG rendered by `court_referee.gd` | Re-export proof and missing-export coverage [#290](https://github.com/itay-mev/playbook/issues/290) |
-| Play Calls indicator | Basketball and usage wedge drawn by `play_call_indicator.gd` | [#291](https://github.com/itay-mev/playbook/issues/291) |
+| Play Calls indicator | Paired Aseprite source and ball PNG. The usage wedge, count, and fallback are drawn by `play_call_indicator.gd`. | [#291](https://github.com/itay-mev/playbook/issues/291) |
 | Court, hoops, crowd and fixtures | Procedural floor, markings, apron, basket and stands in `full_court_arena.gd` | [#292](https://github.com/itay-mev/playbook/issues/292) |
 | Clipboard and play cards | Procedural clipboard, paper and card chrome in `coaching_clipboard.gd`. Routes and symbols in `play_diagram.gd` stay data-driven. | [#293](https://github.com/itay-mev/playbook/issues/293) |
 | Menu, act itinerary and bracket backdrops | Drawn by `arena_backdrop.gd`, `act_itinerary.gd` and `bracket_arena.gd`. The menu play paths animate from code. | [#294](https://github.com/itay-mev/playbook/issues/294) |
@@ -94,4 +128,4 @@ and reimport it before committing.
 | Ball, carrier cue, heat, recovery and chain effects | Procedural effects in the court, player and recovery renderers | [#297](https://github.com/itay-mev/playbook/issues/297) |
 | Portrait and draft/coach card frames | Shared code-drawn headshots and frame treatments with live profile data | [#298](https://github.com/itay-mev/playbook/issues/298) |
 | Modal and event mockups | Approved design references in `docs/art-source/`. Live controls use the theme and individual panel code. | Event card treatments [#298](https://github.com/itay-mev/playbook/issues/298). Other modal shells have no scheduled migration. |
-| Export tooling and freshness checks | Manual export and Godot import | [#299](https://github.com/itay-mev/playbook/issues/299) |
+| Export tooling and freshness checks | Local Windows batch export, a SHA-256 manifest and CI freshness and Godot import checks | [#299](https://github.com/itay-mev/playbook/issues/299) |
