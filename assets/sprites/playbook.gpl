@@ -1,0 +1,75 @@
+GIMP Palette
+Name: Playbook
+Columns: 8
+# From scripts/theme.gd and docs/art-style.md
+ 23  25  27 Ink / Arena / Roster Border
+234 215 173 Paper / Clipboard Paper
+239 226 196 Paper Deep / Roster Bench
+139 101  73 Wood
+150  62  74 Maroon
+217  72  28 Deep Ember
+232  90  46 Accent Hover
+142  98  55 Accent Dark
+240 160  82 Heat
+255 187 112 Exhaustion Warning
+155 200 224 Exhaustion
+ 36  37  40 Arena Panel
+ 73  68  70 Arena Line
+185 170 170 Arena Muted
+ 59  48  49 Arena Hover
+244 232 213 Text On Dark
+109  87  72 Panel Edge
+ 48  42  43 Card Dark
+ 73  52  42 Roster Button
+ 98  68  51 Roster Button Hover
+ 52  37  31 Roster Button Pressed
+243 231 199 Roster Starter / Paper Tile
+ 98  83  76 Paper Muted
+165 128  94 Paper Border
+128 105  88 Paper Font Disabled
+155 146 127 Paper Disabled
+120 111  96 Paper Disabled Border
+223 209 182 Paper Disabled Text
+240 223 183 Paper Tile Alt
+221 200 157 Paper Tile Deep
+229 201 153 Paper Tile Shade
+247 236 201 Paper Tile Highlight
+247 235 203 Paper Popup Hover
+223 195 152 Paper Scroll
+201 170 123 Paper Scroll Edge
+147  77  66 Danger / Defense Diagram
+101  60  54 Danger Dark
+255 244 219 Danger Text / Ivory Lettering
+173 183 193 Card Disabled
+ 25  29  42 Sprite Outline
+ 36  69 117 Home Shade
+ 60 105 182 Home Jersey
+ 96 148 217 Home Highlight
+172 216 248 Home Trim
+212 229 243 Home Shoe
+121  44  69 Away Shade
+184  73  83 Away Jersey
+232 121 107 Away Highlight
+255 182 156 Away Trim
+242 217 203 Away Shoe
+168 157 145 Sock Shade
+233 225 209 Sock Light
+ 72  35  49 Ball Seam
+236 120  61 Ball Orange
+255 171  83 Ball Light
+255 220 145 Ball Highlight
+190  79  52 Ball Shade
+255 224 132 Ball Carrier
+217 170 126 Maple Shade
+223 178 133 Maple Base
+230 189 146 Maple Light
+185 133  97 Maple Seam
+255 242 207 Court Line
+121  61  73 Apron Red
+ 33  28  38 Apron Charcoal
+ 64  52  62 Crowd Dark
+ 89  68  75 Crowd Mid
+114  87  86 Crowd Light
+ 73  55  48 Clipboard Ink
+ 49  87 117 Offense Diagram
+192 138  75 Clipboard Art Gold

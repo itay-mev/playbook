@@ -1,0 +1,97 @@
+# Aseprite art pipeline
+
+The shipped game and the [Playbook art style](art-style.md) are the visual
+references for migrations. Keep the current silhouette, colors, scale, and
+registration unless the migration ticket carries approved changes. Review an
+in-game preview and obtain human approval before landing new production art.
+
+## File layout
+
+- Put runtime art under `assets/sprites/<surface>/`. Use one folder per surface
+  and snake_case filenames. Match the consuming script's name where practical.
+- Commit the layered `<name>.aseprite` source beside its Godot-ready `<name>.png`.
+  New sources use `.aseprite`. The four existing player and referee `.ase`
+  sources remain in place and use the same export workflow.
+- One PNG represents the entire source canvas at 1×. Lay out any poses, states,
+  or atlas cells on that canvas. Document the cell size, order, and registration
+  where the game loads the asset. Leave reference layers hidden when saving.
+- Keep editable mockups in [docs/art-source/](art-source/) until promoted to
+  runtime art. Commit the PNG's Godot-generated `.import` file. The `.godot/`
+  cache and `build/` output stay local.
+
+## Shared palette
+
+Load [playbook.gpl](../assets/sprites/playbook.gpl) through Aseprite's palette
+menu using **Load Palette**. The named swatches use the hex colors in
+[PlaybookTheme](../scripts/theme.gd) and the [art style](art-style.md).
+Deep Ember `#D9481C` is the primary action color and cream paper `#EAD7AD`
+is the paper surface. Heat `#F0A052` and exhaustion `#9BC8E0` retain their
+signal roles, including amber exhaustion warning `#FFBB70`. Preserve exact
+material RGB values in palette-swapped player sheets. Review palette changes
+against both references.
+
+## Export on Windows
+
+1. Open the layered source in Aseprite. Check the frame layout and layer
+   visibility against the consuming script. Keep transparent backgrounds and
+   use the original canvas dimensions.
+2. Use **File → Save As** and choose PNG beside the source, with the same base
+   name. If the canvas contains transparency, keep its alpha channel. Export at
+   100% in RGB/RGBA with the whole canvas, no trimming or resampling.
+3. For the equivalent batch export from the repository root in PowerShell,
+   point `$aseprite` at your installation and run the following. The referee's
+   legacy source stores three 32 × 36 animation frames. Export them as a
+   96 × 36 horizontal sheet ordered ready, moving, foul. In the GUI use
+   **File → Export Sprite Sheet**, choose a horizontal layout, and leave
+   trimming and padding off.
+
+   ```powershell
+   $aseprite = 'C:\Program Files\Aseprite\Aseprite.exe'
+   & $aseprite -b assets/sprites/referee/referee.ase --sheet-type horizontal --sheet assets/sprites/referee/referee.png
+   ```
+
+   For a single-canvas source, use `--save-as` followed by the destination PNG
+   in place of the sheet options.
+
+   The legacy player sources use five 32 × 36 animation frames. Preserve the
+   existing 160 × 216 runtime layout with five pose columns and six separate
+   rows (skin, socks, shoes, jersey, close crop, foreground hand). Leave the
+   ball reference out of that PNG. The regular full-canvas and referee commands
+   do not assemble this player-specific atlas.
+
+4. Open the repository in Godot 4.5.1 or run an editor import. In the PNG's
+   **Import** tab, use **Texture2D**, **Compression → Mode → Lossless**,
+   and **Mipmaps → Generate → Off**. Disable automatic 3D import changes for
+   these 2D assets. Choose **Filter → Nearest** on the consuming CanvasItem or
+   set `CanvasItem.TEXTURE_FILTER_NEAREST` in the drawing code. Nearest is a
+   CanvasItem setting in Godot 4.5.1. Reimport and commit the generated metadata.
+5. Compare source size and in-game size, including any state or pose variants.
+   For an unchanged re-export, compare decoded RGBA pixels to the previous PNG.
+   Keep both files together in the review.
+
+## Missing exports
+
+An independently missing art PNG must leave startup and the affected surface
+usable. Load optional sprite textures at runtime and validate the layout before
+drawing. Keep the current drawing or a clear placeholder for absent or
+unimported art. Player placeholders preserve the team color and jersey number.
+The referee placeholder preserves its location and role. Test from a fresh
+import with the PNG absent and enter the affected flow, then restore the export
+and reimport it before committing.
+
+## Surface inventory
+
+| Surface | Current implementation | Migration ticket |
+| --- | --- | --- |
+| Player body sheets | Three paired sources and PNGs, palette-swapped by `approved_player_sheet.gd` | Existing production art and missing-export coverage [#290](https://github.com/itay-mev/playbook/issues/290) |
+| Referee | Paired three-pose source and PNG rendered by `court_referee.gd` | Re-export proof and missing-export coverage [#290](https://github.com/itay-mev/playbook/issues/290) |
+| Play Calls indicator | Basketball and usage wedge drawn by `play_call_indicator.gd` | [#291](https://github.com/itay-mev/playbook/issues/291) |
+| Court, hoops, crowd and fixtures | Procedural floor, markings, apron, basket and stands in `full_court_arena.gd` | [#292](https://github.com/itay-mev/playbook/issues/292) |
+| Clipboard and play cards | Procedural clipboard, paper and card chrome in `coaching_clipboard.gd`. Routes and symbols in `play_diagram.gd` stay data-driven. | [#293](https://github.com/itay-mev/playbook/issues/293) |
+| Menu, act itinerary and bracket backdrops | Drawn by `arena_backdrop.gd`, `act_itinerary.gd` and `bracket_arena.gd`. The menu play paths animate from code. | [#294](https://github.com/itay-mev/playbook/issues/294) |
+| Skills, HUD pips, whistle and roster icon | Glyphs in `player_skill.gd`; procedural HUD and roster marks | [#295](https://github.com/itay-mev/playbook/issues/295) |
+| Scoreboard and LED digits | Code-drawn scoreboard and segment numerals | [#296](https://github.com/itay-mev/playbook/issues/296) |
+| Ball, carrier cue, heat, recovery and chain effects | Procedural effects in the court, player and recovery renderers | [#297](https://github.com/itay-mev/playbook/issues/297) |
+| Portrait and draft/coach card frames | Shared code-drawn headshots and frame treatments with live profile data | [#298](https://github.com/itay-mev/playbook/issues/298) |
+| Modal and event mockups | Approved design references in `docs/art-source/`. Live controls use the theme and individual panel code. | Event card treatments [#298](https://github.com/itay-mev/playbook/issues/298). Other modal shells have no scheduled migration. |
+| Export tooling and freshness checks | Manual export and Godot import | [#299](https://github.com/itay-mev/playbook/issues/299) |

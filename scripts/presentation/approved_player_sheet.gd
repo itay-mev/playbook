@@ -4,10 +4,11 @@ extends RefCounted
 
 const CELL := Vector2i(32, 36)
 const POSE_COUNT := 5
+const Sheet := preload("res://scripts/presentation/optional_sprite_sheet.gd")
 const SOURCES := {
-	"lean": preload("res://assets/sprites/players/lean.png"),
-	"balanced": preload("res://assets/sprites/players/balanced.png"),
-	"broad": preload("res://assets/sprites/players/broad.png"),
+	"lean": "res://assets/sprites/players/lean.png",
+	"balanced": "res://assets/sprites/players/balanced.png",
+	"broad": "res://assets/sprites/players/broad.png",
 }
 const MATERIALS := [
 	{0x985b3b: "s", 0xc88a59: "S", 0xdfa572: "J"},
@@ -31,8 +32,11 @@ static func textures(
 	if _cache.has(key):
 		return _cache[key]
 	if not _source_images.has(build):
-		_source_images[build] = (SOURCES[build] as Texture2D).get_image()
+		var texture := Sheet.load_texture(SOURCES[build], Vector2i(CELL.x * POSE_COUNT, CELL.y * 6))
+		_source_images[build] = texture.get_image() if texture != null else null
 	var source := _source_images[build]
+	if source == null:
+		return []
 	var body := Image.create(CELL.x * POSE_COUNT, CELL.y * 2, false, Image.FORMAT_RGBA8)
 	var foreground := body.duplicate() as Image
 	for pose: int in POSE_COUNT:
