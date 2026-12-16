@@ -8,8 +8,12 @@ const PauseScene := preload("res://scenes/pause_overlay.tscn")
 const StateFeedback := preload("res://scripts/presentation/button_state_feedback.gd")
 const Stop := CampaignRun.ActStop
 const STOP_NAMES := {
-	Stop.DRAFT: "Draft", Stop.TRYOUTS: "Tryouts", Stop.EASY: "Easy Lead-In",
-	Stop.CAMP: "Training Camp", Stop.HARD: "Hard Lead-In", Stop.TOURNAMENT: "Tournament",
+	Stop.DRAFT: "Draft", Stop.TRYOUTS: "Tryouts", Stop.EASY: "Conference Match",
+	Stop.CAMP: "Training Camp", Stop.HARD: "Conference Match", Stop.TOURNAMENT: "Tournament",
+}
+const STOP_NODE_NAMES := {
+	Stop.DRAFT: "Draft", Stop.TRYOUTS: "Tryouts", Stop.EASY: "EasyLeadIn",
+	Stop.CAMP: "TrainingCamp", Stop.HARD: "HardLeadIn", Stop.TOURNAMENT: "Tournament",
 }
 
 var run: CampaignRun
@@ -25,11 +29,13 @@ func _ready() -> void:
 	backdrop.color = PlaybookTheme.ARENA
 	_place(self, backdrop, Rect2(0, 0, 1, 1))
 	_label(self, "ActNumber", "ACT %d OF %d" % [run.current_act() + 1, CampaignRun.ACT_COUNT],
-		Rect2(0.06, 0.075, 0.8, 0.05), 25, PlaybookTheme.HEAT)
-	_label(self, "Title", "Road to the tournament", Rect2(0.055, 0.117, 0.89, 0.105), 58)
+		Rect2(0.049, 0.075, 0.8, 0.075), 46, PlaybookTheme.HEAT)
 	var active := run.next_act_stop()
-	_build_route(active)
+	var current_stop := _build_route(active)
 	_build_destination(active)
+	var feedback := StateFeedback.new()
+	add_child(feedback)
+	feedback.configure_buttons([_advance_button, current_stop])
 	_pause = PauseScene.instantiate() as PauseOverlay
 	_pause.name = "Pause"
 	_pause.preferences = preferences
@@ -49,8 +55,8 @@ func open_pause() -> void:
 	_pause.open_pause()
 
 
-func _build_route(active: CampaignRun.ActStop) -> void:
-	var route := _panel(self, Rect2(0.046, 0.258, 0.908, 0.35),
+func _build_route(active: CampaignRun.ActStop) -> Button:
+	var route := _panel(self, Rect2(0.045, 0.198, 0.91, 0.355),
 		PlaybookTheme.ARENA_PANEL, PlaybookTheme.PANEL_EDGE, 16)
 	var first_stop := Stop.DRAFT if run.current_act() == 0 else Stop.TRYOUTS
 	var stops: Array[CampaignRun.ActStop] = [first_stop, Stop.EASY, Stop.CAMP, Stop.HARD, Stop.TOURNAMENT]
@@ -62,23 +68,41 @@ func _build_route(active: CampaignRun.ActStop) -> void:
 		var visited := ColorRect.new()
 		visited.color = PlaybookTheme.ACCENT_DARK
 		_place(route, visited, Rect2(0.1, 0.318, active_index * 0.2, 0.027))
+	var current_stop: Button
 	for index: int in stops.size():
 		var stop := stops[index]
 		var center := (float(index) + 0.5) / stops.size()
 		var current := stop == active
 		if current:
-			_panel(route, Rect2(center - 0.085, 0.16, 0.17, 0.70),
-				PlaybookTheme.CARD_DARK, PlaybookTheme.ACCENT_DARK, 12)
+			current_stop = _build_current_stop(route, center, STOP_NAMES[stop])
 		var marker_color := PlaybookTheme.ACCENT if current else (
 			PlaybookTheme.ACCENT_DARK if index < active_index else PlaybookTheme.ARENA_LINE)
-		_panel(route, Rect2(center - 0.008, 0.282, 0.016, 0.087), marker_color,
-			PlaybookTheme.HEAT if current else PlaybookTheme.PANEL_EDGE.lightened(0.25), 5)
-		var label_name := String(STOP_NAMES[stop]).replace(" ", "").replace("-", "")
-		_label(route, label_name, STOP_NAMES[stop], Rect2(center - 0.095, 0.455, 0.19, 0.15), 27,
+		_panel(route, Rect2(center - 0.0085, 0.292, 0.017, 0.078), marker_color,
+			PlaybookTheme.HEAT if current else PlaybookTheme.PANEL_EDGE, 5)
+		var label_name: String = STOP_NODE_NAMES[stop]
+		_label(route, label_name, STOP_NAMES[stop], Rect2(center - 0.097, 0.46, 0.194, 0.15), 26,
 			PlaybookTheme.TEXT_ON_DARK, true)
 		_label(route, label_name + "Status", _stop_status(stop, current, index < active_index),
-			Rect2(center - 0.095, 0.625, 0.19, 0.15), 23,
+			Rect2(center - 0.097, 0.62, 0.194, 0.15), 22,
 			PlaybookTheme.HEAT if current else PlaybookTheme.ARENA_MUTED, true)
+	return current_stop
+
+
+func _build_current_stop(route: Panel, center: float, stop_name: String) -> Button:
+	var tile := Button.new()
+	tile.name = "CurrentStop"
+	tile.accessibility_name = "Go to " + stop_name
+	tile.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	tile.add_theme_stylebox_override("normal",
+		_panel_style(PlaybookTheme.CARD_DARK, PlaybookTheme.ACCENT, 13))
+	tile.add_theme_stylebox_override("hover",
+		_panel_style(PlaybookTheme.ARENA_HOVER, PlaybookTheme.ACCENT, 13))
+	tile.add_theme_stylebox_override("pressed", tile.get_theme_stylebox("normal"))
+	var focus := _panel_style(Color.TRANSPARENT, PlaybookTheme.HEAT, 13)
+	tile.add_theme_stylebox_override("focus", focus)
+	tile.pressed.connect(_advance)
+	_place(route, tile, Rect2(center - 0.096, 0.139, 0.192, 0.722))
+	return tile
 
 
 func _stop_status(stop: CampaignRun.ActStop, current: bool, visited: bool) -> String:
@@ -101,29 +125,23 @@ func _stop_status(stop: CampaignRun.ActStop, current: bool, visited: bool) -> St
 
 
 func _build_destination(active: CampaignRun.ActStop) -> void:
-	var destination := _panel(self, Rect2(0.046, 0.65, 0.908, 0.23),
+	var destination := _panel(self, Rect2(0.045, 0.593, 0.91, 0.228),
 		PlaybookTheme.ARENA_PANEL, PlaybookTheme.PANEL_EDGE, 16)
 	var detail: String
-	var action: String
 	match active:
 		Stop.CAMP:
 			detail = "Train one player, run a team drill, or skip."
-			action = "Enter Training Camp"
 		Stop.TRYOUTS:
 			detail = "Choose up to two prospects."
-			action = "Open Tryouts"
 		Stop.TOURNAMENT:
 			detail = "%d single-elimination rounds" % CampaignRun.ROUND_COUNT
-			action = "Enter Tournament"
 		_:
-			detail = "%s  ·  Opponent OVR %d" % [run.encounter_opponent_name(), run.encounter_strength()]
-			action = "Play " + String(STOP_NAMES[active])
-	_label(destination, "NextStopTag", "NEXT STOP", Rect2(0.027, 0.12, 0.65, 0.18), 22, PlaybookTheme.HEAT)
-	_label(destination, "NextStop", STOP_NAMES[active], Rect2(0.023, 0.29, 0.69, 0.32), 42)
-	_label(destination, "NextStopDetail", detail, Rect2(0.027, 0.65, 0.68, 0.20), 23, PlaybookTheme.ARENA_MUTED)
+			detail = "Opponent OVR %d" % run.encounter_strength()
+	_label(destination, "NextStop", STOP_NAMES[active], Rect2(0.029, 0.21, 0.69, 0.32), 44)
+	_label(destination, "NextStopDetail", detail, Rect2(0.029, 0.56, 0.68, 0.20), 26, PlaybookTheme.ARENA_MUTED)
 	_advance_button = Button.new()
 	_advance_button.name = "Advance"
-	_advance_button.text = action
+	_advance_button.text = "Go"
 	_advance_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_advance_button.add_theme_font_override("font", PlaybookTheme.DISPLAY_FONT)
 	_advance_button.add_theme_font_size_override("font_size", 27)
@@ -135,23 +153,28 @@ func _build_destination(active: CampaignRun.ActStop) -> void:
 	_advance_button.add_theme_stylebox_override("normal", primary)
 	_advance_button.add_theme_stylebox_override("hover", hover)
 	_advance_button.add_theme_stylebox_override("pressed", primary)
-	_advance_button.pressed.connect(func() -> void: advance_requested.emit())
-	_place(destination, _advance_button, Rect2(0.719, 0.32, 0.254, 0.40))
-	var feedback := StateFeedback.new()
-	add_child(feedback)
-	feedback.configure_buttons([_advance_button])
+	_advance_button.pressed.connect(_advance)
+	_place(destination, _advance_button, Rect2(0.775, 0.284, 0.187, 0.432))
+
+
+func _advance() -> void:
+	advance_requested.emit()
 
 
 func _panel(parent: Control, area: Rect2, fill: Color, edge: Color, radius: int) -> Panel:
 	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel", _panel_style(fill, edge, radius))
+	_place(parent, panel, area)
+	return panel
+
+
+func _panel_style(fill: Color, edge: Color, radius: int) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = fill
 	style.border_color = edge
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(radius)
-	panel.add_theme_stylebox_override("panel", style)
-	_place(parent, panel, area)
-	return panel
+	return style
 
 
 func _label(parent: Control, node_name: String, copy: String, area: Rect2, font_size: int,
