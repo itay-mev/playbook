@@ -14,6 +14,11 @@ const STAT_GROUPS: Array[Dictionary] = [
 	{"label": "Physicals", "stats": [PlayerStats.Stat.SPEED, PlayerStats.Stat.STRENGTH, PlayerStats.Stat.VERTICAL, PlayerStats.Stat.STAMINA]},
 ]
 const STAT_SHORT_LABELS := ["FIN", "SHT", "PLY", "DEF", "REB", "PHY"]
+const SECONDARY_HOVER_OPACITY := 0.85
+const KEYBOARD_FOCUS_ACTIONS := [
+	"ui_accept", "ui_focus_next", "ui_focus_prev",
+	"ui_up", "ui_down", "ui_left", "ui_right",
+]
 # Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
 
 var _game: GameState
@@ -28,6 +33,8 @@ var _modal: PanelContainer
 var _close_button: Button
 var _roster_columns: HBoxContainer
 var _previous_focus: Control
+var _show_keyboard_focus := true
+var _pointer_focus_style := StyleBoxEmpty.new()
 
 
 class BenchGlyph extends Control:
@@ -58,7 +65,6 @@ func _ready() -> void:
 	add_child(_deck_viewer)
 	get_viewport().size_changed.connect(_fit_to_viewport)
 	_fit_to_viewport()
-	set_process_input(false)
 
 
 func set_roster(state: GameState, appearances: StarterAppearances, profiles: Dictionary) -> void:
@@ -173,6 +179,8 @@ func _make_modal() -> void:
 	_playbook_button.focus_mode = Control.FOCUS_ALL
 	_playbook_button.pressed.connect(_open_deck_viewer)
 	heading.add_child(_playbook_button)
+	_style_secondary_hover(_close_button)
+	_style_secondary_hover(_playbook_button)
 	_close_button.focus_next = _close_button.get_path_to(_bench_button)
 	_close_button.focus_previous = _close_button.get_path_to(_playbook_button)
 	_playbook_button.focus_next = _playbook_button.get_path_to(_close_button)
@@ -194,6 +202,16 @@ func _make_modal() -> void:
 	# The modal's interactive containers are added after the toggle. Keep the
 	# toggle last so it remains a real close target above the modal surface.
 	_bench_button.move_to_front()
+
+
+func _style_secondary_hover(button: Button) -> void:
+	var hover := button.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
+	hover.bg_color.a *= SECONDARY_HOVER_OPACITY
+	hover.border_color.a *= SECONDARY_HOVER_OPACITY
+	button.add_theme_stylebox_override("hover", hover)
+	var hover_text := button.get_theme_color("font_color")
+	hover_text.a *= SECONDARY_HOVER_OPACITY
+	button.add_theme_color_override("font_hover_color", hover_text)
 
 
 static func roster_modal_box() -> StyleBoxFlat:
@@ -236,7 +254,6 @@ func _open_modal() -> void:
 	_refresh_rows()
 	_previous_focus = get_viewport().gui_get_focus_owner()
 	_open = true
-	set_process_input(true)
 	_backdrop.show()
 	_modal.show()
 	opened.emit()
@@ -249,7 +266,6 @@ func _close_modal(restore_focus: bool = true) -> void:
 	_open = false
 	_modal.hide()
 	_backdrop.hide()
-	set_process_input(false)
 	if not restore_focus:
 		return
 	if _previous_focus != null and is_instance_valid(_previous_focus) \
@@ -261,13 +277,18 @@ func _close_modal(restore_focus: bool = true) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not _open or not event is InputEventKey:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_set_keyboard_focus_visible(false)
 		return
-	if _deck_viewer != null and _deck_viewer.is_open():
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	for action: String in KEYBOARD_FOCUS_ACTIONS:
+		if event.is_action_pressed(action):
+			_set_keyboard_focus_visible(true)
+			break
+	if not _open or _deck_viewer.is_open():
 		return
 	var key_event := event as InputEventKey
-	if not key_event.pressed or key_event.echo:
-		return
 	if key_event.is_action_pressed("ui_cancel"):
 		_close_modal()
 		get_viewport().set_input_as_handled()
@@ -278,6 +299,18 @@ func _input(event: InputEvent) -> void:
 		if focused not in [_bench_button, _close_button, _playbook_button]:
 			_close_button.grab_focus()
 			get_viewport().set_input_as_handled()
+
+
+func _set_keyboard_focus_visible(show_focus: bool) -> void:
+	if _show_keyboard_focus == show_focus:
+		return
+	_show_keyboard_focus = show_focus
+	# Keep focus transfers intact, including DeckViewer restoring Playbook.
+	for button: Button in [_bench_button, _close_button, _playbook_button]:
+		if show_focus:
+			button.remove_theme_stylebox_override("focus")
+		else:
+			button.add_theme_stylebox_override("focus", _pointer_focus_style)
 
 
 func _open_deck_viewer() -> void:
