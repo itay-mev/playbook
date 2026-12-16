@@ -308,7 +308,7 @@ func to_dictionary() -> Dictionary:
 		reserves.append(_player_to_data(player))
 	if bracket_teams.size() != BRACKET_TEAMS:
 		_initialize_bracket()
-	var saved_exhaustion := _current_player_exhaustion()
+	var saved_exhaustion := match_start_exhaustion()
 	return {"version": 10, "seed": seed, "coach_id": coach_id, "roster": players, "bench": reserves,
 		"appearances": appearance_overrides.duplicate(true),
 		"player_appearances": player_appearances.duplicate(true),
@@ -387,7 +387,6 @@ func from_dictionary(data: Dictionary) -> Error:
 	bench = loaded_bench
 	appearance_overrides = loaded_appearances
 	player_appearances = raw_player_appearances.duplicate(true)
-	tournament_exhaustion = loaded_exhaustion
 	_initialize_bracket()
 	if version >= 2:
 		var raw_teams: Variant = data.get("bracket_teams", [])
@@ -549,6 +548,7 @@ func from_dictionary(data: Dictionary) -> Error:
 		starter_appearances.reset(starter)
 		for field: String in appearance_overrides[starter]:
 			starter_appearances.set_id(starter, field, appearance_overrides[starter][field])
+	tournament_exhaustion = loaded_exhaustion if _is_between_tournament_games() else {}
 	return OK
 
 
@@ -601,11 +601,14 @@ func current_match_kind() -> String:
 	return match_phase if orchestrated_campaign else "bracket"
 
 
-## Restore fatigue only for games inside a tournament. Lead-in games always start fresh.
+## Carry fatigue only into a later round of the same tournament.
 func match_start_exhaustion() -> Dictionary:
-	if match_phase != "bracket":
-		return {}
-	return _current_player_exhaustion()
+	return _current_player_exhaustion() if _is_between_tournament_games() else {}
+
+
+func _is_between_tournament_games() -> bool:
+	return match_phase == "bracket" and current_round > 0 and current_round < ROUND_COUNT \
+		and not is_finished()
 
 
 ## Capture all roster and bench fatigue before recording the result.
