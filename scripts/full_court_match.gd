@@ -43,6 +43,11 @@ class BreakWhistle extends Control:
 signal quarter_break_started(quarter: int)
 signal quarter_break_continued(quarter: int)
 
+const LedScore := preload("res://scripts/presentation/led_score.gd")
+
+const SCOREBOARD_PANEL_PATH := "res://assets/sprites/scoreboard/scoreboard_panel.png"
+const SCOREBOARD_PANEL_SIZE := Vector2(368, 116)
+
 const HELD_BALL_OFFSET := Vector2(-1, 44)
 const SHOT_BALL_OFFSET := Vector2(1, 42)
 const AWAY_APPEARANCE_ORDER := [2, 4, 0, 1, 3]
@@ -82,6 +87,7 @@ var preferences: CoachPreferences
 
 @onready var _area: Control = %CourtArea
 @onready var _clipboard: Clipboard = %Clipboard
+@onready var _away_score: LedScore = %AwayScore
 @onready var _pips: PossessionPips = %PossessionPips
 @onready var _pause: PauseOverlay = %Pause
 @onready var _pause_button: Button = %PauseButton
@@ -421,20 +427,44 @@ func _apply_scoreboard_fonts() -> void:
 
 
 func _apply_scoreboard_theme() -> void:
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color.BLACK
-	panel.border_color = PlaybookTheme.INK
-	panel.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
-	panel.set_corner_radius_all(4)
-	panel.shadow_color = PlaybookTheme.SHADOW
-	panel.shadow_size = 4
-	panel.shadow_offset = Vector2(2, 3)
+	%Scoreboard.add_theme_stylebox_override("panel", _scoreboard_style())
+	%CourtRead.add_theme_constant_override("outline_size", 0)
+
+
+static func _scoreboard_style(path: String = SCOREBOARD_PANEL_PATH) -> StyleBox:
+	var texture: Texture2D
+	if (not OS.has_feature("editor") or FileAccess.file_exists(path)) and ResourceLoader.exists(path, "Texture2D"):
+		texture = ResourceLoader.load(path, "Texture2D") as Texture2D
+
+	var panel: StyleBox
+	if texture != null and texture.get_size() == SCOREBOARD_PANEL_SIZE:
+		var art := StyleBoxTexture.new()
+		art.texture = texture
+		# The 360 × 108 board begins at (2, 1) on the art canvas.
+		# Keep the four corners and their shadow at 1× when the panel grows.
+		art.set_expand_margin(SIDE_LEFT, 2)
+		art.set_expand_margin(SIDE_TOP, 1)
+		art.set_expand_margin(SIDE_RIGHT, 6)
+		art.set_expand_margin(SIDE_BOTTOM, 7)
+		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			art.set_texture_margin(side, 12)
+		panel = art
+	else:
+		var fallback := StyleBoxFlat.new()
+		fallback.bg_color = Color.BLACK
+		fallback.border_color = PlaybookTheme.INK
+		fallback.set_border_width_all(PlaybookTheme.OUTLINE_THICK)
+		fallback.set_corner_radius_all(4)
+		fallback.shadow_color = PlaybookTheme.SHADOW
+		fallback.shadow_size = 4
+		fallback.shadow_offset = Vector2(2, 3)
+		panel = fallback
+
 	panel.content_margin_left = 10
 	panel.content_margin_right = 10
 	panel.content_margin_top = 3
 	panel.content_margin_bottom = 3
-	%Scoreboard.add_theme_stylebox_override("panel", panel)
-	%CourtRead.add_theme_constant_override("outline_size", 0)
+	return panel
 
 
 func _fit_arena() -> void:
@@ -680,8 +710,8 @@ func _picker_label(player: Player) -> String:
 
 
 func _update_score(player_score: int, opponent_score: int) -> void:
-	_score.text = str(player_score)
-	%AwayScore.text = str(opponent_score)
+	(_score as LedScore).set_score(player_score)
+	_away_score.set_score(opponent_score)
 
 
 func _show_final_result() -> void:

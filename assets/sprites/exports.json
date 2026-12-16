@@ -2,5 +2,13 @@
   "assets/sprites/play_calls/play_call_indicator.aseprite": {
     "png_sha256": "96c33cf347bdc30288b2c50d0cd301c0b62ea60e42128279bd008c861e3a58a6",
     "source_sha256": "2567f40a669a57bf41617d3962258f2e794b3bcf0779490573cfdadd32b865b9"
+  },
+  "assets/sprites/scoreboard/led_digits.aseprite": {
+    "png_sha256": "4e29f03fe57468ac947d886322617cf9c8384ab05e85ebd3c4b05b9333ed0904",
+    "source_sha256": "04871452619d8a475922c5803e957b432e8e597931b5ad8cbd9aca824beeeb13"
+  },
+  "assets/sprites/scoreboard/scoreboard_panel.aseprite": {
+    "png_sha256": "b14a78556088301310b48b81eb8e0b17ddfd93a085813e0699121a64d2b07c5f",
+    "source_sha256": "3a6d3f741943111f2135cf52023b9efb626f534816b0509f2f2086b4054cc83a"
   }
 }

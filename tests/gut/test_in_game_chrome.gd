@@ -3,6 +3,7 @@ extends GutTest
 ## possession pips, roster button, clipboard slide.
 
 const Match := preload("res://scenes/full_court_match.tscn")
+const LedScore := preload("res://scripts/presentation/led_score.gd")
 const Timeline := PossessionReplayAdapter.Timeline
 const Action := Timeline.Action
 
@@ -11,11 +12,16 @@ func test_scoreboard_is_a_black_led_panel_with_the_read_inside_and_ticker_below(
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)
 	var scoreboard: PanelContainer = match_scene.get_node("%Scoreboard")
-	var style := scoreboard.get_theme_stylebox("panel") as StyleBoxFlat
-	assert_eq(style.bg_color, Color.BLACK, "The lamps sit on black.")
-	assert_eq(style.border_color, PlaybookTheme.INK, "The bug has a thick ink outline.")
-	assert_eq(style.border_width_left, PlaybookTheme.OUTLINE_THICK)
-	assert_eq(style.bg_color.a, 1.0, "The bug is opaque.")
+	var style := scoreboard.get_theme_stylebox("panel") as StyleBoxTexture
+	assert_not_null(style)
+	if style == null:
+		return
+	assert_eq(style.texture.get_size(), Vector2(368, 116))
+	var panel_art := style.texture.get_image()
+	assert_eq(panel_art.get_pixel(80, 50), Color.BLACK, "The lamps sit on opaque black.")
+	assert_eq(panel_art.get_pixel(2, 50).to_html(), PlaybookTheme.INK.to_html())
+	assert_eq(style.get_margin(SIDE_LEFT), 10.0)
+	assert_eq(style.get_margin(SIDE_BOTTOM), 3.0)
 	for path in ["%Score", "%AwayScore"]:
 		var score: Label = match_scene.get_node(path)
 		assert_eq(score.get_script(), preload("res://scripts/presentation/led_score.gd"))
@@ -46,6 +52,65 @@ func test_scoreboard_is_a_black_led_panel_with_the_read_inside_and_ticker_below(
 	assert_eq(pips.remaining, 5)
 	assert_eq(pips.total, 5)
 	assert_false("of" in quarter.text)
+
+
+func test_led_score_atlas_has_ten_evenly_lit_digit_cells() -> void:
+	var score := LedScore.new()
+	add_child_autofree(score)
+	assert_not_null(score._digits)
+	if score._digits == null:
+		return
+	var atlas := score._digits.get_image()
+	assert_eq(atlas.get_size(), Vector2i(240, 38))
+	var lit_counts: Array[int] = []
+	var lamp_colors: Dictionary[String, bool] = {}
+	for digit in range(10):
+		var lit := 0
+		for y in range(38):
+			for x in range(digit * 24, (digit + 1) * 24):
+				var pixel := atlas.get_pixel(x, y)
+				if pixel.a == 0.0 or pixel.r < 0.5:
+					continue
+				lamp_colors[pixel.to_html()] = true
+				lit += 1
+		lit_counts.append(lit)
+	assert_eq(lamp_colors.keys(), ["ffdf29ff"], "Every lit lamp uses the same yellow.")
+	assert_eq(lit_counts, [312, 104, 260, 260, 208, 260, 312, 156, 364, 312])
+
+
+func test_score_change_pops_and_keeps_the_accessible_text() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var score: LedScore = match_scene.get_node("%Score")
+	var away: LedScore = match_scene.get_node("%AwayScore")
+	match_scene._update_score(13, 18)
+	assert_eq(score.text, "13")
+	assert_eq(away.text, "18")
+	assert_gt(score.scale.x, 1.0)
+	assert_gt(away.scale.x, 1.0)
+	var pop := score._pop
+	pop.pause()
+	match_scene._update_score(13, 18)
+	assert_eq(score._pop, pop, "Repeated refreshes leave the score pop alone.")
+	pop.custom_step(0.2)
+	assert_eq(score.scale, Vector2.ONE)
+
+
+func test_missing_scoreboard_exports_keep_the_panel_and_a_readable_score() -> void:
+	var score := LedScore.new("res://missing_led_digits.png")
+	score.text = "18"
+	add_child_autofree(score)
+	assert_null(score._digits)
+	assert_eq(score.get_theme_color("font_color"), LedScore.FALLBACK_COLOR)
+	assert_eq(score.text, "18")
+	var style := Match.instantiate()
+	autofree(style)
+	var panel := style._scoreboard_style("res://missing_scoreboard_panel.png") as StyleBoxFlat
+	assert_not_null(panel)
+	if panel != null:
+		assert_eq(panel.bg_color, Color.BLACK)
+		assert_eq(panel.get_margin(SIDE_LEFT), 10.0)
+		assert_eq(panel.get_margin(SIDE_BOTTOM), 3.0)
 
 
 func test_timeout_whistles_follow_each_team_through_a_quarter_change() -> void:
