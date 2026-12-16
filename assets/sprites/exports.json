@@ -1,4 +1,12 @@
 {
+  "assets/sprites/clipboard/board.aseprite": {
+    "png_sha256": "68b1e27d6a8f1089f2572e84667d613742cb4193a124a24fea31e1ab5a3fe10f",
+    "source_sha256": "5e07de92d534e90e4f7063a3e6c52af381eed43a2fdd42df9cc8fb97b5793512"
+  },
+  "assets/sprites/clipboard/cards.aseprite": {
+    "png_sha256": "baae5323678eaff89ed27eebb9d6f47264ddd206d3f83b28d5390507dfe79ee7",
+    "source_sha256": "553de7149d113d5c425d6de801fc32a7af80aac1d1f7d89d683158ad400ccb20"
+  },
   "assets/sprites/play_calls/play_call_indicator.aseprite": {
     "png_sha256": "96c33cf347bdc30288b2c50d0cd301c0b62ea60e42128279bd008c861e3a58a6",
     "source_sha256": "2567f40a669a57bf41617d3962258f2e794b3bcf0779490573cfdadd32b865b9"

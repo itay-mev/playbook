@@ -902,6 +902,8 @@ func test_make_chance_uses_black_card_pips_and_hides_for_setups() -> void:
 		var tile := (match_scene.get_node("%PlayTiles") as HBoxContainer).get_child(0) as Button
 		var pips := tile.get_node("MakePips") as Control
 		assert_true(pips.visible, "A shot play shows its make chance as pips.")
+		assert_same(pips.get("_texture"), match_scene._clipboard._cards)
+		assert_not_null(tile.get_node("CostBall").get("_ball_texture"))
 		assert_false(tile.find_child("MakeChanceMeter", true, false) != null,
 			"No make-chance bar remains on a card.")
 		offer.make_percentage = 100
@@ -1032,8 +1034,15 @@ func test_hand_tiles_show_diagram_title_cost_and_live_chain_state() -> void:
 	restored_chain.chain_make_bonus_applied = true
 	match_scene._clipboard._select_offer(restored_chain)
 	var chain_edge := tile.get_node("ChainEdge") as Panel
+	var edge := chain_edge.get_theme_stylebox("panel") as StyleBoxTexture
+	assert_false(edge.draw_center, "The ember edge cannot tint the diagram.")
+	assert_eq(edge.region_rect, Rect2(710, 14, 146, 114))
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var style := tile.get_theme_stylebox(state) as StyleBoxTexture
+		var cell := 0 if state in ["normal", "disabled"] else (1 if state == "hover" else 2)
+		assert_eq(style.region_rect, Rect2(174 * cell, 0, 174, 142))
 	assert_eq(chain_edge.modulate.a, 0.0,
-		"A newly active chain fades its border and glow in over 200ms.")
+		"A newly active chain fades its edge in over 200ms.")
 	match_scene._clipboard._select_offer(restored_chain)
 	assert_same(tile.get_node("ChainEdge"), chain_edge,
 		"Selecting another offer in the same active chain does not restart the glow.")
@@ -1080,6 +1089,15 @@ func test_heat_check_tile_uses_warm_paper_and_amber_glow() -> void:
 		offers, 0, match_scene._picker_label, hand,
 	)
 	var tile: Button = match_scene.get_node("%PlayTiles").get_child(0)
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var face := tile.get_theme_stylebox(state) as StyleBoxTexture
+		assert_eq(face.region_rect, Rect2(522, 0, 174, 142), "Heat keeps its outer glow.")
+	var clipboard = match_scene._clipboard
+	assert_eq(clipboard._board.get_size(), Vector2(720, 469))
+	assert_null(clipboard._load_art("missing", Vector2(720, 469)))
+	assert_null(clipboard._load_art("board", Vector2(1, 1)))
+	clipboard._cards = null
+	clipboard._refresh_tile_offer(tile, offer)
 	var style := tile.get_theme_stylebox("normal") as StyleBoxFlat
 	assert_eq(style.border_color, PlaybookTheme.INK,
 		"The Heat Check retains the thick ink outline.")
