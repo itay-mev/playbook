@@ -980,7 +980,7 @@ func test_hand_tiles_show_diagram_title_cost_and_live_chain_state() -> void:
 		"The bubble sits above the card, not at the mouse.")
 	assert_almost_eq(bubble_rect.get_center().x, tile_rect.get_center().x, 1.0,
 		"The bubble is centered on the card.")
-	assert_eq(bubble_rect.size.x, 154.0, "The bubble is as wide as the card.")
+	assert_gt(bubble_rect.size.x, tile_rect.size.x, "The hint gives the sentence more room than the tile.")
 	var clipboard: Control = match_scene._clipboard
 	var original := clipboard.position
 	var viewport := clipboard.get_viewport_rect()
