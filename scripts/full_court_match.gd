@@ -331,6 +331,7 @@ func _can_queue_timeout() -> bool:
 func _on_timeout_pressed() -> void:
 	if _can_queue_timeout():
 		_timeout_queued = true
+		_timeout_button.release_focus()
 		_timeout_button.disabled = true
 		return
 	if not _coach_can_act() or game == null or not game.call_timeout():
