@@ -20,6 +20,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: apt-get update && apt-get install -y --no-install-recommends libfontconfig1 python3
+      - name: Check sprite exports and imports
+        run: python3 ci/sprite_exports.py check
       - run: bash ci/run-tests.sh test
       - uses: actions/upload-artifact@v4
         if: always()
