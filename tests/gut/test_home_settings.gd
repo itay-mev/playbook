@@ -143,7 +143,7 @@ func test_campaign_checkpoint_reloads_the_drafted_players_and_returns_to_lobby()
 	var saved := run.to_dictionary()
 	var itinerary := app.get("_active_content") as ActItineraryView
 	assert_not_null(itinerary)
-	assert_eq(itinerary._advance_button.text, "Play Easy Lead-In")
+	assert_eq(itinerary._advance_button.text, "Go")
 	itinerary._advance_button.pressed.emit()
 	var match_view: Node = app.get("_active_content")
 	assert_eq(match_view.scene_file_path, "res://scenes/full_court_match.tscn")

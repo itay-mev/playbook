@@ -1109,8 +1109,14 @@ func test_between_match_event_precedes_tryouts_and_tryouts_screen_shows_five_car
 	await get_tree().process_frame
 	assert_eq(app._screen, HomeScript.Screen.ITINERARY)
 	var tryouts_stop := app._active_content as ActItineraryView
-	assert_eq(tryouts_stop._advance_button.text, "Open Tryouts")
-	tryouts_stop._advance_button.pressed.emit()
+	assert_eq(tryouts_stop._advance_button.text, "Go")
+	assert_eq(tryouts_stop.find_child("ActNumber", true, false).text, "ACT 2 OF 3")
+	assert_eq(tryouts_stop.find_child("TryoutsStatus", true, false).text, "Next stop")
+	assert_eq(tryouts_stop.find_child("NextStop", true, false).text, "Tryouts")
+	assert_eq(tryouts_stop.find_child("NextStopDetail", true, false).text, "Choose up to two prospects.")
+	var tryouts_tile := tryouts_stop.find_child("CurrentStop", true, false) as Button
+	await wait_process_frames(2)
+	_push_click_at(tryouts_stop.get_viewport(), tryouts_tile.get_global_rect().get_center())
 	assert_eq(app._screen, HomeScript.Screen.TRYOUTS)
 	var view := app._active_content as TryoutsView
 	assert_not_null(view)
@@ -1173,7 +1179,7 @@ func test_between_match_event_precedes_tryouts_and_tryouts_screen_shows_five_car
 	assert_eq(run.roster.size() + run.bench.size(), 10)
 	assert_eq(app._screen, HomeScript.Screen.ITINERARY)
 	var easy_stop := app._active_content as ActItineraryView
-	assert_eq(easy_stop._advance_button.text, "Play Easy Lead-In")
+	assert_eq(easy_stop._advance_button.text, "Go")
 
 
 func test_resumed_easy_loss_shows_hard_lead_in_before_the_tournament_bracket() -> void:
@@ -1184,14 +1190,36 @@ func test_resumed_easy_loss_shows_hard_lead_in_before_the_tournament_bracket() -
 	assert_eq(run.save_to_slot(0, true), OK)
 	var app := HomeScene.instantiate() as HomeScript
 	app.campaign_save_directory = _save_directory
-	add_child_autofree(app)
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1152, 648)
+	add_child_autofree(viewport)
+	viewport.add_child(app)
 	app._continue_button.pressed.emit()
 	var hard_stop := app._active_content as ActItineraryView
 	assert_not_null(hard_stop)
 	assert_eq(hard_stop.find_child("EasyLeadInStatus", true, false).text, "Lost 32–35")
 	assert_eq(hard_stop.find_child("TrainingCampStatus", true, false).text, "Skipped")
-	assert_eq(hard_stop._advance_button.text, "Play Hard Lead-In")
-	hard_stop._advance_button.pressed.emit()
+	assert_eq(hard_stop.find_child("HardLeadInStatus", true, false).text, "Next stop")
+	assert_false(hard_stop.has_node("Title"))
+	assert_null(hard_stop.find_child("NextStopTag", true, false))
+	assert_eq(hard_stop.find_child("ActNumber", true, false).text, "ACT 1 OF 3")
+	assert_eq(hard_stop.find_child("NextStop", true, false).text, "Conference Match")
+	assert_eq(hard_stop.find_child("NextStopDetail", true, false).text,
+		"Opponent OVR %d" % run.encounter_strength())
+	assert_eq(hard_stop._advance_button.text, "Go")
+	var easy_label := hard_stop.find_child("EasyLeadIn", true, false) as Label
+	var hard_label := hard_stop.find_child("HardLeadIn", true, false) as Label
+	var tournament_label := hard_stop.find_child("Tournament", true, false) as Label
+	assert_eq(easy_label.text, "Conference Match")
+	assert_eq(hard_label.text, "Conference Match")
+	await wait_process_frames(2)
+	watch_signals(hard_stop)
+	_push_click_at(viewport, easy_label.get_global_rect().get_center())
+	_push_click_at(viewport, tournament_label.get_global_rect().get_center())
+	assert_eq(app._screen, HomeScript.Screen.ITINERARY)
+	assert_signal_not_emitted(hard_stop, "advance_requested")
+	_push_click_at(viewport, hard_label.get_global_rect().get_center())
+	assert_signal_emit_count(hard_stop, "advance_requested", 1)
 	var hard_match = app._active_content
 	assert_eq(hard_match.campaign_match_kind, "hard")
 	hard_match.game.player_score = 25
@@ -1201,8 +1229,13 @@ func test_resumed_easy_loss_shows_hard_lead_in_before_the_tournament_bracket() -
 	hard_match._results_view._continue_button.pressed.emit()
 	var tournament_stop := app._active_content as ActItineraryView
 	assert_not_null(tournament_stop)
-	assert_eq(tournament_stop._advance_button.text, "Enter Tournament")
-	tournament_stop._advance_button.pressed.emit()
+	assert_eq(tournament_stop._advance_button.text, "Go")
+	assert_eq(tournament_stop.find_child("NextStopDetail", true, false).text,
+		"%d single-elimination rounds" % Run.ROUND_COUNT)
+	await wait_process_frames(2)
+	watch_signals(tournament_stop)
+	_push_click_at(viewport, tournament_stop._advance_button.get_global_rect().get_center())
+	assert_signal_emit_count(tournament_stop, "advance_requested", 1)
 	var bracket: Node = app._active_content
 	assert_eq(bracket.scene_file_path, "res://scenes/campaign_bracket.tscn")
 	var start := bracket.find_child("ContinueToMatch", true, false) as Button

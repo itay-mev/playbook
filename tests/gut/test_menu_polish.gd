@@ -121,7 +121,7 @@ func test_menu_continue_resumes_the_saved_campaign() -> void:
 	var saved := _draft_campaign(app, 0).to_dictionary()
 	var itinerary := app.get("_active_content") as ActItineraryView
 	assert_not_null(itinerary)
-	assert_eq(itinerary._advance_button.text, "Play Easy Lead-In")
+	assert_eq(itinerary._advance_button.text, "Go")
 	itinerary.open_pause()
 	itinerary.get_node("Pause").get_node("%PauseExit").pressed.emit()
 	assert_true(app.get_node("%Continue").visible)
@@ -133,7 +133,7 @@ func test_menu_continue_resumes_the_saved_campaign() -> void:
 	assert_eq(app.campaign.to_dictionary(), saved)
 	var resumed := app.get("_active_content") as ActItineraryView
 	assert_not_null(resumed)
-	assert_eq(resumed._advance_button.text, "Play Easy Lead-In")
+	assert_eq(resumed._advance_button.text, "Go")
 
 
 func test_menu_hides_continue_for_a_finished_run_without_home_record() -> void:
