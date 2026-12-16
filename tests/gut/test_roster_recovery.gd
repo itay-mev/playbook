@@ -139,6 +139,46 @@ func test_escape_closes_roster_before_pause_and_modal_blocks_background_enter() 
 	assert_false(match_scene.get_node("%Pause").is_open(), "Escape did not open the pause overlay.")
 
 
+func test_pointer_focus_transfers_keep_rings_hidden_until_keyboard_navigation() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1152, 648)
+	add_child_autofree(viewport)
+	var match_scene := Match.instantiate()
+	viewport.add_child(match_scene)
+	await wait_process_frames(3)
+	var overlay: RosterRecoveryOverlay = match_scene._roster_recovery
+	var roster: Button = overlay._bench_button
+	var close: Button = overlay._close_button
+	var playbook: Button = overlay._playbook_button
+
+	_push_mouse_click(roster)
+	assert_same(viewport.gui_get_focus_owner(), close)
+	assert_true(close.get_theme_stylebox("focus") is StyleBoxEmpty)
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	viewport.push_input(escape)
+	assert_false(overlay.is_open())
+	assert_same(viewport.gui_get_focus_owner(), roster)
+	assert_true(roster.get_theme_stylebox("focus") is StyleBoxEmpty)
+
+	_push_mouse_click(roster)
+	await wait_process_frames(1)
+	_push_mouse_click(playbook)
+	await wait_process_frames(1)
+	assert_true(overlay._deck_viewer.is_open())
+	_push_mouse_click(overlay._deck_viewer._close_button)
+	assert_same(viewport.gui_get_focus_owner(), playbook)
+	assert_true(playbook.get_theme_stylebox("focus") is StyleBoxEmpty)
+
+	var tab := InputEventKey.new()
+	tab.keycode = KEY_TAB
+	tab.pressed = true
+	viewport.push_input(tab)
+	assert_same(viewport.gui_get_focus_owner(), close)
+	assert_false(close.get_theme_stylebox("focus") is StyleBoxEmpty)
+
+
 func _push_mouse_click(control: Control) -> void:
 	var viewport := control.get_viewport()
 	var point := control.get_global_rect().get_center()
