@@ -99,6 +99,10 @@ var _results_view: MatchResultsView
 var _results_shown := false
 var _pending_save_error := -1
 var _timeout_open: bool = false
+var _timeout_queued := false:
+	set(value):
+		_timeout_queued = value
+		%TimeoutQueued.visible = value
 var _last_presented_quarter: int = 1
 var _intermission_tween: Tween
 var _campaign_result_reported := false
@@ -192,6 +196,7 @@ func _ready() -> void:
 
 
 func _start_game(seed: int = 0) -> void:
+	_timeout_queued = false
 	_pending_events.clear()
 	_playing_event = null
 	var effective_seed := campaign_match_seed if campaign_mode else seed
@@ -218,12 +223,23 @@ func _start_game(seed: int = 0) -> void:
 
 func _advance_playback() -> void:
 	super._advance_playback()
-	if game == null or game.is_final or _playback_locked:
+	if _playback_locked:
+		_timeout_button.disabled = not _can_queue_timeout()
+		if _playing_event.quarter != _last_presented_quarter:
+			_timeout_queued = false
+		return
+	if game == null or game.is_final:
+		_timeout_queued = false
 		return
 	if game.quarter > _last_presented_quarter:
+		_timeout_queued = false
 		_last_presented_quarter = game.quarter
 		_show_quarter_summary(game.quarter - 1)
+		_timeout_button.disabled = true
 		return
+	if _timeout_queued and _coach_can_act():
+		_timeout_queued = false
+		_on_timeout_pressed()
 	_resolve_empty_player_possession()
 
 
@@ -300,10 +316,24 @@ func continue_after_quarter_break() -> void:
 	_resolve_empty_player_possession()
 
 
-## One timeout per quarter: mark it used (which rests the team), then open the
-## roster panel for substitutions. The open substitution window locks the
-## clipboard out through _coach_can_act, so play is paused until Continue.
+# The simulation may already have dealt the next quarter. Use the replay
+# side and the whistles still displayed for this period until playback ends.
+func _can_queue_timeout() -> bool:
+	return (
+		_playback_locked and _playing_event != null
+		and _playing_event.side == GameState.Side.OPPONENT
+		and _playing_event.quarter == _last_presented_quarter
+		and %HomeTimeouts.remaining > 0
+		and not _timeout_queued and not get_tree().paused
+	)
+
+
 func _on_timeout_pressed() -> void:
+	if _can_queue_timeout():
+		_timeout_queued = true
+		_timeout_button.release_focus()
+		_timeout_button.disabled = true
+		return
 	if not _coach_can_act() or game == null or not game.call_timeout():
 		return
 	_timeout_open = true
@@ -610,7 +640,8 @@ func _on_hard_foul_toggle_requested() -> void:
 
 
 func _show_possession(quarter: int, quarter_possession_number: int, _side: int) -> void:
-	%HomeTimeouts.remaining = game.timeouts_remaining()
+	if not _playback_locked:
+		%HomeTimeouts.remaining = game.timeouts_remaining()
 	%AwayTimeouts.remaining = game.opponent_timeouts_remaining()
 	if game.is_final and not _playback_locked:
 		_possession.text = "FINAL"
