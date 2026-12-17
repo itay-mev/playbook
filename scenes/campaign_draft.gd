@@ -245,7 +245,7 @@ func _build_overwrite_overlay() -> void:
 	details.add_child(_overwrite_warning)
 
 	var actions := HBoxContainer.new()
-	actions.alignment = BoxContainer.ALIGNMENT_END
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	actions.add_theme_constant_override("separation", 12)
 	details.add_child(actions)
 

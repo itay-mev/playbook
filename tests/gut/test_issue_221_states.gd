@@ -129,7 +129,9 @@ func test_replace_slot_overlay_names_each_slot_and_preserves_saves() -> void:
 		assert_eq(divider.get_global_rect().end.x, panel.get_global_rect().end.x)
 		assert_eq(divider.size.y, float(style.border_width_top))
 		assert_eq(divider.color, style.border_color)
-		assert_eq(warning.get_global_rect().end.x, replace.get_global_rect().end.x)
+		var action_center := (cancel.get_global_rect().position.x + replace.get_global_rect().end.x) * 0.5
+		assert_almost_eq(action_center, panel.get_global_rect().get_center().x, 1.0,
+			"Cancel and Replace run are centered as a group")
 		assert_lte(warning.get_global_rect().end.y, cancel.get_global_rect().position.y)
 		assert_lte(cancel.get_global_rect().end.x, replace.get_global_rect().position.x)
 		match slot:
