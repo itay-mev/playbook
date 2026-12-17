@@ -108,8 +108,6 @@ func _build_current_stop(route: Panel, center: float, stop_name: String) -> Butt
 func _stop_status(stop: CampaignRun.ActStop, current: bool, visited: bool) -> String:
 	if current:
 		return "Next stop"
-	if stop == Stop.TOURNAMENT:
-		return "%d rounds" % CampaignRun.ROUND_COUNT
 	if not visited:
 		return "Upcoming"
 	if stop == Stop.EASY or stop == Stop.HARD:

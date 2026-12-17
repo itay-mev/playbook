@@ -239,9 +239,7 @@ func _find_buttons(root: Node, text: String) -> Array[Button]:
 
 
 func _collect_buttons(node: Node, text: String, found: Array[Button]) -> void:
-	# The overwrite ConfirmationDialog is a system dialog, not a draft
-	# screen button: its own Cancel button is not the Cancel Draft button.
-	if node is ConfirmationDialog:
+	if node is CanvasItem and not node.is_visible_in_tree():
 		return
 	if node is Button and (text.is_empty() or node.text == text):
 		found.append(node)
@@ -256,7 +254,7 @@ func _find_nodes(root: Node, type_name: String) -> Array:
 
 
 func _collect_nodes(node: Node, type_name: String, found: Array) -> void:
-	if node is ConfirmationDialog:
+	if node is CanvasItem and not node.is_visible_in_tree():
 		return
 	if node.get_class() == type_name:
 		found.append(node)
