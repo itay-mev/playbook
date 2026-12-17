@@ -790,13 +790,13 @@ func test_pick_and_pop_roles_and_receiver_stay_together_above_pinned_actions() -
 		match_scene._refresh()
 		match_scene.get_node("%ClipboardTab").pressed.emit()
 		assert_true(_select_play(match_scene, "Pick and Pop"))
-		var screener: OptionButton = _role_picker(match_scene, "Screener")
-		assert_not_null(screener, "Pick and Pop should have a Screener role.")
+		var shooter: OptionButton = _role_picker(match_scene, "Shooter")
+		assert_not_null(shooter, "Pick and Pop should have a Shooter role.")
 		var center: Player = game.roster[Player.Position.C]
-		var center_option := _option_index_for_player(screener, center)
-		assert_gte(center_option, 0, "Pick and Pop should offer the center as its screener.")
-		screener.select(center_option)
-		screener.item_selected.emit(center_option)
+		var center_option := _option_index_for_player(shooter, center)
+		assert_gte(center_option, 0, "Pick and Pop should offer the center as its shooter.")
+		shooter.select(center_option)
+		shooter.item_selected.emit(center_option)
 		var offer: GameState.CallOffer = match_scene._clipboard._offer
 		assert_same(offer.partner, center)
 		assert_same(offer.preview.screener, center)
@@ -804,8 +804,8 @@ func test_pick_and_pop_roles_and_receiver_stay_together_above_pinned_actions() -
 		assert_same(offer.preview.shooter, center)
 		# Selecting a role rebuilds the role rows, so re-fetch the picker:
 		# the old control was queued for freeing by the rebuild.
-		screener = _role_picker(match_scene, "Screener")
-		assert_not_null(screener)
+		shooter = _role_picker(match_scene, "Shooter")
+		assert_not_null(shooter)
 		var scroll: ScrollContainer = match_scene.get_node("%ContentScroll")
 		scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
 		await wait_process_frames(2)
@@ -814,8 +814,8 @@ func test_pick_and_pop_roles_and_receiver_stay_together_above_pinned_actions() -
 		var role_rect := role_rows.get_global_rect()
 		assert_true(scroll_rect.encloses(role_rect),
 			"role block %s clips in %s at %s" % [role_rect, scroll_rect, viewport_size])
-		assert_true(scroll_rect.encloses(screener.get_global_rect()),
-			"screener control %s clips in %s at %s" % [screener.get_global_rect(), scroll_rect, viewport_size])
+		assert_true(scroll_rect.encloses(shooter.get_global_rect()),
+			"shooter control %s clips in %s at %s" % [shooter.get_global_rect(), scroll_rect, viewport_size])
 		var call_play: Button = match_scene.get_node("%CallPlay")
 		var clipboard: Control = match_scene.get_node("%Clipboard")
 		var bounds := clipboard.get_global_rect()
@@ -866,22 +866,48 @@ func test_clipboard_role_choices_follow_post_entry_and_pick_and_pop_assignments(
 	match_scene._clipboard.present(
 		game.get_legal_call_offers(), 0, match_scene._picker_label, game.hand,
 	)
-	var screener := _role_picker(match_scene, "Screener")
-	assert_not_null(screener, "Pick and Pop should have a Screener role.")
-	var center_option := _option_index_for_player(screener, center)
-	assert_gte(center_option, 0, "Pick and Pop should offer the center as its screener.")
-	assert_eq(screener.get_item_text(center_option), match_scene._picker_label(center))
-	assert_false("Screener" in screener.get_item_text(center_option))
-	screener.select(center_option)
-	screener.item_selected.emit(center_option)
+	var shooter := _role_picker(match_scene, "Shooter")
+	assert_not_null(shooter, "Pick and Pop should have a Shooter role.")
+	var center_option := _option_index_for_player(shooter, center)
+	assert_gte(center_option, 0, "Pick and Pop should offer the center as its shooter.")
+	assert_eq(shooter.get_item_text(center_option), match_scene._picker_label(center))
+	assert_false("Shooter" in shooter.get_item_text(center_option))
+	shooter.select(center_option)
+	shooter.item_selected.emit(center_option)
 	var pop_offer: GameState.CallOffer = match_scene._clipboard._offer
 	assert_same(pop_offer.partner, center)
 	assert_same(pop_offer.preview.screener, center)
 	assert_same(pop_offer.preview.receiver, center)
 	assert_same(pop_offer.preview.shooter, center)
 	var pop_roles: Array[String] = match_scene._clipboard._role_row_names
-	assert_true("Screener" in pop_roles)
+	assert_false("Screener" in pop_roles)
+	assert_false("Receiver" in pop_roles)
 	assert_true("Shooter" in pop_roles)
+
+
+func test_corner_three_shooter_links_receiver_only_across_matching_offers() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var game: GameState = match_scene.game
+	var clipboard = match_scene._clipboard
+	clipboard.set_active(true)
+	game._hand = [load("res://resources/plays/corner_three.tres") as Play]
+	var offers := game.get_legal_call_offers()
+	clipboard.present(offers, 0, match_scene._picker_label, game.hand)
+	assert_null(_role_picker(match_scene, "Receiver"))
+	var shooter := _role_picker(match_scene, "Shooter")
+	assert_gt(shooter.item_count, 1)
+	var target := shooter.get_item_metadata(1) as Player
+	shooter.select(1)
+	shooter.item_selected.emit(1)
+	assert_same(clipboard._offer.preview.receiver, target)
+	assert_same(clipboard._offer.preview.shooter, target)
+	assert_true(clipboard._offer in offers)
+	# The current pair still matches, but a different offer decouples the roles.
+	offers[0].preview.shooter = target
+	clipboard._rebuild_role_rows()
+	assert_not_null(_role_picker(match_scene, "Receiver"))
+	assert_not_null(_role_picker(match_scene, "Shooter"))
 
 
 func test_make_chance_uses_black_card_pips_and_hides_for_setups() -> void:
@@ -903,7 +929,7 @@ func test_make_chance_uses_black_card_pips_and_hides_for_setups() -> void:
 		var pips := tile.get_node("MakePips") as Control
 		assert_true(pips.visible, "A shot play shows its make chance as pips.")
 		assert_same(pips.get("_texture"), match_scene._clipboard._cards)
-		assert_not_null(tile.get_node("CostBall").get("_ball_texture"))
+		assert_same(tile.get_node("CostBall").texture, match_scene._clipboard._cost_texture)
 		assert_false(tile.find_child("MakeChanceMeter", true, false) != null,
 			"No make-chance bar remains on a card.")
 		offer.make_percentage = 100
@@ -998,15 +1024,19 @@ func test_hand_tiles_show_diagram_title_cost_and_live_chain_state() -> void:
 		"Squarer corners than the cards.")
 	var cost := tile.get_node("Cost") as Label
 	assert_eq(cost.text, "1")
-	var cost_backing := cost.get_theme_stylebox("normal") as StyleBoxFlat
-	assert_eq(cost_backing.bg_color, PlaybookTheme.PAPER,
-		"A solid paper backing separates the cost from basketball seams.")
+	assert_true(cost.get_theme_stylebox("normal") is StyleBoxEmpty)
+	assert_eq(cost.get_theme_constant("outline_size"), 2)
 	assert_eq(cost.anchor_left, 1.0, "The cost sits bottom-right, over the background.")
 	assert_eq(cost.anchor_top, 1.0)
 	assert_eq(tile.get_child_count(), 6, "Diagram + Title + ball + cost + pips + chain edge.")
-	var cost_ball := tile.get_node("CostBall") as Control
-	assert_false((cost_ball.get_node("Count") as Label).visible,
-		"The reused basketball art has no indicator count behind the card cost.")
+	var cost_ball := tile.get_node("CostBall") as TextureRect
+	assert_eq(cost_ball.texture.get_size(), Vector2(28, 28))
+	assert_true(tile.get_theme_stylebox("focus") is StyleBoxEmpty)
+	tile.grab_focus()
+	var focused := tile.get_theme_stylebox("pressed") as StyleBoxTexture
+	assert_eq(focused.region_rect, Rect2(348, 142, 174, 142))
+	tile.release_focus()
+	assert_eq((tile.get_theme_stylebox("pressed") as StyleBoxTexture).region_rect.position.y, 0.0)
 	var retained_tile := tile
 	match_scene._clipboard.present(
 		offers, 0, match_scene._picker_label, hand,
