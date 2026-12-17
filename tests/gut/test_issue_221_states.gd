@@ -118,9 +118,10 @@ func test_replace_slot_overlay_names_each_slot_and_preserves_saves() -> void:
 		_click_at(viewport, new_draft.get_global_rect().get_center())
 		await wait_process_frames(2)
 		assert_true(overlay.visible, "Occupied Slot %d prompts before replacement" % (slot + 1))
-		assert_eq(warning.text,
+		assert_eq(warning.text.replace("\n", " "),
 			"This replaces the saved run in Slot %d. All progress made in Slot %d will be lost."
 			% [slot + 1, slot + 1])
+		assert_eq(warning.get_line_count(), 2, "Each complete warning sentence fits on its own line")
 		assert_same(viewport.gui_get_focus_owner(), cancel, "Cancel gets first focus")
 		assert_lt(title.get_global_rect().end.y, divider.get_global_rect().position.y)
 		assert_lt(divider.get_global_rect().end.y, warning.get_global_rect().position.y)

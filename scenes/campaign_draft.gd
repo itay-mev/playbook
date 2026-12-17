@@ -355,7 +355,7 @@ func _request_new_slot(slot: int) -> void:
 		_overwrite_focus = get_viewport().gui_get_focus_owner()
 		var slot_number := slot + 1
 		_overwrite_warning.text = (
-			"This replaces the saved run in Slot %d. All progress made in Slot %d will be lost."
+			"This replaces the saved run in Slot %d.\nAll progress made in Slot %d will be lost."
 			% [slot_number, slot_number])
 		_overwrite_dimmer.show()
 		_overwrite_cancel.grab_focus()
