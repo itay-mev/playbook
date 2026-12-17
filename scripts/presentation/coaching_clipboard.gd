@@ -7,6 +7,10 @@ signal hard_foul_toggle_requested
 
 const Diagram := preload("res://scripts/presentation/play_diagram.gd")
 const CallIndicator := preload("res://scripts/presentation/play_call_indicator.gd")
+const ART_DIR := "res://assets/sprites/clipboard/"
+enum Face { NORMAL, HOVER, SELECTED, HEAT, CHAIN }
+const CARD_CELL := Vector2(174, 142)
+const PIP_REGION := Rect2(870, 0, 10, 10)
 const BOARD_WIDTH := 720.0
 const BOARD_HEIGHT := 415.0
 const CLOSED_PEEK := 56.0
@@ -49,7 +53,37 @@ var _hint_button: Button
 var _tile_offers := {}
 
 
+var _board := _load_art("board", Vector2(720, 469))
+var _cards := _load_art("cards", Vector2(880, 284))
+
+# Downsample the shared artwork once at card size. Nearest sampling directly
+# from 102 px skips thin seams, and a solid cost label would hide the center.
+var _cost_texture := _make_cost_texture()
+
+
+static func _make_cost_texture() -> Texture2D:
+	var ball := CallIndicator._load_ball_texture(CallIndicator.BALL_TEXTURE_PATH)
+	if ball == null:
+		return null
+	var image := ball.get_image()
+	if image == null or image.is_empty():
+		return null
+	image.resize(28, 28, Image.INTERPOLATE_LANCZOS)
+	return ImageTexture.create_from_image(image)
+
+
+static func _load_art(asset: String, expected: Vector2) -> Texture2D:
+	var path := ART_DIR + asset + ".png"
+	if OS.has_feature("editor") and not FileAccess.file_exists(path):
+		return null
+	if not ResourceLoader.exists(path, "Texture2D"):
+		return null
+	var texture := ResourceLoader.load(path, "Texture2D") as Texture2D
+	return texture if texture != null and texture.get_size() == expected else null
+
+
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	theme = _make_theme()
 	_hint_bubble = PanelContainer.new()
 	_hint_bubble.name = "HintBubble"
@@ -218,38 +252,16 @@ func _make_tile(offer: GameState.CallOffer, group: ButtonGroup) -> Button:
 	button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	button.toggle_mode = true
 	button.button_group = group
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	button.focus_entered.connect(_set_card_styles.bind(button, true))
+	button.focus_exited.connect(_set_card_styles.bind(button, false))
 	# The description lives in the hint bubble above the card, not in a
 	# Godot default tooltip: the bubble is square-ish, cream, and anchored
 	# on the card itself instead of following the mouse.
 	_tile_offers[button] = offer
 	button.mouse_entered.connect(_show_hint.bind(button))
 	button.mouse_exited.connect(_hide_hint)
-	var heat_check := offer.play.is_heat_check
-	for style_name: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-		var fill := PlaybookTheme.PAPER
-		var border := PlaybookTheme.INK
-		if style_name in ["pressed", "hover_pressed"]:
-			fill = PlaybookTheme.PAPER_TILE_SHADE
-		elif style_name == "hover":
-			fill = PlaybookTheme.PAPER_TILE_HIGHLIGHT
-		if heat_check:
-			fill = PlaybookTheme.PAPER_TILE_SHADE
-		var tile_style := _box(fill, border, PlaybookTheme.OUTLINE_THICK, PlaybookTheme.CORNER_CARD)
-		tile_style.shadow_color = PlaybookTheme.SHADOW
-		tile_style.shadow_size = 5
-		tile_style.shadow_offset = Vector2(2, 3)
-		if heat_check:
-			tile_style.shadow_color = PlaybookTheme.HEAT
-			tile_style.shadow_size = 9
-			tile_style.shadow_offset = Vector2.ZERO
-		if _offer_has_live_chain_bonus(offer):
-			tile_style.shadow_color = Color(PlaybookTheme.ACCENT, 0.55)
-			tile_style.shadow_size = 8
-		button.add_theme_stylebox_override(style_name, tile_style)
-	# The diagram IS the card face: it fills the whole tile, with the name
-	# across the top and the cost number at the bottom-right over it. The
-	# chain glow (Q7 ember edge) and Heat Check fire glow (Q8) still read
-	# through the stylebox shadow, as before.
+	# Diagram, title, cost and chain edge overlay the editable face.
 	var diagram := Diagram.new()
 	diagram.name = "Diagram"
 	diagram.play_id = offer.play.id
@@ -270,17 +282,26 @@ func _make_tile(offer: GameState.CallOffer, group: ButtonGroup) -> Button:
 	title.add_theme_color_override("font_color", PlaybookTheme.INK)
 	title.add_theme_font_size_override("font_size", PlaybookTheme.FONT_LABEL)
 	button.add_child(title)
-	var cost_ball := CallIndicator.new()
+	var cost_ball: Control
+	if _cost_texture != null:
+		var icon := TextureRect.new()
+		icon.texture = _cost_texture
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cost_ball = icon
+	else:
+		var indicator := CallIndicator.new()
+		indicator.set_calls(1, 1)
+		indicator.get_node("Count").hide()
+		cost_ball = indicator
 	cost_ball.name = "CostBall"
 	cost_ball.custom_minimum_size = Vector2(26, 26)
-	cost_ball.set_calls(1, 1)
 	cost_ball.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	cost_ball.offset_left = -36
 	cost_ball.offset_right = -6
 	cost_ball.offset_top = -34
 	cost_ball.offset_bottom = -4
 	button.add_child(cost_ball)
-	(cost_ball.get_node("Count") as Label).hide()
 	var cost := Label.new()
 	cost.text = str(offer.cost)
 	cost.name = "Cost"
@@ -292,14 +313,13 @@ func _make_tile(offer: GameState.CallOffer, group: ButtonGroup) -> Button:
 	cost.offset_right = -14
 	cost.offset_top = -28
 	cost.offset_bottom = -10
-	var cost_backing := StyleBoxFlat.new()
-	cost_backing.bg_color = PlaybookTheme.PAPER
-	cost_backing.set_corner_radius_all(4)
-	cost.add_theme_stylebox_override("normal", cost_backing)
+	cost.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	cost.add_theme_color_override("font_outline_color", PlaybookTheme.PAPER)
+	cost.add_theme_constant_override("outline_size", 2)
 	cost.add_theme_color_override("font_color", PlaybookTheme.INK)
 	cost.add_theme_font_size_override("font_size", PlaybookTheme.FONT_LABEL)
 	button.add_child(cost)
-	var pips := MakeChancePips.new()
+	var pips := MakeChancePips.new(_cards)
 	pips.name = "MakePips"
 	pips.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	pips.offset_left = 7
@@ -372,8 +392,8 @@ func _rebuild_role_rows() -> void:
 	_role_row_names.clear()
 	if _offer == null or _selected_group < 0:
 		return
-	var slots := _role_slots(_offer)
 	var group: Array = _groups[_selected_group]
+	var slots := _editable_roles(_offer, group)
 	for slot in slots:
 		var role: String = slot["role"]
 		var row := HBoxContainer.new()
@@ -488,6 +508,63 @@ func _select_offer(offer: GameState.CallOffer) -> void:
 	_rebuild_variant_picker()
 
 
+# Five 174 × 142 cells, each with 10 px around a 154 × 122 tile.
+# The transparent chain overlay is cropped to its inset panel.
+func _card_style(face: Face, focused := false) -> StyleBox:
+	if _cards == null:
+		return _fallback_card_style(face, focused)
+	var style := StyleBoxTexture.new()
+	style.texture = _cards
+	var region := Rect2(Vector2(face * CARD_CELL.x, CARD_CELL.y if focused else 0), CARD_CELL)
+	if face == Face.CHAIN:
+		style.region_rect = region.grow(-14)
+		style.draw_center = false
+	else:
+		style.region_rect = region
+		style.set_expand_margin_all(10)
+		style.content_margin_left = 9
+		style.content_margin_right = 9
+		style.content_margin_top = 4
+		style.content_margin_bottom = 4
+	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+		style.set_texture_margin(side, 6 if face == Face.CHAIN else 18)
+	return style
+
+
+func _fallback_card_style(face: Face, focused: bool) -> StyleBoxFlat:
+	if face == Face.CHAIN:
+		var edge := _box(Color.TRANSPARENT, PlaybookTheme.ACCENT,
+			PlaybookTheme.OUTLINE_THICK, PlaybookTheme.CORNER_CARD)
+		edge.draw_center = false
+		return edge
+	var fill := PlaybookTheme.PAPER
+	if face == Face.HOVER:
+		fill = PlaybookTheme.PAPER_TILE_HIGHLIGHT
+	elif face in [Face.SELECTED, Face.HEAT]:
+		fill = PlaybookTheme.PAPER_TILE_SHADE
+	var border := PlaybookTheme.ACCENT if focused else PlaybookTheme.INK
+	var style := _box(fill, border, PlaybookTheme.OUTLINE_THICK, PlaybookTheme.CORNER_CARD)
+	style.shadow_color = PlaybookTheme.HEAT if face == Face.HEAT else PlaybookTheme.SHADOW
+	style.shadow_size = 9 if face == Face.HEAT else 5
+	style.shadow_offset = Vector2.ZERO if face == Face.HEAT else Vector2(2, 3)
+	return style
+
+
+# The second row replaces the whole face on focus, including the corners.
+func _set_card_styles(button: Button, focused: bool) -> void:
+	var offer := _tile_offers.get(button) as GameState.CallOffer
+	if offer == null:
+		return
+	var heat := offer.play.is_heat_check
+	var normal := _card_style(Face.HEAT if heat else Face.NORMAL, focused)
+	var selected := normal if heat else _card_style(Face.SELECTED, focused)
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("disabled", normal)
+	button.add_theme_stylebox_override("hover", normal if heat else _card_style(Face.HOVER, focused))
+	button.add_theme_stylebox_override("pressed", selected)
+	button.add_theme_stylebox_override("hover_pressed", selected)
+
+
 func _refresh_tile_offer(button: Button, offer: GameState.CallOffer) -> void:
 	(button.get_node("Title") as Label).text = offer.play.display_name
 	(button.get_node("Cost") as Label).text = str(offer.cost)
@@ -498,16 +575,7 @@ func _refresh_tile_offer(button: Button, offer: GameState.CallOffer) -> void:
 	if _hint_button == button and _hint_bubble.visible:
 		_show_hint(button)
 	var chain_active := _offer_has_live_chain_bonus(offer)
-	for style_name: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-		var tile_style := button.get_theme_stylebox(style_name).duplicate() as StyleBoxFlat
-		tile_style.shadow_color = PlaybookTheme.SHADOW
-		tile_style.shadow_size = 5
-		tile_style.shadow_offset = Vector2(2, 3)
-		if offer.play.is_heat_check:
-			tile_style.shadow_color = PlaybookTheme.HEAT
-			tile_style.shadow_size = 9
-			tile_style.shadow_offset = Vector2.ZERO
-		button.add_theme_stylebox_override(style_name, tile_style)
+	_set_card_styles(button, button.has_focus())
 	var old_edge := button.get_node_or_null("ChainEdge")
 	if chain_active and old_edge != null:
 		return
@@ -523,12 +591,7 @@ func _refresh_tile_offer(button: Button, offer: GameState.CallOffer) -> void:
 		chain_edge.offset_right = -4
 		chain_edge.offset_top = 4
 		chain_edge.offset_bottom = -4
-		var edge_style := _box(Color.TRANSPARENT, PlaybookTheme.ACCENT,
-			PlaybookTheme.OUTLINE_MEDIUM, PlaybookTheme.CORNER_CARD)
-		edge_style.shadow_color = Color(PlaybookTheme.ACCENT, 0.55)
-		edge_style.shadow_size = 8
-		edge_style.shadow_offset = Vector2.ZERO
-		chain_edge.add_theme_stylebox_override("panel", edge_style)
+		chain_edge.add_theme_stylebox_override("panel", _card_style(Face.CHAIN))
 		var animate_chain := button.is_inside_tree()
 		if animate_chain:
 			chain_edge.modulate.a = 0.0
@@ -624,6 +687,31 @@ func _offer_matches(offer: GameState.CallOffer, wanted: Dictionary) -> bool:
 	return true
 
 
+## Prefer the later label (Shooter over Receiver or Screener). Comparing
+## assignments across the whole group preserves independent choices even
+## when the selected offer happens to give two jobs to one player.
+func _editable_roles(selected: GameState.CallOffer, group: Array) -> Array:
+	var slots := _role_slots(selected)
+	var assignments := {}
+	for slot in slots:
+		assignments[slot.role] = []
+	for offer: GameState.CallOffer in group:
+		for slot in _role_slots(offer):
+			if assignments.has(slot.role):
+				assignments[slot.role].append(slot.player)
+	var visible_roles: Array = []
+	var seen: Array = []
+	slots.reverse()
+	for slot in slots:
+		var players: Array = assignments[slot.role]
+		if players.size() == group.size():
+			if players in seen:
+				continue
+			seen.append(players)
+		visible_roles.push_front(slot)
+	return visible_roles
+
+
 ## Role slots mirror the engine's role labels for the offer, in the same
 ## order: passer/receiver, handler, screener or partner, shooter.
 func _role_slots(offer: GameState.CallOffer) -> Array:
@@ -635,7 +723,7 @@ func _role_slots(offer: GameState.CallOffer) -> Array:
 		slots.append({"role": "Passer", "player": preview.passer})
 		if preview.receiver != null:
 			slots.append({"role": "Receiver", "player": preview.receiver})
-	elif preview.handler != null and preview.handler != preview.shooter:
+	elif preview.handler != null:
 		slots.append({"role": "Handler", "player": preview.handler})
 	if preview.screener != null:
 		slots.append({"role": "Screener", "player": preview.screener})
@@ -741,6 +829,12 @@ func _fit() -> void:
 
 
 func _draw() -> void:
+	# Board and paper occupy the first 415 rows. Center the fixed hardware
+	# from the last 54 rows independently on narrower windows.
+	if _board != null:
+		draw_texture_rect_region(_board, Rect2(Vector2.ZERO, size), Rect2(0, 0, 720, 415))
+		draw_texture_rect_region(_board, Rect2(size.x / 2 - 80, 0, 160, 54), Rect2(0, 415, 160, 54))
+		return
 	var backing := Rect2(0, 15, size.x, size.y - 15)
 	draw_style_box(_box(Color("#442921"), Color("#21191b"), 2, 18), backing)
 	draw_style_box(_box(Color("#704635"), Color("#85573e"), 2, 14),
@@ -870,7 +964,10 @@ func _style_scrollbar(bar: ScrollBar, horizontal: bool) -> void:
 class MakeChancePips extends Control:
 	var count := 0
 
-	func _init() -> void:
+	@export_storage var _texture: Texture2D
+
+	func _init(texture: Texture2D = null) -> void:
+		_texture = texture
 		custom_minimum_size = Vector2(50, 12)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -880,7 +977,11 @@ class MakeChancePips extends Control:
 
 	func _draw() -> void:
 		for index in count:
-			draw_circle(Vector2(5.0 + index * 9.0, size.y * 0.5), 3.0, PlaybookTheme.INK)
+			var center := Vector2(5.0 + index * 9.0, size.y * 0.5)
+			if _texture != null:
+				draw_texture_rect_region(_texture, Rect2(center - Vector2(5, 5), PIP_REGION.size), PIP_REGION)
+			else:
+				draw_circle(center, 3.0, PlaybookTheme.INK)
 
 
 func _box(fill: Color, border: Color, width: int, radius: int) -> StyleBoxFlat:
