@@ -105,6 +105,7 @@ func test_replace_slot_overlay_names_each_slot_and_preserves_saves() -> void:
 	assert_eq(style.bg_color.a, 1.0)
 	assert_gt(style.corner_radius_top_left, 0)
 	assert_eq(title.text, "Replace campaign slot?")
+	assert_eq(title.horizontal_alignment, HORIZONTAL_ALIGNMENT_CENTER)
 	assert_eq(cancel.text, "Cancel")
 	assert_eq(replace.text, "Replace run")
 	assert_eq(panel.find_children("*", "Button", true, false).size(), 2,
@@ -121,8 +122,10 @@ func test_replace_slot_overlay_names_each_slot_and_preserves_saves() -> void:
 			"This replaces the saved run in Slot %d. All progress made in Slot %d will be lost."
 			% [slot + 1, slot + 1])
 		assert_same(viewport.gui_get_focus_owner(), cancel, "Cancel gets first focus")
-		assert_lt(title.get_global_rect().end.x, divider.get_global_rect().position.x)
-		assert_lt(divider.get_global_rect().end.x, warning.get_global_rect().position.x)
+		assert_lt(title.get_global_rect().end.y, divider.get_global_rect().position.y)
+		assert_lt(divider.get_global_rect().end.y, warning.get_global_rect().position.y)
+		assert_eq(divider.get_global_rect().position.x, warning.get_global_rect().position.x)
+		assert_eq(divider.get_global_rect().end.x, replace.get_global_rect().end.x)
 		assert_lte(warning.get_global_rect().end.y, cancel.get_global_rect().position.y)
 		assert_lte(cancel.get_global_rect().end.x, replace.get_global_rect().position.x)
 		match slot:

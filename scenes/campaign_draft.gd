@@ -205,40 +205,36 @@ func _build_overwrite_overlay() -> void:
 	panel.add_theme_stylebox_override("panel", PlaybookTheme.dark_modal_box(28.0, 26.0))
 	center.add_child(panel)
 
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 24)
-	panel.add_child(columns)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 18)
+	panel.add_child(content)
 
 	var title := Label.new()
 	title.name = "Title"
 	title.text = "Replace campaign slot?"
-	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK)
 	title.add_theme_font_size_override("font_size", PlaybookTheme.FONT_TITLE)
-	columns.add_child(title)
+	content.add_child(title)
 
 	var divider := ColorRect.new()
 	divider.name = "Divider"
 	divider.color = PlaybookTheme.ARENA_LINE
-	divider.custom_minimum_size.x = PlaybookTheme.OUTLINE_FINE
-	columns.add_child(divider)
-
-	var details := VBoxContainer.new()
-	details.add_theme_constant_override("separation", 18)
-	columns.add_child(details)
+	divider.custom_minimum_size.y = PlaybookTheme.OUTLINE_FINE
+	content.add_child(divider)
 
 	_overwrite_warning = Label.new()
 	_overwrite_warning.name = "Warning"
-	_overwrite_warning.custom_minimum_size.x = 396
+	_overwrite_warning.custom_minimum_size.x = 582
 	_overwrite_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_overwrite_warning.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK)
 	_overwrite_warning.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BODY)
-	details.add_child(_overwrite_warning)
+	content.add_child(_overwrite_warning)
 
 	var actions := HBoxContainer.new()
 	actions.alignment = BoxContainer.ALIGNMENT_END
 	actions.add_theme_constant_override("separation", 12)
-	details.add_child(actions)
+	content.add_child(actions)
 
 	_overwrite_cancel = Button.new()
 	_overwrite_cancel.name = "Cancel"
