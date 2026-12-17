@@ -118,15 +118,18 @@ func test_replace_slot_overlay_names_each_slot_and_preserves_saves() -> void:
 		_click_at(viewport, new_draft.get_global_rect().get_center())
 		await wait_process_frames(2)
 		assert_true(overlay.visible, "Occupied Slot %d prompts before replacement" % (slot + 1))
-		assert_eq(warning.text.replace("\n", " "),
+		assert_eq(warning.text,
 			"This replaces the saved run in Slot %d. All progress made in Slot %d will be lost."
 			% [slot + 1, slot + 1])
-		assert_eq(warning.get_line_count(), 2, "Each complete warning sentence fits on its own line")
+		assert_eq(warning.get_line_count(), 2, "The compact warning wraps within its column")
 		assert_same(viewport.gui_get_focus_owner(), cancel, "Cancel gets first focus")
-		assert_lt(title.get_global_rect().end.y, divider.get_global_rect().position.y)
+		assert_lte(title.get_global_rect().end.y, divider.get_global_rect().position.y)
 		assert_lt(divider.get_global_rect().end.y, warning.get_global_rect().position.y)
-		assert_eq(divider.get_global_rect().position.x, warning.get_global_rect().position.x)
-		assert_eq(divider.get_global_rect().end.x, replace.get_global_rect().end.x)
+		assert_eq(divider.get_global_rect().position.x, panel.get_global_rect().position.x)
+		assert_eq(divider.get_global_rect().end.x, panel.get_global_rect().end.x)
+		assert_eq(divider.size.y, float(style.border_width_top))
+		assert_eq(divider.color, style.border_color)
+		assert_eq(warning.get_global_rect().end.x, replace.get_global_rect().end.x)
 		assert_lte(warning.get_global_rect().end.y, cancel.get_global_rect().position.y)
 		assert_lte(cancel.get_global_rect().end.x, replace.get_global_rect().position.x)
 		match slot:

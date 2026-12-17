@@ -202,16 +202,18 @@ func _build_overwrite_overlay() -> void:
 	var panel := PanelContainer.new()
 	panel.name = "OverwritePanel"
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.add_theme_stylebox_override("panel", PlaybookTheme.dark_modal_box(28.0, 26.0))
+	panel.add_theme_stylebox_override("panel", PlaybookTheme.dark_modal_box(0.0, 0.0))
 	center.add_child(panel)
 
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 18)
+	content.add_theme_constant_override("separation", 0)
 	panel.add_child(content)
 
 	var title := Label.new()
 	title.name = "Title"
 	title.text = "Replace campaign slot?"
+	title.custom_minimum_size.y = 62
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK)
 	title.add_theme_font_size_override("font_size", PlaybookTheme.FONT_TITLE)
@@ -219,34 +221,45 @@ func _build_overwrite_overlay() -> void:
 
 	var divider := ColorRect.new()
 	divider.name = "Divider"
-	divider.color = PlaybookTheme.ARENA_LINE
-	divider.custom_minimum_size.y = PlaybookTheme.OUTLINE_FINE
+	divider.color = PlaybookTheme.PANEL_EDGE
+	divider.custom_minimum_size.y = PlaybookTheme.OUTLINE_MEDIUM
 	content.add_child(divider)
+
+	var margins := MarginContainer.new()
+	margins.add_theme_constant_override("margin_left", 42)
+	margins.add_theme_constant_override("margin_right", 42)
+	margins.add_theme_constant_override("margin_top", 18)
+	margins.add_theme_constant_override("margin_bottom", 22)
+	content.add_child(margins)
+
+	var details := VBoxContainer.new()
+	details.add_theme_constant_override("separation", 16)
+	margins.add_child(details)
 
 	_overwrite_warning = Label.new()
 	_overwrite_warning.name = "Warning"
-	_overwrite_warning.custom_minimum_size.x = 582
+	_overwrite_warning.custom_minimum_size.x = 365
 	_overwrite_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_overwrite_warning.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK)
 	_overwrite_warning.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BODY)
-	content.add_child(_overwrite_warning)
+	details.add_child(_overwrite_warning)
 
 	var actions := HBoxContainer.new()
 	actions.alignment = BoxContainer.ALIGNMENT_END
 	actions.add_theme_constant_override("separation", 12)
-	content.add_child(actions)
+	details.add_child(actions)
 
 	_overwrite_cancel = Button.new()
 	_overwrite_cancel.name = "Cancel"
 	_overwrite_cancel.text = "Cancel"
-	_overwrite_cancel.custom_minimum_size = Vector2(135, 42)
+	_overwrite_cancel.custom_minimum_size = Vector2(110, 40)
 	_overwrite_cancel.pressed.connect(_cancel_overwrite)
 	actions.add_child(_overwrite_cancel)
 
 	var replace := Button.new()
 	replace.name = "Replace"
 	replace.text = "Replace run"
-	replace.custom_minimum_size = Vector2(145, 42)
+	replace.custom_minimum_size = Vector2(130, 40)
 	replace.pressed.connect(_confirm_overwrite)
 	actions.add_child(replace)
 
@@ -355,7 +368,7 @@ func _request_new_slot(slot: int) -> void:
 		_overwrite_focus = get_viewport().gui_get_focus_owner()
 		var slot_number := slot + 1
 		_overwrite_warning.text = (
-			"This replaces the saved run in Slot %d.\nAll progress made in Slot %d will be lost."
+			"This replaces the saved run in Slot %d. All progress made in Slot %d will be lost."
 			% [slot_number, slot_number])
 		_overwrite_dimmer.show()
 		_overwrite_cancel.grab_focus()
