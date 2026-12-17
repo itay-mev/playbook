@@ -1,32 +1,53 @@
 extends Label
-## Keep the score as readable Label text for accessibility and replay updates.
-## The visible glyphs are seven-segment lamps, independent of the UI font.
+## The real score stays in Label.text so assistive technology can read it.
 
-const LAMP := Color("#ffdf29")
-# Clockwise from the top bar, then the middle bar.
-const DIGITS := [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f]
-const STARTS := [
-	Vector2(2, 2), Vector2(18, 2), Vector2(18, 18), Vector2(2, 34),
-	Vector2(2, 18), Vector2(2, 2), Vector2(2, 18),
-]
+const DIGITS_PATH := "res://assets/sprites/scoreboard/led_digits.png"
+# One horizontal strip of ten 24 × 38 cells, ordered 0–9 at the original pitch.
+const CELL := Vector2(24, 38)
+const FALLBACK_COLOR := Color("#ffdf29")
+
+var _digits: Texture2D
+var _pop: Tween
+
+
+func _init(digits_path: String = DIGITS_PATH) -> void:
+	# In the editor, a stale import can outlive a deleted source PNG.
+	if OS.has_feature("editor") and not FileAccess.file_exists(digits_path):
+		return
+	if ResourceLoader.exists(digits_path, "Texture2D"):
+		var texture := ResourceLoader.load(digits_path, "Texture2D") as Texture2D
+		if texture != null and texture.get_size() == Vector2(CELL.x * 10, CELL.y):
+			_digits = texture
+
 
 func _ready() -> void:
-	add_theme_color_override("font_color", Color.TRANSPARENT)
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_theme_constant_override("outline_size", 0)
+	add_theme_color_override("font_color", Color.TRANSPARENT if _digits != null else FALLBACK_COLOR)
+	horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+
+func set_score(value: int) -> void:
+	var next := str(value)
+	if next == text:
+		return
+	text = next
+	if _pop != null:
+		_pop.kill()
+	# Anchor above the team legend and keep the pop within the 3 px panel margin.
+	pivot_offset = Vector2(size.x * 0.5, size.y)
+	scale = Vector2.ONE * 1.06
+	_pop = create_tween()
+	_pop.tween_property(self, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _draw() -> void:
-	var pitch := minf(24.0, size.x / maxi(text.length(), 1))
-	var x := roundf((size.x - text.length() * pitch) * 0.5) + 2
+	if _digits == null or text.is_empty():
+		return
+	var pitch := minf(CELL.x, size.x / text.length())
+	var x := roundf((size.x - text.length() * pitch) * 0.5)
 	for digit in text:
-		var mask: int = DIGITS[digit.to_int()]
-		var origin := Vector2(x, 1)
-		for index in STARTS.size():
-			var lit := (mask & (1 << index)) != 0
-			var vertical := index in [1, 2, 4, 5]
-			draw_set_transform(origin + STARTS[index], PI / 2 if vertical else 0.0)
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(1, 0), Vector2(3, -2), Vector2(13, -2),
-				Vector2(15, 0), Vector2(13, 2), Vector2(3, 2),
-			]), LAMP if lit else LAMP.darkened(0.9))
+		draw_texture_rect_region(_digits, Rect2(x, 0, pitch, CELL.y),
+			Rect2(CELL.x * digit.to_int(), 0, CELL.x, CELL.y))
 		x += pitch
-	draw_set_transform(Vector2.ZERO)
