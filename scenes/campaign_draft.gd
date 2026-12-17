@@ -56,19 +56,15 @@ var _candidate_scroll: ScrollContainer
 var _candidate_buttons: Array[Button] = []
 var _candidate_columns: Array[VBoxContainer] = []
 var _candidate_card_parts: Array[Dictionary] = []
-var _overwrite_dialog: ConfirmationDialog
 var _overwrite_dimmer: ColorRect
+var _overwrite_warning: Label
+var _overwrite_cancel: Button
 var _overwrite_focus: Control
 var _button_state_feedback: ButtonStateFeedback
-var _parent_viewport: Viewport
-var _previous_embed_subwindows := false
 
 
 func _ready() -> void:
 	anchors_preset = Control.PRESET_FULL_RECT
-	_parent_viewport = get_viewport()
-	_previous_embed_subwindows = _parent_viewport.gui_embed_subwindows
-	_parent_viewport.gui_embed_subwindows = true
 	theme = _make_theme()
 	_build_screens()
 	_show_slots()
@@ -76,11 +72,13 @@ func _ready() -> void:
 	_button_state_feedback.name = "ButtonStateFeedback"
 	add_child(_button_state_feedback)
 	_configure_button_states()
+	_build_overwrite_overlay()
 
 
-func _exit_tree() -> void:
-	if is_instance_valid(_parent_viewport):
-		_parent_viewport.gui_embed_subwindows = _previous_embed_subwindows
+func _input(event: InputEvent) -> void:
+	if _pending_overwrite >= 0 and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_cancel_overwrite()
 
 
 func _build_screens() -> void:
@@ -184,65 +182,109 @@ func _build_screens() -> void:
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.add_theme_color_override("font_color", PlaybookTheme.PAPER)
 	root.add_child(_status)
-	_overwrite_dialog = ConfirmationDialog.new()
-	_overwrite_dialog.title = "Replace campaign slot?"
-	_overwrite_dialog.dialog_text = "This replaces the saved run in this slot."
-	_overwrite_dialog.theme = theme
-	_overwrite_dialog.min_size = Vector2i(638, 205)
-	_overwrite_dialog.add_theme_stylebox_override("panel", PlaybookTheme.dark_modal_box(22.0, 18.0))
-	var window_frame := PlaybookTheme.dark_modal_box()
-	window_frame.expand_margin_top = 38.0
-	window_frame.expand_margin_left = PlaybookTheme.OUTLINE_MEDIUM
-	window_frame.expand_margin_right = PlaybookTheme.OUTLINE_MEDIUM
-	window_frame.expand_margin_bottom = PlaybookTheme.OUTLINE_MEDIUM
-	_overwrite_dialog.add_theme_stylebox_override("embedded_border", window_frame)
-	_overwrite_dialog.add_theme_stylebox_override("embedded_unfocused_border", window_frame)
-	_overwrite_dialog.add_theme_constant_override("title_height", 38)
-	_overwrite_dialog.add_theme_font_override("title_font", PlaybookTheme.DISPLAY_FONT)
-	_overwrite_dialog.add_theme_font_size_override("title_font_size", PlaybookTheme.FONT_TITLE)
-	_overwrite_dialog.add_theme_color_override("title_color", PlaybookTheme.TEXT_ON_DARK)
-	_overwrite_dialog.add_theme_color_override("title_outline_modulate", Color.TRANSPARENT)
-	_overwrite_dialog.confirmed.connect(_confirm_overwrite)
-	_overwrite_dialog.canceled.connect(_cancel_overwrite)
-	_overwrite_dialog.visibility_changed.connect(_sync_overwrite_dimmer)
-	add_child(_overwrite_dialog)
-	var dialog_label := _overwrite_dialog.get_label()
-	dialog_label.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK)
-	dialog_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_PRIMARY_BUTTON)
-	var confirm := _overwrite_dialog.get_ok_button()
-	confirm.text = "Replace run"
-	confirm.custom_minimum_size = Vector2(145, 42)
-	PlaybookTheme.style_dark_modal_button(confirm, true)
-	var cancel := _overwrite_dialog.get_cancel_button()
-	cancel.text = "Cancel"
-	cancel.custom_minimum_size = Vector2(135, 42)
-	PlaybookTheme.style_dark_modal_button(cancel)
-	var actions := confirm.get_parent() as HBoxContainer
-	if actions != null and cancel.get_parent() == actions:
-		actions.alignment = BoxContainer.ALIGNMENT_END
-		actions.add_theme_constant_override("separation", 12)
-		for item: Node in actions.get_children(true):
-			if item is Control and item != cancel and item != confirm:
-				(item as Control).hide()
-		cancel.move_to_front()
-		confirm.move_to_front()
 
 
-func _sync_overwrite_dimmer() -> void:
-	if not _overwrite_dialog.visible:
-		if _overwrite_dimmer != null:
-			remove_child(_overwrite_dimmer)
-			_overwrite_dimmer.queue_free()
-			_overwrite_dimmer = null
-		return
-	if _overwrite_dimmer != null:
-		return
+func _build_overwrite_overlay() -> void:
 	_overwrite_dimmer = ColorRect.new()
 	_overwrite_dimmer.name = "OverwriteDimmer"
 	_overwrite_dimmer.color = PlaybookTheme.BACKDROP
 	_overwrite_dimmer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_overwrite_dimmer.gui_input.connect(_on_overwrite_dimmer_input)
+	_overwrite_dimmer.hide()
 	add_child(_overwrite_dimmer)
 	_overwrite_dimmer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overwrite_dimmer.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var panel := PanelContainer.new()
+	panel.name = "OverwritePanel"
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.add_theme_stylebox_override("panel", PlaybookTheme.dark_modal_box(28.0, 26.0))
+	center.add_child(panel)
+
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 24)
+	panel.add_child(columns)
+
+	var title := Label.new()
+	title.name = "Title"
+	title.text = "Replace campaign slot?"
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK)
+	title.add_theme_font_size_override("font_size", PlaybookTheme.FONT_TITLE)
+	columns.add_child(title)
+
+	var divider := ColorRect.new()
+	divider.name = "Divider"
+	divider.color = PlaybookTheme.ARENA_LINE
+	divider.custom_minimum_size.x = PlaybookTheme.OUTLINE_FINE
+	columns.add_child(divider)
+
+	var details := VBoxContainer.new()
+	details.add_theme_constant_override("separation", 18)
+	columns.add_child(details)
+
+	_overwrite_warning = Label.new()
+	_overwrite_warning.name = "Warning"
+	_overwrite_warning.custom_minimum_size.x = 396
+	_overwrite_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_overwrite_warning.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK)
+	_overwrite_warning.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BODY)
+	details.add_child(_overwrite_warning)
+
+	var actions := HBoxContainer.new()
+	actions.alignment = BoxContainer.ALIGNMENT_END
+	actions.add_theme_constant_override("separation", 12)
+	details.add_child(actions)
+
+	_overwrite_cancel = Button.new()
+	_overwrite_cancel.name = "Cancel"
+	_overwrite_cancel.text = "Cancel"
+	_overwrite_cancel.custom_minimum_size = Vector2(135, 42)
+	_overwrite_cancel.pressed.connect(_cancel_overwrite)
+	actions.add_child(_overwrite_cancel)
+
+	var replace := Button.new()
+	replace.name = "Replace"
+	replace.text = "Replace run"
+	replace.custom_minimum_size = Vector2(145, 42)
+	replace.pressed.connect(_confirm_overwrite)
+	actions.add_child(replace)
+
+	_configure_overwrite_action(_overwrite_cancel, replace, false)
+	_configure_overwrite_action(replace, _overwrite_cancel, true)
+
+
+func _configure_overwrite_action(button: Button, other: Button, primary: bool) -> void:
+	PlaybookTheme.style_dark_modal_button(button, primary)
+	var normal := button.get_theme_stylebox("normal") as StyleBoxFlat
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = normal.bg_color.lightened(0.09)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = normal.bg_color.darkened(0.13)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_stylebox_override("hover_pressed", pressed)
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	button.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
+	button.add_theme_color_override("font_focus_color", Color.WHITE)
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var other_path := button.get_path_to(other)
+	button.focus_next = other_path
+	button.focus_previous = other_path
+	button.focus_neighbor_left = other_path
+	button.focus_neighbor_right = other_path
+	button.focus_neighbor_top = NodePath(".")
+	button.focus_neighbor_bottom = NodePath(".")
+
+
+func _on_overwrite_dimmer_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_overwrite_dimmer.accept_event()
+		_cancel_overwrite()
 
 
 func _show_slots() -> void:
@@ -310,26 +352,36 @@ func _continue_slot(slot: int) -> void:
 
 
 func _request_new_slot(slot: int) -> void:
+	if _pending_overwrite >= 0:
+		return
 	if _slot_exists(slot):
 		_pending_overwrite = slot
 		_overwrite_focus = get_viewport().gui_get_focus_owner()
-		_overwrite_dialog.dialog_text = "This replaces the saved run in Slot %d." % (slot + 1)
-		_overwrite_dialog.popup_centered()
-		_overwrite_dialog.get_cancel_button().grab_focus.call_deferred()
+		var slot_number := slot + 1
+		_overwrite_warning.text = (
+			"This replaces the saved run in Slot %d. All progress made in Slot %d will be lost."
+			% [slot_number, slot_number])
+		_overwrite_dimmer.show()
+		_overwrite_cancel.grab_focus()
 		return
 	_start_new_slot(slot)
 
 
 func _confirm_overwrite() -> void:
-	if _pending_overwrite >= 0:
-		_start_new_slot(_pending_overwrite)
+	if _pending_overwrite < 0:
+		return
+	var slot := _pending_overwrite
 	_pending_overwrite = -1
+	_overwrite_focus = null
+	_overwrite_dimmer.hide()
+	_start_new_slot(slot)
 
 
 func _cancel_overwrite() -> void:
 	_pending_overwrite = -1
-	if is_instance_valid(_overwrite_focus) and _overwrite_focus.is_inside_tree():
-		_overwrite_focus.grab_focus.call_deferred()
+	_overwrite_dimmer.hide()
+	if is_instance_valid(_overwrite_focus) and _overwrite_focus.is_visible_in_tree():
+		_overwrite_focus.grab_focus()
 	_overwrite_focus = null
 
 
@@ -451,9 +503,10 @@ func _show_checkpoint() -> void:
 func _configure_button_states() -> void:
 	if _button_state_feedback == null:
 		return
-	_button_state_feedback.configure_tree(self)
-	_button_state_feedback.configure_buttons([
-		_overwrite_dialog.get_ok_button(), _overwrite_dialog.get_cancel_button()])
+	_button_state_feedback.configure_tree(_slot_screen)
+	_button_state_feedback.configure_tree(_coach_screen)
+	_button_state_feedback.configure_tree(_draft_screen)
+	_button_state_feedback.configure_buttons([_back])
 
 
 func _choose(candidate_index: int) -> void:
