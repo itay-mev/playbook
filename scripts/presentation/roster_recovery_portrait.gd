@@ -5,6 +5,9 @@ const Appearances := preload("res://scripts/starter_appearances.gd")
 const Sprite := preload("res://scripts/presentation/player_sprite.gd")
 const PlayerArt := preload("res://scripts/presentation/broadcast_player.gd")
 const EXHAUSTION_RING_THRESHOLD: int = 6
+const FrameArt := preload("res://scripts/presentation/frame_art.gd")
+
+var _frame := FrameArt.load_texture("roster_portrait", Vector2i(56, 56))
 
 var _sprite := Sprite.new()
 var _player: Player
@@ -37,7 +40,8 @@ func _draw() -> void:
 	if _player == null:
 		return
 	var center := size * 0.5
-	draw_arc(center, 26.0, 0.0, TAU, 48, Color("#c3a77a36"), 1.5, true)
+	if not FrameArt.draw_portrait(self, _frame, center):
+		draw_arc(center, 26.0, 0.0, TAU, 48, Color("#c3a77a36"), 1.5, true)
 	if _exhaustion >= EXHAUSTION_RING_THRESHOLD:
 		draw_arc(center, 26.0, 0.0, TAU, 48, Color("#9bc8e052"), 2.0, true)
 	if _heat >= _player.heat_cap:

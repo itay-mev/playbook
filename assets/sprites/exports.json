@@ -11,6 +11,34 @@
     "png_sha256": "96c33cf347bdc30288b2c50d0cd301c0b62ea60e42128279bd008c861e3a58a6",
     "source_sha256": "2567f40a669a57bf41617d3962258f2e794b3bcf0779490573cfdadd32b865b9"
   },
+  "assets/sprites/portraits/coach_card.aseprite": {
+    "png_sha256": "8504297f53213562c8f6e3156c83174a784feb5726f8797dc9ca3276181decba",
+    "source_sha256": "9a6a97ce63ae369571d6bafb089d1f17b482f266c7934816fd17c480f4fdd334"
+  },
+  "assets/sprites/portraits/draft_candidate.aseprite": {
+    "png_sha256": "245a02b6e09f07c8ec8160b9c3569d739f4abc2420eed76b91cb2680f64f9742",
+    "source_sha256": "220338600a134a2ae45bcbb5537d37ffc09e9663cc173eb26180f59e33a6771e"
+  },
+  "assets/sprites/portraits/draft_portrait.aseprite": {
+    "png_sha256": "5ba37fdbb9ac1f18d94d72ecda3bc2cd9b2038260c0ca7d806539a8716143622",
+    "source_sha256": "ea7a446d8979ca78ab96bcd9aa157c2d3b642bc7678efa115fe71a38a2bc9b30"
+  },
+  "assets/sprites/portraits/draft_stats.aseprite": {
+    "png_sha256": "8504297f53213562c8f6e3156c83174a784feb5726f8797dc9ca3276181decba",
+    "source_sha256": "9a6a97ce63ae369571d6bafb089d1f17b482f266c7934816fd17c480f4fdd334"
+  },
+  "assets/sprites/portraits/event_portrait.aseprite": {
+    "png_sha256": "c6acfb72370ecfac2d8eccbcc9cc22d1fb637547796ba019fe5e57a2929e1168",
+    "source_sha256": "d635a6ec208001620e589a1f69f3ace80ad60664d65daa8c395818980d8f64ef"
+  },
+  "assets/sprites/portraits/event_shell.aseprite": {
+    "png_sha256": "37612f0d0a3b4da63c3f3145879bbff6d40e45768736b980032b0889e208a9af",
+    "source_sha256": "1b2f19123e9165f501d49cf468d254243c1c966f3a60a5345815a6bd367938bc"
+  },
+  "assets/sprites/portraits/roster_portrait.aseprite": {
+    "png_sha256": "572eb43a1adb163d024bc09477d1f252f4526d680d959cf72f5feb31dfcacc70",
+    "source_sha256": "82a0cb7029ccf2c7a07f8678ecf533c2ea2ecbbb9f78d7dd3836987562982794"
+  },
   "assets/sprites/scoreboard/led_digits.aseprite": {
     "png_sha256": "4e29f03fe57468ac947d886322617cf9c8384ab05e85ebd3c4b05b9333ed0904",
     "source_sha256": "04871452619d8a475922c5803e957b432e8e597931b5ad8cbd9aca824beeeb13"

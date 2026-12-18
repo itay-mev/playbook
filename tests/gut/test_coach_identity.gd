@@ -339,11 +339,18 @@ func test_coach_pick_cards_use_the_cream_card_language() -> void:
 	assert_eq(coach_cards.get_child_count(), 3)
 	for index: int in coach_cards.get_child_count():
 		var card: PanelContainer = coach_cards.get_child(index)
-		var box := card.get_theme_stylebox("panel") as StyleBoxFlat
-		assert_not_null(box, "Coach card %d needs a card stylebox." % index)
-		assert_eq(box.bg_color, PlaybookTheme.PAPER, "Coach card %d must be cream paper." % index)
-		assert_eq(box.border_color, PlaybookTheme.INK, "Coach card %d must have an ink outline." % index)
-		assert_eq(box.border_width_left, 3, "Coach card %d must have a thick outline." % index)
+		var box := card.get_theme_stylebox("panel")
+		assert_eq(box.get_margin(SIDE_LEFT), 14.0, "Coach card text keeps its inset.")
+		if box is StyleBoxTexture:
+			var image := (box as StyleBoxTexture).texture.get_image()
+			assert_eq(image.get_pixel(28, 28), PlaybookTheme.PAPER, "Coach card must be cream paper.")
+			for x: int in range(8, 11):
+				assert_eq(image.get_pixel(x, 28), PlaybookTheme.INK, "Coach card must have a thick ink outline.")
+		else:
+			assert_true(box is StyleBoxFlat)
+			assert_eq((box as StyleBoxFlat).bg_color, PlaybookTheme.PAPER)
+			assert_eq((box as StyleBoxFlat).border_color, PlaybookTheme.INK)
+			assert_eq((box as StyleBoxFlat).border_width_left, 3)
 		var details: VBoxContainer = card.get_child(0)
 		var name_label: Label = details.get_child(0)
 		var effect_label: Label = details.get_child(1)
@@ -351,7 +358,7 @@ func test_coach_pick_cards_use_the_cream_card_language() -> void:
 		assert_eq(name_label.get_theme_color("font_color"), PlaybookTheme.INK)
 		assert_eq(effect_label.get_theme_color("font_color"), PlaybookTheme.ACCENT)
 		assert_eq(description_label.get_theme_color("font_color"), PlaybookTheme.INK)
-		var button: Button = details.get_child(3)
+		var button: Button = details.find_child("ChooseCoach", true, false)
 		var button_box := button.get_theme_stylebox("normal") as StyleBoxFlat
 		assert_not_null(button_box, "Choose Coach needs an accent stylebox.")
 		assert_eq(button_box.bg_color, PlaybookTheme.ACCENT, "Choose Coach must be the accent fill.")

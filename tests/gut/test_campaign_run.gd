@@ -217,7 +217,7 @@ func test_campaign_slot_screen_has_three_independent_slots_and_draft_choices() -
 	assert_eq(coach_cards.get_child_count(), 3)
 	var selected_coach_id := str(Coaches.offers(screen._run.seed)[0].id)
 	var selected_card: PanelContainer = coach_cards.get_child(0)
-	var choose: Button = selected_card.get_child(0).get_child(3)
+	var choose: Button = selected_card.find_child("ChooseCoach", true, false)
 	choose.pressed.emit()
 	assert_eq(screen._run.coach_id, selected_coach_id)
 	assert_true(screen._draft_screen.visible)
@@ -260,7 +260,7 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 		await wait_process_frames(3)
 		var coach_cards: HBoxContainer = screen._coach_screen.get_child(2)
 		assert_eq(coach_cards.get_child_count(), 3)
-		var first_coach_button: Button = coach_cards.get_child(0).get_child(0).get_child(3)
+		var first_coach_button: Button = coach_cards.get_child(0).find_child("ChooseCoach", true, false)
 		assert_false(first_coach_button.has_focus(), "Coach offers arrive without a preselected button")
 		for card: PanelContainer in coach_cards.get_children():
 			assert_true(viewport.get_visible_rect().encloses(card.get_global_rect()),

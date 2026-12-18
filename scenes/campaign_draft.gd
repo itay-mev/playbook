@@ -7,6 +7,10 @@ const Run := preload("res://scripts/campaign_run.gd")
 const Appearances := preload("res://scripts/starter_appearances.gd")
 const Coaches := preload("res://scripts/coach_catalog.gd")
 const ButtonStateFeedbackScript := preload("res://scripts/presentation/button_state_feedback.gd")
+const FrameArt := preload("res://scripts/presentation/frame_art.gd")
+# Four 56px tiles, ordered normal, hover, pressed and keyboard focus.
+const CARD_FRAME_SIZE := Vector2i(56, 56)
+const CARD_FRAME_GUTTER := 8
 const POSITIONS := ["PG", "SG", "SF", "PF", "C"]
 const ABILITIES := ["Floor General", "Sharpshooter", "Lockdown", "Glass Cleaner", "Rim Protector"]
 const STAT_LABELS := ["Close shot", "Driving layup", "Mid range", "Three point", "Free throw",
@@ -27,6 +31,7 @@ class _Headshot extends Control:
 	const Sprite := preload("res://scripts/presentation/player_sprite.gd")
 	const PlayerArt := preload("res://scripts/presentation/broadcast_player.gd")
 	var sprite := Sprite.new()
+	var frame := FrameArt.load_texture("draft_portrait", Vector2i(50, 50))
 
 	func configure(appearances) -> void:
 		sprite.configure(appearances, 0, PlayerArt.HOME_KIT)
@@ -34,9 +39,10 @@ class _Headshot extends Control:
 
 	func _draw() -> void:
 		var center := size * 0.5
-		var portrait := Rect2(center - Vector2(24, 24), Vector2(48, 48))
-		draw_rect(portrait, PlaybookTheme.PAPER, true)
-		draw_rect(portrait, PlaybookTheme.INK, false, 2.0)
+		if not FrameArt.draw_portrait(self, frame, center.floor()):
+			var portrait := Rect2(center - Vector2(24, 24), Vector2(48, 48))
+			draw_rect(portrait, PlaybookTheme.PAPER, true)
+			draw_rect(portrait, PlaybookTheme.INK, false, 2.0)
 		sprite.draw_headshot(self, center, 2.5)
 
 var _run: CampaignRun
@@ -162,7 +168,8 @@ func _build_screens() -> void:
 		stats_style.content_margin_right = 4.0
 		stats_style.content_margin_top = 4.0
 		stats_style.content_margin_bottom = 4.0
-		stats_panel.add_theme_stylebox_override("panel", stats_style)
+		var stats_frame := FrameArt.load_texture("draft_stats", CARD_FRAME_SIZE)
+		stats_panel.add_theme_stylebox_override("panel", FrameArt.panel(stats_frame, stats_style, CARD_FRAME_GUTTER))
 		stats_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.add_child(stats_panel)
 		var stats_margins := MarginContainer.new()
@@ -429,7 +436,9 @@ func _show_coach_pick() -> void:
 	for coach: Dictionary in Coaches.offers(_run.seed):
 		var card := PanelContainer.new()
 		card.custom_minimum_size.x = 248.0
-		card.add_theme_stylebox_override("panel", _card_box(PlaybookTheme.PAPER, PlaybookTheme.INK))
+		var coach_frame := FrameArt.load_texture("coach_card", CARD_FRAME_SIZE)
+		card.add_theme_stylebox_override("panel", FrameArt.panel(coach_frame,
+			_card_box(PlaybookTheme.PAPER, PlaybookTheme.INK), CARD_FRAME_GUTTER))
 		cards.add_child(card)
 		var details := VBoxContainer.new()
 		details.add_theme_constant_override("separation", 5)
@@ -452,7 +461,16 @@ func _show_coach_pick() -> void:
 		description_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		description_label.add_theme_color_override("font_color", PlaybookTheme.INK)
 		details.add_child(description_label)
+		var portrait := TextureRect.new()
+		portrait.name = "CoachPortrait"
+		portrait.texture = FrameArt.load_texture("coaches/%s" % coach.id)
+		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		portrait.custom_minimum_size.y = 64.0
+		details.add_child(portrait)
 		var button := Button.new()
+		button.name = "ChooseCoach"
 		button.text = "Choose Coach"
 		_style_accent_button(button)
 		button.pressed.connect(_choose_coach.bind(str(coach.id)))
@@ -538,6 +556,17 @@ func _cancel_draft() -> void:
 
 func _build_candidate_card(button: Button) -> void:
 	_style_card_button(button)
+	var frames := FrameArt.load_texture("draft_candidate", Vector2i(4 * CARD_FRAME_SIZE.x, CARD_FRAME_SIZE.y))
+	if frames != null:
+		var states := ["normal", "hover", "pressed", "focus"]
+		for index: int in states.size():
+			var tile := AtlasTexture.new()
+			tile.atlas = frames
+			tile.region = Rect2(Vector2(index * CARD_FRAME_SIZE.x, 0), CARD_FRAME_SIZE)
+			tile.filter_clip = true
+			var state: String = states[index]
+			var fallback := button.get_theme_stylebox(state) as StyleBoxFlat
+			button.add_theme_stylebox_override(state, FrameArt.panel(tile, fallback, CARD_FRAME_GUTTER))
 	var margins := MarginContainer.new()
 	margins.name = "CardMargins"
 	margins.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
