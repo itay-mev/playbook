@@ -7,6 +7,26 @@
     "png_sha256": "96a8af7baaf992ca1ad37d4c3646f1f324fef70aad6b77b113acb545bbb33789",
     "source_sha256": "44683b00b28c600cb47ae080a38b73ed158d2f9313600c8c0f258cb02cf94e3f"
   },
+  "assets/sprites/effects/broadcast_ball.aseprite": {
+    "png_sha256": "1e9c4d1f264c9a6ec453d2e238eac64d8c8613304c60a477a665a7088249f6d3",
+    "source_sha256": "0754bb230e7bce85d96515768670703457a746a786d59167e98b538c410f8985"
+  },
+  "assets/sprites/effects/court_ball.aseprite": {
+    "png_sha256": "f6808af617d492085160a82948dc048da140c6aaaae7f375a5794a5ced331c79",
+    "source_sha256": "0e61230b418148310f56634adbca7e85c71580daa710107d6a318026a0452922"
+  },
+  "assets/sprites/effects/exhaustion_ring.aseprite": {
+    "png_sha256": "92fc2c039f3fdf89adbe61f40dd4bac6b32c230305cd056eec5dbc026ce424f9",
+    "source_sha256": "9bb0d0543cde9352bdfe80e3c3ab48cf92e89331796d6ff806d70ebfb96e4cbd"
+  },
+  "assets/sprites/effects/heat_aura.aseprite": {
+    "png_sha256": "b49e676eb8945b064342b7502a72d2bd49170c9d66535dc22f114f0e183bcce7",
+    "source_sha256": "e855b97f46155b7ab238969b79116aace191841f6ba31cc782b350e4332d3368"
+  },
+  "assets/sprites/effects/portrait_heat.aseprite": {
+    "png_sha256": "0b3f8383ba3bdba38a2457d38ef3282aae3c03a93970155b4929097ace48ec6d",
+    "source_sha256": "3606b9bf031c885b26e9107db116a4a5fe61f1dbec5650d43c69f6f1bdd53c0e"
+  },
   "assets/sprites/play_calls/play_call_indicator.aseprite": {
     "png_sha256": "96c33cf347bdc30288b2c50d0cd301c0b62ea60e42128279bd008c861e3a58a6",
     "source_sha256": "2567f40a669a57bf41617d3962258f2e794b3bcf0779490573cfdadd32b865b9"
