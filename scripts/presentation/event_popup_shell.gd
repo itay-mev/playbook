@@ -4,6 +4,7 @@ extends Control
 
 const ArenaBackdropScript := preload("res://scripts/presentation/arena_backdrop.gd")
 const ButtonStateFeedbackScript := preload("res://scripts/presentation/button_state_feedback.gd")
+const FrameArt := preload("res://scripts/presentation/frame_art.gd")
 
 signal closed
 
@@ -41,7 +42,8 @@ func build(title: String, content_min_size: Vector2 = Vector2(860, 0)) -> VBoxCo
 	_modal.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_modal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_modal.custom_minimum_size = content_min_size
-	_modal.add_theme_stylebox_override("panel", RosterRecoveryOverlay.roster_modal_box())
+	var shell := FrameArt.load_texture("event_shell", Vector2i(40, 40))
+	_modal.add_theme_stylebox_override("panel", FrameArt.panel(shell, RosterRecoveryOverlay.roster_modal_box()))
 	center.add_child(_modal)
 	resized.connect(_fit_modal)
 	_fit_modal()

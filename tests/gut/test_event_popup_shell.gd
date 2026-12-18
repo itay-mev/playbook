@@ -128,11 +128,18 @@ func _check_shell(popup: EventPopupShell, title: String) -> void:
 	assert_true(popup.get_node("ArenaBackdrop") is ArenaBackdrop)
 	assert_eq((popup.get_node("EventBackdropDim") as ColorRect).color, PlaybookTheme.BACKDROP)
 	var modal := popup.find_child("EventModal", true, false) as PanelContainer
-	var panel := modal.get_theme_stylebox("panel") as StyleBoxFlat
+	var panel := modal.get_theme_stylebox("panel")
 	var roster_panel := RosterRecoveryOverlay.roster_modal_box()
-	assert_eq(panel.bg_color, roster_panel.bg_color)
-	assert_eq(panel.border_color, roster_panel.border_color)
-	assert_eq(panel.border_width_left, roster_panel.border_width_left)
+	for side: int in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		assert_eq(panel.get_margin(side), roster_panel.get_margin(side))
+	if panel is StyleBoxTexture:
+		assert_eq((panel as StyleBoxTexture).texture.resource_path,
+			"res://assets/sprites/portraits/event_shell.png")
+	else:
+		assert_true(panel is StyleBoxFlat)
+		assert_eq((panel as StyleBoxFlat).bg_color, roster_panel.bg_color)
+		assert_eq((panel as StyleBoxFlat).border_color, roster_panel.border_color)
+		assert_eq((panel as StyleBoxFlat).border_width_left, roster_panel.border_width_left)
 	var heading := popup.find_child("Title", true, false) as Label
 	assert_eq(heading.text, title)
 	assert_eq(heading.get_theme_font_size("font_size"), PlaybookTheme.FONT_TITLE)
