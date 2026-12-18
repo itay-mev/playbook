@@ -1,6 +1,10 @@
 class_name CourtBall
 extends Node2D
 
+const Sheet := preload("res://scripts/presentation/optional_sprite_sheet.gd")
+const BALL_PATH := "res://assets/sprites/effects/court_ball.png"
+const BALL_SIZE := Vector2i(24, 24)
+
 const FLOOR_BALL_HEIGHT := 1.6
 const HAND_HEIGHT := 4.5
 const SHOT_HAND_HEIGHT := 6.8
@@ -13,6 +17,11 @@ var grip_holder: CourtPlayer
 var grip_weight := 0.0
 var _flight_origin: Vector2
 var _flight_height: float
+var _ball_texture: Texture2D
+
+
+func _ready() -> void:
+	_ball_texture = Sheet.load_texture(BALL_PATH, BALL_SIZE)
 
 
 func attach_to(player: CourtPlayer) -> void:
@@ -102,6 +111,9 @@ func _set_handler(player: CourtPlayer) -> void:
 
 
 func _draw() -> void:
+	if _ball_texture != null:
+		draw_texture(_ball_texture, -Vector2(BALL_SIZE) * 0.5)
+		return
 	const OUTLINE := Color("#321b16")
 	draw_circle(Vector2.ZERO, 10.0, OUTLINE, true, -1.0, true)
 	draw_circle(Vector2.ZERO, 8.0, Color("#ff9e38"), true, -1.0, true)

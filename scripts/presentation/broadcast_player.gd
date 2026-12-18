@@ -1,5 +1,9 @@
 extends Node2D
 
+const Sheet := preload("res://scripts/presentation/optional_sprite_sheet.gd")
+const HEAT_PATH := "res://assets/sprites/effects/heat_aura.png"
+const HEAT_SIZE := Vector2i(80, 80)
+
 const Appearances := preload("res://scripts/starter_appearances.gd")
 const Sprite := preload("res://scripts/presentation/player_sprite.gd")
 const HOME_KIT := preload("res://resources/player_kits/home.tres")
@@ -26,6 +30,11 @@ var _west := false
 var _carrying := false
 var _number := -1
 var _dunk_pose: StringName = &""
+var _heat_texture: Texture2D
+
+
+func _ready() -> void:
+	_heat_texture = Sheet.load_texture(HEAT_PATH, HEAT_SIZE)
 
 
 func configure(marker: CourtPlayer, appearances: Appearances, starter: int, kit: PlayerKit = null) -> void:
@@ -58,13 +67,20 @@ func _process(_delta: float) -> void:
 
 func _draw() -> void:
 	if has_heat_aura:
-		draw_set_transform(Vector2(0, -18), 0.0, Vector2(1.0, 1.18))
+		_draw_heat_aura()
+	_sprite.draw(self, Vector2.ZERO, _marker.jersey_number, current_pose(), _west, _marker.has_ball)
+
+
+func _draw_heat_aura() -> void:
+	draw_set_transform(Vector2(0, -18), 0.0, Vector2(1.0, 1.18))
+	if _heat_texture != null:
+		draw_texture(_heat_texture, -Vector2(HEAT_SIZE) * 0.5)
+	else:
 		draw_circle(Vector2.ZERO, 38.0, Color("#ff6b171c"), true, -1.0, true)
 		draw_circle(Vector2.ZERO, 33.0, Color("#ff781e38"), true, -1.0, true)
 		draw_circle(Vector2.ZERO, 28.0, Color("#ffad2770"), true, -1.0, true)
 		draw_circle(Vector2.ZERO, 22.0, Color("#ffe46b9e"), true, -1.0, true)
-		draw_set_transform(Vector2.ZERO)
-	_sprite.draw(self, Vector2.ZERO, _marker.jersey_number, current_pose(), _west, _marker.has_ball)
+	draw_set_transform(Vector2.ZERO)
 
 
 func current_pose() -> Sprite.Pose:
