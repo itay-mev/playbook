@@ -538,6 +538,9 @@ func _make_theme() -> Theme:
 		PlaybookTheme.PAPER_BORDER, PlaybookTheme.PAPER_TILE)
 	_add_button_theme(menu_theme, "CheckButton", PlaybookTheme.PAPER_DEEP, PlaybookTheme.INK,
 		PlaybookTheme.PAPER_BORDER, PlaybookTheme.PAPER_TILE)
+	menu_theme.set_color("font_hover_pressed_color", "CheckButton", PlaybookTheme.INK)
+	menu_theme.set_stylebox("hover_pressed", "CheckButton",
+		menu_theme.get_stylebox("hover", "CheckButton"))
 	menu_theme.set_type_variation("PrimaryButton", "Button")
 	_add_button_theme(menu_theme, "PrimaryButton", PlaybookTheme.ACCENT, PlaybookTheme.ARENA,
 		PlaybookTheme.INK, PlaybookTheme.ACCENT_HOVER)

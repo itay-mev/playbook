@@ -186,6 +186,9 @@ func test_pause_settings_round_trip_returns_to_the_paused_overlay_and_saves() ->
 	bus_travel_fast.button_pressed = true
 	assert_true(preferences.bus_travel_fast)
 	assert_eq(bus_travel_fast.text, "On")
+	assert_eq(bus_travel_fast.get_theme_color("font_hover_pressed_color"), PlaybookTheme.TEXT_ON_DARK)
+	assert_same(bus_travel_fast.get_theme_stylebox("hover_pressed"),
+		bus_travel_fast.get_theme_stylebox("hover"))
 
 	overlay.get_node("%PauseBack").pressed.emit()
 	assert_true(menu.visible)

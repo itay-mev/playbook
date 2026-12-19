@@ -88,6 +88,9 @@ func test_home_routes_to_settings_editor_and_back() -> void:
 	bus_travel_fast.button_pressed = true
 	assert_true(app.preferences.bus_travel_fast)
 	assert_eq(bus_travel_fast.text, "On")
+	assert_eq(bus_travel_fast.get_theme_color("font_hover_pressed_color"), PlaybookTheme.INK)
+	assert_same(bus_travel_fast.get_theme_stylebox("hover_pressed"),
+		bus_travel_fast.get_theme_stylebox("hover"))
 	app.get_node("%StartingFive").pressed.emit()
 	var editor: Control = app.get_node("PlayerVariations")
 	assert_false(settings.visible)

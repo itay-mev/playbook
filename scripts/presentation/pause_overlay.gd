@@ -48,6 +48,8 @@ func _ready() -> void:
 	for button: BaseButton in [_settings_button, _exit, _back, _fullscreen, _window_size,
 			_bus_travel_fast, _starting_five]:
 		PlaybookTheme.style_dark_modal_button(button)
+	for toggle: CheckButton in [_fullscreen, _bus_travel_fast]:
+		toggle.add_theme_stylebox_override("hover_pressed", toggle.get_theme_stylebox("hover"))
 	_status.add_theme_color_override("font_color", PlaybookTheme.WARNING)
 	_exit.text = exit_caption
 	_unpause.pressed.connect(close_pause)
