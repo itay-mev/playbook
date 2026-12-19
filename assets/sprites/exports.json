@@ -35,6 +35,38 @@
     "png_sha256": "8504297f53213562c8f6e3156c83174a784feb5726f8797dc9ca3276181decba",
     "source_sha256": "9a6a97ce63ae369571d6bafb089d1f17b482f266c7934816fd17c480f4fdd334"
   },
+  "assets/sprites/portraits/coaches/defensive_mastermind.aseprite": {
+    "png_sha256": "873800be59492eb872a851a4ccd106392a9e1032dfd8f2f0eb940df1f0c9ec06",
+    "source_sha256": "6f837a063b0a1f7c30c1468d2039ab747c2699ca91288c4bd1a9c8a2fc68f328"
+  },
+  "assets/sprites/portraits/coaches/developer.aseprite": {
+    "png_sha256": "74e4daada4a4776057438d82b0e3a5ce443591ae0470abbb272ae2dab7d4e492",
+    "source_sha256": "2c974c887243371bb9915d89d44746cf20c8cd0cd6418052ce4c597c2a3ff198"
+  },
+  "assets/sprites/portraits/coaches/film_room.aseprite": {
+    "png_sha256": "52f23f129ff8c1555ccc3f5babd7658c1a5f65306de11f561b85afe0381b4605",
+    "source_sha256": "d42f3065d7f2ebe93dfb3815d82a296bb20f266cec6c80c9e48bbb121b6fdb1d"
+  },
+  "assets/sprites/portraits/coaches/math_guy.aseprite": {
+    "png_sha256": "ed8e5a353dca06f611c6e09d4b8367a28f3012ccbabbcce92747e2a076d374ca",
+    "source_sha256": "fd7facc37a4f962413da8afea9fcab578b4f3ba46772efe0163d1629ff666940"
+  },
+  "assets/sprites/portraits/coaches/motivator.aseprite": {
+    "png_sha256": "a801fd503c525b6014c96963033d0cbc6eb5332bfb48de8ab3df03bec6170638",
+    "source_sha256": "c881e46cbdb063c9f381f9e58f069a435eed8d54700728eddd7acf1f1fb4f9f7"
+  },
+  "assets/sprites/portraits/coaches/next_man_up.aseprite": {
+    "png_sha256": "d38b04c93907d69a9d6d4be385d72753350d72fe591669fecfae844fdaa65e0d",
+    "source_sha256": "e8b2ba9bd3efb057ed3e61de720530061f151f14aa118278ca39b093aaacbdd7"
+  },
+  "assets/sprites/portraits/coaches/old_school_grinder.aseprite": {
+    "png_sha256": "c544ea3b787927a30e3da53ed9cdab52b73895e3b9ee0046c8fc3806d100c0c3",
+    "source_sha256": "7205d86ee939cf7d915aa9162607d2c11779d2cb01f8257349f3f9307625e833"
+  },
+  "assets/sprites/portraits/coaches/tempo_pusher.aseprite": {
+    "png_sha256": "60da85c4c298e758609cd417e90139144159aa06081b8598a68b5c61f59f6685",
+    "source_sha256": "a7a407acc0236dd0861d5d5fafa0f857689e5c5223c8ad2f0c3cca0a379262a5"
+  },
   "assets/sprites/portraits/draft_candidate.aseprite": {
     "png_sha256": "245a02b6e09f07c8ec8160b9c3569d739f4abc2420eed76b91cb2680f64f9742",
     "source_sha256": "220338600a134a2ae45bcbb5537d37ffc09e9663cc173eb26180f59e33a6771e"

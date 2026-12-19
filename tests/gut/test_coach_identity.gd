@@ -391,3 +391,41 @@ func test_coach_economy_buffs_stay_low_key_across_seeded_matches() -> void:
 		var diff: float = means[coach_id] - baseline
 		assert_lte(diff, 15.0, "%s beats the no-coach baseline by %.1f." % [coach_id, diff])
 		assert_gte(diff, -15.0, "%s trails the no-coach baseline by %.1f." % [coach_id, diff])
+
+
+func test_coach_cards_show_distinct_portraits_bound_to_coach_id_across_seeds() -> void:
+	var draft := DraftScreen.instantiate()
+	add_child_autofree(draft)
+	draft._start_new_slot(0)
+	var portraits_by_id: Dictionary[String, PackedByteArray] = {}
+	for seed: int in range(10):
+		draft._run.seed = seed
+		draft._show_coach_pick()
+		var offers := Coaches.offers(seed)
+		var portraits: Array[Node] = draft._coach_screen.find_children("CoachPortrait", "TextureRect", true, false)
+		assert_eq(portraits.size(), offers.size())
+		if portraits.size() != offers.size():
+			return
+		for index: int in offers.size():
+			var id: String = offers[index].id
+			var portrait := portraits[index] as TextureRect
+			assert_true(portrait.is_visible_in_tree(), "%s portrait must be visible." % id)
+			assert_not_null(portrait.texture, "%s must have a portrait." % id)
+			if portrait.texture == null:
+				continue
+			assert_eq(portrait.texture.resource_path, "res://assets/sprites/portraits/coaches/%s.png" % id)
+			assert_eq(portrait.texture.get_size(), Vector2(32, 32))
+			var pixels := portrait.texture.get_image().get_data()
+			if portraits_by_id.has(id):
+				assert_eq(pixels, portraits_by_id[id], "%s keeps the same portrait across seeds." % id)
+			else:
+				assert_false(portraits_by_id.values().has(pixels), "%s needs distinct artwork." % id)
+				portraits_by_id[id] = pixels
+	assert_eq(portraits_by_id.size(), 8)
+
+	var offers := Coaches.offers(draft._run.seed)
+	var choose := draft._coach_screen.find_children("ChooseCoach", "Button", true, false)[1] as Button
+	choose.pressed.emit()
+	assert_eq(draft._run.coach_id, str(offers[1].id))
+	assert_true(draft._draft_screen.is_visible_in_tree())
+	await get_tree().process_frame
