@@ -103,7 +103,7 @@ func _make_modal() -> void:
 	heading.add_child(_title)
 	_close_button = Button.new()
 	_close_button.name = "DeckClose"
-	_close_button.text = "Close"
+	_close_button.text = "Back"
 	_close_button.focus_mode = Control.FOCUS_ALL
 	_close_button.add_theme_font_size_override("font_size", PlaybookTheme.FONT_BUTTON)
 	_close_button.custom_minimum_size = Vector2(92, 38)

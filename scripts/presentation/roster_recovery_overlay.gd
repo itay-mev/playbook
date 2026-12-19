@@ -175,7 +175,7 @@ func _make_modal() -> void:
 	heading.add_child(title)
 	_close_button = Button.new()
 	_close_button.name = "RosterClose"
-	_close_button.text = "Close"
+	_close_button.text = "Back"
 	_close_button.focus_mode = Control.FOCUS_ALL
 	_close_button.pressed.connect(_close_modal)
 	heading.add_child(_close_button)

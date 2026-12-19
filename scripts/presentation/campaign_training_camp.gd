@@ -92,7 +92,7 @@ func _build_focus(content: VBoxContainer) -> void:
 	_focus.add_child(_target)
 	_populate_targets(0)
 	var back := Button.new()
-	back.text = "Back to training options"
+	back.text = "Back"
 	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	back.pressed.connect(_show_training_options)
 	_focus.add_child(back)

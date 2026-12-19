@@ -138,5 +138,9 @@
   "assets/sprites/scoreboard/scoreboard_panel.aseprite": {
     "png_sha256": "b14a78556088301310b48b81eb8e0b17ddfd93a085813e0699121a64d2b07c5f",
     "source_sha256": "3a6d3f741943111f2135cf52023b9efb626f534816b0509f2f2086b4054cc83a"
+  },
+  "assets/sprites/travel/bus.aseprite": {
+    "png_sha256": "66ea3f4997abf6cc1fd90ab47b3924afa1a6556a58ca015849cdae4de4d7b131",
+    "source_sha256": "1127a3686cffe67086185114df0b1024f155caf2f09148fe16dff719cd3c9d6f"
   }
 }

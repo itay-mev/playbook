@@ -15,6 +15,7 @@ func before_each() -> void:
 	_app = Home.instantiate()
 	_app.campaign_save_directory = _directory
 	add_child_autofree(_app)
+	_app.preferences.fast_animations = true
 
 
 func after_each() -> void:
@@ -46,7 +47,26 @@ func _advance(stop: CampaignRun.ActStop) -> void:
 	assert_eq(_app.campaign.next_act_stop(), stop)
 	var itinerary := _app._active_content as ActItineraryView
 	assert_false(itinerary._advance_button.disabled)
+	var checkpoint := _app.campaign.to_dictionary() as Dictionary
 	itinerary._advance_button.pressed.emit()
+	var travel := _app._active_content as BusTravelView
+	assert_not_null(travel)
+	assert_eq(_app._screen, Screen.BUS_TRAVEL)
+	assert_eq(travel.coach_id, String(checkpoint.coach_id))
+	assert_eq(travel.speed, 5.0)
+	itinerary.advance_requested.emit()
+	assert_same(_app._active_content, travel, "A second Go keeps the original trip.")
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	get_viewport().push_input(escape)
+	assert_same(_app._active_content, travel, "Esc cannot bypass the drive.")
+	assert_eq(_app.campaign.to_dictionary(), checkpoint)
+	travel.set_process(false)
+	travel._process(0.47)
+	assert_same(_app._active_content, travel, "Fast travel is still running before 0.48 seconds.")
+	travel._process(0.02)
+	assert_ne(_app._screen, Screen.BUS_TRAVEL)
 
 
 func _finish(kind: String, win: bool) -> MatchResultsView:
@@ -109,6 +129,8 @@ func test_drafted_team_reaches_next_act_through_rewards_and_score_only_rounds() 
 		assert_false(run.has_pending_lead_in_reward())
 		assert_eq(run.has_between_match_event(), round_index == CampaignRun.ROUND_COUNT - 1)
 		score._continue_button.pressed.emit()
+		if round_index < CampaignRun.ROUND_COUNT - 1:
+			assert_eq(_app._screen, Screen.MATCH, "Tournament rounds launch directly.")
 	assert_true(run.is_end_act_trade_offer())
 	assert_eq(run.trade_players().size(), 3)
 	await _skip_popup(Screen.TRADE)

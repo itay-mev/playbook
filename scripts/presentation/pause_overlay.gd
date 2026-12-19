@@ -5,6 +5,7 @@ extends Control
 signal resumed
 signal exit_requested
 
+const SettingsPage := preload("res://scripts/presentation/settings_page.gd")
 const Preferences := preload("res://scripts/coach_preferences.gd")
 const ButtonStateFeedbackScript := preload("res://scripts/presentation/button_state_feedback.gd")
 
@@ -12,48 +13,25 @@ const ButtonStateFeedbackScript := preload("res://scripts/presentation/button_st
 
 ## Shared with the title screen so display edits made mid-match survive the return home.
 var preferences: CoachPreferences
-var exit_caption := "Exit to Lobby":
-	set(value):
-		exit_caption = value
-		if is_node_ready():
-			_exit.text = value
 
 @onready var _menu: CenterContainer = %PauseMenu
-@onready var _settings_page: CenterContainer = %PauseSettingsPage
+@onready var _settings_page: SettingsPage = %PauseSettingsPage
 @onready var _unpause: Button = %PauseUnpause
 @onready var _settings_button: Button = %PauseSettings
 @onready var _exit: Button = %PauseExit
-@onready var _back: Button = %PauseBack
-@onready var _fullscreen: CheckButton = %PauseFullscreen
-@onready var _window_size: OptionButton = %PauseWindowSize
-@onready var _starting_five: Button = %PauseStartingFive
-@onready var _status: Label = %PauseStatus
 
 
 func _ready() -> void:
-	theme = _make_theme()
+	theme = SettingsPage.modal_theme()
 	$Tint.color = PlaybookTheme.BACKDROP
-	for page: CenterContainer in [_menu, _settings_page]:
-		var panel := page.get_node("Panel") as PanelContainer
-		panel.add_theme_stylebox_override("panel", PlaybookTheme.dark_modal_box(24.0, 18.0))
-		var column := panel.get_node("Column") as VBoxContainer
-		var rule := ColorRect.new()
-		rule.color = PlaybookTheme.PANEL_EDGE
-		rule.custom_minimum_size.y = 1.0
-		rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		column.add_child(rule)
-		column.move_child(rule, 1)
+	SettingsPage.style_panel(_menu)
 	PlaybookTheme.style_dark_modal_button(_unpause, true)
-	for button: BaseButton in [_settings_button, _exit, _back, _fullscreen, _window_size, _starting_five]:
-		PlaybookTheme.style_dark_modal_button(button)
-	_status.add_theme_color_override("font_color", PlaybookTheme.WARNING)
-	_exit.text = exit_caption
+	PlaybookTheme.style_dark_modal_button(_settings_button)
+	PlaybookTheme.style_dark_modal_button(_exit)
 	_unpause.pressed.connect(close_pause)
 	_settings_button.pressed.connect(_show_settings)
 	_exit.pressed.connect(_on_exit_pressed)
-	_back.pressed.connect(_show_menu)
-	_fullscreen.toggled.connect(_set_fullscreen)
-	_window_size.item_selected.connect(_set_window_size)
+	_settings_page.back_requested.connect(_show_menu)
 	var state_feedback := ButtonStateFeedbackScript.new()
 	state_feedback.name = "ButtonStateFeedback"
 	add_child(state_feedback)
@@ -123,46 +101,8 @@ func _show_menu() -> void:
 
 
 func _show_settings() -> void:
-	_ensure_preferences()
-	_refresh_settings()
 	_menu.hide()
-	_settings_page.show()
-	_back.grab_focus()
-
-
-func _refresh_settings() -> void:
-	if _window_size.item_count == 0:
-		for dimensions: Vector2i in Preferences.WINDOW_SIZES:
-			_window_size.add_item("%d × %d" % [dimensions.x, dimensions.y])
-	_fullscreen.set_pressed_no_signal(preferences.fullscreen)
-	_fullscreen.text = "On" if preferences.fullscreen else "Off"
-	_window_size.select(maxi(Preferences.WINDOW_SIZES.find(preferences.window_size), 0))
-	_window_size.disabled = preferences.fullscreen
-	_starting_five.disabled = true
-	_status.text = ""
-
-
-func _set_fullscreen(enabled: bool) -> void:
-	_ensure_preferences()
-	preferences.fullscreen = enabled
-	_fullscreen.text = "On" if enabled else "Off"
-	_window_size.disabled = enabled
-	preferences.apply_display(get_window())
-	_save()
-
-
-func _set_window_size(index: int) -> void:
-	if index < 0 or index >= Preferences.WINDOW_SIZES.size():
-		return
-	_ensure_preferences()
-	preferences.window_size = Preferences.WINDOW_SIZES[index]
-	preferences.apply_display(get_window())
-	_save()
-
-
-func _save() -> void:
-	var result := preferences.save()
-	_status.text = "" if result == OK else "Settings could not be saved."
+	_settings_page.open(_ensure_preferences())
 
 
 func _ensure_preferences() -> CoachPreferences:
@@ -170,16 +110,3 @@ func _ensure_preferences() -> CoachPreferences:
 		preferences = Preferences.new()
 		preferences.load_saved()
 	return preferences
-
-
-func _make_theme() -> Theme:
-	var overlay_theme := Theme.new()
-	overlay_theme.default_font = PlaybookTheme.DISPLAY_FONT
-	overlay_theme.default_font_size = PlaybookTheme.FONT_PRIMARY_BUTTON
-	overlay_theme.set_color("font_color", "Label", PlaybookTheme.TEXT_ON_DARK)
-	overlay_theme.set_stylebox("panel", "PopupMenu", PlaybookTheme.dark_modal_box(10.0, 7.0))
-	overlay_theme.set_stylebox("hover", "PopupMenu",
-		PlaybookTheme.dark_modal_button_box(PlaybookTheme.ARENA_HOVER))
-	overlay_theme.set_color("font_color", "PopupMenu", PlaybookTheme.TEXT_ON_DARK)
-	overlay_theme.set_constant("v_separation", "PopupMenu", 12)
-	return overlay_theme

@@ -26,6 +26,7 @@ func after_each() -> void:
 func test_saved_appearance_overrides_and_display_settings_survive_reload() -> void:
 	var original := Preferences.new(_settings_path)
 	original.fullscreen = true
+	original.fast_animations = true
 	original.window_size = Preferences.WINDOW_SIZES[1]
 	original.starter_appearances.set_id(0, "shoes", "rose")
 	original.starter_appearances.set_id(2, "hair", "braids")
@@ -34,6 +35,7 @@ func test_saved_appearance_overrides_and_display_settings_survive_reload() -> vo
 	var restored := Preferences.new(_settings_path)
 	assert_eq(restored.load_saved(), OK)
 	assert_true(restored.fullscreen)
+	assert_true(restored.fast_animations)
 	assert_eq(restored.window_size, Vector2i(960, 540))
 	assert_eq(restored.starter_appearances.get_id(0, "shoes"), "rose")
 	assert_eq(restored.starter_appearances.get_id(1, "shoes"), "ivory")
@@ -59,13 +61,14 @@ func test_removed_or_invalid_saved_values_fall_back_without_losing_supported_edi
 
 	assert_eq(preferences.load_saved(), OK)
 	assert_false(preferences.fullscreen)
+	assert_false(preferences.fast_animations)
 	assert_eq(preferences.window_size, Vector2i(1152, 648))
 	assert_eq(preferences.starter_appearances.get_id(0, "shoes"), "mint")
 	assert_eq(preferences.starter_appearances.get_id(0, "hair"), "fade")
 	assert_eq(preferences.starter_appearances.get_id(1, "shoes"), "rose")
 
 
-func test_home_routes_to_settings_editor_and_back() -> void:
+func test_home_routes_to_shared_settings_and_back() -> void:
 	var app = Home.instantiate()
 	app.preferences = Preferences.new(_settings_path)
 	add_child_autofree(app)
@@ -80,24 +83,20 @@ func test_home_routes_to_settings_editor_and_back() -> void:
 	app.get_node("%Settings").pressed.emit()
 	assert_true(settings.visible)
 	assert_false(home.visible)
-	app.get_node("%StartingFive").pressed.emit()
-	var editor: Control = app.get_node("PlayerVariations")
-	assert_false(settings.visible)
-	assert_true(editor.visible)
-	var shoes: OptionButton = editor.get_node("shoes")
-	for item: int in shoes.item_count:
-		if shoes.get_item_metadata(item) == "rose":
-			shoes.select(item)
-			shoes.item_selected.emit(item)
-			break
-	assert_eq(app.preferences.starter_appearances.get_id(0, "shoes"), "rose")
+	var fast_animations := settings.get_node("%AnimationSpeed") as CheckButton
+	assert_false(fast_animations.button_pressed)
+	fast_animations.button_pressed = true
+	assert_true(app.preferences.fast_animations)
+	assert_eq(fast_animations.text, "5×")
+	assert_eq(fast_animations.get_theme_color("font_hover_pressed_color"), PlaybookTheme.TEXT_ON_DARK)
+	assert_same(fast_animations.get_theme_stylebox("hover_pressed"),
+		fast_animations.get_theme_stylebox("hover"))
+	assert_null(settings.find_child("StartingFive", true, false))
+	assert_eq(fast_animations.accessibility_name, "Animation Speed")
 	var restored := Preferences.new(_settings_path)
 	assert_eq(restored.load_saved(), OK)
-	assert_eq(restored.starter_appearances.get_id(0, "shoes"), "rose")
-
-	editor.get_node("Back").pressed.emit()
-	assert_true(settings.visible)
-	app.get_node("%Back").pressed.emit()
+	assert_eq(restored.cutscene_speed(), 5.0)
+	settings.get_node("%Back").pressed.emit()
 	assert_true(home.visible)
 
 
@@ -145,6 +144,17 @@ func test_campaign_checkpoint_reloads_the_drafted_players_and_returns_to_lobby()
 	assert_not_null(itinerary)
 	assert_eq(itinerary._advance_button.text, "Go")
 	itinerary._advance_button.pressed.emit()
+	var travel := app._active_content as BusTravelView
+	assert_eq(travel.speed, 1.0)
+	assert_eq(travel._portrait.resource_path, "res://assets/sprites/portraits/coaches/film_room.png")
+	var in_transit := CampaignRun.new()
+	in_transit.save_directory = _campaign_path
+	assert_eq(in_transit.load_from_slot(1), OK)
+	assert_eq(in_transit.to_dictionary(), saved)
+	travel.set_process(false)
+	travel._process(2.39)
+	assert_same(app._active_content, travel, "Normal travel is still running before 2.4 seconds.")
+	travel._process(0.02)
 	var match_view: Node = app.get("_active_content")
 	assert_eq(match_view.scene_file_path, "res://scenes/full_court_match.tscn")
 	assert_eq(match_view.game.roster, run.roster)

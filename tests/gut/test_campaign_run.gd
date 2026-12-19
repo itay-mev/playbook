@@ -1162,7 +1162,11 @@ func test_between_match_event_precedes_tryouts_and_tryouts_screen_shows_five_car
 	assert_eq(tryouts_stop.find_child("NextStopDetail", true, false).text, "Choose up to two prospects.")
 	var tryouts_tile := tryouts_stop.find_child("CurrentStop", true, false) as Button
 	await wait_process_frames(2)
+	app.preferences.fast_animations = true
 	_push_click_at(tryouts_stop.get_viewport(), tryouts_tile.get_global_rect().get_center())
+	var travel := app._active_content as BusTravelView
+	travel.set_process(false)
+	travel._process(0.5)
 	assert_eq(app._screen, HomeScript.Screen.TRYOUTS)
 	var view := app._active_content as TryoutsView
 	assert_not_null(view)
@@ -1264,8 +1268,12 @@ func test_resumed_easy_loss_shows_hard_lead_in_before_the_tournament_bracket() -
 	_push_click_at(viewport, tournament_label.get_global_rect().get_center())
 	assert_eq(app._screen, HomeScript.Screen.ITINERARY)
 	assert_signal_not_emitted(hard_stop, "advance_requested")
+	app.preferences.fast_animations = true
 	_push_click_at(viewport, hard_label.get_global_rect().get_center())
 	assert_signal_emit_count(hard_stop, "advance_requested", 1)
+	var travel := app._active_content as BusTravelView
+	travel.set_process(false)
+	travel._process(0.5)
 	var hard_match = app._active_content
 	assert_eq(hard_match.campaign_match_kind, "hard")
 	hard_match.game.player_score = 25
@@ -1282,6 +1290,9 @@ func test_resumed_easy_loss_shows_hard_lead_in_before_the_tournament_bracket() -
 	watch_signals(tournament_stop)
 	_push_click_at(viewport, tournament_stop._advance_button.get_global_rect().get_center())
 	assert_signal_emit_count(tournament_stop, "advance_requested", 1)
+	travel = app._active_content as BusTravelView
+	travel.set_process(false)
+	travel._process(0.5)
 	var bracket: Node = app._active_content
 	assert_eq(bracket.scene_file_path, "res://scenes/campaign_bracket.tscn")
 	var start := bracket.find_child("ContinueToMatch", true, false) as Button

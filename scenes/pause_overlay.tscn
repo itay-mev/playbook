@@ -1,6 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/presentation/pause_overlay.gd" id="1_pause"]
+
+[ext_resource type="PackedScene" path="res://scenes/settings_page.tscn" id="3_settings"]
 
 [node name="PauseOverlay" type="Control"]
 process_mode = 2
@@ -72,106 +74,7 @@ layout_mode = 2
 mouse_default_cursor_shape = 2
 focus_neighbor_top = NodePath("../PauseSettings")
 focus_neighbor_bottom = NodePath("../PauseUnpause")
-text = "Exit to Lobby"
+text = "Back"
 
-[node name="PauseSettingsPage" type="CenterContainer" parent="."]
+[node name="PauseSettingsPage" parent="." instance=ExtResource("3_settings")]
 unique_name_in_owner = true
-visible = false
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
-[node name="Panel" type="PanelContainer" parent="PauseSettingsPage"]
-custom_minimum_size = Vector2(594, 370)
-layout_mode = 2
-
-[node name="Column" type="VBoxContainer" parent="PauseSettingsPage/Panel"]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="Title" type="Label" parent="PauseSettingsPage/Panel/Column"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 39
-text = "Settings"
-
-[node name="FullscreenRow" type="HBoxContainer" parent="PauseSettingsPage/Panel/Column"]
-layout_mode = 2
-theme_override_constants/separation = 16
-
-[node name="FullscreenLabel" type="Label" parent="PauseSettingsPage/Panel/Column/FullscreenRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Fullscreen"
-
-[node name="PauseFullscreen" type="CheckButton" parent="PauseSettingsPage/Panel/Column/FullscreenRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(158, 40)
-layout_mode = 2
-mouse_default_cursor_shape = 2
-focus_neighbor_top = NodePath("../../PauseBack")
-focus_neighbor_bottom = NodePath("../../WindowRow/PauseWindowSize")
-text = "Off"
-accessibility_name = "Fullscreen"
-
-[node name="WindowRow" type="HBoxContainer" parent="PauseSettingsPage/Panel/Column"]
-layout_mode = 2
-theme_override_constants/separation = 16
-
-[node name="WindowLabel" type="Label" parent="PauseSettingsPage/Panel/Column/WindowRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Window size"
-
-[node name="PauseWindowSize" type="OptionButton" parent="PauseSettingsPage/Panel/Column/WindowRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(158, 40)
-layout_mode = 2
-mouse_default_cursor_shape = 2
-focus_neighbor_top = NodePath("../../FullscreenRow/PauseFullscreen")
-focus_neighbor_bottom = NodePath("../../LineupRow/PauseStartingFive")
-
-[node name="LineupRow" type="HBoxContainer" parent="PauseSettingsPage/Panel/Column"]
-layout_mode = 2
-theme_override_constants/separation = 16
-
-[node name="LineupLabel" type="Label" parent="PauseSettingsPage/Panel/Column/LineupRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Player appearance"
-
-[node name="PauseStartingFive" type="Button" parent="PauseSettingsPage/Panel/Column/LineupRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(158, 40)
-layout_mode = 2
-mouse_default_cursor_shape = 2
-focus_neighbor_top = NodePath("../../WindowRow/PauseWindowSize")
-focus_neighbor_bottom = NodePath("../../PauseBack")
-disabled = true
-text = "Starting Five"
-
-[node name="LineupHint" type="Label" parent="PauseSettingsPage/Panel/Column"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.725, 0.667, 0.667, 1)
-theme_override_font_sizes/font_size = 20
-text = "Player appearance is locked while this match is live."
-autowrap_mode = 2
-
-[node name="PauseStatus" type="Label" parent="PauseSettingsPage/Panel/Column"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.937, 0.596, 0.49, 1)
-theme_override_font_sizes/font_size = 20
-
-[node name="PauseBack" type="Button" parent="PauseSettingsPage/Panel/Column"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(208, 42)
-layout_mode = 2
-size_flags_horizontal = 8
-mouse_default_cursor_shape = 2
-focus_neighbor_top = NodePath("../LineupRow/PauseStartingFive")
-focus_neighbor_bottom = NodePath("../FullscreenRow/PauseFullscreen")
-text = "Back to pause menu"

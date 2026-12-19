@@ -1,0 +1,98 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/presentation/settings_page.gd" id="1_settings"]
+
+[node name="SettingsPage" type="CenterContainer"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+script = ExtResource("1_settings")
+
+[node name="Panel" type="PanelContainer" parent="."]
+custom_minimum_size = Vector2(594, 320)
+layout_mode = 2
+
+[node name="Column" type="VBoxContainer" parent="Panel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Panel/Column"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 39
+text = "Settings"
+
+[node name="FullscreenRow" type="HBoxContainer" parent="Panel/Column"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="FullscreenLabel" type="Label" parent="Panel/Column/FullscreenRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Fullscreen"
+
+[node name="Fullscreen" type="CheckButton" parent="Panel/Column/FullscreenRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(158, 40)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+focus_neighbor_top = NodePath("../../Back")
+focus_neighbor_bottom = NodePath("../../WindowRow/WindowSize")
+text = "Off"
+accessibility_name = "Fullscreen"
+
+[node name="WindowRow" type="HBoxContainer" parent="Panel/Column"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="WindowLabel" type="Label" parent="Panel/Column/WindowRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Window size"
+
+[node name="WindowSize" type="OptionButton" parent="Panel/Column/WindowRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(158, 40)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+focus_neighbor_top = NodePath("../../FullscreenRow/Fullscreen")
+focus_neighbor_bottom = NodePath("../../SpeedRow/AnimationSpeed")
+
+[node name="SpeedRow" type="HBoxContainer" parent="Panel/Column"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="SpeedLabel" type="Label" parent="Panel/Column/SpeedRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Animation Speed"
+
+[node name="AnimationSpeed" type="CheckButton" parent="Panel/Column/SpeedRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(158, 40)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+focus_neighbor_top = NodePath("../../WindowRow/WindowSize")
+focus_neighbor_bottom = NodePath("../../Back")
+text = "1×"
+accessibility_name = "Animation Speed"
+
+[node name="Status" type="Label" parent="Panel/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.937, 0.596, 0.49, 1)
+theme_override_font_sizes/font_size = 20
+
+[node name="Back" type="Button" parent="Panel/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(158, 42)
+layout_mode = 2
+size_flags_horizontal = 8
+mouse_default_cursor_shape = 2
+focus_neighbor_top = NodePath("../SpeedRow/AnimationSpeed")
+focus_neighbor_bottom = NodePath("../FullscreenRow/Fullscreen")
+text = "Back"

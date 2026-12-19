@@ -72,7 +72,7 @@ func test_bracket_escape_opens_the_shared_pause_overlay_without_a_pause_button()
 	get_viewport().push_input(_escape())
 	assert_true(overlay.visible)
 	assert_true(get_tree().paused)
-	assert_eq(overlay.get_node("%PauseExit").text, "Exit to Lobby")
+	assert_eq(overlay.get_node("%PauseExit").text, "Back")
 	overlay.get_node("%PauseUnpause").pressed.emit()
 	assert_false(get_tree().paused)
 
@@ -166,22 +166,32 @@ func test_pause_settings_round_trip_returns_to_the_paused_overlay_and_saves() ->
 	assert_true(page.visible)
 	assert_false(menu.visible)
 	assert_true(get_tree().paused)
-	assert_true(overlay.get_node("%PauseStartingFive").disabled)
+	assert_null(page.find_child("PauseStartingFive", true, false))
+	assert_eq(page.get_node("%Back").text, "Back")
 
-	var window_size: OptionButton = overlay.get_node("%PauseWindowSize")
+	var window_size: OptionButton = page.get_node("%WindowSize")
 	assert_eq(window_size.item_count, Preferences.WINDOW_SIZES.size())
 	window_size.select(1)
 	window_size.item_selected.emit(1)
 	assert_eq(preferences.window_size, Preferences.WINDOW_SIZES[1])
 
-	var fullscreen: CheckButton = overlay.get_node("%PauseFullscreen")
+	var fullscreen: CheckButton = page.get_node("%Fullscreen")
 	fullscreen.button_pressed = true
 	fullscreen.toggled.emit(true)
 	assert_true(preferences.fullscreen)
 	assert_eq(fullscreen.text, "On")
 	assert_true(window_size.disabled)
 
-	overlay.get_node("%PauseBack").pressed.emit()
+	var fast_animations := page.get_node("%AnimationSpeed") as CheckButton
+	assert_false(fast_animations.button_pressed)
+	fast_animations.button_pressed = true
+	assert_true(preferences.fast_animations)
+	assert_eq(fast_animations.text, "5×")
+	assert_eq(fast_animations.get_theme_color("font_hover_pressed_color"), PlaybookTheme.TEXT_ON_DARK)
+	assert_same(fast_animations.get_theme_stylebox("hover_pressed"),
+		fast_animations.get_theme_stylebox("hover"))
+
+	page.get_node("%Back").pressed.emit()
 	assert_true(menu.visible)
 	assert_false(page.visible)
 	assert_true(get_tree().paused)
@@ -190,6 +200,7 @@ func test_pause_settings_round_trip_returns_to_the_paused_overlay_and_saves() ->
 	var restored := Preferences.new(_settings_path)
 	assert_eq(restored.load_saved(), OK)
 	assert_true(restored.fullscreen)
+	assert_true(restored.fast_animations)
 	assert_eq(restored.window_size, Preferences.WINDOW_SIZES[1])
 
 	get_viewport().push_input(_escape())
@@ -295,12 +306,13 @@ func test_pause_overlay_encloses_its_controls_at_both_reference_sizes() -> void:
 
 		overlay.get_node("%PauseSettings").pressed.emit()
 		await wait_process_frames(2)
-		for node_name: String in ["PauseSettingsPage", "PauseFullscreen", "PauseWindowSize",
-				"PauseStartingFive", "PauseBack"]:
-			var control: Control = overlay.get_node("%" + node_name)
+		var page := overlay.get_node("%PauseSettingsPage") as Control
+		assert_true(bounds.encloses(page.get_global_rect()))
+		for node_name: String in ["Fullscreen", "WindowSize", "AnimationSpeed", "Back"]:
+			var control: Control = page.get_node("%" + node_name)
 			assert_true(bounds.encloses(control.get_global_rect()), "%s %s" % [viewport_size, node_name])
 
-		overlay.get_node("%PauseBack").pressed.emit()
+		page.get_node("%Back").pressed.emit()
 		overlay.get_node("%PauseUnpause").pressed.emit()
 		assert_false(get_tree().paused, str(viewport_size))
 
@@ -336,7 +348,7 @@ func _start_home_match(app: Node) -> Node:
 	app._launch_campaign_match(0)
 	var match_view: Node = app.get("_active_content")
 	assert_not_null(match_view)
-	assert_eq(match_view.get_node("%Pause").get_node("%PauseExit").text, "Return to Bracket")
+	assert_eq(match_view.get_node("%Pause").get_node("%PauseExit").text, "Back")
 	return match_view
 
 
