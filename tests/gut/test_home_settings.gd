@@ -26,6 +26,7 @@ func after_each() -> void:
 func test_saved_appearance_overrides_and_display_settings_survive_reload() -> void:
 	var original := Preferences.new(_settings_path)
 	original.fullscreen = true
+	original.bus_travel_fast = true
 	original.window_size = Preferences.WINDOW_SIZES[1]
 	original.starter_appearances.set_id(0, "shoes", "rose")
 	original.starter_appearances.set_id(2, "hair", "braids")
@@ -34,6 +35,7 @@ func test_saved_appearance_overrides_and_display_settings_survive_reload() -> vo
 	var restored := Preferences.new(_settings_path)
 	assert_eq(restored.load_saved(), OK)
 	assert_true(restored.fullscreen)
+	assert_true(restored.bus_travel_fast)
 	assert_eq(restored.window_size, Vector2i(960, 540))
 	assert_eq(restored.starter_appearances.get_id(0, "shoes"), "rose")
 	assert_eq(restored.starter_appearances.get_id(1, "shoes"), "ivory")
@@ -59,6 +61,7 @@ func test_removed_or_invalid_saved_values_fall_back_without_losing_supported_edi
 
 	assert_eq(preferences.load_saved(), OK)
 	assert_false(preferences.fullscreen)
+	assert_false(preferences.bus_travel_fast)
 	assert_eq(preferences.window_size, Vector2i(1152, 648))
 	assert_eq(preferences.starter_appearances.get_id(0, "shoes"), "mint")
 	assert_eq(preferences.starter_appearances.get_id(0, "hair"), "fade")
@@ -80,6 +83,11 @@ func test_home_routes_to_settings_editor_and_back() -> void:
 	app.get_node("%Settings").pressed.emit()
 	assert_true(settings.visible)
 	assert_false(home.visible)
+	var bus_travel_fast := app.get_node("%BusTravelFast") as CheckButton
+	assert_false(bus_travel_fast.button_pressed)
+	bus_travel_fast.button_pressed = true
+	assert_true(app.preferences.bus_travel_fast)
+	assert_eq(bus_travel_fast.text, "On")
 	app.get_node("%StartingFive").pressed.emit()
 	var editor: Control = app.get_node("PlayerVariations")
 	assert_false(settings.visible)
@@ -94,6 +102,7 @@ func test_home_routes_to_settings_editor_and_back() -> void:
 	var restored := Preferences.new(_settings_path)
 	assert_eq(restored.load_saved(), OK)
 	assert_eq(restored.starter_appearances.get_id(0, "shoes"), "rose")
+	assert_true(restored.bus_travel_fast)
 
 	editor.get_node("Back").pressed.emit()
 	assert_true(settings.visible)
@@ -145,6 +154,14 @@ func test_campaign_checkpoint_reloads_the_drafted_players_and_returns_to_lobby()
 	assert_not_null(itinerary)
 	assert_eq(itinerary._advance_button.text, "Go")
 	itinerary._advance_button.pressed.emit()
+	var travel := app._active_content as BusTravelView
+	assert_false(travel.fast)
+	assert_eq(travel._portrait.resource_path, "res://assets/sprites/portraits/coaches/film_room.png")
+	var in_transit := CampaignRun.new()
+	in_transit.save_directory = _campaign_path
+	assert_eq(in_transit.load_from_slot(1), OK)
+	assert_eq(in_transit.to_dictionary(), saved)
+	await wait_for_signal(travel.arrived, 3.0)
 	var match_view: Node = app.get("_active_content")
 	assert_eq(match_view.scene_file_path, "res://scenes/full_court_match.tscn")
 	assert_eq(match_view.game.roster, run.roster)

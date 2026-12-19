@@ -86,7 +86,7 @@ grow_vertical = 2
 mouse_filter = 2
 
 [node name="Panel" type="PanelContainer" parent="PauseSettingsPage"]
-custom_minimum_size = Vector2(594, 370)
+custom_minimum_size = Vector2(594, 422)
 layout_mode = 2
 
 [node name="Column" type="VBoxContainer" parent="PauseSettingsPage/Panel"]
@@ -132,7 +132,26 @@ custom_minimum_size = Vector2(158, 40)
 layout_mode = 2
 mouse_default_cursor_shape = 2
 focus_neighbor_top = NodePath("../../FullscreenRow/PauseFullscreen")
-focus_neighbor_bottom = NodePath("../../LineupRow/PauseStartingFive")
+focus_neighbor_bottom = NodePath("../../BusTravelRow/PauseBusTravelFast")
+
+[node name="BusTravelRow" type="HBoxContainer" parent="PauseSettingsPage/Panel/Column"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="BusTravelLabel" type="Label" parent="PauseSettingsPage/Panel/Column/BusTravelRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Bus travel ×5"
+
+[node name="PauseBusTravelFast" type="CheckButton" parent="PauseSettingsPage/Panel/Column/BusTravelRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(158, 40)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+focus_neighbor_top = NodePath("../../WindowRow/PauseWindowSize")
+focus_neighbor_bottom = NodePath("../../PauseBack")
+text = "Off"
+accessibility_name = "Bus travel ×5"
 
 [node name="LineupRow" type="HBoxContainer" parent="PauseSettingsPage/Panel/Column"]
 layout_mode = 2
@@ -172,6 +191,6 @@ custom_minimum_size = Vector2(208, 42)
 layout_mode = 2
 size_flags_horizontal = 8
 mouse_default_cursor_shape = 2
-focus_neighbor_top = NodePath("../LineupRow/PauseStartingFive")
+focus_neighbor_top = NodePath("../BusTravelRow/PauseBusTravelFast")
 focus_neighbor_bottom = NodePath("../FullscreenRow/PauseFullscreen")
 text = "Back to pause menu"

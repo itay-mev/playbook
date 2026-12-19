@@ -181,6 +181,12 @@ func test_pause_settings_round_trip_returns_to_the_paused_overlay_and_saves() ->
 	assert_eq(fullscreen.text, "On")
 	assert_true(window_size.disabled)
 
+	var bus_travel_fast := overlay.get_node("%PauseBusTravelFast") as CheckButton
+	assert_false(bus_travel_fast.button_pressed)
+	bus_travel_fast.button_pressed = true
+	assert_true(preferences.bus_travel_fast)
+	assert_eq(bus_travel_fast.text, "On")
+
 	overlay.get_node("%PauseBack").pressed.emit()
 	assert_true(menu.visible)
 	assert_false(page.visible)
@@ -190,6 +196,7 @@ func test_pause_settings_round_trip_returns_to_the_paused_overlay_and_saves() ->
 	var restored := Preferences.new(_settings_path)
 	assert_eq(restored.load_saved(), OK)
 	assert_true(restored.fullscreen)
+	assert_true(restored.bus_travel_fast)
 	assert_eq(restored.window_size, Preferences.WINDOW_SIZES[1])
 
 	get_viewport().push_input(_escape())

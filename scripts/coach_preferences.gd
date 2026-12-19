@@ -9,6 +9,7 @@ const WINDOW_SIZES: Array[Vector2i] = [Vector2i(1152, 648), Vector2i(960, 540)]
 
 var fullscreen := false
 var window_size := WINDOW_SIZES[0]
+var bus_travel_fast := false
 var starter_appearances := Appearances.new()
 var _path: String
 
@@ -29,6 +30,8 @@ func load_saved() -> Error:
 	var saved_size: Variant = config.get_value("display", "window_size", window_size)
 	if saved_size is Vector2i and WINDOW_SIZES.has(saved_size):
 		window_size = saved_size
+	var saved_bus_travel_fast: Variant = config.get_value("campaign", "bus_travel_fast", false)
+	bus_travel_fast = saved_bus_travel_fast is bool and saved_bus_travel_fast
 
 	for starter: int in Appearances.STARTER_COUNT:
 		starter_appearances.reset(starter)
@@ -43,6 +46,7 @@ func save() -> Error:
 	var config := ConfigFile.new()
 	config.set_value("display", "fullscreen", fullscreen)
 	config.set_value("display", "window_size", window_size)
+	config.set_value("campaign", "bus_travel_fast", bus_travel_fast)
 	for starter: int in Appearances.STARTER_COUNT:
 		for field: String in Catalog.FIELDS:
 			var id := starter_appearances.get_override_id(starter, field)

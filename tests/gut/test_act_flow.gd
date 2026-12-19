@@ -15,6 +15,7 @@ func before_each() -> void:
 	_app = Home.instantiate()
 	_app.campaign_save_directory = _directory
 	add_child_autofree(_app)
+	_app.preferences.bus_travel_fast = true
 
 
 func after_each() -> void:
@@ -46,7 +47,23 @@ func _advance(stop: CampaignRun.ActStop) -> void:
 	assert_eq(_app.campaign.next_act_stop(), stop)
 	var itinerary := _app._active_content as ActItineraryView
 	assert_false(itinerary._advance_button.disabled)
+	var checkpoint := _app.campaign.to_dictionary() as Dictionary
 	itinerary._advance_button.pressed.emit()
+	var travel := _app._active_content as BusTravelView
+	assert_not_null(travel)
+	assert_eq(_app._screen, Screen.BUS_TRAVEL)
+	assert_eq(travel.coach_id, String(checkpoint.coach_id))
+	assert_true(travel.fast)
+	itinerary.advance_requested.emit()
+	assert_same(_app._active_content, travel, "A second Go keeps the original trip.")
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	get_viewport().push_input(escape)
+	assert_same(_app._active_content, travel, "Esc cannot bypass the drive.")
+	assert_eq(_app.campaign.to_dictionary(), checkpoint)
+	await wait_for_signal(travel.arrived, 3.0)
+	assert_ne(_app._screen, Screen.BUS_TRAVEL)
 
 
 func _finish(kind: String, win: bool) -> MatchResultsView:
@@ -74,7 +91,7 @@ func _skip_popup(screen: int) -> void:
 
 
 func _enter_tournament() -> void:
-	_advance(Stop.TOURNAMENT)
+	await _advance(Stop.TOURNAMENT)
 	assert_eq(_app._screen, Screen.CAMPAIGN_BRACKET)
 	_app._active_content._continue.pressed.emit()
 
@@ -87,7 +104,7 @@ func test_drafted_team_reaches_next_act_through_rewards_and_score_only_rounds() 
 	var strength := run.encounter_strength()
 	var offers := 0
 	for kind: String in ["easy", "hard"]:
-		_advance(Stop.EASY if kind == "easy" else Stop.HARD)
+		await _advance(Stop.EASY if kind == "easy" else Stop.HARD)
 		var reward := _finish(kind, true)
 		assert_true(run.has_pending_lead_in_reward())
 		assert_eq(reward._candidates.size(), 3)
@@ -98,10 +115,10 @@ func test_drafted_team_reaches_next_act_through_rewards_and_score_only_rounds() 
 			offers += 1
 			await _skip_popup(Screen.FREE_AGENT)
 		if kind == "easy":
-			_advance(Stop.CAMP)
+			await _advance(Stop.CAMP)
 			await _skip_popup(Screen.TRAINING_CAMP)
 	assert_gte(offers, 1)
-	_enter_tournament()
+	await _enter_tournament()
 	for round_index: int in CampaignRun.ROUND_COUNT:
 		assert_eq(run.current_round, round_index)
 		var score := _finish("bracket", true)
@@ -109,18 +126,20 @@ func test_drafted_team_reaches_next_act_through_rewards_and_score_only_rounds() 
 		assert_false(run.has_pending_lead_in_reward())
 		assert_eq(run.has_between_match_event(), round_index == CampaignRun.ROUND_COUNT - 1)
 		score._continue_button.pressed.emit()
+		if round_index < CampaignRun.ROUND_COUNT - 1:
+			assert_eq(_app._screen, Screen.MATCH, "Tournament rounds launch directly.")
 	assert_true(run.is_end_act_trade_offer())
 	assert_eq(run.trade_players().size(), 3)
 	await _skip_popup(Screen.TRADE)
 	assert_eq(run.current_act(), 1)
-	_advance(Stop.TRYOUTS)
+	await _advance(Stop.TRYOUTS)
 	assert_eq(_app._screen, Screen.TRYOUTS)
 	var skip := _app._active_content.find_child("Skip", true, false) as Button
 	skip.pressed.emit()
 	assert_eq(run.roster, starters)
 	assert_eq(run.bench, reserves)
 	assert_gt(run.encounter_strength(), strength)
-	_advance(Stop.EASY)
+	await _advance(Stop.EASY)
 	assert_eq(_app._active_content.campaign_act_index, 1)
 	assert_eq(_app._active_content.campaign_coach_id, StringName(coach))
 	assert_eq(run.results.size(), CampaignRun.ROUND_COUNT + 2)
@@ -129,14 +148,14 @@ func test_drafted_team_reaches_next_act_through_rewards_and_score_only_rounds() 
 func test_lead_in_losses_bypass_rewards_and_camp_then_bracket_loss_ends_run() -> void:
 	var run := _draft_team()
 	for kind: String in ["easy", "hard"]:
-		_advance(Stop.EASY if kind == "easy" else Stop.HARD)
+		await _advance(Stop.EASY if kind == "easy" else Stop.HARD)
 		var loss := _finish(kind, false)
 		assert_null(loss._cards_row)
 		assert_false(run.has_training_camp())
 		assert_false(run.has_between_match_event())
 		assert_false(run.is_finished())
 		loss._continue_button.pressed.emit()
-	_enter_tournament()
+	await _enter_tournament()
 	var summary := _finish("bracket", false)
 	assert_true(summary._run_it_back_button.visible)
 	assert_true(run.eliminated)

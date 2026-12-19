@@ -511,7 +511,10 @@ func test_home_round_trip_win_reward_persists_into_next_match() -> void:
 	assert_eq(camp_stop._advance_button.text, "Go")
 	assert_eq(camp_stop.find_child("NextStopDetail", true, false).text,
 		"Train one player, run a team drill, or skip.")
+	app.preferences.bus_travel_fast = true
 	camp_stop._advance_button.pressed.emit()
+	var travel := app._active_content as BusTravelView
+	await wait_for_signal(travel.arrived, 3.0)
 	var camp: EventPopupShell = app.get("_active_content")
 	assert_eq(camp.get_script().resource_path, "res://scripts/presentation/campaign_training_camp.gd")
 	var skip_camp := camp.find_child("Skip", true, false) as Button
@@ -526,6 +529,8 @@ func test_home_round_trip_win_reward_persists_into_next_match() -> void:
 	assert_eq(hard_stop._advance_button.text, "Go")
 	# The reward survives into the next match's deck.
 	hard_stop._advance_button.pressed.emit()
+	travel = app._active_content as BusTravelView
+	await wait_for_signal(travel.arrived, 3.0)
 	var next_match = app.get("_active_content")
 	var deck_ids: Array[StringName] = []
 	for play: Play in next_match.game.deck:

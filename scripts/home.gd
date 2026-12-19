@@ -15,11 +15,12 @@ const TryoutsView := preload("res://scripts/presentation/campaign_tryouts.gd")
 const ButtonStateFeedbackScript := preload("res://scripts/presentation/button_state_feedback.gd")
 const FullCourtMatchScene := preload("res://scenes/full_court_match.tscn")
 const ItineraryView := preload("res://scripts/presentation/act_itinerary.gd")
+const BusTravel := preload("res://scripts/presentation/bus_travel.gd")
 const MatchResults := preload("res://scripts/presentation/match_results.gd")
 
 # Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
 
-enum Screen { HOME, SETTINGS, SETTINGS_LINEUP, CAMPAIGN_DRAFT, CAMPAIGN_BRACKET, MATCH, FREE_AGENT, TRADE, TRAINING_CAMP, TRYOUTS, ITINERARY, DECK_REWARD }
+enum Screen { HOME, SETTINGS, SETTINGS_LINEUP, CAMPAIGN_DRAFT, CAMPAIGN_BRACKET, MATCH, FREE_AGENT, TRADE, TRAINING_CAMP, TRYOUTS, ITINERARY, DECK_REWARD, BUS_TRAVEL }
 
 var preferences := Preferences.new()
 var campaign: CampaignRun
@@ -38,6 +39,7 @@ var _arena_texture: Texture2D
 @onready var _lineup: Button = %StartingFive
 @onready var _fullscreen: CheckButton = %Fullscreen
 @onready var _window_size: OptionButton = %WindowSize
+@onready var _bus_travel_fast: CheckButton = %BusTravelFast
 @onready var _settings_status: Label = %SettingsStatus
 
 
@@ -45,7 +47,7 @@ func _ready() -> void:
 	_arena_texture = OptionalSpriteSheet.load_texture(HOME_ARENA_PATH, HOME_ARENA_SIZE)
 	PlaybookTheme.apply_default_font()
 	theme = _make_theme()
-	_settings_status.add_theme_color_override("font_color", PlaybookTheme.ACCENT)
+	_settings_status.add_theme_color_override("font_color", PlaybookTheme.WARNING)
 	var current_size := get_window().size
 	if Preferences.WINDOW_SIZES.has(current_size):
 		preferences.window_size = current_size
@@ -63,6 +65,7 @@ func _ready() -> void:
 	%Back.pressed.connect(_go_back)
 	_lineup.pressed.connect(_show_lineup)
 	_fullscreen.toggled.connect(_set_fullscreen)
+	_bus_travel_fast.toggled.connect(_set_bus_travel_fast)
 	_window_size.item_selected.connect(_set_window_size)
 	var state_feedback := ButtonStateFeedbackScript.new()
 	state_feedback.name = "ButtonStateFeedback"
@@ -80,7 +83,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if _screen == Screen.HOME:
 		return
-	if _screen in [Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE, Screen.TRAINING_CAMP, Screen.ITINERARY, Screen.DECK_REWARD]:
+	if _screen in [Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE, Screen.TRAINING_CAMP, Screen.ITINERARY, Screen.DECK_REWARD, Screen.BUS_TRAVEL]:
 		# The live match owns Esc so it can pause instead of dropping the possession.
 		return
 	get_viewport().set_input_as_handled()
@@ -147,6 +150,8 @@ func _show_settings(focus: Button = null) -> void:
 	_window_size.select(Preferences.WINDOW_SIZES.find(preferences.window_size))
 	_window_size.disabled = preferences.fullscreen
 	_fullscreen.text = "On" if preferences.fullscreen else "Off"
+	_bus_travel_fast.set_pressed_no_signal(preferences.bus_travel_fast)
+	_bus_travel_fast.text = "On" if preferences.bus_travel_fast else "Off"
 	var focus_target: Button = _fullscreen if focus == null else focus
 	focus_target.grab_focus()
 	queue_redraw()
@@ -234,7 +239,17 @@ func _show_act_itinerary() -> void:
 func _advance_itinerary() -> void:
 	if campaign == null or _screen != Screen.ITINERARY:
 		return
-	match campaign.next_act_stop():
+	var travel := BusTravel.new()
+	travel.coach_id = campaign.coach_id
+	travel.fast = preferences.bus_travel_fast
+	travel.arrived.connect(_arrive_at_stop.bind(campaign.next_act_stop()), CONNECT_ONE_SHOT)
+	_screen = Screen.BUS_TRAVEL
+	_replace_content(travel)
+	queue_redraw()
+
+
+func _arrive_at_stop(stop: CampaignRun.ActStop) -> void:
+	match stop:
 		CampaignRun.ActStop.CAMP:
 			var camp := TrainingCampView.new()
 			camp.decided.connect(_on_training_camp_decided.bind(camp))
@@ -436,6 +451,12 @@ func _set_fullscreen(enabled: bool) -> void:
 	_save_preferences()
 
 
+func _set_bus_travel_fast(enabled: bool) -> void:
+	preferences.bus_travel_fast = enabled
+	_bus_travel_fast.text = "On" if enabled else "Off"
+	_save_preferences()
+
+
 func _set_window_size(index: int) -> void:
 	preferences.window_size = Preferences.WINDOW_SIZES[index]
 	_apply_display()
@@ -453,7 +474,8 @@ func _save_preferences() -> void:
 
 func _draw() -> void:
 	if _screen in [Screen.SETTINGS_LINEUP, Screen.CAMPAIGN_DRAFT, Screen.CAMPAIGN_BRACKET,
-			Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE, Screen.TRAINING_CAMP, Screen.TRYOUTS, Screen.ITINERARY]:
+			Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE, Screen.TRAINING_CAMP, Screen.TRYOUTS,
+			Screen.ITINERARY, Screen.BUS_TRAVEL]:
 		return
 	var arena_rect := Rect2(Vector2.ZERO, size)
 	if _arena_texture != null:
@@ -468,7 +490,7 @@ func _draw() -> void:
 		draw_rect(Rect2(74, 166, 46, 5), PlaybookTheme.ACCENT)
 	else:
 		draw_rect(Rect2(74, 69, 46, 5), PlaybookTheme.ACCENT)
-		var panel := Rect2(74, 193, 1004, 311)
+		var panel := Rect2(74, 193, 1004, 329)
 		draw_rect(panel, PlaybookTheme.PAPER)
 		draw_rect(panel, PlaybookTheme.INK, false, PlaybookTheme.OUTLINE_THICK)
 		for y: float in [272.0, 352.0, 432.0]:

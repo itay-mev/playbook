@@ -26,6 +26,7 @@ var exit_caption := "Exit to Lobby":
 @onready var _back: Button = %PauseBack
 @onready var _fullscreen: CheckButton = %PauseFullscreen
 @onready var _window_size: OptionButton = %PauseWindowSize
+@onready var _bus_travel_fast: CheckButton = %PauseBusTravelFast
 @onready var _starting_five: Button = %PauseStartingFive
 @onready var _status: Label = %PauseStatus
 
@@ -44,7 +45,8 @@ func _ready() -> void:
 		column.add_child(rule)
 		column.move_child(rule, 1)
 	PlaybookTheme.style_dark_modal_button(_unpause, true)
-	for button: BaseButton in [_settings_button, _exit, _back, _fullscreen, _window_size, _starting_five]:
+	for button: BaseButton in [_settings_button, _exit, _back, _fullscreen, _window_size,
+			_bus_travel_fast, _starting_five]:
 		PlaybookTheme.style_dark_modal_button(button)
 	_status.add_theme_color_override("font_color", PlaybookTheme.WARNING)
 	_exit.text = exit_caption
@@ -53,6 +55,7 @@ func _ready() -> void:
 	_exit.pressed.connect(_on_exit_pressed)
 	_back.pressed.connect(_show_menu)
 	_fullscreen.toggled.connect(_set_fullscreen)
+	_bus_travel_fast.toggled.connect(_set_bus_travel_fast)
 	_window_size.item_selected.connect(_set_window_size)
 	var state_feedback := ButtonStateFeedbackScript.new()
 	state_feedback.name = "ButtonStateFeedback"
@@ -138,6 +141,8 @@ func _refresh_settings() -> void:
 	_fullscreen.text = "On" if preferences.fullscreen else "Off"
 	_window_size.select(maxi(Preferences.WINDOW_SIZES.find(preferences.window_size), 0))
 	_window_size.disabled = preferences.fullscreen
+	_bus_travel_fast.set_pressed_no_signal(preferences.bus_travel_fast)
+	_bus_travel_fast.text = "On" if preferences.bus_travel_fast else "Off"
 	_starting_five.disabled = true
 	_status.text = ""
 
@@ -148,6 +153,13 @@ func _set_fullscreen(enabled: bool) -> void:
 	_fullscreen.text = "On" if enabled else "Off"
 	_window_size.disabled = enabled
 	preferences.apply_display(get_window())
+	_save()
+
+
+func _set_bus_travel_fast(enabled: bool) -> void:
+	_ensure_preferences()
+	preferences.bus_travel_fast = enabled
+	_bus_travel_fast.text = "On" if enabled else "Off"
 	_save()
 
 

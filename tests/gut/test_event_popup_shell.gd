@@ -42,7 +42,10 @@ func _verify_event(event: Event, title: String, event_control: String, next_stop
 	if event == Event.CAMP:
 		var itinerary := home._active_content as ActItineraryView
 		assert_not_null(itinerary)
+		home.preferences.bus_travel_fast = true
 		itinerary._advance_button.pressed.emit()
+		var travel := home._active_content as BusTravelView
+		await travel.arrived
 
 	var popup := home._active_content as EventPopupShell
 	assert_not_null(popup, "%s opens in the shared shell." % title)
