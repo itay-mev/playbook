@@ -45,7 +45,8 @@ func _verify_event(event: Event, title: String, event_control: String, next_stop
 		home.preferences.bus_travel_fast = true
 		itinerary._advance_button.pressed.emit()
 		var travel := home._active_content as BusTravelView
-		await travel.arrived
+		travel.set_process(false)
+		travel._process(0.5)
 
 	var popup := home._active_content as EventPopupShell
 	assert_not_null(popup, "%s opens in the shared shell." % title)
