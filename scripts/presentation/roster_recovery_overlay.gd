@@ -4,6 +4,7 @@ extends Control
 
 signal opened
 
+const IconArt := preload("res://scripts/presentation/icon_art.gd")
 const Portrait := preload("res://scripts/presentation/roster_recovery_portrait.gd")
 const STAT_GROUPS: Array[Dictionary] = [
 	{"label": "Finishing", "stats": [PlayerStats.Stat.CLOSE_SHOT, PlayerStats.Stat.DRIVING_LAYUP]},
@@ -36,9 +37,15 @@ var _previous_focus: Control
 var _show_keyboard_focus := true
 var _pointer_focus_style := StyleBoxEmpty.new()
 
+@onready var _icon_sheet := IconArt.load_texture()
+
 
 class BenchGlyph extends Control:
+	@onready var _icon_sheet := IconArt.load_texture()
+
 	func _draw() -> void:
+		if IconArt.draw_mark(self, _icon_sheet, IconArt.BENCH, Vector2(size.x * 0.5, 13)):
+			return
 		var seat_width := 30.0
 		var gap := 4.0
 		var left := (size.x - seat_width * 3.0 - gap * 2.0) * 0.5
@@ -404,6 +411,14 @@ func _add_player_row(parent: Control, player: Player) -> void:
 		label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_SMALL)
 		label.add_theme_color_override("font_color", PlaybookTheme.ARENA_MUTED)
 		ratings.add_child(label)
+	var extras_row := HBoxContainer.new()
+	extras_row.name = "PlaystyleRow"
+	details.add_child(extras_row)
+	# The existing playstyle label carries the skill names if the texture is absent.
+	if _icon_sheet != null:
+		for skill: PlayerSkill in player.skills:
+			if skill != null:
+				extras_row.add_child(IconArt.skill_mark(_icon_sheet, skill, PlaybookTheme.TEXT_ON_DARK, true))
 	var extras := _player_styles_and_traits(player)
 	var extras_label := Label.new()
 	extras_label.text = extras
@@ -411,7 +426,8 @@ func _add_player_row(parent: Control, player: Player) -> void:
 	extras_label.add_theme_font_size_override("font_size", PlaybookTheme.FONT_SMALL)
 	extras_label.add_theme_color_override("font_color", PlaybookTheme.ARENA_MUTED)
 	extras_label.clip_text = true
-	details.add_child(extras_label)
+	extras_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	extras_row.add_child(extras_label)
 
 
 func _player_styles_and_traits(player: Player) -> String:

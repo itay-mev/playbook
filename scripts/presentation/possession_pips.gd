@@ -7,9 +7,13 @@ extends Control
 ## the possessions remaining, hollow circles are the ones already used.
 ## Just circles — no "1 of 5" text.
 
+const IconArt := preload("res://scripts/presentation/icon_art.gd")
+
 const PIP_RADIUS := 7.0
 const PIP_PITCH := 20.0
 const PIP_OUTLINE_WIDTH := 2.0
+
+@onready var _icon_sheet := IconArt.load_texture()
 
 var remaining := 0
 var total := 0
@@ -37,6 +41,9 @@ func _draw() -> void:
 	var center_y := size.y * 0.5
 	for index in total:
 		var center := Vector2(start_x + index * PIP_PITCH, center_y)
+		var region := IconArt.PIP_FILLED if index < remaining else IconArt.PIP_SPENT
+		if IconArt.draw_mark(self, _icon_sheet, region, center):
+			continue
 		if index < remaining:
 			draw_circle(center, PIP_RADIUS, PlaybookTheme.TEXT_ON_DARK)
 		else:

@@ -20,6 +20,9 @@ extends Control
 
 # Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
 
+const IconArt := preload("res://scripts/presentation/icon_art.gd")
+
+
 signal substitute_requested(starter_index: int, bench_index: int)
 signal continue_requested
 
@@ -27,6 +30,7 @@ var match_appearances: StarterAppearances
 var match_profiles: Dictionary = {}
 var _text := PlaybookTheme.INK
 var _muted := PlaybookTheme.PAPER_MUTED
+@onready var _icon_sheet := IconArt.load_texture()
 
 ## Small ring meter: a track arc, a value arc, and the value as a number.
 ## Heat rings use the fiery-orange heat color, exhaustion rings the
@@ -37,6 +41,7 @@ class RingMeter extends Control:
 	var ring_color: Color = PlaybookTheme.HEAT
 	var number_color := PlaybookTheme.INK
 	var displayed_value: float = 0.0
+	var icon_sheet: Texture2D
 
 	func _ready() -> void:
 		if custom_minimum_size == Vector2.ZERO:
@@ -52,11 +57,13 @@ class RingMeter extends Control:
 
 	func _draw() -> void:
 		var center := size * 0.5
-		var radius := minf(size.x, size.y) * 0.5 - 2.0
-		draw_arc(center, radius, 0.0, TAU, 32, PlaybookTheme.PAPER_BORDER, 2.0, true)
-		if max_value > 0 and displayed_value > 0.0:
-			var fraction := clampf(displayed_value / float(max_value), 0.0, 1.0)
-			draw_arc(center, radius, -PI * 0.5, -PI * 0.5 + fraction * TAU, 32, ring_color, 3.0, true)
+		var fraction := clampf(displayed_value / maxf(max_value, 1.0), 0.0, 1.0) if max_value > 0 else 0.0
+		var ring_size := 34 if custom_minimum_size.y == 34 else 28
+		if not IconArt.draw_meter(self, icon_sheet, center, ring_size, fraction, ring_color == PlaybookTheme.EXHAUSTION):
+			var radius := minf(size.x, size.y) * 0.5 - 2.0
+			draw_arc(center, radius, 0.0, TAU, 32, PlaybookTheme.PAPER_BORDER, 2.0, true)
+			if fraction > 0.0:
+				draw_arc(center, radius, -PI * 0.5, -PI * 0.5 + fraction * TAU, 32, ring_color, 3.0, true)
 		var font_size := PlaybookTheme.FONT_SMALL
 		draw_string(PlaybookTheme.BODY_FONT, Vector2(0.0, center.y + font_size * 0.35),
 			str(roundi(displayed_value)), HORIZONTAL_ALIGNMENT_CENTER, size.x, font_size, number_color)
@@ -310,6 +317,7 @@ func _make_modal() -> void:
 	team_heat_caption.add_theme_color_override("font_color", _muted)
 	heading.add_child(team_heat_caption)
 	_team_heat_ring = RingMeter.new()
+	_team_heat_ring.icon_sheet = _icon_sheet
 	_team_heat_ring.number_color = _text
 	_team_heat_ring.name = "TeamHeatRing"
 	_team_heat_ring.custom_minimum_size = Vector2(34, 34)
@@ -645,6 +653,7 @@ func _make_player_box(kind: String, index: int, player: Player) -> PlayerBox:
 	box.meta_label.name = "PlayerMeta"
 	box.ability_label = _card_label(body, ability_name, PlaybookTheme.FONT_META, _muted)
 	box.ability_label.name = "PlayerAbility"
+	_add_skill_marks(body, box, player.skills)
 	var conditions := HBoxContainer.new()
 	conditions.alignment = BoxContainer.ALIGNMENT_CENTER
 	conditions.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -693,6 +702,29 @@ func _make_player_box(kind: String, index: int, player: Player) -> PlayerBox:
 	return box
 
 
+func _add_skill_marks(body: VBoxContainer, box: PlayerBox, skills: Array[PlayerSkill]) -> void:
+	var names := PackedStringArray()
+	var row := HFlowContainer.new()
+	row.name = "PlayerSkills"
+	row.alignment = FlowContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("h_separation", 4)
+	row.add_theme_constant_override("v_separation", 1)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for skill: PlayerSkill in skills:
+		if skill == null:
+			continue
+		names.append(skill.display_name())
+		row.add_child(IconArt.skill_mark(_icon_sheet, skill, _text, _text == PlaybookTheme.TEXT_ON_DARK))
+	if names.is_empty():
+		row.free()
+		return
+	body.add_child(row)
+	# Fit the added flow rows even for saves carrying more than the draft seed's skills.
+	var minimum_rows := ceili(float(names.size()) / 5.0)
+	box.custom_minimum_size.y += minimum_rows * 17
+	box.tooltip_text += "\nSkills: " + ", ".join(names)
+
+
 func _animate_exhaustion_ring(value: float, ring: RingMeter) -> void:
 	ring.displayed_value = value
 	ring.queue_redraw()
@@ -721,6 +753,7 @@ func _ring_with_caption(parent: Control, caption: String, value: int, max_value:
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(column)
 	var ring := RingMeter.new()
+	ring.icon_sheet = _icon_sheet
 	ring.number_color = _text
 	ring.set_meter(value, max_value, color)
 	column.add_child(ring)
