@@ -8,6 +8,7 @@ const Appearances := preload("res://scripts/starter_appearances.gd")
 const Coaches := preload("res://scripts/coach_catalog.gd")
 const ButtonStateFeedbackScript := preload("res://scripts/presentation/button_state_feedback.gd")
 const FrameArt := preload("res://scripts/presentation/frame_art.gd")
+const IconArt := preload("res://scripts/presentation/icon_art.gd")
 # Four 56px tiles, ordered normal, hover, pressed and keyboard focus.
 const CARD_FRAME_SIZE := Vector2i(56, 56)
 const CARD_FRAME_GUTTER := 8
@@ -67,6 +68,9 @@ var _overwrite_warning: Label
 var _overwrite_cancel: Button
 var _overwrite_focus: Control
 var _button_state_feedback: ButtonStateFeedback
+
+
+@onready var _icon_sheet := IconArt.load_texture()
 
 
 func _ready() -> void:
@@ -697,13 +701,18 @@ func _update_candidate_card(button: Button, candidate: Dictionary) -> void:
 			continue
 		var skill := PlayerSkill.create(int(skill_record.get("id", 0)),
 			bool(skill_record.get("plus", false)))
+		var skill_row := HBoxContainer.new()
+		skill_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		skill_row.add_child(IconArt.skill_mark(_icon_sheet, skill, PlaybookTheme.INK, false))
 		var skill_label := Label.new()
-		skill_label.text = "%s  %s" % [skill.icon(), skill.display_name()]
+		skill_label.text = skill.display_name()
+		skill_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		skill_label.add_theme_font_size_override("font_size", 13)
 		skill_label.add_theme_color_override("font_color", PlaybookTheme.INK)
 		skill_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		skill_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		skills_box.add_child(skill_label)
+		skill_row.add_child(skill_label)
+		skills_box.add_child(skill_row)
 	# Overall is the rounded arithmetic mean of all displayed 0–99 attributes.
 	(parts.overall as Label).text = "OVERALL  %d" % roundi(float(overall) / STAT_LABELS.size())
 	var stat_labels: Array = parts.stats

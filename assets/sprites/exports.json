@@ -63,6 +63,10 @@
     "png_sha256": "0b3f8383ba3bdba38a2457d38ef3282aae3c03a93970155b4929097ace48ec6d",
     "source_sha256": "3606b9bf031c885b26e9107db116a4a5fe61f1dbec5650d43c69f6f1bdd53c0e"
   },
+  "assets/sprites/icons/icons.aseprite": {
+    "png_sha256": "7c0277ccab34eeaa748839dba0c5be6ce417fc559b21e9b9c12b4632af141ef3",
+    "source_sha256": "a4f9e160e6bd2ecf0130e131acae4f52d375c153029ed952c4251567fd172574"
+  },
   "assets/sprites/play_calls/play_call_indicator.aseprite": {
     "png_sha256": "96c33cf347bdc30288b2c50d0cd301c0b62ea60e42128279bd008c861e3a58a6",
     "source_sha256": "2567f40a669a57bf41617d3962258f2e794b3bcf0779490573cfdadd32b865b9"
