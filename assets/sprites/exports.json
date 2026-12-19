@@ -7,6 +7,26 @@
     "png_sha256": "96a8af7baaf992ca1ad37d4c3646f1f324fef70aad6b77b113acb545bbb33789",
     "source_sha256": "44683b00b28c600cb47ae080a38b73ed158d2f9313600c8c0f258cb02cf94e3f"
   },
+  "assets/sprites/court/apron.aseprite": {
+    "png_sha256": "7222d776962c8920d9b8dff0e992e90007ccbb4357e61f6d6bfcd7a63397ac32",
+    "source_sha256": "1f6acbdd825331c51c09268539fdf35caf82f1893718b108aaa95db995408cc3"
+  },
+  "assets/sprites/court/floor.aseprite": {
+    "png_sha256": "50d9e01ce39058e8c900fc373e3e2bb3e99ea57c2bca8c7eae65e81b173a1c06",
+    "source_sha256": "a6b2a7c261fec7abfa0137d8d14e64d38c832e094f0cb5880341d85b0de16cc2"
+  },
+  "assets/sprites/court/hoops.aseprite": {
+    "png_sha256": "4b386783611c1fa4c041c9264664846585a137908a015588bf8a696e67b6d77b",
+    "source_sha256": "2539cccb840173e94800eb3888f77fd3d79158d62948bf2a38f987fc5009f946"
+  },
+  "assets/sprites/court/markings.aseprite": {
+    "png_sha256": "db7ce8b9cd872969414479c74965ec6129155f6f0b0f8a254ffa217b0dd434bc",
+    "source_sha256": "237b700d19ac3d7c5c0b59b2d0ef7202ca4939c76e7613c5c6c327dcf838f688"
+  },
+  "assets/sprites/court/stands.aseprite": {
+    "png_sha256": "079a0cf8a36aea8264fd20b2029f6dc60b8ebc389e6fc687b1e7547ece8a4d11",
+    "source_sha256": "118ae8a4bd1e8fce3cb13f15fb9224736390b4c43abcff6cdc7d86fe305d46dd"
+  },
   "assets/sprites/effects/broadcast_ball.aseprite": {
     "png_sha256": "1e9c4d1f264c9a6ec453d2e238eac64d8c8613304c60a477a665a7088249f6d3",
     "source_sha256": "0754bb230e7bce85d96515768670703457a746a786d59167e98b538c410f8985"
