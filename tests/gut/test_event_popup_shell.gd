@@ -42,7 +42,7 @@ func _verify_event(event: Event, title: String, event_control: String, next_stop
 	if event == Event.CAMP:
 		var itinerary := home._active_content as ActItineraryView
 		assert_not_null(itinerary)
-		home.preferences.bus_travel_fast = true
+		home.preferences.fast_animations = true
 		itinerary._advance_button.pressed.emit()
 		var travel := home._active_content as BusTravelView
 		travel.set_process(false)

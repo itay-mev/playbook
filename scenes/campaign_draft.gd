@@ -262,7 +262,7 @@ func _build_overwrite_overlay() -> void:
 
 	_overwrite_cancel = Button.new()
 	_overwrite_cancel.name = "Cancel"
-	_overwrite_cancel.text = "Cancel"
+	_overwrite_cancel.text = "Back"
 	_overwrite_cancel.custom_minimum_size = Vector2(110, 40)
 	_overwrite_cancel.pressed.connect(_cancel_overwrite)
 	actions.add_child(_overwrite_cancel)

@@ -218,7 +218,7 @@ func test_view_only_mode_hides_substitutes_and_offers_close() -> void:
 	assert_true(panel.is_view_only)
 	assert_true(panel.is_open)
 	assert_false(panel._substitute_button.visible)
-	assert_eq(panel._continue_button.text, "Close")
+	assert_eq(panel._continue_button.text, "Back")
 	assert_eq(panel._active_rows.get_child_count(), 5)
 	assert_eq(panel._bench_rows.get_child_count(), 5)
 	assert_eq(panel._team_heat_ring.value, 0)

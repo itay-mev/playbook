@@ -13,7 +13,7 @@ Select one of your five starters on the court, use the roster buttons, or press 
 | C #45 | Alabaster | Shaved | Chestnut | Broad | No-show | Rose |
 | Catalog fallback | Golden | Close crop | Ink | Balanced | Ankle | Team issue |
 
-An unknown or empty selection falls back to the configured starter default, then to the catalog default. If both are unavailable, the first remaining entry in that field is used. Every supported field needs at least one entry. Standalone preview edits live in memory for the session. From Home, open **Settings → Starting Five** to save changes in the coach profile. **Play** uses those saved home appearances.
+An unknown or empty selection falls back to the configured starter default, then to the catalog default. If both are unavailable, the first remaining entry in that field is used. Every supported field needs at least one entry. Standalone preview edits live in memory for the session. The preview is an art tool only. Campaign players keep the appearances generated for their draft or signing.
 
 ## Campaign setup handoff
 
@@ -50,4 +50,4 @@ mkdir -p build/windows
 
 At each resolution, select players with the mouse on the court and roster buttons and with the **1–5** shortcuts. Give each player a distinct shoe colorway using their menu, then revisit all five to confirm their choices remain independent. Change skin, hair, build, and socks on a double-digit starter and inspect Ready, Moving, and Shot. Check the home jersey colors, digits, ball, and selection marker across the floor and the inset. Reset one starter and confirm the other starters keep their edits.
 
-The art review script writes the same contact sheet, Starting Five and broadcast captures at each window size under `build/art-review/`. The contact sheet shows each hair and sock style, both teams and facings, all three poses and both jersey digit widths. It opens the regular campaign entry screen and match for the other two captures.
+The art review script writes the same contact sheet, Starting Five and broadcast captures at each window size under `build/art-review/`. The contact sheet shows each hair and sock style, both teams and facings, all three poses and both jersey digit widths. It opens the standalone player preview and the match for the other two captures.

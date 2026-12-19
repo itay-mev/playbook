@@ -511,7 +511,7 @@ func test_home_round_trip_win_reward_persists_into_next_match() -> void:
 	assert_eq(camp_stop._advance_button.text, "Go")
 	assert_eq(camp_stop.find_child("NextStopDetail", true, false).text,
 		"Train one player, run a team drill, or skip.")
-	app.preferences.bus_travel_fast = true
+	app.preferences.fast_animations = true
 	camp_stop._advance_button.pressed.emit()
 	var travel := app._active_content as BusTravelView
 	travel.set_process(false)

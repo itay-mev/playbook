@@ -136,8 +136,6 @@ func _ready() -> void:
 	_clipboard.audible_requested.connect(_on_audible_requested)
 	_clipboard.hard_foul_toggle_requested.connect(_on_hard_foul_toggle_requested)
 	_pause.preferences = preferences
-	if campaign_mode:
-		_pause.exit_caption = "Return to Bracket"
 	_pause.resumed.connect(_on_pause_resumed)
 	_pause.exit_requested.connect(_on_pause_exit)
 	_pause_button.pressed.connect(open_pause)
@@ -575,9 +573,8 @@ func show_campaign_save_error(error_code: int) -> void:
 	# The result may still be recording (the view is built right after the
 	# campaign_result emit in _refresh): stash it and apply on show.
 	_pending_save_error = error_code
-	%CampaignSaveStatus.text = "Checkpoint save failed (error %d). Return to Bracket retries the save." % error_code
+	%CampaignSaveStatus.text = "Checkpoint save failed (error %d). Back retries the save." % error_code
 	%CampaignSaveStatus.show()
-	%ReturnToBracket.text = "Retry Save & Return"
 
 
 func _refresh(selection: int = 0) -> void:

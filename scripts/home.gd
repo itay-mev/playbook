@@ -4,8 +4,7 @@ const Preferences := preload("res://scripts/coach_preferences.gd")
 const OptionalSpriteSheet := preload("res://scripts/presentation/optional_sprite_sheet.gd")
 const HOME_ARENA_PATH := "res://assets/sprites/backdrops/home_arena.png"
 const HOME_ARENA_SIZE := Vector2i(1152, 648)
-const LineupEditor := preload("res://scenes/previews/player_variations.gd")
-const LineupScene := preload("res://scenes/previews/player_variations.tscn")
+const SettingsPage := preload("res://scripts/presentation/settings_page.gd")
 const CampaignDraftScene := preload("res://scenes/campaign_draft.tscn")
 const CampaignBracketScene := preload("res://scenes/campaign_bracket.tscn")
 const FreeAgentOfferView := preload("res://scripts/presentation/campaign_free_agent_offer.gd")
@@ -20,7 +19,7 @@ const MatchResults := preload("res://scripts/presentation/match_results.gd")
 
 # Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
 
-enum Screen { HOME, SETTINGS, SETTINGS_LINEUP, CAMPAIGN_DRAFT, CAMPAIGN_BRACKET, MATCH, FREE_AGENT, TRADE, TRAINING_CAMP, TRYOUTS, ITINERARY, DECK_REWARD, BUS_TRAVEL }
+enum Screen { HOME, SETTINGS, CAMPAIGN_DRAFT, CAMPAIGN_BRACKET, MATCH, FREE_AGENT, TRADE, TRAINING_CAMP, TRYOUTS, ITINERARY, DECK_REWARD, BUS_TRAVEL }
 
 var preferences := Preferences.new()
 var campaign: CampaignRun
@@ -32,41 +31,29 @@ var _active_content: Node
 var _arena_texture: Texture2D
 
 @onready var _home: Control = %HomeMenu
-@onready var _settings: Control = %SettingsMenu
+@onready var _settings: SettingsPage = %SettingsMenu
 @onready var _play: Button = %Play
 @onready var _continue_button: Button = %Continue
 @onready var _settings_button: Button = %Settings
-@onready var _lineup: Button = %StartingFive
-@onready var _fullscreen: CheckButton = %Fullscreen
-@onready var _window_size: OptionButton = %WindowSize
-@onready var _bus_travel_fast: CheckButton = %BusTravelFast
-@onready var _settings_status: Label = %SettingsStatus
 
 
 func _ready() -> void:
 	_arena_texture = OptionalSpriteSheet.load_texture(HOME_ARENA_PATH, HOME_ARENA_SIZE)
 	PlaybookTheme.apply_default_font()
 	theme = _make_theme()
-	_settings_status.add_theme_color_override("font_color", PlaybookTheme.WARNING)
 	var current_size := get_window().size
 	if Preferences.WINDOW_SIZES.has(current_size):
 		preferences.window_size = current_size
 	var result := preferences.load_saved()
 	if result != OK and result != ERR_FILE_NOT_FOUND:
-		_settings_status.text = "Saved settings could not be read."
-	_apply_display()
+		_settings.show_load_error()
+	preferences.apply_display(get_window())
 
-	for dimensions: Vector2i in Preferences.WINDOW_SIZES:
-		_window_size.add_item("%d × %d" % [dimensions.x, dimensions.y])
 	_play.pressed.connect(_show_campaign)
 	_continue_button.pressed.connect(_continue_campaign)
 	_settings_button.pressed.connect(_show_settings)
 	%Exit.pressed.connect(get_tree().quit)
-	%Back.pressed.connect(_go_back)
-	_lineup.pressed.connect(_show_lineup)
-	_fullscreen.toggled.connect(_set_fullscreen)
-	_bus_travel_fast.toggled.connect(_set_bus_travel_fast)
-	_window_size.item_selected.connect(_set_window_size)
+	_settings.back_requested.connect(_go_back)
 	var state_feedback := ButtonStateFeedbackScript.new()
 	state_feedback.name = "ButtonStateFeedback"
 	add_child(state_feedback)
@@ -141,32 +128,11 @@ func _continue_campaign() -> void:
 	_on_campaign_ready(run)
 
 
-func _show_settings(focus: Button = null) -> void:
+func _show_settings() -> void:
 	_replace_content()
 	_screen = Screen.SETTINGS
 	_home.hide()
-	_settings.show()
-	_fullscreen.set_pressed_no_signal(preferences.fullscreen)
-	_window_size.select(Preferences.WINDOW_SIZES.find(preferences.window_size))
-	_window_size.disabled = preferences.fullscreen
-	_fullscreen.text = "On" if preferences.fullscreen else "Off"
-	_bus_travel_fast.set_pressed_no_signal(preferences.bus_travel_fast)
-	_bus_travel_fast.text = "On" if preferences.bus_travel_fast else "Off"
-	var focus_target: Button = _fullscreen if focus == null else focus
-	focus_target.grab_focus()
-	queue_redraw()
-
-
-func _show_lineup() -> void:
-	var lineup := LineupScene.instantiate() as LineupEditor
-	lineup.mode = LineupEditor.Mode.SETTINGS
-	lineup.appearances = preferences.starter_appearances
-	lineup.appearance_changed.connect(_save_preferences)
-	_screen = Screen.SETTINGS_LINEUP
-	lineup.back_requested.connect(_go_back)
-	_home.hide()
-	_settings.hide()
-	_replace_content(lineup)
+	_settings.open(preferences)
 	queue_redraw()
 
 
@@ -241,7 +207,7 @@ func _advance_itinerary() -> void:
 		return
 	var travel := BusTravel.new()
 	travel.coach_id = campaign.coach_id
-	travel.fast = preferences.bus_travel_fast
+	travel.speed = preferences.cutscene_speed()
 	travel.arrived.connect(_arrive_at_stop.bind(campaign.next_act_stop()), CONNECT_ONE_SHOT)
 	_screen = Screen.BUS_TRAVEL
 	_replace_content(travel)
@@ -428,8 +394,6 @@ func _go_back() -> void:
 	match _screen:
 		Screen.SETTINGS:
 			_show_home(_settings_button)
-		Screen.SETTINGS_LINEUP:
-			_show_settings(_lineup)
 		Screen.CAMPAIGN_DRAFT, Screen.CAMPAIGN_BRACKET, Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE, Screen.TRYOUTS:
 			_show_home(_play)
 
@@ -443,37 +407,8 @@ func _replace_content(content: Node = null) -> void:
 		add_child(_active_content)
 
 
-func _set_fullscreen(enabled: bool) -> void:
-	preferences.fullscreen = enabled
-	_fullscreen.text = "On" if enabled else "Off"
-	_window_size.disabled = enabled
-	_apply_display()
-	_save_preferences()
-
-
-func _set_bus_travel_fast(enabled: bool) -> void:
-	preferences.bus_travel_fast = enabled
-	_bus_travel_fast.text = "On" if enabled else "Off"
-	_save_preferences()
-
-
-func _set_window_size(index: int) -> void:
-	preferences.window_size = Preferences.WINDOW_SIZES[index]
-	_apply_display()
-	_save_preferences()
-
-
-func _apply_display() -> void:
-	preferences.apply_display(get_window())
-
-
-func _save_preferences() -> void:
-	var result := preferences.save()
-	_settings_status.text = "" if result == OK else "Settings could not be saved."
-
-
 func _draw() -> void:
-	if _screen in [Screen.SETTINGS_LINEUP, Screen.CAMPAIGN_DRAFT, Screen.CAMPAIGN_BRACKET,
+	if _screen in [Screen.CAMPAIGN_DRAFT, Screen.CAMPAIGN_BRACKET,
 			Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE, Screen.TRAINING_CAMP, Screen.TRYOUTS,
 			Screen.ITINERARY, Screen.BUS_TRAVEL]:
 		return
@@ -488,13 +423,8 @@ func _draw() -> void:
 		return
 	if _screen == Screen.HOME:
 		draw_rect(Rect2(74, 166, 46, 5), PlaybookTheme.ACCENT)
-	else:
-		draw_rect(Rect2(74, 69, 46, 5), PlaybookTheme.ACCENT)
-		var panel := Rect2(74, 193, 1004, 329)
-		draw_rect(panel, PlaybookTheme.PAPER)
-		draw_rect(panel, PlaybookTheme.INK, false, PlaybookTheme.OUTLINE_THICK)
-		for y: float in [272.0, 352.0, 432.0]:
-			draw_line(Vector2(101, y), Vector2(1051, y), PlaybookTheme.PAPER_BORDER, 1.0)
+	elif _screen == Screen.SETTINGS:
+		draw_rect(arena_rect, PlaybookTheme.BACKDROP)
 
 
 ## Arena crowd (#158): deterministic silhouette rows across the top of the
@@ -534,13 +464,6 @@ func _make_theme() -> Theme:
 	menu_theme.set_color("font_color", "Label", PlaybookTheme.INK)
 	_add_button_theme(menu_theme, "Button", PlaybookTheme.PAPER, PlaybookTheme.INK,
 		PlaybookTheme.INK, PlaybookTheme.PAPER_TILE)
-	_add_button_theme(menu_theme, "OptionButton", PlaybookTheme.PAPER_DEEP, PlaybookTheme.INK,
-		PlaybookTheme.PAPER_BORDER, PlaybookTheme.PAPER_TILE)
-	_add_button_theme(menu_theme, "CheckButton", PlaybookTheme.PAPER_DEEP, PlaybookTheme.INK,
-		PlaybookTheme.PAPER_BORDER, PlaybookTheme.PAPER_TILE)
-	menu_theme.set_color("font_hover_pressed_color", "CheckButton", PlaybookTheme.INK)
-	menu_theme.set_stylebox("hover_pressed", "CheckButton",
-		menu_theme.get_stylebox("hover", "CheckButton"))
 	menu_theme.set_type_variation("PrimaryButton", "Button")
 	_add_button_theme(menu_theme, "PrimaryButton", PlaybookTheme.ACCENT, PlaybookTheme.ARENA,
 		PlaybookTheme.INK, PlaybookTheme.ACCENT_HOVER)

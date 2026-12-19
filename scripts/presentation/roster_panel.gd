@@ -545,7 +545,7 @@ func _refresh() -> void:
 		if not is_view_only else ""
 	_substitute_button.visible = not is_view_only
 	_substitute_button.disabled = true
-	_continue_button.text = "Close" if is_view_only else "Continue"
+	_continue_button.text = "Back" if is_view_only else "Continue"
 	_reset_player_detail()
 	_update_action_focus_path()
 

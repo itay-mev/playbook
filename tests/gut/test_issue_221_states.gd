@@ -106,10 +106,10 @@ func test_replace_slot_overlay_names_each_slot_and_preserves_saves() -> void:
 	assert_gt(style.corner_radius_top_left, 0)
 	assert_eq(title.text, "Replace campaign slot?")
 	assert_eq(title.horizontal_alignment, HORIZONTAL_ALIGNMENT_CENTER)
-	assert_eq(cancel.text, "Cancel")
+	assert_eq(cancel.text, "Back")
 	assert_eq(replace.text, "Replace run")
 	assert_eq(panel.find_children("*", "Button", true, false).size(), 2,
-		"The overlay only provides Cancel and Replace run")
+		"The overlay only provides Back and Replace run")
 	_assert_brightness_only(cancel, PlaybookTheme.ARENA)
 	_assert_brightness_only(replace, PlaybookTheme.ACCENT)
 

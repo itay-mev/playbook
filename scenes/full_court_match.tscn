@@ -384,7 +384,7 @@ custom_minimum_size = Vector2(168, 34)
 layout_mode = 2
 size_flags_horizontal = 4
 visible = false
-text = "Return to Bracket"
+text = "Back"
 
 [node name="CampaignSaveStatus" type="Label" parent="OverlayLayer/Overlay/ResultPanel/Result"]
 unique_name_in_owner = true

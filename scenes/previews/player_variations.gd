@@ -1,13 +1,8 @@
 extends Control
 
-signal appearance_changed
-signal back_requested
-signal start_requested
-
 const Appearances := preload("res://scripts/starter_appearances.gd")
 const Catalog := preload("res://scripts/player_appearance_catalog.gd")
 const Sprite := preload("res://scenes/previews/player_variation_sprite.gd")
-const ButtonStateFeedbackScript := preload("res://scripts/presentation/button_state_feedback.gd")
 
 const BACKGROUND := Color("#211c26")
 const PANEL := Color("#2c242b")
@@ -34,9 +29,6 @@ const FIELD_LABELS: Array[String] = [
 ]
 const POSE_NAMES: Array[String] = ["Ready", "Moving", "Shot"]
 
-enum Mode { PREVIEW, SETTINGS, CAMPAIGN_ENTRY }
-
-var mode := Mode.PREVIEW
 var appearances := Appearances.new()
 var _selected := 0
 var _pose := Sprite.Pose.READY
@@ -47,10 +39,6 @@ var _editors: Array[OptionButton] = []
 
 func _ready() -> void:
 	theme = _make_theme()
-	if mode != Mode.PREVIEW:
-		var back_x := 812.0 if mode == Mode.CAMPAIGN_ENTRY else 996.0
-		var back := _add_button("Back", "Back", Rect2(back_x, 39, 118, 40))
-		back.pressed.connect(back_requested.emit)
 	for starter: int in Appearances.STARTER_COUNT:
 		var button := _add_button(
 			"Starter%d" % (starter + 1), "%s    #%d" % [POSITIONS[starter], NUMBERS[starter]],
@@ -94,17 +82,7 @@ func _ready() -> void:
 
 	var reset := _add_button("ResetStarter", "Reset starter", Rect2(966, 553, 128, 33))
 	reset.pressed.connect(_reset_starter)
-	if mode == Mode.CAMPAIGN_ENTRY:
-		var start := _add_button("StartGame", "Start Game 1", Rect2(942, 39, 172, 40))
-		start.theme_type_variation = &"StartButton"
-		start.pressed.connect(start_requested.emit)
 	_refresh()
-	if mode != Mode.PREVIEW:
-		var state_feedback := ButtonStateFeedbackScript.new()
-		state_feedback.name = "ButtonStateFeedback"
-		add_child(state_feedback)
-		state_feedback.configure_tree(self)
-		_starters[0].grab_focus()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -129,14 +107,12 @@ func _select_pose(pose: Sprite.Pose) -> void:
 func _reset_starter() -> void:
 	appearances.reset(_selected)
 	_refresh()
-	appearance_changed.emit()
 
 
 func _set_variant(item: int, field_index: int) -> void:
 	var id: String = _editors[field_index].get_item_metadata(item)
 	appearances.set_id(_selected, Catalog.FIELDS[field_index], id)
 	queue_redraw()
-	appearance_changed.emit()
 
 
 func _refresh() -> void:
@@ -159,13 +135,7 @@ func _draw() -> void:
 	draw_rect(Rect2(39, 33, 3, 47), ACCENT)
 	_label(Vector2(54, 47), "PLAYBOOK", 13, ACCENT)
 	_label(Vector2(52, 81), "Starting five", 36, INK)
-	match mode:
-		Mode.CAMPAIGN_ENTRY:
-			_label(Vector2(364, 77), "Game 1", 17)
-		Mode.SETTINGS:
-			_label(Vector2(364, 77), "Default lineup", 17)
-		Mode.PREVIEW:
-			_label(Vector2(364, 77), "Sprite preview", 17)
+	_label(Vector2(364, 77), "Sprite preview", 17)
 
 	draw_style_box(_box(PANEL, BORDER), Rect2(39, 99, 638, 503))
 	_draw_court()

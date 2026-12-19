@@ -15,7 +15,7 @@ func before_each() -> void:
 	_app = Home.instantiate()
 	_app.campaign_save_directory = _directory
 	add_child_autofree(_app)
-	_app.preferences.bus_travel_fast = true
+	_app.preferences.fast_animations = true
 
 
 func after_each() -> void:
@@ -53,7 +53,7 @@ func _advance(stop: CampaignRun.ActStop) -> void:
 	assert_not_null(travel)
 	assert_eq(_app._screen, Screen.BUS_TRAVEL)
 	assert_eq(travel.coach_id, String(checkpoint.coach_id))
-	assert_true(travel.fast)
+	assert_eq(travel.speed, 5.0)
 	itinerary.advance_requested.emit()
 	assert_same(_app._active_content, travel, "A second Go keeps the original trip.")
 	var escape := InputEventKey.new()

@@ -1,13 +1,10 @@
 extends SceneTree
-## Captures the sprite fixture, Starting Five editor, and live match scene.
+## Captures the sprite fixture, player variation preview, and live match scene.
 
 const Sprite := preload("res://scripts/presentation/player_sprite.gd")
 const PlayerArt := preload("res://scripts/presentation/broadcast_player.gd")
-const Home := preload("res://scenes/home.tscn")
+const Preview := preload("res://scenes/previews/player_variations.tscn")
 const Match := preload("res://scenes/full_court_match.tscn")
-const HomeScreen := preload("res://scripts/home.gd")
-const Preferences := preload("res://scripts/coach_preferences.gd")
-
 const OUTPUT := "res://build/art-review"
 const REVIEW_SIZE := Vector2(1152, 648)
 
@@ -82,20 +79,16 @@ func _review() -> void:
 	sheet.free()
 
 	seed(72)
-	var home := Home.instantiate() as HomeScreen
-	home.preferences = Preferences.new(OUTPUT.path_join("review-only-profile.cfg"))
-	root.add_child(home)
-	(home.get_node("%Settings") as Button).pressed.emit()
-	(home.get_node("%StartingFive") as Button).pressed.emit()
-	var lineup := home.get_node("PlayerVariations")
+	var lineup := Preview.instantiate()
+	root.add_child(lineup)
 	(lineup.get_node("Starter2") as Button).pressed.emit()
 	if not await _capture("starting-five"):
 		quit(1)
 		return
 
 	var match_view := Match.instantiate()
-	match_view.starter_appearances = home.preferences.starter_appearances.copy()
-	home.free()
+	match_view.starter_appearances = lineup.appearances.copy()
+	lineup.free()
 	root.add_child(match_view)
 	var saved := await _capture("broadcast")
 	quit(0 if saved else 1)

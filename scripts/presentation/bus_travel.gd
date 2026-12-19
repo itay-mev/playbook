@@ -7,14 +7,13 @@ const FrameArt := preload("res://scripts/presentation/frame_art.gd")
 const BUS := preload("res://assets/sprites/travel/bus.png")
 const REFERENCE_SIZE := Vector2(1152, 648)
 const DURATION := 2.4
-const FAST_MULTIPLIER := 5.0
 const SPRITE_SCALE := 4.0
 const ROAD_TOP := 440.0
 const DASH_PITCH := 180.0
 const ROOF_Y := 289.0
 
 var coach_id: String
-var fast := false
+var speed := 1.0
 var _portrait: Texture2D
 var _elapsed := 0.0
 var _road: Control
@@ -41,7 +40,7 @@ func _input(_event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	_elapsed = minf(DURATION, _elapsed + delta * (FAST_MULTIPLIER if fast else 1.0))
+	_elapsed = minf(DURATION, _elapsed + delta * speed)
 	_road.queue_redraw()
 	if _elapsed >= DURATION:
 		set_process(false)
