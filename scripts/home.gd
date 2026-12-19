@@ -1,6 +1,9 @@
 extends Control
 
 const Preferences := preload("res://scripts/coach_preferences.gd")
+const OptionalSpriteSheet := preload("res://scripts/presentation/optional_sprite_sheet.gd")
+const HOME_ARENA_PATH := "res://assets/sprites/backdrops/home_arena.png"
+const HOME_ARENA_SIZE := Vector2i(1152, 648)
 const LineupEditor := preload("res://scenes/previews/player_variations.gd")
 const LineupScene := preload("res://scenes/previews/player_variations.tscn")
 const CampaignDraftScene := preload("res://scenes/campaign_draft.tscn")
@@ -25,6 +28,7 @@ var _campaign_slot := -1
 var _continue_slot := -1
 var _screen := Screen.HOME
 var _active_content: Node
+var _arena_texture: Texture2D
 
 @onready var _home: Control = %HomeMenu
 @onready var _settings: Control = %SettingsMenu
@@ -38,6 +42,7 @@ var _active_content: Node
 
 
 func _ready() -> void:
+	_arena_texture = OptionalSpriteSheet.load_texture(HOME_ARENA_PATH, HOME_ARENA_SIZE)
 	PlaybookTheme.apply_default_font()
 	theme = _make_theme()
 	_settings_status.add_theme_color_override("font_color", PlaybookTheme.ACCENT)
@@ -450,9 +455,13 @@ func _draw() -> void:
 	if _screen in [Screen.SETTINGS_LINEUP, Screen.CAMPAIGN_DRAFT, Screen.CAMPAIGN_BRACKET,
 			Screen.MATCH, Screen.FREE_AGENT, Screen.TRADE, Screen.TRAINING_CAMP, Screen.TRYOUTS, Screen.ITINERARY]:
 		return
-	draw_rect(Rect2(Vector2.ZERO, size), PlaybookTheme.ARENA)
-	_draw_crowd()
-	_draw_court_glow()
+	var arena_rect := Rect2(Vector2.ZERO, size)
+	if _arena_texture != null:
+		draw_texture_rect(_arena_texture, arena_rect, false)
+	else:
+		draw_rect(arena_rect, PlaybookTheme.ARENA)
+		_draw_crowd()
+		_draw_court_glow()
 	if _screen == Screen.DECK_REWARD:
 		return
 	if _screen == Screen.HOME:

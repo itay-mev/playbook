@@ -1,5 +1,12 @@
 extends "res://scripts/full_court_arena.gd"
 
+const BackdropSpriteSheet := preload("res://scripts/presentation/optional_sprite_sheet.gd")
+const BRACKET_BACKDROP_PATH := "res://assets/sprites/backdrops/bracket_arena.png"
+const BRACKET_BACKDROP_SIZE := Vector2i(1152, 648)
+
+var _backdrop_texture: Texture2D
+
+
 # Frame the baskets below the final matchup, with room for another seating deck.
 class BracketCamera extends "res://scripts/full_court_projection.gd":
 	func project(floor_point: Vector2, height: float = 0.0) -> Vector2:
@@ -9,6 +16,9 @@ class BracketCamera extends "res://scripts/full_court_projection.gd":
 func _ready() -> void:
 	# Keep the match scenery without spawning or tracking live actors.
 	set_process(false)
+	_backdrop_texture = BackdropSpriteSheet.load_texture(BRACKET_BACKDROP_PATH, BRACKET_BACKDROP_SIZE)
+	if _backdrop_texture != null:
+		return
 	camera = BracketCamera.new()
 	camera.attack_direction = 0.0
 	for rim: Vector2 in [LEFT_RIM, RIGHT_RIM]:
@@ -16,6 +26,13 @@ func _ready() -> void:
 		basket.arena = self
 		basket.rim = rim
 		add_child(basket)
+
+
+func _draw() -> void:
+	if _backdrop_texture == null:
+		super._draw()
+		return
+	draw_texture_rect(_backdrop_texture, Rect2(Vector2.ZERO, CameraProjection.FRAME_SIZE), false)
 
 
 func _draw_stands() -> void:

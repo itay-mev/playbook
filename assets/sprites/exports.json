@@ -1,4 +1,20 @@
 {
+  "assets/sprites/backdrops/arena_backdrop.aseprite": {
+    "png_sha256": "c0eb2b39d762155dbabb9bf2c0137e0ef141f0a357ad3b76693fb0d811f8e3ee",
+    "source_sha256": "0972ace3f5df763130a29a0b824dd00eb61b01ece41c9b5b901bb3a1f04d37f8"
+  },
+  "assets/sprites/backdrops/bracket_arena.aseprite": {
+    "png_sha256": "36694abc453a6e4a9fb34c9b393b060bd5fb7a5cd34607d71d0ef75a2f17a748",
+    "source_sha256": "5a2fde06854a76e66c824131f800d4155c925b8cf87f58a6236e0a05f62f488e"
+  },
+  "assets/sprites/backdrops/home_arena.aseprite": {
+    "png_sha256": "0c5b05ff40fc8f70081efdc26100c48219b1b686ebcdeda11e0a538d04a880ee",
+    "source_sha256": "f7f0ba5aa0e310e860bf02e676c5d7e1d88f1b6f58759a79b103a93daccaf3a2"
+  },
+  "assets/sprites/backdrops/menu_board.aseprite": {
+    "png_sha256": "296032722b8be3b9db16099eeb2292384a656b9410d29bb8c4efc921373a754d",
+    "source_sha256": "21cb507741925fc2865f64524d4177c159712feeeeb866719cbedd26268f9ff4"
+  },
   "assets/sprites/clipboard/board.aseprite": {
     "png_sha256": "68b1e27d6a8f1089f2572e84667d613742cb4193a124a24fea31e1ab5a3fe10f",
     "source_sha256": "5e07de92d534e90e4f7063a3e6c52af381eed43a2fdd42df9cc8fb97b5793512"

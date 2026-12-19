@@ -25,9 +25,11 @@ var _pause: PauseOverlay
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var backdrop := ColorRect.new()
-	backdrop.color = PlaybookTheme.ARENA
-	_place(self, backdrop, Rect2(0, 0, 1, 1))
+	add_child(ArenaBackdrop.new())
+	# Keep the seating dots clear of the act number at the supported window sizes.
+	var title_backing := ColorRect.new()
+	title_backing.color = PlaybookTheme.ARENA
+	_place(self, title_backing, Rect2(40.0 / 1152, 48.0 / 648, 212.0 / 1152, 54.0 / 648))
 	_label(self, "ActNumber", "ACT %d OF %d" % [run.current_act() + 1, CampaignRun.ACT_COUNT],
 		Rect2(0.049, 0.075, 0.8, 0.075), 46, PlaybookTheme.HEAT)
 	var active := run.next_act_stop()
