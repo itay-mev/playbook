@@ -4,13 +4,16 @@ extends Control
 ## void: crowd tiers along the top, a dim court floor along the bottom, dark
 ## arena in between so cream cards read. Static — no animation; motion lives
 ## in the screens on top. Size-relative so it fits 1152x648 and 960x540.
-## The bracket ticket (#164) can reuse this behind its own content.
-## Colors come from PlaybookTheme or its lightened/darkened derivations;
-## this is a picture, not a UI surface, so it draws with _draw like the
-## match arena and the home court diagram do.
+
+const OptionalSpriteSheet := preload("res://scripts/presentation/optional_sprite_sheet.gd")
+const BACKDROP_PATH := "res://assets/sprites/backdrops/arena_backdrop.png"
+const BACKDROP_SIZE := Vector2i(1152, 648)
+
+var _backdrop_texture: Texture2D
 
 
 func _ready() -> void:
+	_backdrop_texture = OptionalSpriteSheet.load_texture(BACKDROP_PATH, BACKDROP_SIZE)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)
@@ -21,7 +24,11 @@ func _draw() -> void:
 	var h := size.y
 	if w <= 0.0 or h <= 0.0:
 		return
-	draw_rect(Rect2(Vector2.ZERO, size), PlaybookTheme.ARENA)
+	var area := Rect2(Vector2.ZERO, size)
+	if _backdrop_texture != null:
+		draw_texture_rect(_backdrop_texture, area, false)
+		return
+	draw_rect(area, PlaybookTheme.ARENA)
 	_draw_crowd(w, h)
 	_draw_floor(w, h)
 

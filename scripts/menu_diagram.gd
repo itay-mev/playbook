@@ -8,6 +8,13 @@ extends Control
 ## presentation/play_diagram.gd, restyled for the menu: ink court lines,
 ## maroon three-point arc, Deep Ember routes on cream paper.
 
+const OptionalSpriteSheet := preload("res://scripts/presentation/optional_sprite_sheet.gd")
+const BOARD_PATH := "res://assets/sprites/backdrops/menu_board.png"
+const BOARD_SIZE := Vector2i(525, 527)
+# Registration preserves the centered outline and the lower-right shadow.
+const BOARD_MARGIN := Vector2(2, 2)
+const BOARD_OVERFLOW := Vector2(6, 7)
+
 const PLAY_DURATION := 3.0
 const DRAW_DURATION := 2.2
 const NAME_STRIP := 62.0
@@ -30,6 +37,7 @@ const PLAY_DATA: Array = [
 ]
 
 var elapsed := 0.0
+@onready var _board_texture := OptionalSpriteSheet.load_texture(BOARD_PATH, BOARD_SIZE)
 
 
 static func play_count() -> int:
@@ -102,6 +110,9 @@ func _draw() -> void:
 
 
 func _draw_board() -> void:
+	if _board_texture != null:
+		draw_texture_rect(_board_texture, Rect2(-BOARD_MARGIN, size + BOARD_OVERFLOW), false)
+		return
 	draw_rect(Rect2(Vector2(4, 5), size), PlaybookTheme.SHADOW)
 	draw_rect(Rect2(Vector2.ZERO, size), PlaybookTheme.PAPER)
 	draw_rect(Rect2(Vector2.ZERO, size), PlaybookTheme.INK, false, PlaybookTheme.OUTLINE_THICK)
