@@ -7,38 +7,21 @@ const BallArt := preload("res://scripts/presentation/broadcast_ball.gd")
 const RefereeArt := preload("res://scripts/court_referee.gd")
 const Appearances := preload("res://scripts/starter_appearances.gd")
 
-const INK := Color("#211c26")
-const COURT_LINE := Color("#fff2cf")
-## One outline width for every court marking (#159) — the same thick
-## construction as the UI cards. 1.7 court units render at ~3 screen
-## pixels at 1152x648 (the arena scale there is ~1.9x).
-const COURT_OUTLINE_WIDTH := 1.7
-const SCARLET := Color("#963e4a")
-const RIM := Color("#ff8750")
-const NET := Color("#ead9c0b0")
-const RIM_RADIUS := 2.8
+const Sheet := preload("res://scripts/presentation/optional_sprite_sheet.gd")
+const ART := "res://assets/sprites/court/"
+# Neutral projection at the 1152 x 648 match zoom. Each ground export
+# registers at the same origin. The floor's last 80 rows overlay the lines.
+const ART_SCALE := 1.8700873
+const ART_OFFSET := Vector2(9, -210)
+const GROUND_SIZE := Vector2i(1152, 544)
+const RAIL := Color("#59444b")
+
 const LEFT_RIM := Vector2((CourtView.HOOP.y - CourtView.MIDCOURT.y) * (47.0 / 540.0), 0)
 const RIGHT_RIM := -LEFT_RIM
 const PLAYER_SCALE := 0.59
 const BALL_SCALE := 0.61
 const FOREGROUND := 720
 const CROWD_REACTION_INTERVAL := 0.16
-const MAPLE := [
-	Color("#dfb285"), Color("#e2b68a"), Color("#dcb084"), Color("#e6bd92"),
-	Color("#d9aa7e"), Color("#e1b589"), Color("#e4b88e"),
-]
-const SEAT := Color("#40343e")
-const TIER := Color("#302831")
-const AISLE := Color("#241f29")
-const STAIR_EDGE := Color("#514149")
-const RAIL := Color("#59444b")
-const CROWD_SHIRTS := [
-	Color("#624b52"), Color("#474d59"), Color("#654641"), Color("#45434d"),
-	Color("#584050"), Color("#5d5156"), Color("#4c5050"), Color("#725756"),
-]
-const CROWD_FACES := [
-	Color("#7d6459"), Color("#624a49"), Color("#8a6c62"), Color("#55424b"),
-]
 
 class Basket extends Node2D:
 	var arena: FullCourtArena
@@ -47,6 +30,13 @@ class Basket extends Node2D:
 	func _draw() -> void:
 		arena._draw_basket(self, rim)
 
+
+# Initialize on construction because BracketArena has its own _ready.
+var _apron := Sheet.load_texture(ART + "apron.png", GROUND_SIZE)
+var _floor_art := Sheet.load_texture(ART + "floor.png", Vector2i(1152, 624))
+var _markings := Sheet.load_texture(ART + "markings.png", GROUND_SIZE)
+var _stands := Sheet.load_texture(ART + "stands.png", Vector2i(622, 1245))
+var _hoops := Sheet.load_texture(ART + "hoops.png", Vector2i(288, 432))
 
 var court: CourtView
 var home_kit: PlayerKit
@@ -200,261 +190,68 @@ func _depth_layer(at: Vector2, height: float = 0.0) -> int:
 
 func _draw() -> void:
 	_draw_stands()
-	_draw_apron()
-	_draw_wood()
-	_draw_end(LEFT_RIM, 1.0)
-	_draw_end(RIGHT_RIM, -1.0)
-	_ground_path(_rectangle(CameraProjection.FLOOR), COURT_LINE, COURT_OUTLINE_WIDTH, true)
-	_ground_path([Vector2(0, -25), Vector2(0, 25)], COURT_LINE, COURT_OUTLINE_WIDTH)
-	_ground_path(_arc(Vector2.ZERO, 6.0), COURT_LINE, COURT_OUTLINE_WIDTH)
-	_draw_center_mark()
+	draw_set_transform_matrix(_ground_transform())
+	if _apron:
+		draw_texture(_apron, Vector2.ZERO)
+	if _floor_art:
+		draw_texture_rect_region(_floor_art, Rect2(Vector2.ZERO, GROUND_SIZE), Rect2(Vector2.ZERO, GROUND_SIZE))
+	if _markings:
+		draw_texture(_markings, Vector2.ZERO)
+	else:
+		# Keep the boundaries and midcourt visible on an incomplete install.
+		var lines := Color("#fff2cf")
+		var outline := PackedVector2Array([
+			Vector2(187, 100), Vector2(964, 100), Vector2(1049, 434),
+			Vector2(103, 434), Vector2(187, 100),
+		])
+		draw_polyline(outline, lines, 3)
+		draw_line(Vector2(576, 100), Vector2(576, 434), lines, 3)
+	if _floor_art:
+		draw_texture_rect_region(_floor_art, Rect2(0, 210, 1152, 80), Rect2(0, 544, 1152, 80))
+
+
+func _ground_transform() -> Transform2D:
+	# A sideline pan shifts each horizontal scanline by its projected
+	# depth scale. Two points determine the shear, including mid-tween.
+	var center := camera.project(Vector2.ZERO)
+	var near := camera.project(Vector2(0, 25))
+	var shear := (near.x - center.x) / (near.y - center.y)
+	var basis := Transform2D(Vector2.RIGHT, Vector2(shear, 1), Vector2.ZERO)
+	var pivot := CameraProjection.FRAME_CENTER * ART_SCALE + ART_OFFSET
+	basis = basis.scaled(Vector2.ONE / ART_SCALE)
+	basis.origin = center - basis * pivot
+	return basis
 
 
 func _draw_stands() -> void:
-	var width := CameraProjection.FRAME_SIZE.x
-	draw_rect(Rect2(Vector2.ZERO, CameraProjection.FRAME_SIZE), INK)
-	draw_rect(Rect2(0, 19, width, 123), TIER)
-	draw_rect(Rect2(0, 19, width, 2), AISLE)
-	_draw_seating_tier(27, 4, 10, 8, 12, false)
-	draw_rect(Rect2(0, 67, width, 13), AISLE)
-	draw_rect(Rect2(0, 67, width, 2), RAIL)
-	draw_rect(Rect2(0, 77, width, 1), Color("#49323b"))
-	_draw_seating_tier(83, 4, 13, 10, 10, true)
-	draw_rect(Rect2(0, 134, width, 2), RAIL)
-	draw_rect(Rect2(0, 136, width, 5), Color("#382a35"))
-
-	# The foreground is the unlit back of the lower bowl, under the apron.
-	draw_rect(Rect2(0, 398, width, 60), Color("#1b1922"))
-	_draw_seating_tier(428, 2, 14, 11, 9, false, true)
-	draw_rect(Rect2(0, 423, width, 2), Color("#423541"))
-
-
-func _draw_seating_tier(top: int, rows: int, rise: int, seat_pitch: int, seats: int,
-		front: bool, foreground := false) -> void:
-	var shift := roundi(camera.attack_direction * (8.0 if front or foreground else 4.0))
-	var section_width := seat_pitch * seats
-	var section_pitch := section_width + 11
-	var first_center := roundi(CameraProjection.FRAME_SIZE.x / 2.0) - shift
-	for section: int in range(-3, 4):
-		var left := first_center + section * section_pitch - section_width / 2.0
-		for row: int in range(rows):
-			var y := top + row * rise
-			_draw_stand_strip(left, y, section_width, rise - 2, AISLE if foreground else TIER)
-			_draw_stand_strip(left, y + rise - 3, section_width, 1, TIER if foreground else RAIL)
-			_draw_stand_strip(left + section_width, y - 1, 10, rise, INK if foreground else AISLE)
-			_draw_stand_strip(left + section_width + 1, y + rise - 4, 8, 1,
-				TIER if foreground else STAIR_EDGE)
-			for seat: int in range(seats):
-				var x := roundi(left) + seat * seat_pitch + seat_pitch / 2.0
-				x += row % 2 - 1
-				if x < 5 or x > CameraProjection.FRAME_SIZE.x - 6:
-					continue
-				# Stable across pans. A little empty space separates groups of fans.
-				var seed := posmod(section * 53 + row * 29 + seat * 17 + seat * row * 7 + top, 97)
-				_draw_fan(roundi(x), y + rise - 5, seed, front or foreground, foreground)
-
-
-func _draw_stand_strip(x: float, y: int, width: int, height: int, tint: Color) -> void:
-	var left := maxf(0.0, x)
-	var right := minf(x + width, CameraProjection.FRAME_SIZE.x)
-	if left < right:
-		draw_rect(Rect2(left, y, right - left, height), tint)
-
-
-func _draw_fan(x: int, y: int, seed: int, wide: bool, foreground: bool) -> void:
-	var shoulder := 3 if wide else 2
-	var seat_color := SEAT.darkened(0.27) if foreground else SEAT
-	draw_rect(Rect2(x - shoulder, y, shoulder * 2 + 1, 2), seat_color)
-	if seed % 19 < 4:
+	if not _stands:
 		return
-	var shade := 0.44 if foreground else (0.0 if wide else 0.14)
-	var shirt: Color = CROWD_SHIRTS[seed % CROWD_SHIRTS.size()].darkened(shade)
-	var face: Color = CROWD_FACES[floori(seed / 8.0) % CROWD_FACES.size()].darkened(shade)
-	var head_x := x + seed % 3 - 1
-	var head_y := y - (6 if seed % 7 != 0 else 7)
-	var cheering := _crowd_reacting and not foreground and seed % 5 == 0 \
-		and (_crowd_frame + seed) % 6 < 3
-	if cheering:
-		head_y -= 2
-	draw_rect(Rect2(x - shoulder, y - 2, shoulder * 2 + 1, 3), shirt)
-	draw_rect(Rect2(x - shoulder + 1, y - 3, shoulder * 2 - 1, 1), shirt.lightened(0.05))
-	draw_rect(Rect2(head_x - 1, head_y + 1, 3, 3), face)
-	draw_rect(Rect2(head_x - 1, head_y, 3, 1), AISLE)
-	if seed % 7 == 0 and not foreground:
-		draw_rect(Rect2(head_x - 2, head_y, 5, 1), shirt.lightened(0.08))
-	if cheering or (seed % 11 == 0 and wide and not foreground):
-		draw_rect(Rect2(x + shoulder, y - 5, 1, 3), shirt)
-		draw_rect(Rect2(x + shoulder, y - 6, 1, 1), face)
+	# A 606 x 458 bowl with 8 px of pan bleed on each side. Six
+	# 122 px reaction strips follow, each split at the horizontal aisle.
+	var front := roundi(camera.attack_direction * 8)
+	var rear := roundi(camera.attack_direction * 4)
+	var row := 458 + _crowd_frame * 122 if _crowd_reacting else 19
+	draw_texture_rect_region(_stands, Rect2(0, 0, 606, 19), Rect2(8, 0, 606, 19))
+	draw_texture_rect_region(_stands, Rect2(0, 19, 606, 61), Rect2(8 + rear, row, 606, 61))
+	draw_texture_rect_region(_stands, Rect2(0, 80, 606, 61), Rect2(8 + front, row + 61, 606, 61))
+	draw_texture_rect_region(_stands, Rect2(0, 141, 606, 317), Rect2(8 + front, 141, 606, 317))
 
 
-func _draw_apron() -> void:
-	var surround := CameraProjection.FLOOR.grow(5.8)
-	var trim := CameraProjection.FLOOR.grow(4.4)
-	_ground_rect(CameraProjection.FLOOR.grow(7.0), Color("#171722"))
-	_ground_rect(surround, Color("#43303a"))
-	_ground_rect(trim, Color("#28232d"))
-	# Paired diagonal panels echo the scarlet and charcoal of the sideline.
-	_ground_polygon([Vector2(-51.4, -29.4), Vector2(-27, -29.4), Vector2(-44, 29.4),
-		Vector2(-51.4, 29.4)], Color("#793d49"))
-	_ground_polygon([Vector2(-24, -29.4), Vector2(-22.5, -29.4), Vector2(-39.5, 29.4),
-		Vector2(-41, 29.4)], Color("#5e3b46"))
-	_ground_polygon([Vector2(22.5, -29.4), Vector2(51.4, -29.4), Vector2(51.4, 29.4),
-		Vector2(39.5, 29.4)], Color("#653541"))
-	_ground_path(_rectangle(trim), Color("#82505a"), 1.0, true)
-	_ground_path(_rectangle(surround), Color("#593944"), 1.0, true)
-
-	# The court-side table stays bright enough to read as furniture beneath the stands.
-	_ground_rect(Rect2(-15, -31.0, 30, 3.2), Color("#211c26"))
-	_ground_rect(Rect2(-14.5, -30.6, 29, 0.8), Color("#724951"))
-	for panel: int in range(3):
-		_ground_rect(Rect2(-14.0 + panel * 9.7, -29.6, 9.0, 1.4), Color("#44343e"))
-	for bench_start: float in [-43.5, 22.0]:
-		_ground_rect(Rect2(bench_start - 0.6, -31.0, 20.6, 3.3), Color("#201c26"))
-		for seat: int in range(8):
-			var x := bench_start + seat * 2.5
-			_ground_rect(Rect2(x, -30.4, 1.8, 1.4), Color("#54414c"))
-			_ground_rect(Rect2(x, -30.4, 1.8, 0.35), Color("#6b5058"))
-
-	var name_plate := camera.project(Vector2(0, 27.7)).round()
-	draw_string(ThemeDB.fallback_font, name_plate + Vector2(-51, 5), "P L A Y B O O K",
-		HORIZONTAL_ALIGNMENT_CENTER, 102, 11, Color("#c6ad99"))
-
-
-func _draw_wood() -> void:
-	var floor := CameraProjection.FLOOR
-	_ground_rect(floor, MAPLE[0])
-	const PLANK := Vector2(12.0, 1.6)
-	for row: int in range(32):
-		var y := floor.position.y + row * PLANK.y
-		var start := floor.position.x - fposmod(row * 4.9, PLANK.x)
-		for column: int in range(9):
-			var board := Rect2(Vector2(start + column * PLANK.x, y), PLANK).intersection(floor)
-			if not board.has_area():
-				continue
-			var seed := row * 13 + column * 7 + (row * column) % 13
-			var stain: Color = MAPLE[seed % MAPLE.size()]
-			_ground_rect(board, stain)
-			_ground_path([board.position, Vector2(board.end.x, board.position.y)], Color("#b985615a"))
-			_ground_path([board.position, Vector2(board.position.x, board.end.y)], Color("#b985616e"))
-			if board.size.x > 7.5 and seed % 3 == 0:
-				var grain := board.position + Vector2(1.4 + seed % 5, 0.9)
-				_ground_path([grain, grain + Vector2(2.6, 0)], Color("#f0c99c9c"))
-
-	# Broad, layered light leaves the floor bright and the surrounding bowl dim.
-	_ground_rect(Rect2(-47, -25, 11, 50), Color("#955d4822"))
-	_ground_rect(Rect2(36, -25, 11, 50), Color("#955d4822"))
-	_ground_rect(Rect2(-47, 17, 94, 8), Color("#955d4818"))
-	_ground_rect(Rect2(-47, 21, 94, 4), Color("#955d481a"))
-	_ground_rect(Rect2(-36, -17, 72, 31), Color("#fff2cf18"))
-	_ground_rect(Rect2(-27, -14, 54, 25), Color("#fff2cf12"))
-
-
-func _draw_end(rim: Vector2, inward: float) -> void:
-	var baseline := -47.0 * inward
-	var freethrow := baseline + 19.0 * inward
-	var lane := Rect2(minf(baseline, freethrow), -8, 19, 16)
-	var forward := 0.0 if inward > 0.0 else PI
-	var lane_center := Vector2(freethrow, 0)
-	_ground_rect(lane, Color("#6a3b46"))
-	for row: int in range(10):
-		var y := -7.6 + row * 1.6
-		_ground_path([Vector2(lane.position.x, y), Vector2(lane.end.x, y)], Color("#ae6c7059"))
-	_ground_path(_rectangle(lane), COURT_LINE, COURT_OUTLINE_WIDTH, true)
-	_ground_path(_arc(lane_center, 6.0, forward - PI / 2.0, forward + PI / 2.0), COURT_LINE, COURT_OUTLINE_WIDTH)
-	for dash: int in range(7):
-		var angle := forward + PI / 2.0 + dash * PI / 7.0
-		_ground_path(_arc(lane_center, 6.0, angle, angle + 0.23), COURT_LINE, COURT_OUTLINE_WIDTH)
-	_ground_path(_arc(rim, 4.0, forward - PI / 2.0, forward + PI / 2.0), COURT_LINE, COURT_OUTLINE_WIDTH)
-	for side: float in [-1.0, 1.0]:
-		_ground_path([rim + Vector2(0, side * 4.0),
-			rim + Vector2(-2.4 * inward, side * 4.0)], COURT_LINE, COURT_OUTLINE_WIDTH)
-	const THREE_RADIUS := 23.75
-	const CORNER_DISTANCE := 22.0
-	var span := asin(CORNER_DISTANCE / THREE_RADIUS)
-	var corner_x := rim.x + cos(span) * THREE_RADIUS * inward
-	var three_line := _arc(rim, THREE_RADIUS, forward - span, forward + span)
-	_ground_path(three_line, SCARLET, COURT_OUTLINE_WIDTH)
-	for side: float in [-1.0, 1.0]:
-		_ground_path([Vector2(baseline, side * CORNER_DISTANCE), Vector2(corner_x, side * CORNER_DISTANCE)],
-			SCARLET, COURT_OUTLINE_WIDTH)
-		for mark: float in [7.0, 11.0, 14.0, 17.0]:
-			var x := baseline + mark * inward
-			_ground_path([Vector2(x, side * 8.0), Vector2(x, side * 8.75)], COURT_LINE, COURT_OUTLINE_WIDTH)
-		_ground_path([Vector2(baseline + 28.0 * inward, side * 25.0),
-			Vector2(baseline + 28.0 * inward, side * 22.0)], COURT_LINE, COURT_OUTLINE_WIDTH)
-
-
-func _draw_center_mark() -> void:
-	_ground_polygon([Vector2(-4.8, -2.9), Vector2(0, -4.8), Vector2(4.8, -2.9),
-		Vector2(4.8, 1.6), Vector2(0, 4.8), Vector2(-4.8, 1.6)], Color("#793d49"))
-	_ground_path([Vector2(-2.8, 1.5), Vector2(-1.1, -1.6), Vector2(1.1, 0.8),
-		Vector2(2.8, -1.7)], Color("#f4ce9f"), 1.8)
-	_ground_path(_arc(Vector2(-2.8, 1.5), 0.55), Color("#f4ce9f"), 1.5)
-	_ground_path([Vector2(2.2, -2.1), Vector2(3.3, -2.1), Vector2(3.3, -1.0)], Color("#f4ce9f"), 1.5)
+# BracketArena adds a fixed deck from the last 55 rows of the stands.
+func _draw_seating_tier(top: int, _rows: int, _rise: int, _pitch: int, _seats: int, _front: bool) -> void:
+	if _stands:
+		draw_texture_rect_region(_stands, Rect2(0, top - 2, 606, 55), Rect2(8, 1190, 606, 55))
 
 
 func _draw_basket(canvas: Basket, rim: Vector2) -> void:
-	var inward := 1.0 if rim.x < 0.0 else -1.0
-	var base := rim - Vector2(8.3 * inward, 0)
-	var board := rim - Vector2(2.8 * inward, 0)
-	var footing := camera.project(base)
-	var top := camera.project(base, 13.6)
-	var arm := camera.project(board, 12.4)
-	canvas.draw_line(footing + Vector2(1, 1), top, INK, 10.0)
-	canvas.draw_line(footing, top, Color("#57404b"), 6.0)
-	canvas.draw_line(top, arm, INK, 7.0)
-	canvas.draw_line(top, arm, Color("#83727b"), 3.4)
-	canvas.draw_line(footing, footing.lerp(top, 0.38), Color("#793d49"), 7.0)
-	var glass := PackedVector2Array([
-		camera.project(board + Vector2(0, -3.6), 9.2),
-		camera.project(board + Vector2(0, -3.6), 14.0),
-		camera.project(board + Vector2(0, 3.6), 14.0),
-		camera.project(board + Vector2(0, 3.6), 9.2),
-	])
-	canvas.draw_colored_polygon(glass, Color("#647680bb"))
-	glass.append(glass[0])
-	canvas.draw_polyline(glass, INK, 3.7, true)
-	canvas.draw_polyline(glass, Color("#f0ddc7"), 1.4, true)
-	canvas.draw_line(camera.project(board + Vector2(0, -1.1), 11.8),
-		camera.project(board + Vector2(0, 1.1), 11.8), COURT_LINE, 1.2, true)
-	var ring := _project_points(_arc(rim, RIM_RADIUS), CourtBall.RIM_HEIGHT)
-	var net := _project_points(_arc(rim, RIM_RADIUS * 0.51), CourtBall.RIM_HEIGHT - 2.8)
-	for strand: int in range(0, 32, 4):
-		canvas.draw_line(ring[strand], net[strand + 1], NET, 1.0, true)
-	canvas.draw_polyline(net, NET, 1.0, true)
-	canvas.draw_polyline(ring, Color("#522e30"), 4.2, true)
-	canvas.draw_polyline(ring, RIM, 2.35, true)
-
-
-func _ground_rect(rect: Rect2, tint: Color) -> void:
-	_ground_polygon(_rectangle(rect), tint)
-
-
-func _ground_polygon(points: Array[Vector2], tint: Color) -> void:
-	draw_colored_polygon(_project_points(points), tint)
-
-
-func _ground_path(points: Array[Vector2], color: Color, width: float = 1.0, closed := false) -> void:
-	var path := _project_points(points)
-	if closed:
-		path.append(path[0])
-	draw_polyline(path, color, width, true)
-
-
-func _project_points(points: Array[Vector2], height: float = 0.0) -> PackedVector2Array:
-	var projected := PackedVector2Array()
-	for point in points:
-		projected.append(camera.project(point, height))
-	return projected
-
-
-func _rectangle(rect: Rect2) -> Array[Vector2]:
-	return [rect.position, Vector2(rect.end.x, rect.position.y),
-		rect.end, Vector2(rect.position.x, rect.end.y)]
-
-
-func _arc(center: Vector2, radius: float, start: float = 0.0, end: float = TAU) -> Array[Vector2]:
-	var points: Array[Vector2] = []
-	for index: int in range(33):
-		points.append(center + Vector2.from_angle(lerpf(start, end, index / 32.0)) * radius)
-	return points
+	var center := camera.project(rim, CourtBall.RIM_HEIGHT)
+	if not _hoops:
+		canvas.draw_circle(center, 13, Color("#ff8750"), false, 2.35)
+		return
+	# Left/right columns, with left, neutral and right views down
+	# the sheet. Always track the live projected rim during the pan.
+	var column := 0 if rim.x < 0 else 1
+	var row := roundi(camera.attack_direction) + 1
+	var anchor := Vector2(104 if column == 0 else 40, 72)
+	var target := Rect2(center - anchor / ART_SCALE, Vector2(144, 144) / ART_SCALE)
+	canvas.draw_texture_rect_region(_hoops, target, Rect2(column * 144, row * 144, 144, 144))
