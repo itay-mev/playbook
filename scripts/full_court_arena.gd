@@ -19,7 +19,9 @@ const RAIL := Color("#59444b")
 const LEFT_RIM := Vector2((CourtView.HOOP.y - CourtView.MIDCOURT.y) * (47.0 / 540.0), 0)
 const RIGHT_RIM := -LEFT_RIM
 const PLAYER_SCALE := 0.59
-const BALL_SCALE := 0.61
+# Apply the same reduction to the free ball and the player-relative grip.
+const BALL_SIZE_FACTOR := 0.69
+const BALL_SCALE := 0.61 * BALL_SIZE_FACTOR
 const FOREGROUND := 720
 const CROWD_REACTION_INTERVAL := 0.16
 
@@ -197,7 +199,7 @@ func _update_ball_grip(holder: CourtPlayer) -> void:
 		return
 	var grip := art.position + art.grip_offset() * art.scale
 	var offset := (grip - ball_art.position) * weight / ball_art.scale
-	var scale_ratio := lerpf(1.0, art.scale.x / ball_art.scale.x, weight)
+	var scale_ratio := lerpf(1.0, art.scale.x * BALL_SIZE_FACTOR / ball_art.scale.x, weight)
 	ball_art.set_grip_presentation(offset, scale_ratio)
 	ball_art.z_index = maxi(ball_art.z_index, art.z_index + 1)
 	if pose in [PlayerArt.Sprite.Pose.READY, PlayerArt.Sprite.Pose.TWO_HAND_DUNK] and weight > 0.5:
