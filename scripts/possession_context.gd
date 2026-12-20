@@ -168,7 +168,7 @@ func _enter_post(receiver: Player) -> void:
 
 func _starting_location(player: Player) -> Location:
 	var spot := LineupFormation.spot_for(lineup_slot_for(player), _formation_lead)
-	if spot in [Player.Position.PF, Player.Position.C]:
+	if CourtGeometry.in_lane(LineupFormation.OFFENSE[spot]):
 		return Location.PAINT
 	return Location.PERIMETER
 

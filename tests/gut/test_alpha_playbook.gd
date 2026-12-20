@@ -130,6 +130,20 @@ func test_pick_and_roll_boosts_kick_out_three_only_in_the_same_possession() -> v
 	assert_eq(across.call_play(kick_out_index, shooter), GameState.PlayResult.ILLEGAL)
 
 
+func test_corner_card_scores_by_release_even_when_moved_inside_the_line() -> void:
+	for width: float in [21.99, 22.0, 22.01]:
+		var guard := _player(Player.Position.PG)
+		var wing := _player(Player.Position.SG)
+		var shot := CORNER_THREE.duplicate() as Play
+		shot.release_feet = Vector2(width, 3)
+		shot.make_chance = 1.0
+		var game := _game([shot], [guard, wing])
+		var expected := 3 if width > 22 else 2
+		assert_eq(game.preview_call(0, wing).points, expected)
+		assert_eq(game.call_play(0, wing), GameState.PlayResult.MAKE)
+		assert_eq(game.player_score, expected)
+
+
 func test_logo_three_requires_full_heat_on_the_actual_ball_handler() -> void:
 	var guard := _player(Player.Position.PG, FloorGeneral.new())
 	var wing := _player(Player.Position.SG, Sharpshooter.new())

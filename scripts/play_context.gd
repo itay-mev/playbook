@@ -33,6 +33,7 @@ var call_cost: int = -1
 var make_chance: float
 ## True only when this preview received the live previous-play chain bonus.
 var chain_make_bonus_applied := false
+var release_feet := Vector2.INF
 var points: int
 var extra_exhaustion: Dictionary[Player, int] = {}
 var turnover_chance: float = 0.0
@@ -76,3 +77,16 @@ func _init(called_play: Play = null) -> void:
 		make_chance = play.make_chance
 		points = play.points
 		shot_stat = play.shot_stat
+		if play.release_feet.is_finite():
+			set_release(play.release_feet)
+
+
+func set_release(feet: Vector2) -> void:
+	release_feet = feet
+	points = CourtGeometry.points(feet)
+	shot_stat = play.shot_stat
+	make_chance = clampf(play.make_chance + CourtGeometry.quality_adjustment(feet), 0.0, 1.0)
+	if points == 3:
+		shot_stat = PlayerStats.Stat.THREE_POINT_SHOT
+	elif play.shot_stat == PlayerStats.Stat.THREE_POINT_SHOT:
+		shot_stat = PlayerStats.Stat.MID_RANGE_SHOT
