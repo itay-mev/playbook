@@ -205,10 +205,13 @@ func _show_act_itinerary() -> void:
 func _advance_itinerary() -> void:
 	if campaign == null or _screen != Screen.ITINERARY:
 		return
+	var stop := campaign.next_act_stop()
 	var travel := BusTravel.new()
+	travel.exterior = TravelScenePool.load_default().scene_for_trip(
+		campaign.seed, TravelScenePool.trip_index(campaign, stop))
 	travel.coach_id = campaign.coach_id
 	travel.speed = preferences.cutscene_speed()
-	travel.arrived.connect(_arrive_at_stop.bind(campaign.next_act_stop()), CONNECT_ONE_SHOT)
+	travel.arrived.connect(_arrive_at_stop.bind(stop), CONNECT_ONE_SHOT)
 	_screen = Screen.BUS_TRAVEL
 	_replace_content(travel)
 	queue_redraw()

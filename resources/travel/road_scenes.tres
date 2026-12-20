@@ -1,0 +1,7 @@
+[gd_resource type="Resource" script_class="TravelScenePool" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/presentation/travel_scene_pool.gd" id="1_pool"]
+
+[resource]
+script = ExtResource("1_pool")
+scene_paths = Array[String](["res://assets/sprites/travel/city_lights.png", "res://assets/sprites/travel/open_highway.png", "res://assets/sprites/travel/main_street.png", "res://assets/sprites/travel/arena_approach.png"])

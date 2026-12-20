@@ -8,11 +8,12 @@ const BUS := preload("res://assets/sprites/travel/bus.png")
 const REFERENCE_SIZE := Vector2(1152, 648)
 const DURATION := 2.4
 const SPRITE_SCALE := 4.0
-const ROAD_TOP := 440.0
-const DASH_PITCH := 180.0
+const SCENE_FRAME := Rect2(0, 0, 384, 216)
+const LANE_TILE := Rect2(0, 216, 60, 2)
 const ROOF_Y := 289.0
 
 var coach_id: String
+var exterior: Texture2D
 var speed := 1.0
 var _portrait: Texture2D
 var _elapsed := 0.0
@@ -24,8 +25,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	add_child(ArenaBackdrop.new())
-	# Draw the road and sprites above the full-screen arena.
+	if exterior == null:
+		exterior = TravelScenePool.load_default().scene_for_trip(0, 0)
 	_road = Control.new()
 	_road.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_road.draw.connect(_draw_drive)
@@ -50,11 +51,13 @@ func _process(delta: float) -> void:
 func _draw_drive() -> void:
 	var progress := _elapsed / DURATION
 	_road.draw_set_transform(Vector2.ZERO, 0.0, size / REFERENCE_SIZE)
-	_road.draw_rect(Rect2(0, ROAD_TOP, REFERENCE_SIZE.x, 91), Color("#242528"))
-	_road.draw_rect(Rect2(0, ROAD_TOP, REFERENCE_SIZE.x, 4), Color("#494446"))
-	var offset := roundf(fposmod(720.0 * progress, DASH_PITCH))
-	for dash: int in range(8):
-		_road.draw_rect(Rect2(dash * DASH_PITCH - offset, 498, 90, 4), Color("#b9aaaa"))
+	if exterior != null:
+		_road.draw_texture_rect_region(exterior, Rect2(Vector2.ZERO, REFERENCE_SIZE), SCENE_FRAME)
+		var pitch := LANE_TILE.size.x * 3.0
+		var offset := roundf(fposmod(720.0 * progress, pitch))
+		for dash: int in range(8):
+			var destination := Rect2(dash * pitch - offset, 498, pitch, LANE_TILE.size.y * 3)
+			_road.draw_texture_rect_region(exterior, destination, LANE_TILE)
 
 	var bus_shift := -lerpf(888.0, 0.0, smoothstep(0.0, 0.24, progress))
 	bus_shift += lerpf(0.0, 888.0, smoothstep(0.76, 1.0, progress))
