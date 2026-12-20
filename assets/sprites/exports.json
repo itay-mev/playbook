@@ -171,8 +171,24 @@
     "png_sha256": "b14a78556088301310b48b81eb8e0b17ddfd93a085813e0699121a64d2b07c5f",
     "source_sha256": "3a6d3f741943111f2135cf52023b9efb626f534816b0509f2f2086b4054cc83a"
   },
+  "assets/sprites/travel/arena_approach.aseprite": {
+    "png_sha256": "453e426a44628df86be8bb676bf2484eea615fbc9c1e59f00b3cf7805ca45daf",
+    "source_sha256": "6d337f18ecb68de8a74dcfe0686a52a0d41c9bce22dccde4d870c35daa51a4c4"
+  },
   "assets/sprites/travel/bus.aseprite": {
     "png_sha256": "66ea3f4997abf6cc1fd90ab47b3924afa1a6556a58ca015849cdae4de4d7b131",
     "source_sha256": "1127a3686cffe67086185114df0b1024f155caf2f09148fe16dff719cd3c9d6f"
+  },
+  "assets/sprites/travel/city_lights.aseprite": {
+    "png_sha256": "ac051adf18d03bad5d18cb1c084f84b84abf79b041b7af2dbf3efff2567b0e9b",
+    "source_sha256": "c54c649195b9cbd57e9caad91477e4c89ea678f616f1b28e6982f620a1213c28"
+  },
+  "assets/sprites/travel/main_street.aseprite": {
+    "png_sha256": "f7759de6595d294049091a75af9bbd4ca471ee33d3a86bc802b9c56818abcadc",
+    "source_sha256": "84528ed7d47955e7c53d50c03767f7ed677aaac9ce5643f8e89f7fbcd1038b3c"
+  },
+  "assets/sprites/travel/open_highway.aseprite": {
+    "png_sha256": "5a5c3ae6efcf7233ed825436d2adc12aa9752c57b02cfcd235e9880bb15a9ad2",
+    "source_sha256": "f1fe441a9332c28089fe6ed77a92e9eb453a578a3550d549fc207b60e591881e"
   }
 }

@@ -54,6 +54,9 @@ func _advance(stop: CampaignRun.ActStop) -> void:
 	assert_eq(_app._screen, Screen.BUS_TRAVEL)
 	assert_eq(travel.coach_id, String(checkpoint.coach_id))
 	assert_eq(travel.speed, 5.0)
+	assert_not_null(travel.exterior)
+	var trip := TravelScenePool.trip_index(_app.campaign, stop)
+	assert_same(travel.exterior, TravelScenePool.load_default().scene_for_trip(int(checkpoint.seed), trip))
 	itinerary.advance_requested.emit()
 	assert_same(_app._active_content, travel, "A second Go keeps the original trip.")
 	var escape := InputEventKey.new()
@@ -169,3 +172,59 @@ func test_lead_in_losses_bypass_rewards_and_camp_then_bracket_loss_ends_run() ->
 	assert_eq(restored.load_from_slot(0), OK)
 	assert_true(restored.eliminated)
 	assert_eq(restored.results.size(), 3)
+
+
+
+func test_travel_scene_pool_rotates_without_touching_global_rng() -> void:
+	var pool := TravelScenePool.load_default()
+	var seen: Dictionary = {}
+	var previous: Texture2D
+	seed(81)
+	var expected_roll := randi()
+	seed(81)
+	for trip: int in 32:
+		var scene := pool.scene_for_trip(4242, trip)
+		assert_not_null(scene)
+		assert_ne(scene, previous, "Every consecutive trip has a different exterior.")
+		assert_same(scene, pool.scene_for_trip(4242, trip))
+		seen[scene.resource_path] = true
+		previous = scene
+	assert_eq(seen.size(), 4)
+	assert_eq(randi(), expected_roll)
+
+
+func test_travel_pool_ignores_duplicate_missing_or_wrong_size_exports() -> void:
+	var pool := TravelScenePool.new()
+	var main_street := "res://assets/sprites/travel/main_street.png"
+	var missing := "res://assets/sprites/travel/missing.png"
+	var bus := "res://assets/sprites/travel/bus.png"
+	pool.scene_paths = [missing, bus]
+	assert_eq(pool.scene_for_trip(0, 2).resource_path, TravelScenePool.DEFAULT_SCENE_PATH)
+	pool.scene_paths = [missing, main_street, main_street, bus]
+	for trip: int in 4:
+		assert_eq(pool.scene_for_trip(0, trip).resource_path, main_street)
+
+
+func test_trip_identity_uses_campaign_history_and_survives_old_save_data() -> void:
+	var run := _draft_team()
+	var easy_index := TravelScenePool.trip_index(run, Stop.EASY)
+	assert_eq(easy_index, 0)
+	assert_eq(run.record_result(0, 90, 70), OK)
+	var checkpoint := run.to_dictionary()
+	checkpoint["version"] = 9
+	var restored := CampaignRun.new()
+	assert_eq(restored.from_dictionary(checkpoint), OK)
+	var pool := TravelScenePool.load_default()
+	var camp_index := TravelScenePool.trip_index(run, Stop.CAMP)
+	var restored_index := TravelScenePool.trip_index(restored, Stop.CAMP)
+	assert_eq(camp_index, easy_index + 1)
+	assert_eq(restored_index, camp_index)
+	assert_eq(restored.seed, run.seed)
+	assert_same(pool.scene_for_trip(restored.seed, restored_index), pool.scene_for_trip(run.seed, camp_index))
+	assert_eq(TravelScenePool.trip_index(restored, Stop.HARD), camp_index + 1)
+	var tournament_index := TravelScenePool.trip_index(restored, Stop.TOURNAMENT)
+	assert_eq(tournament_index, camp_index + 2)
+	restored.act_index = 1
+	assert_eq(TravelScenePool.trip_index(restored, Stop.TRYOUTS), tournament_index + 1)
+	restored.tryouts_completed_acts.append(1)
+	assert_eq(TravelScenePool.trip_index(restored, Stop.EASY), tournament_index + 2)
