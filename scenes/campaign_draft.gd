@@ -85,6 +85,9 @@ func _ready() -> void:
 	add_child(_button_state_feedback)
 	_configure_button_states()
 	_build_overwrite_overlay()
+	var tint := PlaybookTheme.add_menu_tint(_arena_backdrop)
+	_overwrite_dimmer.visibility_changed.connect(func() -> void:
+		tint.visible = not _overwrite_dimmer.visible)
 
 
 func _input(event: InputEvent) -> void:

@@ -28,6 +28,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_add_office_backdrop()
+	var tint := PlaybookTheme.add_menu_tint(self)
 	_label(self, "ActNumber", "ACT %d OF %d" % [run.current_act() + 1, CampaignRun.ACT_COUNT],
 		Rect2(0.049, 0.075, 0.8, 0.075), 46, PlaybookTheme.HEAT)
 	var active := run.next_act_stop()
@@ -42,6 +43,7 @@ func _ready() -> void:
 	_pause.exit_requested.connect(func() -> void: back_requested.emit())
 	_pause.resumed.connect(func() -> void: _advance_button.grab_focus())
 	add_child(_pause)
+	_pause.visibility_changed.connect(func() -> void: tint.visible = not _pause.visible)
 	_advance_button.grab_focus()
 
 

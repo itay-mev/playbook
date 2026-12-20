@@ -421,10 +421,10 @@ func _draw() -> void:
 		draw_texture_rect(backdrop, arena_rect, false)
 	else:
 		draw_rect(arena_rect, PlaybookTheme.ARENA)
+	if _screen in [Screen.HOME, Screen.SETTINGS]:
+		draw_rect(arena_rect, PlaybookTheme.BACKDROP)
 	if _screen == Screen.HOME:
 		draw_rect(Rect2(74, 166, 46, 5), PlaybookTheme.ACCENT)
-	elif _screen == Screen.SETTINGS:
-		draw_rect(arena_rect, PlaybookTheme.BACKDROP)
 
 
 func _make_theme() -> Theme:

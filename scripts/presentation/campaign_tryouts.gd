@@ -53,6 +53,7 @@ func _build_board() -> void:
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(backdrop)
+	PlaybookTheme.add_menu_tint(self)
 	_frame = PanelContainer.new()
 	_frame.name = "TryoutsBoard"
 	_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

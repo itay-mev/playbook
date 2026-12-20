@@ -2,6 +2,8 @@
 
 The menu backdrops follow the approved concourse and coach’s office studies for [#317](https://github.com/itay-mev/playbook/issues/317). Both artwork pairs are in [assets/sprites/backdrops](../assets/sprites/backdrops) as single-frame 1152 × 648 canvases. The source layers separate architecture, fixtures, foreground objects, and details. The import uses lossless compression, no mipmaps, and the project’s nearest filtering.
 
+Every menu uses the same 68% near-black `PlaybookTheme.BACKDROP` over its artwork. The bracket uses a flat tint behind the connectors. Pause, roster and overwrite dialogs supply their own tint while open so the artwork is shaded once. Selection screens, including tryouts, keep the same treatment. Live play and bus travel remain at full brightness.
+
 | Screen | Background |
 | --- | --- |
 | Main menu and save slots | Share the same concourse across the transition. The stands are seen through glass, above the concourse rail and tiled floor. |

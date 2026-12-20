@@ -83,7 +83,7 @@ const ROSTER_BUTTON_PRESSED := Color("#34251f")
 const ROSTER_STARTER := Color("#f3e7c7")
 const ROSTER_BENCH := Color("#efe2c4")
 const ROSTER_BORDER := Color("#17191b")
-## Modal backdrop tint (near-black at 68% alpha).
+## Shared menu and modal tint (near-black at 68% alpha).
 const BACKDROP := Color(0.035, 0.029, 0.038, 0.68)
 
 ## Paper chrome — text, borders, and fills on cream surfaces.
@@ -129,6 +129,17 @@ const SHADOW := Color("#17191b44")
 const DISPLAY_FONT: Font = preload("res://assets/fonts/VT323-Regular.ttf")
 const BODY_FONT: Font = DISPLAY_FONT
 const SCOREBOARD_FONT: Font = DISPLAY_FONT
+
+
+## Insert after the artwork and before controls. A modal supplies its own tint.
+static func add_menu_tint(parent: Control) -> ColorRect:
+	var tint := ColorRect.new()
+	tint.name = "MenuTint"
+	tint.color = BACKDROP
+	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(tint)
+	tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return tint
 
 
 ## Make VT323 the font every control gets by default (#190). A project.godot
