@@ -4,6 +4,8 @@ extends Control
 signal advance_requested
 signal back_requested
 
+const OptionalSpriteSheet := preload("res://scripts/presentation/optional_sprite_sheet.gd")
+const OFFICE_PATH := "res://assets/sprites/backdrops/coach_office.png"
 const PauseScene := preload("res://scenes/pause_overlay.tscn")
 const StateFeedback := preload("res://scripts/presentation/button_state_feedback.gd")
 const Stop := CampaignRun.ActStop
@@ -25,11 +27,8 @@ var _pause: PauseOverlay
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(ArenaBackdrop.new())
-	# Keep the seating dots clear of the act number at the supported window sizes.
-	var title_backing := ColorRect.new()
-	title_backing.color = PlaybookTheme.ARENA
-	_place(self, title_backing, Rect2(40.0 / 1152, 48.0 / 648, 212.0 / 1152, 54.0 / 648))
+	_add_office_backdrop()
+	var tint := PlaybookTheme.add_menu_tint(self)
 	_label(self, "ActNumber", "ACT %d OF %d" % [run.current_act() + 1, CampaignRun.ACT_COUNT],
 		Rect2(0.049, 0.075, 0.8, 0.075), 46, PlaybookTheme.HEAT)
 	var active := run.next_act_stop()
@@ -44,7 +43,23 @@ func _ready() -> void:
 	_pause.exit_requested.connect(func() -> void: back_requested.emit())
 	_pause.resumed.connect(func() -> void: _advance_button.grab_focus())
 	add_child(_pause)
+	_pause.visibility_changed.connect(func() -> void: tint.visible = not _pause.visible)
 	_advance_button.grab_focus()
+
+
+func _add_office_backdrop() -> void:
+	var backing := ColorRect.new()
+	backing.color = PlaybookTheme.ARENA
+	backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(backing)
+	backing.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var office := TextureRect.new()
+	office.name = "CoachOffice"
+	office.texture = OptionalSpriteSheet.load_texture(OFFICE_PATH, Vector2i(1152, 648))
+	office.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	office.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backing.add_child(office)
+	office.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

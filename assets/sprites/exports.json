@@ -7,6 +7,14 @@
     "png_sha256": "36694abc453a6e4a9fb34c9b393b060bd5fb7a5cd34607d71d0ef75a2f17a748",
     "source_sha256": "5a2fde06854a76e66c824131f800d4155c925b8cf87f58a6236e0a05f62f488e"
   },
+  "assets/sprites/backdrops/coach_office.aseprite": {
+    "png_sha256": "dd3c14a4d21d26895d45c13d53ab64841cb21b9d34e9901dfb4543eb7f25b75b",
+    "source_sha256": "ee18131aa1874346008e02953df06d39d623f181cd30f811b5342fb4bdcd0812"
+  },
+  "assets/sprites/backdrops/concourse.aseprite": {
+    "png_sha256": "e51cecea73b9a7b7f4dd4bd28834043cc84f214eec76b7654011f71c416dd408",
+    "source_sha256": "6376771b74689a00d183728eb92a6aa8f2d07bc32426bee2333d574a7b963c2c"
+  },
   "assets/sprites/backdrops/home_arena.aseprite": {
     "png_sha256": "0c5b05ff40fc8f70081efdc26100c48219b1b686ebcdeda11e0a538d04a880ee",
     "source_sha256": "f7f0ba5aa0e310e860bf02e676c5d7e1d88f1b6f58759a79b103a93daccaf3a2"

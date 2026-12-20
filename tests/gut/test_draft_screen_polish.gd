@@ -46,8 +46,18 @@ func test_draft_screen_sits_in_arena_scene_not_a_void() -> void:
 			"Backdrop never eats clicks meant for the screen")
 		assert_eq(backdrop.get_global_rect(), Rect2(Vector2.ZERO, viewport_size),
 			"Backdrop covers the whole screen at %s" % viewport_size)
-		assert_true(_find_nodes(draft, "ColorRect").is_empty(),
-			"The flat arena void is gone at %s" % viewport_size)
+		var tint := backdrop.get_node("MenuTint") as ColorRect
+		assert_eq(_find_nodes(draft, "ColorRect"), [tint], "One translucent tint over the artwork")
+		assert_eq(tint.color, PlaybookTheme.BACKDROP)
+		assert_eq(tint.get_global_rect(), backdrop.get_global_rect())
+		assert_eq(tint.mouse_filter, Control.MOUSE_FILTER_IGNORE)
+		assert_gt(tint.get_index(), backdrop.get_node("SlotConcourse").get_index())
+		draft._overwrite_dimmer.show()
+		assert_false(tint.visible, "Overwrite supplies its own tint")
+		draft._overwrite_dimmer.hide()
+		assert_true(tint.visible)
+		draft._request_new_slot(0)
+		assert_true(tint.is_visible_in_tree(), "Coach selection keeps the same tint")
 
 
 func test_draft_screen_has_no_cancel_button() -> void:

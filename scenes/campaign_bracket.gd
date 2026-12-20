@@ -42,6 +42,8 @@ func _ready() -> void:
 	resized.connect(_fit_arena)
 	_build()
 	_setup_pause()
+	_pause.visibility_changed.connect(queue_redraw)
+	_roster_panel.visibility_changed.connect(queue_redraw)
 	_refresh()
 	var state_feedback := ButtonStateFeedbackScript.new()
 	state_feedback.name = "ButtonStateFeedback"
@@ -364,7 +366,9 @@ func _style_match_card(button: Button, fill: Color, border: Color, primary: bool
 
 
 func _draw() -> void:
-	_draw_arena_backdrop()
+	# The active modal already shades the arena and the bracket together.
+	if not _pause.visible and not _roster_panel.visible:
+		draw_rect(Rect2(Vector2.ZERO, size), PlaybookTheme.BACKDROP)
 	if _round_buttons.size() != 4 or _round_areas.size() != 4 or run == null:
 		return
 	for round_index: int in 3:
@@ -409,20 +413,6 @@ func _draw_segment(from: Vector2, to: Vector2, color: Color, width: float, dashe
 func _fit_arena() -> void:
 	_arena.fit_frame(size)
 	queue_redraw()
-
-
-func _draw_arena_backdrop() -> void:
-	# Shade the headings and hardwood more than the crowd between them.
-	var stops := [0.0, 0.18, 0.34, 0.49, 0.85, 1.0]
-	var opacity := [0.68, 0.62, 0.24, 0.54, 0.50, 0.64]
-	for i: int in range(stops.size() - 1):
-		var top: float = size.y * stops[i]
-		var bottom: float = size.y * stops[i + 1]
-		var a := Color("#100f18", opacity[i])
-		var b := Color("#100f18", opacity[i + 1])
-		draw_polygon(PackedVector2Array([
-			Vector2(0, top), Vector2(size.x, top), Vector2(size.x, bottom), Vector2(0, bottom),
-		]), PackedColorArray([a, a, b, b]))
 
 
 func _local_point(point: Vector2) -> Vector2:

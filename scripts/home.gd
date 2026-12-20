@@ -2,6 +2,7 @@ extends Control
 
 const Preferences := preload("res://scripts/coach_preferences.gd")
 const OptionalSpriteSheet := preload("res://scripts/presentation/optional_sprite_sheet.gd")
+const CONCOURSE_PATH := "res://assets/sprites/backdrops/concourse.png"
 const HOME_ARENA_PATH := "res://assets/sprites/backdrops/home_arena.png"
 const HOME_ARENA_SIZE := Vector2i(1152, 648)
 const SettingsPage := preload("res://scripts/presentation/settings_page.gd")
@@ -28,6 +29,7 @@ var _campaign_slot := -1
 var _continue_slot := -1
 var _screen := Screen.HOME
 var _active_content: Node
+var _concourse_texture: Texture2D
 var _arena_texture: Texture2D
 
 @onready var _home: Control = %HomeMenu
@@ -38,6 +40,7 @@ var _arena_texture: Texture2D
 
 
 func _ready() -> void:
+	_concourse_texture = OptionalSpriteSheet.load_texture(CONCOURSE_PATH, HOME_ARENA_SIZE)
 	_arena_texture = OptionalSpriteSheet.load_texture(HOME_ARENA_PATH, HOME_ARENA_SIZE)
 	PlaybookTheme.apply_default_font()
 	theme = _make_theme()
@@ -413,46 +416,15 @@ func _draw() -> void:
 			Screen.ITINERARY, Screen.BUS_TRAVEL]:
 		return
 	var arena_rect := Rect2(Vector2.ZERO, size)
-	if _arena_texture != null:
-		draw_texture_rect(_arena_texture, arena_rect, false)
+	var backdrop := _arena_texture if _screen == Screen.DECK_REWARD else _concourse_texture
+	if backdrop != null:
+		draw_texture_rect(backdrop, arena_rect, false)
 	else:
 		draw_rect(arena_rect, PlaybookTheme.ARENA)
-		_draw_crowd()
-		_draw_court_glow()
-	if _screen == Screen.DECK_REWARD:
-		return
+	if _screen in [Screen.HOME, Screen.SETTINGS]:
+		draw_rect(arena_rect, PlaybookTheme.BACKDROP)
 	if _screen == Screen.HOME:
 		draw_rect(Rect2(74, 166, 46, 5), PlaybookTheme.ACCENT)
-	elif _screen == Screen.SETTINGS:
-		draw_rect(arena_rect, PlaybookTheme.BACKDROP)
-
-
-## Arena crowd (#158): deterministic silhouette rows across the top of the
-## screen, same crowd on every draw. The board covers the right-hand rows;
-## the left rows show above the title.
-func _draw_crowd() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 158
-	var far := PlaybookTheme.ARENA.lightened(0.05)
-	var near := PlaybookTheme.ARENA.lightened(0.09)
-	for row: int in range(4):
-		var y := 20.0 + row * 30.0
-		var tone := far if row == 0 else near
-		var x := 8.0 + row * 13.0
-		while x < size.x - 8.0:
-			var head_radius := rng.randf_range(5.0, 7.0)
-			var head_x := x + rng.randf_range(-2.0, 2.0)
-			draw_circle(Vector2(head_x, y), head_radius, tone)
-			draw_rect(Rect2(x - 9.0, y + head_radius - 1.0, 18.0, 12.0), tone)
-			x += rng.randf_range(26.0, 40.0)
-
-
-## Warm light pooling behind the diagram board and along the floor.
-func _draw_court_glow() -> void:
-	var board := Rect2(559, 64, 519, 520)
-	draw_rect(board.grow(30), Color(PlaybookTheme.ACCENT, 0.05))
-	draw_rect(board.grow(14), Color(PlaybookTheme.ACCENT, 0.05))
-	draw_rect(Rect2(0, size.y - 44, size.x, 44), Color(PlaybookTheme.HEAT, 0.06))
 
 
 func _make_theme() -> Theme:
