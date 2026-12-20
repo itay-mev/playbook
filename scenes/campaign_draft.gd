@@ -1,5 +1,7 @@
 extends Control
 
+const OptionalSpriteSheet := preload("res://scripts/presentation/optional_sprite_sheet.gd")
+
 signal campaign_ready(run: CampaignRun)
 signal back_requested
 
@@ -120,6 +122,7 @@ func _build_screens() -> void:
 	_slot_screen.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_slot_screen.add_theme_constant_override("separation", 12)
 	root.add_child(_slot_screen)
+	_build_slots_backdrop()
 	_coach_screen = VBoxContainer.new()
 	_coach_screen.add_theme_constant_override("separation", 12)
 	_coach_screen.visible = false
@@ -305,6 +308,19 @@ func _on_overwrite_dimmer_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		_overwrite_dimmer.accept_event()
 		_cancel_overwrite()
+
+
+func _build_slots_backdrop() -> void:
+	var concourse := TextureRect.new()
+	concourse.name = "SlotConcourse"
+	concourse.texture = OptionalSpriteSheet.load_texture(
+		"res://assets/sprites/backdrops/concourse.png", Vector2i(1152, 648))
+	concourse.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	concourse.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_arena_backdrop.add_child(concourse)
+	concourse.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_slot_screen.visibility_changed.connect(func() -> void:
+		concourse.visible = _slot_screen.visible)
 
 
 func _show_slots() -> void:
