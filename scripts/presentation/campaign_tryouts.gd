@@ -48,10 +48,8 @@ func show_error(error: Error) -> void:
 
 
 func _build_board() -> void:
-	var backdrop := ColorRect.new()
-	backdrop.color = PlaybookTheme.ARENA
-	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var backdrop := ArenaBackdrop.new()
+	backdrop.backdrop_scene = ArenaBackdrop.Scene.DRAFT_STAGE
 	add_child(backdrop)
 	_frame = PanelContainer.new()
 	_frame.name = "TryoutsBoard"

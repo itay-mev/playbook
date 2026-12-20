@@ -14,7 +14,7 @@ var _decision_sent := false
 
 func show_offer(run: CampaignRun) -> void:
 	var title := "End-of-Act Trade" if run.is_end_act_trade_offer() else "Trade offer"
-	var content := build(title, Vector2(960, 540))
+	var content := build(title, Vector2(960, 540), ArenaBackdrop.Scene.TRADE_OFFICE)
 	var prompt := _add_label(content, "Prompt", "Choose one of your players and one prospect.")
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_roster_picker = OptionButton.new()

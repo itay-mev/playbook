@@ -19,11 +19,13 @@ var _closing := false
 var _feedback: ButtonStateFeedback
 
 
-func build(title: String, content_min_size: Vector2 = Vector2(860, 0)) -> VBoxContainer:
+func build(title: String, content_min_size: Vector2 = Vector2(860, 0),
+		backdrop_scene: ArenaBackdrop.Scene = ArenaBackdrop.Scene.ARENA) -> VBoxContainer:
 	PlaybookTheme.apply_default_font()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var arena := ArenaBackdropScript.new()
 	arena.name = "ArenaBackdrop"
+	arena.backdrop_scene = backdrop_scene
 	add_child(arena)
 	_backdrop = ColorRect.new()
 	_backdrop.name = "EventBackdropDim"
