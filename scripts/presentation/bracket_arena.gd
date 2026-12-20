@@ -16,7 +16,11 @@ class BracketCamera extends "res://scripts/full_court_projection.gd":
 func _ready() -> void:
 	# Keep the match scenery without spawning or tracking live actors.
 	set_process(false)
-	_backdrop_texture = BackdropSpriteSheet.load_texture(BRACKET_BACKDROP_PATH, BRACKET_BACKDROP_SIZE)
+	if venue == null:
+		_backdrop_texture = BackdropSpriteSheet.load_texture(BRACKET_BACKDROP_PATH, BRACKET_BACKDROP_SIZE)
+		set_venue(ArenaVenue.new())
+	elif not venue.bracket_backdrop.is_empty():
+		_backdrop_texture = BackdropSpriteSheet.load_texture(venue.bracket_backdrop, BRACKET_BACKDROP_SIZE)
 	if _backdrop_texture != null:
 		return
 	camera = BracketCamera.new()

@@ -95,6 +95,7 @@ var preferences: CoachPreferences
 @onready var _roster_recovery: RosterRecoveryOverlay = $OverlayLayer/Overlay/RosterRecoveryOverlay
 
 var _arena: Arena
+var _standalone_venue_stop := 0
 var _shooter: PlayerArt
 var _roster_panel: RosterPanel
 var _break_whistle: BreakWhistle
@@ -204,6 +205,11 @@ func _start_game(seed: int = 0) -> void:
 	_pending_events.clear()
 	_playing_event = null
 	var effective_seed := campaign_match_seed if campaign_mode else seed
+	if campaign != null:
+		_arena.set_venue(campaign.current_venue())
+	else:
+		_arena.set_venue(ArenaPool.load_default().venue_for_stop(effective_seed, _standalone_venue_stop))
+		_standalone_venue_stop += 1
 	game = AlphaMatch.start(
 		starting_roster, effective_seed, false, starting_bench, campaign_mode,
 		campaign_coach_id,

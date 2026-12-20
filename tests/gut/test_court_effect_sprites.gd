@@ -4,6 +4,35 @@ const Match := preload("res://scenes/full_court_match.tscn")
 const Portrait := preload("res://scripts/presentation/roster_recovery_portrait.gd")
 
 
+func test_broadcast_ball_fits_palm_and_rim_on_both_ends() -> void:
+	var match_scene := Match.instantiate()
+	add_child_autofree(match_scene)
+	var arena: FullCourtArena = match_scene._arena
+	var court: CourtView = match_scene.get_node("%Court")
+	var ball := court.ball
+	var sprite := arena.ball_art
+	for team in [CourtPlayer.Team.HOME, CourtPlayer.Team.AWAY]:
+		var shooter := court.get_player(&"PG", team)
+		court.reset_formation(shooter)
+		var player := arena.players[shooter]
+		for raised in [false, true]:
+			player.shooting = raised
+			if raised:
+				ball.raise_for_shot(Vector2(1, 42))
+			arena.update_projection()
+			var center := sprite.position + sprite._grip_offset * sprite.scale
+			assert_almost_eq(center, player.position + player.grip_offset() * player.scale, Vector2.ONE * 0.01)
+			assert_almost_eq(sprite.scale.x * sprite._grip_scale / player.scale.x, 0.69, 0.001)
+		ball.begin_flight(court)
+		ball.advance_shot(1.0, court.to_global(court._at_attack_end(CourtView.HOOP)))
+		arena.update_projection()
+		var diameter := sprite.DIAMETER * sprite.scale.x * arena.ART_SCALE
+		# The approved 144 px hoop cells have an opening around 27 px wide.
+		assert_between(diameter, 19.0, 21.0)
+		assert_eq(sprite._grip_offset, Vector2.ZERO)
+		assert_eq(sprite._grip_scale, 1.0)
+
+
 func test_ball_uses_centered_sprite_through_held_flight_and_rim_states() -> void:
 	var match_scene := Match.instantiate()
 	add_child_autofree(match_scene)

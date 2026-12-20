@@ -34,6 +34,8 @@ func _ready() -> void:
 	anchors_preset = Control.PRESET_FULL_RECT
 	# Defer loading the match presentation until the bracket enters the tree.
 	_arena = load("res://scripts/presentation/bracket_arena.gd").new()
+	if run != null:
+		_arena.set_venue(run.current_venue())
 	_arena.show_behind_parent = true
 	add_child(_arena)
 	_fit_arena()
