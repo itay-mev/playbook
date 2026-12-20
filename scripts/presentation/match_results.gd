@@ -11,8 +11,7 @@ extends Control
 ## next game to carry a new play into).
 ##
 ## One card language (cream paper, thick ink outline), Deep Ember primary,
-## motion 150-250ms, click-only, opaque paper card over a dimmed arena
-## backdrop. The match arena stays visible behind the dim.
+## motion 150-250ms, click-only, opaque panel over the dimmed arena tunnel.
 
 # Look: colors, fonts, and construction live in PlaybookTheme (scripts/theme.gd).
 
@@ -67,6 +66,10 @@ func _ready() -> void:
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	add_child(backdrop)
 	_backdrop = backdrop
+	var tunnel := ArenaBackdrop.new()
+	tunnel.backdrop_scene = ArenaBackdrop.Scene.RESULTS_TUNNEL
+	tunnel.show_behind_parent = true
+	_backdrop.add_child(tunnel)
 	_modal = PanelContainer.new()
 	_modal.name = "ResultsModal"
 	_modal.add_theme_stylebox_override("panel", PlaybookTheme.dark_modal_box(24.0, 18.0))

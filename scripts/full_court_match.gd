@@ -768,6 +768,10 @@ func _style_result_panel() -> void:
 	var panel := %ResultPanel as PanelContainer
 	panel.add_theme_stylebox_override("panel", PlaybookTheme.dark_modal_box(24.0, 18.0))
 	%ResultDimmer.color = PlaybookTheme.BACKDROP
+	var tunnel := ArenaBackdrop.new()
+	tunnel.backdrop_scene = ArenaBackdrop.Scene.RESULTS_TUNNEL
+	tunnel.show_behind_parent = true
+	%ResultDimmer.add_child(tunnel)
 	_result_title.add_theme_color_override("font_color", PlaybookTheme.TEXT_ON_DARK)
 	for button: Button in [_restart, %ReturnToBracket]:
 		button.add_theme_font_size_override("font_size", PlaybookTheme.FONT_PRIMARY_BUTTON)

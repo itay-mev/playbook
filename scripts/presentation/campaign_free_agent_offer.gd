@@ -11,7 +11,7 @@ var _decision_sent := false
 
 func show_offer(player: Player, can_sign: bool, appearances: StarterAppearances = null,
 		profiles: Dictionary = {}) -> void:
-	var content := build("Free agent offer", Vector2(960, 540))
+	var content := build("Free agent offer", Vector2(960, 540), ArenaBackdrop.Scene.SIGNING_OFFICE)
 	var card := PanelContainer.new()
 	card.name = "PlayerCard"
 	card.custom_minimum_size = Vector2(400, 150)

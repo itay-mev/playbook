@@ -17,7 +17,7 @@ var _status: Label
 
 func show_camp(run: CampaignRun) -> void:
 	_run = run
-	var content := build("Training Camp", Vector2(960, 540))
+	var content := build("Training Camp", Vector2(960, 540), ArenaBackdrop.Scene.LOCKER_ROOM)
 	_label(content, "Choose one training reward.", PlaybookTheme.FONT_BODY)
 	_choices = HBoxContainer.new()
 	_choices.add_theme_constant_override("separation", 22)

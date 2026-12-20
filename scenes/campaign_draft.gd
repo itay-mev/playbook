@@ -432,6 +432,7 @@ func _start_new_slot(slot: int) -> void:
 
 
 func _show_coach_pick() -> void:
+	_arena_backdrop.backdrop_scene = ArenaBackdrop.Scene.FILM_ROOM
 	_slot_screen.hide()
 	_draft_screen.hide()
 	_coach_screen.show()
@@ -509,6 +510,7 @@ func _choose_coach(selected_id: String) -> void:
 	_run.begin_new_campaign()
 	_checkpoint_title.hide()
 	_candidate_scroll.show()
+	_arena_backdrop.backdrop_scene = ArenaBackdrop.Scene.DRAFT_STAGE
 	_draft_screen.show()
 	_show_pick()
 
@@ -572,6 +574,7 @@ func _choose(candidate_index: int) -> void:
 ## button wires to this anymore (Cancel was removed Dec 3); it stays as the
 ## draft screen's reset path, covered by test_home_settings.
 func _cancel_draft() -> void:
+	_arena_backdrop.backdrop_scene = ArenaBackdrop.Scene.ARENA
 	_run = null
 	_slot = -1
 	_show_slots()

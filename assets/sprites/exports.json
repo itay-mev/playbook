@@ -71,6 +71,30 @@
     "png_sha256": "0b3f8383ba3bdba38a2457d38ef3282aae3c03a93970155b4929097ace48ec6d",
     "source_sha256": "3606b9bf031c885b26e9107db116a4a5fe61f1dbec5650d43c69f6f1bdd53c0e"
   },
+  "assets/sprites/events/draft_stage.aseprite": {
+    "png_sha256": "395c7fa960bec71b572d0d5bc5c84e456fa8188d6050f34844e7a3a62ff411b6",
+    "source_sha256": "75810f5a3ea7d9237486592fc721c2d9de13e32e1b9f4b5f620dd4152f57b173"
+  },
+  "assets/sprites/events/film_room.aseprite": {
+    "png_sha256": "e8f19022b02c8d3400825d05483711d92bb2914107cbad857542f5cbc60f28ca",
+    "source_sha256": "852507f59304cc318d0059e95bee907ba381379a5314f3ac6771c220aab8bbec"
+  },
+  "assets/sprites/events/locker_room.aseprite": {
+    "png_sha256": "d0401857eaedb4ad41fe842352fc40e4b1b7ae0db5c5597f2a51bdb700792860",
+    "source_sha256": "634ea14ecb613a04fac12c7909050c62f6ffac68cc42221d458937570d550a37"
+  },
+  "assets/sprites/events/results_tunnel.aseprite": {
+    "png_sha256": "9a5c56cd3c3480dd1795eec756560dd20101aff6ca267708f7f266631b44e5d8",
+    "source_sha256": "0d4a9068af4c5a43db176d475d61768fd72ccbcd7974ac4afc475567e68da9f7"
+  },
+  "assets/sprites/events/signing_office.aseprite": {
+    "png_sha256": "354587cf9441dbd3b329bcb305017c3c695300a06df27a3c89131c24d182e6b9",
+    "source_sha256": "11de7312277ffbca15f8d7e4adda7c059894d5ac0d24e50434d16bd17331ce8a"
+  },
+  "assets/sprites/events/trade_office.aseprite": {
+    "png_sha256": "81f37a9f9e0cd36494b35973092837e218c88f2e81dc7abad7691051e4a1437e",
+    "source_sha256": "4785f1b3fec417f705fab92f54a5b3e1335716df88fb45c9136b8cf350cc96d0"
+  },
   "assets/sprites/icons/icons.aseprite": {
     "png_sha256": "7c0277ccab34eeaa748839dba0c5be6ce417fc559b21e9b9c12b4632af141ef3",
     "source_sha256": "a4f9e160e6bd2ecf0130e131acae4f52d375c153029ed952c4251567fd172574"

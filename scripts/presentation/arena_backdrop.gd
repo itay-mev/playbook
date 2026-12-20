@@ -1,22 +1,48 @@
 class_name ArenaBackdrop
 extends Control
-## "Arena at night" backdrop for menu-flow screens (#163). A scene, never a
-## void: crowd tiers along the top, a dim court floor along the bottom, dark
-## arena in between so cream cards read. Static — no animation; motion lives
-## in the screens on top. Size-relative so it fits 1152x648 and 960x540.
+## Full-viewport artwork for menu, selection, event and result screens.
+
+enum Scene { ARENA, FILM_ROOM, DRAFT_STAGE, SIGNING_OFFICE, TRADE_OFFICE, LOCKER_ROOM, RESULTS_TUNNEL }
 
 const OptionalSpriteSheet := preload("res://scripts/presentation/optional_sprite_sheet.gd")
 const BACKDROP_PATH := "res://assets/sprites/backdrops/arena_backdrop.png"
 const BACKDROP_SIZE := Vector2i(1152, 648)
+const EVENT_PATHS := {
+	Scene.FILM_ROOM: "film_room",
+	Scene.DRAFT_STAGE: "draft_stage",
+	Scene.SIGNING_OFFICE: "signing_office",
+	Scene.TRADE_OFFICE: "trade_office",
+	Scene.LOCKER_ROOM: "locker_room",
+	Scene.RESULTS_TUNNEL: "results_tunnel",
+}
+
+var backdrop_scene := Scene.ARENA:
+	set(value):
+		if backdrop_scene == value:
+			return
+		backdrop_scene = value
+		if is_node_ready():
+			_load_backdrop()
 
 var _backdrop_texture: Texture2D
 
 
 func _ready() -> void:
-	_backdrop_texture = OptionalSpriteSheet.load_texture(BACKDROP_PATH, BACKDROP_SIZE)
+	_load_backdrop()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)
+
+
+func _load_backdrop() -> void:
+	var path := BACKDROP_PATH
+	if backdrop_scene != Scene.ARENA:
+		path = "res://assets/sprites/events/%s.png" % EVENT_PATHS[backdrop_scene]
+	_backdrop_texture = OptionalSpriteSheet.load_texture(path, BACKDROP_SIZE)
+	if _backdrop_texture == null and backdrop_scene != Scene.ARENA:
+		_backdrop_texture = OptionalSpriteSheet.load_texture(BACKDROP_PATH, BACKDROP_SIZE)
+	queue_redraw()
 
 
 func _draw() -> void:
@@ -29,8 +55,9 @@ func _draw() -> void:
 		draw_texture_rect(_backdrop_texture, area, false)
 		return
 	draw_rect(area, PlaybookTheme.ARENA)
-	_draw_crowd(w, h)
-	_draw_floor(w, h)
+	if backdrop_scene == Scene.ARENA:
+		_draw_crowd(w, h)
+		_draw_floor(w, h)
 
 
 func _draw_crowd(w: float, h: float) -> void:
