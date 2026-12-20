@@ -104,6 +104,7 @@ const OPPONENT_GIMMICKS := ["Their 7-footer never leaves the paint",
 	"Their backup big hits threes"]
 
 var seed: int
+var arena_pool := ArenaPool.load_default()
 var save_directory := SAVE_DIRECTORY
 var roster: Array[Player] = []
 var bench: Array[Player] = []
@@ -599,6 +600,16 @@ func can_launch(round_index: int) -> bool:
 
 func current_match_kind() -> String:
 	return match_phase if orchestrated_campaign else "bracket"
+
+
+func current_venue() -> ArenaVenue:
+	var stop := 0
+	if orchestrated_campaign:
+		# Easy, hard and tournament are the three venues visited per act.
+		# All four bracket rounds share the third stop.
+		var phase := 0 if match_phase == "easy" else (1 if match_phase == "hard" else 2)
+		stop = act_index * (LEAD_IN_MATCHES + 1) + phase
+	return arena_pool.venue_for_stop(seed, stop)
 
 
 ## Carry fatigue only into a later round of the same tournament.
