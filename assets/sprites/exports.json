@@ -24,20 +24,20 @@
     "source_sha256": "44683b00b28c600cb47ae080a38b73ed158d2f9313600c8c0f258cb02cf94e3f"
   },
   "assets/sprites/court/apron.aseprite": {
-    "png_sha256": "4f7b9e1b1bcf8a678bacce51722970e30237f2e062a371c8ad20935d4df3f9d9",
-    "source_sha256": "10764d41a0baad74cecf6f6e4894e8e4c2d1736d3df7cd17258ef335bf16de91"
+    "png_sha256": "536cf40cc86064f886a7faa8703ed72de588fa05a4af27340eae5f63e1cb540a",
+    "source_sha256": "8a79dd7d5b5a2f5057a59a0a2136c9911bc76f652852add52f68c37d321f77fa"
   },
   "assets/sprites/court/floor.aseprite": {
-    "png_sha256": "0bddcc030b343fd8355f393270c73f519523c4cf9ac263ce7e8cf440f61c9ed3",
-    "source_sha256": "d13b7625d9d1bc7ed01ca954c268bb8e8400589afb5a3a51d2f5e64dcaecdf44"
+    "png_sha256": "95662330c4679086f42093a86bdacb30f8985aa051de883c3c8f1070ddc09d24",
+    "source_sha256": "52ad5c4e6e7b221493725fb187e2af6dfbae3ac8960fc5e465210e447e6a3686"
   },
   "assets/sprites/court/hoops.aseprite": {
     "png_sha256": "f3d0d9f9bd89911a7825c25ab9a58e8f5311f906aa45544879b33e47f85ded8d",
     "source_sha256": "93e688324138ac0c9a3e43666896aff519798be79486c2ef7dc25b248d021d5f"
   },
   "assets/sprites/court/markings.aseprite": {
-    "png_sha256": "4f0bc34b2d050561348fea692aeaf7af1a9259c941d62b2657bd9b7c01c3c4a0",
-    "source_sha256": "b7de5c2abc08f0678653312d6f02dcbdacfb6a037df984d0ddbd88be50663798"
+    "png_sha256": "a9849d91421a1e5d4de116df61a246f9d1064e9f7ac4dacdf94894d1f7cda245",
+    "source_sha256": "898de1b94e1f91a164652509579e3295ce7608790be26566a49edcfe182e0140"
   },
   "assets/sprites/court/stands.aseprite": {
     "png_sha256": "86c4c83bf782fb5e19dd9c4f56374f1c9076b60f03b14a607b18419870d51c9d",
