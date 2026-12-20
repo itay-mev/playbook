@@ -13,7 +13,12 @@ enum Motion { NONE, DRIVE, CORNER, RUNOUT, TRAIL, HANDOFF, POP, POST_ENTRY, FADE
 @export_range(1, 3) var call_cost: int = 1:
 	set(value):
 		call_cost = clampi(value, 1, 3)
+## Resource field goals carry a real release. Setup and synthetic cards can
+## still specify a fixed value when they have no court route.
+@export var release_feet := Vector2.INF
 @export_range(1, 3) var points: int = 2:
+	get:
+		return CourtGeometry.points(release_feet) if release_feet.is_finite() else points
 	set(value):
 		points = clampi(value, 1, 3)
 @export_range(0.0, 1.0) var make_chance: float = 1.0
@@ -27,7 +32,7 @@ enum Motion { NONE, DRIVE, CORNER, RUNOUT, TRAIL, HANDOFF, POP, POST_ENTRY, FADE
 @export var previous_play_tag: StringName
 @export_range(0.0, 1.0) var chain_make_bonus: float = 0.0
 @export var is_heat_check: bool = false
-## Deep/logo attempts still score the authored point value, normally three.
+## Deep/logo attempts use the same release geometry as ordinary shots.
 @export var is_deep_range: bool = false
 ## Future deep-shot options may require a Gunner; shipped Logo Three remains open.
 @export var requires_gunner_for_deep_range: bool = false

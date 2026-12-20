@@ -14,7 +14,8 @@ var attack_direction := -1.0
 
 static func to_floor(world_point: Vector2) -> Vector2:
 	var offset := world_point - CourtView.MIDCOURT
-	return Vector2(offset.y * (47.0 / 540.0), -offset.x / 14.0)
+	var feet := offset / CourtGeometry.SCALE
+	return Vector2(feet.y, -feet.x)
 
 
 func project(floor_point: Vector2, height: float = 0.0) -> Vector2:

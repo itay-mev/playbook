@@ -833,8 +833,7 @@ func _preview_play(
 		context.actor = participant
 		context.shooter = participant
 	if special_variant == &"three":
-		context.points = 3
-		context.shot_stat = PlayerStats.Stat.THREE_POINT_SHOT
+		context.set_release(CourtGeometry.TOP)
 	var unlock_context_player := context.passer if special_variant == &"no_look" else null
 	var trait_eligible := TraitRules.is_play_eligible_for_context(context)
 	if play.special_effect == &"highlight_reel":
@@ -1019,9 +1018,6 @@ func _apply_special_play_preview(context: PlayContext) -> bool:
 			applied = true
 		&"instant_offense":
 			context.make_chance += 0.20
-			if context.special_variant == &"three":
-				context.points = 3
-				context.shot_stat = PlayerStats.Stat.THREE_POINT_SHOT
 			applied = true
 		&"workhorse":
 			context.make_chance = 1.0
@@ -1928,7 +1924,10 @@ func _resolve_foul_trip(
 		_record_turnover(events, EndReason.FORCED_TURNOVER, null, context.play.id)
 		return PlayResult.TURNOVER
 
-	var attempt_points := 3 if context.special_variant == &"three" else context.play.points
+	# Free throws use the original attempt value, before defender modifiers.
+	var attempt_points := context.play.points
+	if context.release_feet.is_finite():
+		attempt_points = CourtGeometry.points(context.release_feet)
 	return _resolve_free_throws(events, context, 1 if made_shot else FoulRules.free_throw_count(attempt_points))
 
 

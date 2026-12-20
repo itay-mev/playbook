@@ -10,19 +10,17 @@ const Action := Timeline.Action
 const Primitive := PlayAnimationStep.Primitive
 const Referee := preload("res://scripts/court_referee.gd")
 
-const HOOP := Vector2(390.0, 95.0)
-const DRIVE_FINISH := Vector2(420.0, 145.0)
-const POST_BLOCK := Vector2(470.0, 168.0)
-const SCREEN_SPOT := Vector2(426.0, 390.0)
-const TRAIL_SPOT := Vector2(390.0, 405.0)
+const HOOP := CourtGeometry.RIM
+const DRIVE_FINISH := HOOP + CourtGeometry.FINISH * CourtGeometry.SCALE
+const POST_BLOCK := HOOP + Vector2(6, 6) * CourtGeometry.SCALE
+const SCREEN_SPOT := HOOP + Vector2(3, 25) * CourtGeometry.SCALE
 const TRANSITION_START := Vector2(390.0, 510.0)
 const MIDCOURT := Vector2(390.0, 580.0)
 const CROSSING_PACES := [0.0, 0.13, -0.12, 0.10, -0.10]
 const MISSED_SHOT_BOUNCE := Vector2(458.0, 130.0)
-const FREE_THROW_LINE := Vector2(390.0, 270.0)
+const FREE_THROW_LINE := Vector2(390, 40 + CourtGeometry.FOUL_LINE * CourtGeometry.SCALE.y)
 ## Free-throw spots in canonical coordinates (attack end at the top, hoop at
-## HOOP). The shooter stands just centerward of the painted lane edge at y=260.
-## The lane runs x 275..505; players line up just outside it. Three
+## HOOP). Players line up just outside the 16-foot lane. Three
 ## defenders and two offensive players take the key; the other four wait
 ## behind the arc.
 const KEY_DEFENSE_SPOTS := [
@@ -66,7 +64,8 @@ func _ready() -> void:
 	add_child(referee)
 	for child in _players.get_children():
 		var player := child as CourtPlayer
-		_starting_positions[player] = player.position
+		var spots := LineupFormation.OFFENSE if player.team == CourtPlayer.Team.HOME else LineupFormation.DEFENSE
+		_starting_positions[player] = CourtGeometry.world(spots[_role_of(player)])
 	reset_formation()
 
 
@@ -157,7 +156,7 @@ func play_replay(
 					_append_transfer(null, beat.duration)
 				else:
 					if play != null and actor != null and beat.pass_variant != &"alley_oop":
-						_append_call_movement(play.motion, actor, receiver)
+						_append_call_movement(play.motion, actor, receiver, play.release_feet)
 					if play_id == &"workhorse" and actor != null:
 						_append_workhorse_setup_run_up(actor, receiver)
 					if beat.pass_variant == &"alley_oop":
@@ -231,7 +230,7 @@ func _append_special_setup(beat: Timeline.Beat, actor: CourtPlayer) -> void:
 		&"ice_in_his_veins":
 			_append_move(actor, FREE_THROW_LINE, move_time)
 		&"logo_three":
-			_append_move(actor, Vector2(390.0, 520.0), move_time)
+			_append_move(actor, CourtGeometry.world(Vector2(0, 37)), move_time)
 		&"captains_huddle":
 			_append_move(actor, MIDCOURT, move_time)
 		&"bully_ball":
@@ -455,7 +454,6 @@ func _append_shot(
 		else:
 			_sequence_tween.tween_interval(0.55)
 		return
-	var motion := play.motion if shooter != null and play != null else Play.Motion.NONE
 	var finish_style: StringName = beat.finish_style
 	if finish_style == &"poster_attempt":
 		finish_style = &"poster"
@@ -467,25 +465,20 @@ func _append_shot(
 		finish_style = &"bully"
 	elif finish_style.is_empty() and play != null and play.id in [&"finish_drive", &"fast_break"]:
 		finish_style = &"standard"
-	var alley_oop_finish := play != null and play.special_effect == &"highlight_reel" \
-		and beat.shot_variant == &"alley_oop"
-	if play != null and play.shot_motion != Play.Motion.NONE and not alley_oop_finish:
-		# Presentation-only shot movement (#125): the play reads as a drive
-		# finish without becoming a drive for the rules (drive fouls, drive
-		# skills, turnover protection all key off `motion`/`tags`).
-		motion = play.shot_motion
-	if play != null and play.special_effect == &"instant_offense" and beat.shot_variant == &"three":
-		# The three-point variant is a perimeter shot; only the default
-		# two-point attempt drives to the rim.
-		motion = Play.Motion.NONE
-	if alley_oop_finish:
-		# The catch already brings the receiver to the rim; starting the generic
-		# presentation drive here would pull them away from the lob finish.
-		motion = Play.Motion.NONE
-	if motion in [Play.Motion.DRIVE, Play.Motion.RUNOUT, Play.Motion.FADEAWAY,
-		Play.Motion.REVERSE, Play.Motion.LOGO]:
-		_append_call_movement(motion, shooter)
-	elif motion == Play.Motion.NONE and shooter != null and play != null and &"drive" in play.tags:
+	var release := play.release_feet if play != null else Vector2.INF
+	if beat.shot_variant == &"three":
+		release = CourtGeometry.TOP
+	if shooter != null and play != null and release.is_finite():
+		if play.motion == Play.Motion.RUNOUT:
+			_append_move(shooter, CourtGeometry.world(Vector2(5, 18)), 0.30)
+		elif play.motion == Play.Motion.REVERSE:
+			_append_move(shooter, CourtGeometry.world(Vector2(3, 1)), 0.25)
+		var target := _release_target(shooter, release)
+		if play.motion == Play.Motion.REVERSE:
+			target = CourtGeometry.world(release)
+		_append_move(shooter, target, preparation)
+	elif shooter != null and play != null and (play.shot_motion == Play.Motion.DRIVE \
+		or play.motion == Play.Motion.DRIVE or &"drive" in play.tags):
 		_append_move(shooter, DRIVE_FINISH, preparation)
 	else:
 		_sequence_tween.tween_interval(preparation)
@@ -678,38 +671,36 @@ func _finish_referee_handoff() -> void:
 	referee.pose = Referee.Pose.READY
 
 
+func _release_target(player: CourtPlayer, feet: Vector2) -> Vector2:
+	if _at_attack_end(player.position).x < HOOP.x:
+		feet.x = -feet.x
+	return CourtGeometry.world(feet)
+
+
 func _append_call_movement(
 	motion: Play.Motion, handler: CourtPlayer, receiver: CourtPlayer = null,
+	release := Vector2.INF,
 ) -> void:
+	if receiver == null or handler == null:
+		return
+	if not release.is_finite() and motion in [Play.Motion.CORNER, Play.Motion.TRAIL, Play.Motion.POP]:
+		return
 	match motion:
-		Play.Motion.DRIVE:
-			_append_move(handler, DRIVE_FINISH, 0.35)
 		Play.Motion.CORNER:
-			var corner := Vector2(700, 92) if _at_attack_end(receiver.position).x >= HOOP.x else Vector2(80, 92)
-			_append_move(receiver, corner, 0.42)
-		Play.Motion.RUNOUT:
-			_append_move(handler, Vector2(455, 302), 0.30)
-			_append_move(handler, DRIVE_FINISH, 0.32)
+			_append_move(receiver, _release_target(receiver, release), 0.42)
 		Play.Motion.TRAIL:
-			_append_move(handler, Vector2(480, 228), 0.46)
-			_sequence_tween.parallel().tween_property(receiver, "position", _at_attack_end(TRAIL_SPOT), 0.46)
+			_append_move(handler, CourtGeometry.world(Vector2(6, 12)), 0.46)
+			_sequence_tween.parallel().tween_property(receiver, "position", _at_attack_end(CourtGeometry.world(release)), 0.46)
 		Play.Motion.HANDOFF:
-			_append_move(handler, Vector2(389, 408), 0.45)
+			_append_move(handler, CourtGeometry.world(Vector2(0, 27)), 0.45)
 			_sequence_tween.parallel().tween_property(receiver, "position", _at_attack_end(SCREEN_SPOT), 0.45)
 		Play.Motion.POP:
-			_append_move(handler, Vector2(390, 414), 0.33)
+			_append_move(handler, CourtGeometry.world(Vector2(0, 28)), 0.33)
 			_append_move(receiver, SCREEN_SPOT, 0.38)
-			_append_move(handler, Vector2(476, 310), 0.35)
-			_append_move(receiver, Vector2(583, 332), 0.35)
+			_append_move(handler, CourtGeometry.world(Vector2(6, 19)), 0.35)
+			_append_move(receiver, _release_target(receiver, release), 0.35)
 		Play.Motion.POST_ENTRY:
 			_append_move(receiver, POST_BLOCK, 0.32)
-		Play.Motion.FADEAWAY:
-			_append_move(handler, POST_BLOCK + Vector2(60, 35), 0.28)
-		Play.Motion.REVERSE:
-			_append_move(handler, Vector2(435, 110), 0.25)
-			_append_move(handler, Vector2(350, 119), 0.30)
-		Play.Motion.LOGO:
-			_append_move(handler, Vector2(390, 520), 0.30)
 
 
 func _append_move(actor: CourtPlayer, destination: Vector2, duration: float) -> void:
@@ -826,13 +817,26 @@ func _draw() -> void:
 	# (PlaybookTheme.OUTLINE_THICK), not thin 2px lines.
 	var outline := float(PlaybookTheme.OUTLINE_THICK)
 	draw_rect(floor_rect, Color("#9c6546"))
-	draw_rect(Rect2(275.0, 40.0, 230.0, 220.0), Color("#805039"))
+	var half_lane := CourtGeometry.LANE_WIDTH * CourtGeometry.SCALE.x * 0.5
+	var lane := Rect2(HOOP.x - half_lane, 40, half_lane * 2, FREE_THROW_LINE.y - 40)
+	draw_rect(lane, Color("#805039"))
 	draw_rect(floor_rect, markings, false, outline)
-	draw_rect(Rect2(275.0, 40.0, 230.0, 220.0), markings, false, outline)
-	draw_arc(Vector2(390.0, 260.0), 64.0, 0.0, PI, 32, markings, outline, true)
-	draw_arc(Vector2(390.0, 95.0), 285.0, 0.0, PI, 64, markings, outline, true)
-	draw_line(Vector2(105.0, 40.0), Vector2(105.0, 95.0), markings, outline)
-	draw_line(Vector2(675.0, 40.0), Vector2(675.0, 95.0), markings, outline)
+	draw_rect(lane, markings, false, outline)
+	_draw_feet_arc(FREE_THROW_LINE, 6, 0, PI, markings, outline)
+	_draw_feet_arc(HOOP, CourtGeometry.RESTRICTED, 0, PI, markings, outline)
+	var angle := acos(CourtGeometry.CORNER / CourtGeometry.ARC)
+	_draw_feet_arc(HOOP, CourtGeometry.ARC, angle, PI - angle, markings, outline)
+	for side in [-1, 1]:
+		var join := CourtGeometry.world(Vector2(side * CourtGeometry.CORNER, CourtGeometry.JOIN))
+		draw_line(Vector2(join.x, 40), join, markings, outline)
 	draw_line(Vector2(365.0, 77.0), Vector2(415.0, 77.0), markings, outline)
 	draw_arc(HOOP, 10.0, 0.0, TAU, 24, markings, outline, true)
-	draw_arc(Vector2(390.0, 580.0), 64.0, PI, TAU, 32, markings, outline, true)
+	_draw_feet_arc(MIDCOURT, CourtGeometry.CENTER_RADIUS, PI, TAU, markings, outline)
+
+
+func _draw_feet_arc(center: Vector2, radius: float, start: float, end: float, color: Color, width: float) -> void:
+	var path := PackedVector2Array()
+	for i in range(65):
+		var direction := Vector2.from_angle(lerpf(start, end, i / 64.0))
+		path.append(center + direction * radius * CourtGeometry.SCALE)
+	draw_polyline(path, color, width, true)

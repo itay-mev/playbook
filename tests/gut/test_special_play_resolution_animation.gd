@@ -87,7 +87,7 @@ func test_instant_offense_two_point_shot_drives_but_three_point_variant_stays_on
 	var three_animation := three_court._sequence_tween
 	assert_not_null(three_animation)
 	three_animation.custom_step(0.85)
-	assert_eq(three_shooter.position, three_start,
+	assert_eq(three_shooter.position, CourtGeometry.world(CourtGeometry.TOP),
 		"The Instant Offense three-point variant must stay on the perimeter.")
 	assert_ne(three_start, CourtView.DRIVE_FINISH)
 

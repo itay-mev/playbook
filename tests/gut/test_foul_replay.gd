@@ -67,8 +67,8 @@ func test_opponent_free_throw_stays_at_the_away_end_through_handoff_and_shot() -
 	court.reset_formation(shooter)
 	var spots: Dictionary[CourtPlayer, Vector2] = court.free_throw_positions(shooter)
 	var expected_line: Vector2 = spots[shooter]
-	assert_eq(expected_line, Vector2(390.0, 890.0))
-	assert_eq(expected_line.distance_to(Vector2(390.0, 900.0)), 10.0)
+	assert_eq(expected_line.x, 390.0)
+	assert_almost_eq((1120.0 - expected_line.y) * 47.0 / 540.0, 19.0, 0.001)
 	var away_id: StringName = &"away_0"
 	var markers: Dictionary[StringName, CourtPlayer] = {away_id: shooter}
 	var handoff := Timeline.Beat.new(Action.REFEREE_HANDOFF, away_id, 0.95)
