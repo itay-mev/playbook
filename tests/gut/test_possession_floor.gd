@@ -159,6 +159,29 @@ func test_steal_and_rebound_rotate_the_same_ten_players_without_reset() -> void:
 	_check_ten(state)
 
 
+func test_two_steals_preserve_exact_arc_and_baseline_positions() -> void:
+	var state := context.preview_floor()
+	var arc := Vector2(12.9, sqrt(CourtGeometry.ARC * CourtGeometry.ARC - 12.9 * 12.9))
+	var baseline := Vector2(6, -CourtGeometry.BASELINE_DEPTH)
+	assert_true(state.move_player(offense[0], arc))
+	assert_true(state.move_player(offense[1], baseline))
+	assert_eq(CourtGeometry.points(state.feet_of(offense[0])), 2)
+	assert_true(state.recover(defense[0], Recovery.STEAL))
+	assert_eq(state.feet_of(offense[0]), CourtGeometry.other_end(arc))
+	assert_eq(state.feet_of(offense[1]), CourtGeometry.other_end(baseline))
+	assert_true(CourtGeometry.on_floor(state.feet_of(offense[1])))
+	assert_false(state.move_player(offense[1], state.feet_of(offense[1]) + Vector2(0, 0.001)))
+	assert_true(state.move_player(offense[0], state.feet_of(offense[0])))
+	var reserve := Player.new()
+	assert_true(state.substitute(offense[1], reserve))
+	assert_true(state.recover(offense[0], Recovery.STEAL))
+	assert_eq(state.feet_of(offense[0]), arc)
+	assert_eq(CourtGeometry.points(state.feet_of(offense[0])), 2)
+	assert_eq(state.feet_of(reserve), baseline)
+	assert_false(state.can_receive(offense[1]))
+	_check_ten(state)
+
+
 func test_lane_contest_and_shot_value_use_rim_feet_at_either_end() -> void:
 	for side: int in [GameState.Side.PLAYER, GameState.Side.OPPONENT]:
 		context._start(side, offense[0], offense, defense, false)

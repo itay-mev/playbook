@@ -38,6 +38,7 @@ var _origin := Vector2.INF
 var _destination := Vector2.INF
 var _target: Player
 var _feet: Dictionary[Player, Vector2] = {}
+var _opposite_feet: Dictionary[Player, Vector2] = {}
 var _attackers: Array[Player] = []
 var _defenders: Array[Player] = []
 
@@ -74,7 +75,7 @@ func _place(
 			return false
 		lineup[slot] = player
 		var spot := LineupFormation.spot_for(slot, lead) if attacking else slot
-		_feet[player] = LineupFormation.OFFENSE[spot] if attacking else LineupFormation.DEFENSE[spot]
+		_set_feet(player, LineupFormation.OFFENSE[spot] if attacking else LineupFormation.DEFENSE[spot])
 	return true
 
 
@@ -93,8 +94,16 @@ func feet_of(player: Player) -> Vector2:
 func move_player(player: Player, feet: Vector2) -> bool:
 	if not _feet.has(player) or not CourtGeometry.on_floor(feet):
 		return false
-	_feet[player] = feet
+	if _feet[player] != feet:
+		_set_feet(player, feet)
 	return true
+
+
+## Preserve the original float32 coordinates so two changes of ends cannot
+## turn a stationary player's foot on the arc into a three.
+func _set_feet(player: Player, feet: Vector2) -> void:
+	_feet[player] = feet
+	_opposite_feet[player] = CourtGeometry.other_end(feet)
 
 
 func defender_for(attacker: Player) -> Player:
@@ -156,6 +165,8 @@ func substitute(outgoing: Player, incoming: Player) -> bool:
 	team[team.find(outgoing)] = incoming
 	_feet[incoming] = _feet[outgoing]
 	_feet.erase(outgoing)
+	_opposite_feet[incoming] = _opposite_feet[outgoing]
+	_opposite_feet.erase(outgoing)
 	if _handler == outgoing:
 		_handler = incoming
 	_phase = PossessionContext.Phase.SET
@@ -209,8 +220,9 @@ func recover(player: Player, how: Recovery) -> bool:
 		_attackers = _defenders
 		_defenders = previous
 		_side = GameState.Side.OPPONENT if _side == GameState.Side.PLAYER else GameState.Side.PLAYER
-		for active in _feet:
-			_feet[active] = CourtGeometry.other_end(_feet[active])
+		var previous_feet := _feet
+		_feet = _opposite_feet
+		_opposite_feet = previous_feet
 	_handler = player
 	_target = null
 	_origin = Vector2.INF

@@ -15,10 +15,13 @@ const RIM := Vector2(390, 95)
 const TOP := Vector2(0, 25)
 const FINISH := Vector2(2, 3)
 const BASELINE_DEPTH := (RIM.y - 40.0) / SCALE.y
+# One float32 step at the far baseline after a change of ends.
+const BASELINE_TOLERANCE := 0.000008
 
 
 static func on_floor(feet: Vector2) -> bool:
-	return absf(feet.x) <= 25.0 and feet.y >= -BASELINE_DEPTH and feet.y <= 94.0 - BASELINE_DEPTH
+	return absf(feet.x) <= 25.0 and feet.y >= -BASELINE_DEPTH - BASELINE_TOLERANCE \
+		and feet.y <= 94.0 - BASELINE_DEPTH + BASELINE_TOLERANCE
 
 
 ## Rotate around midcourt without going through a camera projection.
