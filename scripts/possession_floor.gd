@@ -43,12 +43,27 @@ var _attackers: Array[Player] = []
 var _defenders: Array[Player] = []
 
 
-static func from_lineups(
-	context: PossessionContext, offense: Array[Player], defense: Array[Player], lead: Player.Position,
-	handler: Player, slots: Dictionary[Player, Player.Position],
+## Keep the floor between reads to preserve movement and defensive switches.
+## For out-of-position defenders pass slots from GameState.get_player_lineup_slot.
+static func from_context(
+	context: PossessionContext, handler: Player = null,
+	defensive_slots: Dictionary[Player, Player.Position] = {},
 ) -> PossessionFloor:
+	if handler != null and context.phase != PossessionContext.Phase.SET:
+		return null
+	var lead := context.formation_lead_slot()
+	if handler == null:
+		handler = context.ball_handler
+	else:
+		lead = context.lineup_slot_for(handler)
+	var offense := context.active_attackers()
+	var slots: Dictionary[Player, Player.Position] = {}
+	for player in offense:
+		slots[player] = context.lineup_slot_for(player)
 	var result := PossessionFloor.new()
-	if not result._place(offense, slots, lead, true) or not result._place(defense, slots, lead, false):
+	if not result._place(offense, slots, lead, true):
+		return null
+	if not result._place(context.active_defenders(), defensive_slots, lead, false):
 		return null
 	if not result._attackers.has(handler):
 		return null

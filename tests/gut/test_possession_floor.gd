@@ -38,7 +38,7 @@ func _check_ten(state: PossessionFloor) -> void:
 
 
 func test_screen_switch_and_substitutions_preserve_active_identity() -> void:
-	var state := context.preview_floor()
+	var state := PossessionFloor.from_context(context)
 	_check_ten(state)
 	assert_eq(state.ball_handler, offense[0])
 	assert_false(state.start_screen(offense[0]))
@@ -65,49 +65,49 @@ func test_screen_switch_and_substitutions_preserve_active_identity() -> void:
 	assert_false(state.move_player(defense[0], Vector2.ZERO))
 	_check_ten(state)
 	assert_eq(context.phase, PossessionContext.Phase.SET)
-	assert_eq(context.preview_floor().defender_for(offense[4]), defense[4])
+	assert_eq(PossessionFloor.from_context(context).defender_for(offense[4]), defense[4])
 
 
 func test_invalid_lineups_are_rejected_and_assigned_slots_override_natural_position() -> void:
 	var replacement := Player.new()
 	offense[4] = replacement
 	context._start(GameState.Side.PLAYER, offense[1], offense, defense, false)
-	assert_null(context.preview_floor())
+	assert_null(PossessionFloor.from_context(context))
 	context._start(GameState.Side.PLAYER, offense[1], offense, defense, false, {replacement: Player.Position.C})
-	var state := context.preview_floor()
+	var state := PossessionFloor.from_context(context)
 	assert_eq(state.feet_of(offense[1]), LineupFormation.OFFENSE[0])
 	assert_eq(state.defender_for(replacement), defense[4])
 	context.set_location(replacement, PossessionContext.Location.UNAVAILABLE)
-	assert_null(context.preview_floor())
+	assert_null(PossessionFloor.from_context(context))
 	defense[0] = offense[0]
 	context._start(GameState.Side.PLAYER, offense[1], offense, defense, false, {replacement: Player.Position.C})
-	assert_null(context.preview_floor())
+	assert_null(PossessionFloor.from_context(context))
 
 
 func test_plan_targets_an_active_handler_only_at_set_without_mutating_live_roles() -> void:
-	var state := context.preview_floor(offense[2])
+	var state := PossessionFloor.from_context(context, offense[2])
 	assert_eq(state.ball_handler, offense[2])
 	assert_eq(state.feet_of(offense[2]), LineupFormation.OFFENSE[0])
 	assert_true(state.start_screen(offense[4]))
 	assert_eq(context.ball_handler, offense[0])
-	assert_null(context.preview_floor(Player.new()))
-	assert_null(context.preview_floor(defense[2]))
+	assert_null(PossessionFloor.from_context(context, Player.new()))
+	assert_null(PossessionFloor.from_context(context, defense[2]))
 	context._start_screen(offense[0], offense[4])
-	assert_null(context.preview_floor(offense[2]))
-	assert_eq(context.preview_floor().screener, offense[4])
+	assert_null(PossessionFloor.from_context(context, offense[2]))
+	assert_eq(PossessionFloor.from_context(context).screener, offense[4])
 
 
 func test_defensive_substitute_uses_assigned_slot_when_opponent_attacks() -> void:
 	var replacement := Player.new()
 	defense[4] = replacement
 	context._start(GameState.Side.OPPONENT, offense[0], offense, defense, false)
-	var state := context.preview_floor(null, {replacement: Player.Position.C})
+	var state := PossessionFloor.from_context(context, null, {replacement: Player.Position.C})
 	assert_eq(state.defender_for(offense[4]), replacement)
 	assert_eq(state.feet_of(replacement), LineupFormation.DEFENSE[4])
 
 
 func test_flight_has_fixed_endpoints_and_only_the_correct_recovery_can_claim_it() -> void:
-	var state := context.preview_floor()
+	var state := PossessionFloor.from_context(context)
 	assert_true(state.pass_to(offense[1]))
 	assert_null(state.ball_handler)
 	assert_true(state.in_flight)
@@ -141,7 +141,7 @@ func test_flight_has_fixed_endpoints_and_only_the_correct_recovery_can_claim_it(
 
 
 func test_steal_and_rebound_rotate_the_same_ten_players_without_reset() -> void:
-	var state := context.preview_floor()
+	var state := PossessionFloor.from_context(context)
 	state.move_player(defense[1], Vector2(8, 24))
 	assert_true(state.pass_to(offense[1]))
 	assert_true(state.recover(defense[1], Recovery.STEAL))
@@ -160,7 +160,7 @@ func test_steal_and_rebound_rotate_the_same_ten_players_without_reset() -> void:
 
 
 func test_two_steals_preserve_exact_arc_and_baseline_positions() -> void:
-	var state := context.preview_floor()
+	var state := PossessionFloor.from_context(context)
 	var arc := Vector2(12.9, sqrt(CourtGeometry.ARC * CourtGeometry.ARC - 12.9 * 12.9))
 	var baseline := Vector2(6, -CourtGeometry.BASELINE_DEPTH)
 	assert_true(state.move_player(offense[0], arc))
@@ -185,7 +185,7 @@ func test_two_steals_preserve_exact_arc_and_baseline_positions() -> void:
 func test_lane_contest_and_shot_value_use_rim_feet_at_either_end() -> void:
 	for side: int in [GameState.Side.PLAYER, GameState.Side.OPPONENT]:
 		context._start(side, offense[0], offense, defense, false)
-		var state := context.preview_floor()
+		var state := PossessionFloor.from_context(context)
 		assert_false(state.move_player(offense[1], Vector2(26, 10)))
 		state.move_player(offense[0], Vector2(0, 12))
 		state.move_player(offense[1], Vector2(6, 12))
@@ -208,7 +208,7 @@ func test_render_sampling_cannot_change_a_seeded_read() -> void:
 		for samples: int in [1, 8]:
 			var rng := RandomNumberGenerator.new()
 			rng.seed = 329
-			var state := context.preview_floor()
+			var state := PossessionFloor.from_context(context)
 			var receiver := offense[rng.randi_range(1, 4)]
 			state.pass_to(receiver)
 			camera.attack_direction = -1.0 if samples == 1 else 1.0

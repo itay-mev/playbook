@@ -177,24 +177,18 @@ func lineup_slot_for(player: Player) -> Player.Position:
 	return _lineup_slots.get(player, player.position) if player != null else Player.Position.PG
 
 
-## Start an isolated simulation from the current formation. Keep this floor
-## between reads so later actions preserve movement and defensive switches.
-## When the opponent attacks, supply the user team's assigned defensive slots
-## from GameState.get_player_lineup_slot for out-of-position substitutes.
-func preview_floor(
-	handler: Player = null, defensive_slots: Dictionary[Player, Player.Position] = {},
-) -> PossessionFloor:
-	if handler != null and phase != Phase.SET:
-		return null
-	var lead := lineup_slot_for(handler) if handler != null else _formation_lead
+## Copies let a detached preview rearrange the active lineup independently.
+func active_attackers() -> Array[Player]:
 	var attackers: Array[Player] = []
 	for player in _locations:
 		if location_of(player) != Location.UNAVAILABLE:
 			attackers.append(player)
-	var slots := _lineup_slots.duplicate()
-	for defender in _defenders:
-		if defensive_slots.has(defender):
-			slots[defender] = defensive_slots[defender]
-	return PossessionFloor.from_lineups(
-		self, attackers, _defenders, lead, handler if handler != null else ball_handler, slots,
-	)
+	return attackers
+
+
+func active_defenders() -> Array[Player]:
+	return _defenders.duplicate()
+
+
+func formation_lead_slot() -> Player.Position:
+	return _formation_lead
