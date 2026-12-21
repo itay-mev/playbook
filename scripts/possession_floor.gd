@@ -1,0 +1,220 @@
+class_name PossessionFloor
+extends RefCounted
+## Detached, rim-relative preview. Matching array indices describe assignments.
+## Identity stays with a Player even when a switch changes their matchup.
+
+enum Recovery { CATCH, STEAL, DEFLECTION, REBOUND }
+
+var side: int:
+	get:
+		return _side
+var phase: PossessionContext.Phase:
+	get:
+		return _phase
+var ball_handler: Player:
+	get:
+		return _handler
+var screener: Player:
+	get:
+		return _screener
+var in_flight: bool:
+	get:
+		return _handler == null
+var origin: Vector2:
+	get:
+		return _origin
+var destination: Vector2:
+	get:
+		return _destination
+var target: Player:
+	get:
+		return _target
+
+var _side: int
+var _phase: PossessionContext.Phase
+var _handler: Player
+var _screener: Player
+var _origin := Vector2.INF
+var _destination := Vector2.INF
+var _target: Player
+var _feet: Dictionary[Player, Vector2] = {}
+var _attackers: Array[Player] = []
+var _defenders: Array[Player] = []
+
+
+static func from_lineups(
+	context: PossessionContext, offense: Array[Player], defense: Array[Player], lead: Player.Position,
+	handler: Player, slots: Dictionary[Player, Player.Position],
+) -> PossessionFloor:
+	var result := PossessionFloor.new()
+	if not result._place(offense, slots, lead, true) or not result._place(defense, slots, lead, false):
+		return null
+	if not result._attackers.has(handler):
+		return null
+	result._handler = handler
+	result._side = context.side
+	result._phase = context.phase
+	if context.phase == PossessionContext.Phase.SCREEN and not result.start_screen(context.screener):
+		return null
+	return result
+
+
+func _place(
+	team: Array[Player], slots: Dictionary[Player, Player.Position], lead: Player.Position, attacking: bool,
+) -> bool:
+	if team.size() != LineupFormation.SPACING_ORDER.size():
+		return false
+	var lineup := _attackers if attacking else _defenders
+	lineup.resize(team.size())
+	for player in team:
+		if player == null or _feet.has(player):
+			return false
+		var slot: Player.Position = slots.get(player, player.position)
+		if slot < 0 or slot >= lineup.size() or lineup[slot] != null:
+			return false
+		lineup[slot] = player
+		var spot := LineupFormation.spot_for(slot, lead) if attacking else slot
+		_feet[player] = LineupFormation.OFFENSE[spot] if attacking else LineupFormation.DEFENSE[spot]
+	return true
+
+
+func attackers() -> Array[Player]:
+	return _attackers.duplicate()
+
+
+func defenders() -> Array[Player]:
+	return _defenders.duplicate()
+
+
+func feet_of(player: Player) -> Vector2:
+	return _feet.get(player, Vector2.INF)
+
+
+func move_player(player: Player, feet: Vector2) -> bool:
+	if not _feet.has(player) or not CourtGeometry.on_floor(feet):
+		return false
+	_feet[player] = feet
+	return true
+
+
+func defender_for(attacker: Player) -> Player:
+	var index := _attackers.find(attacker)
+	return _defenders[index] if index >= 0 else null
+
+
+func can_contest(player: Player) -> bool:
+	return _defenders.has(player)
+
+
+func separation(attacker: Player) -> float:
+	if not _attackers.has(attacker):
+		return INF
+	var nearest := INF
+	for defender in _defenders:
+		nearest = minf(nearest, _feet[defender].distance_to(_feet[attacker]))
+	return nearest
+
+
+## Closest defender to the full path in feet. The read supplies its own reach.
+func lane_clearance(to_feet: Vector2) -> float:
+	if in_flight or not CourtGeometry.on_floor(to_feet):
+		return 0.0
+	var nearest := INF
+	for defender in _defenders:
+		var point := Geometry2D.get_closest_point_to_segment(_feet[defender], _feet[_handler], to_feet)
+		nearest = minf(nearest, _feet[defender].distance_to(point))
+	return nearest
+
+
+func can_receive(receiver: Player) -> bool:
+	return not in_flight and receiver != _handler and _attackers.has(receiver)
+
+
+func start_screen(roller: Player) -> bool:
+	if not can_receive(roller):
+		return false
+	_phase = PossessionContext.Phase.SCREEN
+	_screener = roller
+	return true
+
+
+func switch_defenders(first: Player, second: Player) -> bool:
+	if first == second or not can_contest(first) or not can_contest(second):
+		return false
+	var left := _defenders.find(first)
+	var right := _defenders.find(second)
+	_defenders[left] = second
+	_defenders[right] = first
+	return true
+
+
+## At a stoppage a replacement inherits the outgoing player's spot and assignment.
+func substitute(outgoing: Player, incoming: Player) -> bool:
+	if in_flight or not _feet.has(outgoing) or incoming == null or _feet.has(incoming):
+		return false
+	var team := _attackers if _attackers.has(outgoing) else _defenders
+	team[team.find(outgoing)] = incoming
+	_feet[incoming] = _feet[outgoing]
+	_feet.erase(outgoing)
+	if _handler == outgoing:
+		_handler = incoming
+	_phase = PossessionContext.Phase.SET
+	_screener = null
+	return true
+
+
+func pass_to(receiver: Player) -> bool:
+	if not can_receive(receiver):
+		return false
+	_target = receiver
+	_release(_feet[receiver])
+	return true
+
+
+func shoot() -> bool:
+	if in_flight:
+		return false
+	_release(Vector2.ZERO)
+	return true
+
+
+func _release(end: Vector2) -> void:
+	_origin = _feet[_handler]
+	_destination = end
+	_handler = null
+
+
+## The caller resolves the outcome. Transfer control once, including a pickpocket
+## on a live dribble or possession secured after a deflection.
+func recover(player: Player, how: Recovery) -> bool:
+	if not _feet.has(player):
+		return false
+	match how:
+		Recovery.CATCH:
+			if player != _target:
+				return false
+		Recovery.STEAL:
+			if not can_contest(player) or (in_flight and _target == null):
+				return false
+		Recovery.DEFLECTION:
+			if not in_flight:
+				return false
+		Recovery.REBOUND:
+			if not in_flight or _target != null:
+				return false
+		_:
+			return false
+	if can_contest(player):
+		var previous := _attackers
+		_attackers = _defenders
+		_defenders = previous
+		_side = GameState.Side.OPPONENT if _side == GameState.Side.PLAYER else GameState.Side.PLAYER
+		for active in _feet:
+			_feet[active] = CourtGeometry.other_end(_feet[active])
+	_handler = player
+	_target = null
+	_origin = Vector2.INF
+	_destination = Vector2.INF
+	_screener = null
+	_phase = PossessionContext.Phase.OUTLET if how == Recovery.CATCH else PossessionContext.Phase.SET
+	return true

@@ -14,6 +14,16 @@ const SCALE := Vector2(14.0, 540.0 / 47.0)
 const RIM := Vector2(390, 95)
 const TOP := Vector2(0, 25)
 const FINISH := Vector2(2, 3)
+const BASELINE_DEPTH := (RIM.y - 40.0) / SCALE.y
+
+
+static func on_floor(feet: Vector2) -> bool:
+	return absf(feet.x) <= 25.0 and feet.y >= -BASELINE_DEPTH and feet.y <= 94.0 - BASELINE_DEPTH
+
+
+## Rotate around midcourt without going through a camera projection.
+static func other_end(feet: Vector2) -> Vector2:
+	return Vector2(0, 94.0 - 2.0 * BASELINE_DEPTH) - feet
 
 
 static func world(feet: Vector2) -> Vector2:
@@ -21,7 +31,7 @@ static func world(feet: Vector2) -> Vector2:
 
 
 static func in_lane(feet: Vector2) -> bool:
-	var from_baseline := feet.y + (RIM.y - 40.0) / SCALE.y
+	var from_baseline := feet.y + BASELINE_DEPTH
 	return absf(feet.x) <= LANE_WIDTH / 2 and from_baseline >= 0 and from_baseline <= FOUL_LINE
 
 
