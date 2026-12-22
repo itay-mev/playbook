@@ -30,11 +30,8 @@ func show_offer(player: Player, can_sign: bool, appearances: StarterAppearances 
 	details.add_theme_constant_override("separation", 4)
 	row.add_child(details)
 	_add_label(details, "PlayerName", player.display_name, PlaybookTheme.FONT_HEADING)
-	var total := 0
-	for stat: PlayerStats.Stat in PlayerStats.Stat.values():
-		total += player.stat_value(stat)
 	_add_label(details, "Position", Player.Position.keys()[player.position])
-	var overall := roundi(float(total) / PlayerStats.Stat.size())
+	var overall := PlayerStats.overall_for(player)
 	_add_label(details, "Overall", "Overall %d" % overall, PlaybookTheme.FONT_META)
 	_add_label(details, "Ability", Draft.ABILITIES[player.position], PlaybookTheme.FONT_META)
 	_status = _add_label(content, "Status", "Your bench is full." if not can_sign else "")

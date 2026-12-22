@@ -770,11 +770,11 @@ func resolve_tryouts(selected_indices: Array[int], replacement_ids: Array[String
 
 func _cap_overall(stats: PlayerStats, cap: int) -> void:
 	var total := 0
-	for stat: PlayerStats.Stat in PlayerStats.Stat.values():
+	for stat: int in Stats.LIVE_STAT_COUNT:
 		total += stats.value_of(stat)
-	while roundi(float(total) / PlayerStats.Stat.size()) > cap:
-		var highest := PlayerStats.Stat.CLOSE_SHOT
-		for stat: PlayerStats.Stat in PlayerStats.Stat.values():
+	while roundi(float(total) / Stats.LIVE_STAT_COUNT) > cap:
+		var highest: int = Stats.Stat.CLOSE_SHOT
+		for stat: int in Stats.LIVE_STAT_COUNT:
 			if stats.value_of(stat) > stats.value_of(highest):
 				highest = stat
 		stats.set_value(highest, stats.value_of(highest) - 1)
@@ -906,7 +906,7 @@ func resolve_training_camp(choice: CampChoice, player_id := "", choice_index := 
 	match choice:
 		CampChoice.STAT, CampChoice.CATEGORY:
 			player = _find_player(player_id)
-			var options := Stats.Stat.size() if choice == CampChoice.STAT else Stats.STAT_GROUPS.size()
+			var options := Stats.LIVE_STAT_COUNT if choice == CampChoice.STAT else Stats.STAT_GROUPS.size()
 			if player == null or choice_index < 0 or choice_index >= options:
 				return ERR_INVALID_PARAMETER
 			previous_stats = player.stats
@@ -1235,16 +1235,16 @@ func _raise_candidate_to_overall(candidate: Dictionary, target_overall: int) -> 
 			high_offset = offset
 		else:
 			low_offset = offset + 1
-	for stat: int in Stats.Stat.values():
+	for stat: int in Stats.LIVE_STAT_COUNT:
 		stats.set_value(stat, clampi(stats.value_of(stat) + low_offset, 0, 99))
 	candidate["stats"] = _stats_to_data(stats)
 
 
 func _overall_after_offset(stats: PlayerStats, offset: int) -> int:
 	var total := 0
-	for stat: int in Stats.Stat.values():
+	for stat: int in Stats.LIVE_STAT_COUNT:
 		total += clampi(stats.value_of(stat) + offset, 0, 99)
-	return roundi(float(total) / Stats.Stat.size())
+	return roundi(float(total) / Stats.LIVE_STAT_COUNT)
 
 
 func free_agent_appearance() -> Dictionary:
@@ -1427,7 +1427,7 @@ func _resolve_off_path(round_index: int) -> void:
 func _candidate(position: Player.Position, rng: RandomNumberGenerator, name_rng: RandomNumberGenerator,
 		available_first_names: Array[String], candidate_id: String = "") -> Dictionary:
 	var stats := Stats.for_position(position)
-	for stat: int in Stats.Stat.values():
+	for stat: int in Stats.LIVE_STAT_COUNT:
 		stats.set_value(stat, clampi(stats.value_of(stat) + rng.randi_range(-12, 12), 35, 95))
 	_apply_specialty(stats, rng.randi_range(0, SPECIALTY_GROUPS.size() - 1))
 	# Retain the legacy draws so appearance and skill rolls stay seed-compatible.
@@ -1444,6 +1444,7 @@ func _candidate(position: Player.Position, rng: RandomNumberGenerator, name_rng:
 	if candidate_id.is_empty():
 		_candidate_index += 1
 		candidate_id = "draft_%d_%d" % [seed, _candidate_index]
+	stats.game_iq = Stats.generated_game_iq(seed, candidate_id)
 	return {"id": candidate_id, "display_name": first + " " + last,
 		"position": position, "ability_index": position, "stats": _stats_to_data(stats),
 		"traits": [String(TraitRules.default_trait_id(candidate_id))],
@@ -1468,7 +1469,7 @@ func _candidate_skills(rng: RandomNumberGenerator) -> Array[Dictionary]:
 
 func _apply_specialty(stats: PlayerStats, specialty_index: int) -> void:
 	var boosted: Array = SPECIALTY_GROUPS[specialty_index]
-	for stat: int in Stats.Stat.values():
+	for stat: int in Stats.LIVE_STAT_COUNT:
 		var adjustment := 0 if stat == Stats.Stat.AGGRESSION else (
 			SPECIALTY_BOOST if boosted.has(stat) else -1
 		)

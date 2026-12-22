@@ -118,17 +118,16 @@ func test_overall_is_the_mean_of_the_19_attributes() -> void:
 	mixed.stats = PlayerStats.new()
 	mixed.stats.set_value(PlayerStats.Stat.CLOSE_SHOT, 80)
 	mixed.stats.set_value(PlayerStats.Stat.THREE_POINT_SHOT, 60)
+	mixed.stats.game_iq = 99
 	# 17 neutral 50s + 80 + 60 = 990 / 19 = 52.1 -> 52.
 	assert_eq(PlayerStats.overall_for(mixed), 52)
-	# The six categories cover every attribute exactly once.
+	# The six categories cover the same 19 attributes as the live overall.
 	var seen: Array[int] = []
 	for group: Array in PlayerStats.STAT_GROUPS:
 		seen.append_array(group[1])
 	seen.sort()
-	var expected: Array[int] = []
-	for stat: int in PlayerStats.Stat.values():
-		expected.append(stat)
-	assert_eq(seen, expected)
+	assert_eq(seen, range(19))
+	assert_eq(PlayerStats.STAT_SHORT_LABELS.size(), 19)
 	assert_eq(PlayerStats.STAT_GROUPS.size(), 6)
 
 

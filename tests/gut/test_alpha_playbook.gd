@@ -58,11 +58,13 @@ func test_catalog_loads_unique_plays_with_valid_effects() -> void:
 
 func test_campaign_opponent_roster_matches_requested_overall() -> void:
 	for target: int in [60, 70, 80, 90]:
-		var game := AlphaMatch.start([], target, true, [], false, &"", [], null, target)
+		var game := AlphaMatch.start([], 451, true, [], false, &"", [], null, target)
 		var total := 0
 		var count := 0
 		for player: Player in game.opponent_roster:
-			for stat: int in PlayerStats.Stat.values():
+			assert_eq(player.stat_value(PlayerStats.Stat.GAME_IQ),
+				PlayerStats.generated_game_iq(451, String(player.id)), "Opponent scaling leaves IQ alone.")
+			for stat: int in PlayerStats.LIVE_STAT_COUNT:
 				total += player.stats.value_of(stat)
 				count += 1
 		assert_almost_eq(float(total) / float(count), float(target), 1.0,

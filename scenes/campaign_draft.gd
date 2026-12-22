@@ -688,8 +688,8 @@ func _update_candidate_card(button: Button, candidate: Dictionary) -> void:
 	var stats: Dictionary = candidate.get("stats", {})
 	var parts: Dictionary = _candidate_card_parts[_candidate_buttons.find(button)]
 	var overall := 0
-	for value: Variant in stats.values():
-		overall += int(value)
+	for stat_index: int in STAT_LABELS.size():
+		overall += int(stats.get(str(stat_index), PlayerStats.NEUTRAL))
 	(parts.name as Label).text = str(candidate.get("display_name", "Player"))
 	(parts.details as Label).text = "%s  ·  %s" % [POSITIONS[position], ABILITIES[position]]
 	var trait_ids: Array = candidate.get("traits", [])
