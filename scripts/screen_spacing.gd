@@ -44,29 +44,30 @@ func _routes(
 	# Assign space by the live formation. A substitute may play out of position.
 	off_ball.erase(handler)
 	off_ball.erase(roller)
-	corner = off_ball[0]
-	for player in off_ball:
-		if _start[player].length_squared() < _start[corner].length_squared():
-			corner = player
-	off_ball.erase(corner)
+	# The middle player clears to the corner on their own side. When a wing
+	# screens, the outer player on that flank fills the vacant wing instead.
 	var turn := -1.0 if handler_to.x < _start[handler].x else 1.0
-	if _start[off_ball[0]].x * turn < _start[off_ball[1]].x * turn:
-		off_ball.reverse()
+	off_ball.sort_custom(func(a: Player, b: Player) -> bool:
+		return _start[a].x * turn > _start[b].x * turn
+	)
 	near_wing = off_ball[0]
-	weak_wing = off_ball[1]
+	corner = off_ball[1]
+	weak_wing = off_ball[2]
 
-	# The interior player leaves the paint on their own side, never cutting
-	# across the rolling big. Hold both wings wide through the initial read.
 	var corner_side := signf(_start[corner].x)
 	if corner_side == 0.0:
 		corner_side = -turn
 	var baseline := (
-		handler_to.y <= CourtGeometry.RESTRICTED
+		handler_to.y <= CourtGeometry.JOIN
 		and absf(handler_to.x) > CourtGeometry.LANE_WIDTH / 2
 	)
 	_read = _start.duplicate()
 	_read[handler] = Vector2(turn * 5, 25) if baseline else handler_to
 	_read[roller] = roller_to
+	for wing: Player in [near_wing, weak_wing]:
+		if CourtGeometry.in_lane(_start[wing]):
+			var spot := Player.Position.SG if _start[wing].x > 0 else Player.Position.SF
+			_read[wing] = LineupFormation.OFFENSE[spot]
 	_read[corner] = Vector2(corner_side * (CourtGeometry.CORNER + 1.0), 4)
 
 	_finish = _read.duplicate()
@@ -77,7 +78,7 @@ func _routes(
 		_finish[weak_wing] = Vector2(-turn * 12, 24)
 	if baseline and corner_side == turn:
 		# Vacate the driving corner below the lifting wing, even on help.
-		_finish[corner] = Vector2(turn * 21, 14)
+		_finish[corner] = Vector2(_read[corner].x, 15)
 	elif helped == corner:
 		_finish[corner] = Vector2(_read[corner].x, 0)
 
@@ -86,9 +87,11 @@ func _routes(
 func feet_at(player: Player, elapsed_seconds: float) -> Vector2:
 	if not _start.has(player):
 		return Vector2.INF
+	if player == roller:
+		var distance := maxf(0.0, elapsed_seconds - PLANT_SECONDS) * RUN_FEET_PER_SECOND
+		return _start[player].move_toward(_read[player], distance)
 	if elapsed_seconds <= READ_SECONDS:
-		var delay := PLANT_SECONDS if player == roller else 0.0
-		var progress := clampf((elapsed_seconds - delay) / (READ_SECONDS - delay), 0.0, 1.0)
+		var progress := clampf(elapsed_seconds / READ_SECONDS, 0.0, 1.0)
 		return _start[player].lerp(_read[player], progress)
 	var speed := DRIFT_FEET_PER_SECOND if player == corner else RUN_FEET_PER_SECOND
 	return _read[player].move_toward(_finish[player], (elapsed_seconds - READ_SECONDS) * speed)

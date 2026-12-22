@@ -25,13 +25,13 @@ func before_each() -> void:
 	defense = _team()
 
 
-func _screen(side: int) -> Floor:
+func _screen(side: int, lead: int = 0, pick: int = 4) -> Floor:
 	var context := PossessionContext.new()
-	context._start(side, offense[0], offense, defense, false)
+	context._start(side, offense[lead], offense, defense, false)
 	var state := Floor.from_context(context)
-	state.move_player(offense[0], Vector2(0, 27))
-	state.move_player(offense[4], Vector2(2, 24))
-	state.start_screen(offense[4])
+	state.move_player(offense[lead], Vector2(0, 27))
+	state.move_player(offense[pick], Vector2(2, 24))
+	state.start_screen(offense[pick])
 	return state
 
 
@@ -101,8 +101,41 @@ func test_baseline_clears_the_near_side_even_when_the_corner_defender_helps() ->
 	var left := Spacing.plan(state, Vector2(-22, 3), ROLL, offense[3])
 	assert_eq(left.near_wing, offense[2])
 	assert_eq(left.feet_at(left.near_wing, 1.5), Vector2(-12, 24))
-	assert_eq(left.feet_at(left.corner, 3.0), Vector2(-21, 14))
+	assert_eq(left.feet_at(left.corner, 3.0), Vector2(-23, 15))
 	assert_eq(left.feet_at(left.handler, 3.0), Vector2(-22, 3))
+
+
+func test_drive_above_restricted_area_still_clears_the_corner() -> void:
+	var state := _screen(GameState.Side.PLAYER)
+	var drive := Vector2(-23, 5)
+	var spacing := Spacing.plan(state, drive, ROLL)
+	assert_eq(spacing.feet_at(spacing.handler, 3.5), drive)
+	assert_gt(spacing.feet_at(spacing.corner, 3.5).distance_to(drive), 6.0)
+	_check_paths(state, spacing)
+
+
+func test_wing_screen_vacates_both_blocks_for_the_roll() -> void:
+	var state := _screen(GameState.Side.PLAYER, Player.Position.PG, Player.Position.SG)
+	for destination: Vector2 in [ROLL, Vector2(-7, 12)]:
+		var spacing := Spacing.plan(state, TURN, destination)
+		assert_eq(spacing.feet_at(offense[3], 1.0), CORNER)
+		assert_eq(spacing.feet_at(offense[4], 1.0), LineupFormation.OFFENSE[Player.Position.SG])
+		assert_eq(spacing.feet_at(offense[1], 1.25), destination)
+		_check_paths(state, spacing)
+
+
+func test_all_handler_and_screener_pairs_use_their_live_formation() -> void:
+	for lead in range(offense.size()):
+		for pick in range(offense.size()):
+			if pick == lead:
+				continue
+			var state := _screen(GameState.Side.OPPONENT, lead, pick)
+			var spacing := Spacing.plan(state, TURN, ROLL)
+			assert_eq(spacing.handler, offense[lead])
+			assert_eq(spacing.roller, offense[pick])
+			assert_eq(spacing.feet_at(spacing.handler, 1.0), TURN)
+			assert_eq(spacing.feet_at(spacing.roller, 1.0), ROLL)
+			_check_paths(state, spacing)
 
 
 func test_sampled_paths_stay_in_bounds_and_separated_on_both_ends() -> void:
@@ -134,9 +167,10 @@ func _check_paths(state: Floor, spacing: Spacing) -> void:
 				nearest = minf(nearest, feet.distance_to(other))
 			positions.append(feet)
 		if CourtGeometry.in_lane(spacing.feet_at(spacing.roller, time)):
-			if CourtGeometry.in_lane(spacing.feet_at(spacing.corner, time)):
-				fail_test("Second cutter entered the occupied lane at %s s" % time)
-				return
+			for off_ball: Player in [spacing.corner, spacing.near_wing, spacing.weak_wing]:
+				if CourtGeometry.in_lane(spacing.feet_at(off_ball, time)):
+					fail_test("Second cutter entered the occupied lane at %s s" % time)
+					return
 	# The planted screen may contact the defender, never another attacker.
 	assert_gt(nearest, 2.0)
 	assert_lt(fastest, 18.0)
