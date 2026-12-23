@@ -6,22 +6,25 @@ extends Resource
 ## attribute is 50, leaves the legacy play chance untouched. Resolution reads
 ## these values through [method Player.stat_value].
 
-## The issue calls for 19 attributes but lists these 18; the list is the contract.
+## Numeric IDs are keys in campaign saves. Append new ratings at the end.
 enum Stat {
 	CLOSE_SHOT, DRIVING_LAYUP, MID_RANGE_SHOT, THREE_POINT_SHOT, FREE_THROW,
 	PASS_ACCURACY, BALL_HANDLE, SPEED_WITH_BALL,
 	INTERIOR_DEFENSE, PERIMETER_DEFENSE, STEAL, BLOCK,
 	OFFENSIVE_REBOUND, DEFENSIVE_REBOUND,
 	SPEED, STRENGTH, VERTICAL, STAMINA, AGGRESSION,
+	GAME_IQ,
 }
 
 const NEUTRAL: int = 50
+## Only IDs through Aggression affect live balance, training and stat displays.
+const LIVE_STAT_COUNT: int = Stat.AGGRESSION + 1
 
 ## The six 2K attribute categories, as [category name, stat indices]. The
 ## draft screen carries the same grouping in its own STAT_GROUPS constant;
 ## this is the shared home for screens that did not originate it (the roster
 ## popup shows the selected player's attributes grouped this way, never as
-## a raw dump). Every stat appears exactly once.
+## a raw dump). Every live stat appears exactly once.
 const STAT_GROUPS: Array = [
 	["Shooting", [0, 1, 2, 3, 4]], ["Playmaking", [5, 6, 7]],
 	["Defense", [8, 9, 10, 11, 18]], ["Rebounding", [12, 13]],
@@ -33,16 +36,21 @@ const STAT_SHORT_LABELS: Array[String] = ["Close", "Layup", "Mid", "3PT", "FT", 
 	"Speed", "Strength", "Vertical", "Stamina", "Aggression"]
 
 
-## Overall rating: the rounded arithmetic mean of all 19 attributes (the
-## same formula the draft screen and the free-agent offer use). A player
-## without an attribute sheet reads as neutral 50 in every attribute.
+## Roll separately so IQ never advances the draft, offer or match RNG.
+static func generated_game_iq(run_seed: int, player_id: String) -> int:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("%d:game_iq:%s" % [run_seed, player_id]).hash()
+	return NEUTRAL + rng.randi_range(-12, 12)
+
+
+## Overall remains the rounded mean of the 19 live attributes.
 static func overall_for(player: Player) -> int:
 	if player == null:
 		return NEUTRAL
 	var total := 0
-	for stat: int in Stat.values():
+	for stat: int in LIVE_STAT_COUNT:
 		total += player.stat_value(stat)
-	return roundi(float(total) / Stat.size())
+	return roundi(float(total) / LIVE_STAT_COUNT)
 
 @export_range(0, 99, 1) var close_shot: int = NEUTRAL:
 	set(value):
@@ -101,6 +109,9 @@ static func overall_for(player: Player) -> int:
 @export_range(0, 99, 1) var stamina: int = NEUTRAL:
 	set(value):
 		stamina = clampi(value, 0, 99)
+@export_range(0, 99, 1) var game_iq: int = NEUTRAL:
+	set(value):
+		game_iq = clampi(value, 0, 99)
 
 
 func value_of(stat: Stat) -> int:
@@ -143,6 +154,8 @@ func value_of(stat: Stat) -> int:
 			return vertical
 		Stat.STAMINA:
 			return stamina
+		Stat.GAME_IQ:
+			return game_iq
 	return NEUTRAL
 
 
@@ -187,6 +200,8 @@ func set_value(stat: Stat, value: int) -> void:
 			vertical = value
 		Stat.STAMINA:
 			stamina = value
+		Stat.GAME_IQ:
+			game_iq = value
 
 
 func is_neutral() -> bool:

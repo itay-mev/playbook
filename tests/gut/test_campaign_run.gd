@@ -43,17 +43,22 @@ func test_seed_repeats_randomized_position_order_candidates_and_looks() -> void:
 		positions.append(first_draft[pick].position)
 	positions.sort()
 	assert_eq(positions, [0, 1, 2, 3, 4])
+	var iq_values: Dictionary = {}
 	for pick: Dictionary in first_draft:
 		assert_eq(pick.candidates.size(), 2)
 		for candidate: Dictionary in pick.candidates:
-			assert_true(candidate.stats.size() == 19)
+			assert_eq(candidate.stats.size(), PlayerStats.Stat.size())
+			iq_values[candidate.stats[str(PlayerStats.Stat.GAME_IQ)]] = true
 			assert_true(candidate.stats.has(str(PlayerStats.Stat.AGGRESSION)))
 			assert_eq(candidate.ability_index, candidate.position)
 			assert_true(candidate.appearance.has("shoes"))
 			assert_eq(candidate.traits.size(), 1)
 			assert_true(TraitRules.find_trait(StringName(candidate.traits[0])) != null)
-	assert_has(DraftScript.STAT_LABELS, "Aggression")
-	assert_has(DraftScript.STAT_GROUPS[2][1], 18)
+	assert_gt(iq_values.size(), 1)
+	assert_eq(DraftScript.STAT_LABELS.size(), 19)
+	assert_eq(DraftScript.STAT_SHORT_LABELS.size(), 19)
+	assert_eq(DraftScript.STAT_LABELS[PlayerStats.Stat.AGGRESSION], "Aggression")
+	assert_eq(DraftScript.STAT_GROUPS, PlayerStats.STAT_GROUPS)
 
 
 func test_coach_offers_are_three_seeded_distinct_choices_and_developer_expands_bench_draft() -> void:
@@ -104,6 +109,30 @@ func test_legacy_stat_data_defaults_new_aggression_to_neutral() -> void:
 	assert_eq(legacy_stats.aggression, PlayerStats.NEUTRAL)
 
 
+func test_pre_iq_slot_and_repeated_draft_preserve_the_entire_campaign() -> void:
+	# Captured with cd4194e before Game IQ. Recreate its choices to detect shifted draws.
+	var loaded := Run.new(null, 1)
+	loaded.save_directory = "res://tests/fixtures/pre_iq"
+	var original: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+		loaded.save_directory + "/slot_1.json"))
+	assert_eq(loaded.load_from_slot(0), OK)
+	for player: Player in loaded.roster + loaded.bench:
+		assert_eq(player.stat_value(PlayerStats.Stat.GAME_IQ), PlayerStats.NEUTRAL)
+
+	var replay := Run.new(null, 4371)
+	replay.coach_id = Coaches.FILM_ROOM
+	replay.begin_new_campaign()
+	for pick: int in 7:
+		assert_eq(replay.choose_draft_candidate(pick % 2), OK)
+	assert_eq(replay.record_result(0, 61, 65), OK)
+	for run: CampaignRun in [loaded, replay]:
+		assert_eq(run.next_act_stop(), Run.ActStop.HARD)
+		var snapshot := run.to_dictionary()
+		for data: Dictionary in snapshot.roster + snapshot.bench:
+			assert_true(data.stats.erase(str(PlayerStats.Stat.GAME_IQ)))
+		assert_eq(JSON.parse_string(JSON.stringify(snapshot)), original)
+
+
 func test_specialty_nudges_related_attributes_without_material_power_gain() -> void:
 	for specialty_index: int in Run.SPECIALTY_GROUPS.size():
 		var stats := PlayerStats.new()
@@ -113,7 +142,8 @@ func test_specialty_nudges_related_attributes_without_material_power_gain() -> v
 		run._apply_specialty(stats, specialty_index)
 		assert_eq(_stat_total(stats) - before_total, 0,
 			"An unclamped specialty redistributes rather than adds sheet power")
-		for stat: int in PlayerStats.Stat.values():
+		assert_eq(stats.game_iq, PlayerStats.NEUTRAL)
+		for stat: int in PlayerStats.LIVE_STAT_COUNT:
 			var expected := 55 if boosted.has(stat) else (50 if stat == PlayerStats.Stat.AGGRESSION else 49)
 			assert_eq(stats.value_of(stat), expected)
 		var near_ceiling := PlayerStats.new()
@@ -156,6 +186,9 @@ func test_draft_saves_full_roster_bench_appearances_and_seed_for_reload() -> voi
 	assert_eq(run.roster.size(), 5)
 	assert_eq(run.bench.size(), 2)
 	assert_eq(run.roster[0].stats.value_of(PlayerStats.Stat.STAMINA) >= 35, true)
+	var players := run.roster + run.bench
+	for index: int in players.size():
+		players[index].stats.game_iq = 12 + index * 10
 	assert_eq(run.save_to_slot(0), OK)
 	assert_eq(run.save_to_slot(0), ERR_ALREADY_EXISTS)
 	var restored := Run.new(null, 1)
@@ -166,6 +199,9 @@ func test_draft_saves_full_roster_bench_appearances_and_seed_for_reload() -> voi
 	assert_eq(restored.roster.size(), 5)
 	assert_eq(restored.bench.size(), 2)
 	assert_eq(restored.to_dictionary(), run.to_dictionary())
+	var restored_players := restored.roster + restored.bench
+	for index: int in restored_players.size():
+		assert_eq(restored_players[index].stat_value(PlayerStats.Stat.GAME_IQ), 12 + index * 10)
 	for player: Player in restored.roster + restored.bench:
 		assert_eq(player.traits.size(), 1)
 		assert_ne(player.trait_copy(), "")
@@ -284,6 +320,7 @@ func test_draft_cards_fit_and_accept_pointer_and_keyboard_input_at_supported_siz
 			assert_true(button.get_global_rect().encloses(parts.specials.get_global_rect()),
 				"Available specials fit on the card at %s" % viewport_size)
 			var candidate: Dictionary = screen._run.draft_candidates[0].candidates[button_index]
+			assert_eq(parts.overall.text, "OVERALL  %d" % PlayerStats.overall_for(screen._run._player_from_data(candidate)))
 			assert_true(parts.headshot.sprite._inks.has("s"), "Each card configures a rendered player face")
 			var candidate_appearance := StarterAppearances.new()
 			candidate_appearance.set_id(0, "skin", str(candidate.appearance.skin))
@@ -559,6 +596,9 @@ func test_training_camp_individual_focus_is_saved_as_one_choice() -> void:
 	var player_id := String(player.id)
 	var attribute := PlayerStats.Stat.THREE_POINT_SHOT
 	var before := player.stat_value(attribute)
+	var iq := player.stats.game_iq
+	assert_eq(run.resolve_training_camp(Run.CampChoice.STAT, player_id, PlayerStats.Stat.GAME_IQ),
+		ERR_INVALID_PARAMETER)
 	assert_eq(run.resolve_training_camp(Run.CampChoice.STAT, player_id, attribute), OK)
 	assert_eq(player.stat_value(attribute), mini(99, before + 3))
 	assert_false(run.has_training_camp())
@@ -569,6 +609,7 @@ func test_training_camp_individual_focus_is_saved_as_one_choice() -> void:
 	assert_eq(restored.load_from_slot(0), OK)
 	assert_false(restored.has_training_camp())
 	assert_eq(restored.bench[0].stat_value(attribute), mini(99, before + 3))
+	assert_eq(restored.bench[0].stats.game_iq, iq)
 
 
 func test_training_camp_boosts_one_category_and_never_exceeds_99() -> void:
@@ -659,10 +700,12 @@ func test_free_agent_offer_resumes_and_signs_to_the_next_match_bench() -> void:
 	var offer = app.get("_active_content")
 	var expected := run.free_agent_player()
 	assert_not_null(expected)
+	assert_eq(expected.stats.game_iq, PlayerStats.generated_game_iq(run.seed, String(expected.id)))
 	assert_eq((offer.find_child("PlayerName", true, false) as Label).text, expected.display_name)
 	assert_string_contains((offer.find_child("Position", true, false) as Label).text,
 		Player.Position.keys()[expected.position])
-	assert_string_contains((offer.find_child("Overall", true, false) as Label).text.to_lower(), "overall")
+	assert_eq((offer.find_child("Overall", true, false) as Label).text,
+		"Overall %d" % PlayerStats.overall_for(expected))
 	assert_string_contains((offer.find_child("Ability", true, false) as Label).text, DraftScript.ABILITIES[expected.position])
 	assert_false((offer.find_child("Skip", true, false) as Button).disabled)
 	assert_false(run.can_launch(1))
@@ -684,6 +727,7 @@ func test_free_agent_offer_resumes_and_signs_to_the_next_match_bench() -> void:
 	reloaded.save_directory = _save_directory
 	assert_eq(reloaded.load_from_slot(0), OK)
 	assert_eq(reloaded.bench.back().id, expected.id)
+	assert_eq(reloaded.bench.back().stats.game_iq, expected.stats.game_iq)
 	assert_true(reloaded.player_appearances.has(String(expected.id)))
 	assert_false(reloaded.has_free_agent_offer())
 	app._launch_campaign_match(1)
@@ -757,6 +801,7 @@ func test_end_act_trade_generation_is_seeded_three_distinct_and_roster_aware() -
 		for data: Dictionary in first.players:
 			var incoming := run._player_from_data(data)
 			var player_id := String(incoming.id)
+			assert_eq(incoming.stats.game_iq, PlayerStats.generated_game_iq(run.seed, player_id))
 			ids[player_id] = true
 			names[incoming.display_name] = true
 			assert_between(PlayerStats.overall_for(incoming) - base_overall, 3, 5,
@@ -835,6 +880,7 @@ func test_orchestrated_end_act_trades_persist_block_launch_and_act_three_has_non
 					var outgoing_id := String(restored.roster[0].id)
 					assert_eq(restored.resolve_trade_offer(outgoing_id, 2), OK)
 					assert_ne(String(restored.roster[0].id), outgoing_id)
+					assert_eq(restored.roster[0].stats.game_iq, pending.players[2].stats[str(PlayerStats.Stat.GAME_IQ)])
 					assert_false(restored.can_launch(0), "Tryouts follows the trade.")
 					run = restored
 				else:
@@ -998,6 +1044,7 @@ func test_tryouts_offers_are_five_seeded_distinct_players_with_act_ovr_caps() ->
 			ids[offer.id] = true
 			positions[offer.position] = true
 			var player := run._player_from_data(offer)
+			assert_eq(player.stats.game_iq, PlayerStats.generated_game_iq(run.seed, offer.id))
 			var cap := 70 if act_index == 1 else 75
 			assert_lte(PlayerStats.overall_for(player), cap)
 		assert_eq(ids.size(), 5)
@@ -1038,6 +1085,8 @@ func test_tryouts_signings_replace_any_original_roster_slot_and_save_atomically(
 	assert_false(resumed.has_pending_tryouts(), "The completed act marker survives resume.")
 	assert_eq(resumed.tryouts_completed_acts, [1], "JSON numeric markers normalize to integer acts.")
 	assert_eq(resumed.roster[0].id, StringName(offers[0].id))
+	assert_eq(resumed.roster[0].stats.game_iq, offers[0].stats[str(PlayerStats.Stat.GAME_IQ)])
+	assert_eq(resumed.bench[0].stats.game_iq, offers[1].stats[str(PlayerStats.Stat.GAME_IQ)])
 	assert_eq(resumed._appearance_for(String(offers[0].id)), offers[0].appearance)
 
 
