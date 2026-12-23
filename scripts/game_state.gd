@@ -14,6 +14,7 @@ enum EventKind {
 	PASS, CATCH,
 	## Only the opt-in possession driver emits these between committed reads.
 	COACHING_OPPORTUNITY, INSTRUCTION_APPLIED,
+	SCREEN_RESPONSE, PLAYER_CHOICE,
 }
 enum EndReason {
 	NONE, MADE_SHOT, DEFENSIVE_REBOUND, FORCED_TURNOVER, NO_LEGAL_CALL, COACH_ENDED, AI_CALL_LIMIT,
@@ -94,6 +95,10 @@ class PossessionEvent extends RefCounted:
 	var reason: EndReason = EndReason.NONE
 	var decision_id: int = 0
 	var instruction: StringName
+	var release_feet := Vector2.INF
+	var catch_feet := Vector2.INF
+	var coverage := -1
+	var action := -1
 
 
 ## An executable assignment for a hand copy or a situational play (hand_index == -1).
@@ -877,6 +882,13 @@ func _preview_play(
 		context.reason = PlayContext.IllegalReason.INELIGIBLE_PARTICIPANT
 		context.call_cost = -1
 		return context
+	return _price_execution(context)
+
+
+## The preview supplies live roles and a contest before these modifiers run.
+func _price_execution(context: PlayContext, continuation := false) -> PlayContext:
+	var play := context.play
+	var shooter_condition: PlayerCondition = _offense_conditions().get(context.shooter)
 	if previous_play_has_tag(play.previous_play_tag):
 		context.make_chance += play.chain_make_bonus
 		context.chain_make_bonus_applied = play.chain_make_bonus > 0.0
@@ -958,7 +970,7 @@ func _preview_play(
 	if _active_side == Side.PLAYER and String(coach_id) == CoachCatalog.TEMPO_PUSHER \
 		and _possession.transition_available:
 		context.call_cost = 0
-	context.call_cost = maxi(context.call_cost, 0)
+	context.call_cost = 0 if continuation else maxi(context.call_cost, 0)
 	if context.call_cost > _play_calls:
 		context.reason = PlayContext.IllegalReason.INSUFFICIENT_CALLS
 	return context
@@ -1738,7 +1750,7 @@ func _resolve_context(
 
 func _resolve_context_inner(
 	context: PlayContext, hand_index: int, events: Array[PossessionEvent],
-	force_shooting_foul: bool = false,
+	force_shooting_foul: bool = false, continuation: bool = false,
 ) -> PlayResult:
 	var play := context.play
 	if hand_index >= 0:
@@ -1763,8 +1775,11 @@ func _resolve_context_inner(
 	var defender := context.defender
 	if defender != null:
 		_record_participation(defender, context, _conditions_for(_other_side())[defender])
-	_accept_call(context, events)
-	_emit_special_setup(events, context, force_shooting_foul)
+	if continuation:
+		_call_revision += 1
+	else:
+		_accept_call(context, events)
+		_emit_special_setup(events, context, force_shooting_foul)
 	if play.special_effect == &"captains_huddle":
 		_captains_huddle_used[context.handler] = true
 	if play.special_effect == &"instant_offense":
@@ -1776,7 +1791,7 @@ func _resolve_context_inner(
 	if play.resolution == Play.Resolution.SETUP or context.special_variant == &"no_look":
 		if play.grants_next_possession_call:
 			_bank_next_possession_call(_active_side, 1)
-		_resolve_setup(context, events)
+		_resolve_setup(context, events, continuation)
 		return PlayResult.SETUP
 	if context.receiver != null:
 		_possession._ball_handler = context.receiver
@@ -1801,7 +1816,7 @@ func _resolve_context_inner(
 			drive_foul.personal_fouls = _charge_personal_foul(defender)
 			if get_team_fouls(_other_side()) >= FoulRules.TEAM_BONUS_FOUL_LIMIT:
 				return _resolve_free_throws(events, context, 2)
-			if _active_side == Side.PLAYER and not _has_legal_call():
+			if not continuation and _active_side == Side.PLAYER and not _has_legal_call():
 				_record_turnover(events, EndReason.NO_LEGAL_CALL, null, play.id)
 				return PlayResult.TURNOVER
 			return PlayResult.SETUP
@@ -2131,7 +2146,9 @@ func _accept_call(context: PlayContext, events: Array[PossessionEvent]) -> void:
 	accepted.call_cost = context.call_cost
 
 
-func _resolve_setup(context: PlayContext, events: Array[PossessionEvent]) -> void:
+func _resolve_setup(
+	context: PlayContext, events: Array[PossessionEvent], continuation := false,
+) -> void:
 	if context.play.special_effect == &"captains_huddle":
 		_captains_huddle_used[context.handler] = true
 		use_captains_huddle(context.handler, _active_side)
@@ -2155,7 +2172,8 @@ func _resolve_setup(context: PlayContext, events: Array[PossessionEvent]) -> voi
 			_possession._enter_post(context.receiver)
 	if context.play.grants_transition_after_setup and context.receiver != null:
 		_possession._transition_available = true
-	_add_play_event(events, EventKind.SETUP_RESOLVED, context)
+	var caught := continuation and context.receiver != null
+	_add_play_event(events, EventKind.CATCH if caught else EventKind.SETUP_RESOLVED, context)
 
 
 func _resolve_miss(
@@ -2244,8 +2262,9 @@ func _record_participation(
 		_possession_participants.append(player)
 
 
-func _apply_play_exhaustion(context: PlayContext, events: Array[PossessionEvent]) -> void:
-	var participants: Array[Player] = []
+func _apply_play_exhaustion(
+	context: PlayContext, events: Array[PossessionEvent], participants: Array[Player] = [],
+) -> void:
 	for player: Player in [
 		context.actor, context.partner, context.handler, context.shooter,
 		context.passer, context.receiver, context.defender, context.screener,
@@ -2705,6 +2724,8 @@ func _add_play_event(
 	event.passer = context.passer
 	event.receiver = context.receiver
 	event.shooter = context.shooter
+	if kind in [EventKind.SHOT_MADE, EventKind.SHOT_MISSED]:
+		event.release_feet = context.release_feet
 	return event
 
 

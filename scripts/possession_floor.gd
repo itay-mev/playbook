@@ -94,6 +94,23 @@ func _place(
 	return true
 
 
+## Detach positions, assignments and flight state. Keep the same roster identities.
+func snapshot() -> PossessionFloor:
+	var copy := PossessionFloor.new()
+	copy._side = _side
+	copy._phase = _phase
+	copy._handler = _handler
+	copy._screener = _screener
+	copy._origin = _origin
+	copy._destination = _destination
+	copy._target = _target
+	copy._feet = _feet.duplicate()
+	copy._opposite_feet = _opposite_feet.duplicate()
+	copy._attackers = _attackers.duplicate()
+	copy._defenders = _defenders.duplicate()
+	return copy
+
+
 func attackers() -> Array[Player]:
 	return _attackers.duplicate()
 
@@ -189,11 +206,13 @@ func substitute(outgoing: Player, incoming: Player) -> bool:
 	return true
 
 
-func pass_to(receiver: Player) -> bool:
-	if not can_receive(receiver):
+func pass_to(receiver: Player, catch_feet := Vector2.INF) -> bool:
+	if catch_feet == Vector2.INF:
+		catch_feet = _feet.get(receiver, Vector2.INF)
+	if not can_receive(receiver) or not CourtGeometry.on_floor(catch_feet):
 		return false
 	_target = receiver
-	_release(_feet[receiver])
+	_release(catch_feet)
 	return true
 
 

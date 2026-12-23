@@ -131,31 +131,43 @@ func apply_at(floor_state: Floor, seconds: float) -> Read:
 		return null
 	var offense := floor_state.attackers()
 	var defense := floor_state.defenders()
-	var read := Read.new()
-	read.seconds = seconds
-	var slots: Dictionary[Player, Player.Position] = {}
+	var positions: Dictionary[Player, Vector2] = {}
 	for index in offense.size():
 		var attacker := offense[index]
-		slots[attacker] = index as Player.Position
 		if attacker not in _marks.values() or not _marks.has(defense[index]):
 			return null
 	for player in offense + defense:
 		var feet := feet_at(player, seconds)
 		if not CourtGeometry.on_floor(feet):
 			return null
-		read.positions[player] = feet
-	for player in read.positions:
-		floor_state.move_player(player, read.positions[player])
+		positions[player] = feet
+	for player in positions:
+		floor_state.move_player(player, positions[player])
 	if coverage == Coverage.SWITCH:
 		var expected := _big if seconds >= EXCHANGE else _guard
 		if floor_state.defender_for(_handler) != expected:
 			floor_state.switch_defenders(_guard, _big)
+	return inspect_floor(floor_state, seconds)
 
+
+## Measure a live continuation without rewinding a rotation or a drive.
+func inspect_floor(floor_state: Floor, seconds: float) -> Read:
+	var read := Read.new()
+	read.seconds = seconds
+	var offense := floor_state.attackers()
+	var slots: Dictionary[Player, Player.Position] = {}
+	for index in offense.size():
+		slots[offense[index]] = index as Player.Position
+	for player in offense + floor_state.defenders():
+		read.positions[player] = floor_state.feet_of(player)
 	var context := read.context
 	context._start(floor_state.side, _handler, offense, floor_state.defenders(), false, slots)
-	context._start_screen(_handler, _roller)
-	context.set_defensive_read()
-	if floor_state.ball_handler != _handler:
+	if floor_state.phase == PossessionContext.Phase.SET:
+		context._take_offensive_rebound(floor_state.ball_handler)
+	else:
+		context._start_screen(_handler, _roller)
+		context.set_defensive_read()
+	if floor_state.phase == PossessionContext.Phase.OUTLET:
 		context._receive_outlet(floor_state.ball_handler)
 	for attacker in offense:
 		var feet := read.positions[attacker]
@@ -163,7 +175,7 @@ func apply_at(floor_state: Floor, seconds: float) -> Read:
 		context.set_location(attacker, Location.PAINT if in_paint else Location.PERIMETER)
 		read.assignments[attacker] = floor_state.defender_for(attacker)
 		read.separation[attacker] = floor_state.separation(attacker)
-		for defender in _marks:
+		for defender in floor_state.defenders():
 			if feet.distance_to(read.positions[defender]) == read.separation[attacker]:
 				read.closest[attacker] = defender
 				break
