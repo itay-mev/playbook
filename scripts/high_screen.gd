@@ -1,4 +1,3 @@
-class_name HighScreen
 extends RefCounted
 ## Developer preview of one accepted high screen. Keep this resolver and its
 ## PossessionSteps together until the possession ends or the read expires.
