@@ -22,10 +22,10 @@ func _team(prefix: String) -> Array[Player]:
 	return players
 
 
-func _game(side: int, match_seed := 333) -> GameState:
+func _game(side: int, match_seed := 333, bench: Array[Player] = []) -> GameState:
 	var deck := Deck.new()
 	deck.plays = [PICK]
-	var game := GameState.new(_team("H"), deck, 5, match_seed, deck, _team("A"), false, 4, [], true)
+	var game := GameState.new(_team("H"), deck, 5, match_seed, deck, _team("A"), false, 4, bench, true)
 	if side == Side.OPPONENT:
 		game.resolve_end_possession()
 	return game
@@ -307,3 +307,55 @@ func test_missing_card_or_foreign_assignment_cannot_charge_a_screen() -> void:
 	assert_true(empty.steps().run_to_end().is_empty())
 	assert_eq(game.play_calls, 3)
 	assert_eq(game.active_side, Side.PLAYER)
+
+
+func test_fourth_foul_updates_the_live_contest_with_or_without_a_bench() -> void:
+	for bonus: bool in [false, true]:
+		for has_bench: bool in [false, true]:
+			var replacement := Player.new() if has_bench else null
+			var bench: Array[Player] = []
+			if has_bench:
+				bench.append(replacement)
+			var game := _game(Side.OPPONENT, 28, bench)
+			var guard := game.ball_handler
+			guard.stats.three_point_shot = 99
+			guard.stats.free_throw = 0
+			if bonus:
+				var cleaner := GlassCleaner.new()
+				cleaner.rebound_chance = 1.0
+				guard.ability = cleaner
+			var outgoing := game.roster[0]
+			for foul in 3:
+				game._charge_personal_foul(outgoing)
+				if bonus:
+					game._charge_team_foul(Side.PLAYER)
+			var sim := Screen.new(game, 28, Coverage.OVER, true)
+			var steps := sim.steps()
+			steps.step()
+			var view := steps.pending()
+			var events := steps.respond(view.id, view.team)
+			assert_eq(sim.reads[0].judgment.chosen.action, Action.DRIVE)
+			assert_true(Kind.FOUL in _kinds(events))
+			assert_eq(game.get_player_personal_fouls(outgoing), 4)
+			assert_eq(_kinds(events).count(Kind.FREE_THROW_MISSED), 2 if bonus else 0)
+			assert_eq(_kinds(events).count(Kind.REBOUND), int(bonus))
+			assert_same(game.ball_handler, guard)
+			var release := sim.reads[0].release
+			assert_same(release.defender_for(guard), outgoing)
+			assert_same(sim.floor.defender_for(guard), replacement)
+			assert_false(outgoing in sim.floor.defenders())
+			assert_false(outgoing in game.possession_context.active_defenders())
+			assert_eq(sim.floor.feet_of(guard), release.feet_of(guard))
+			if has_bench:
+				assert_eq(sim.floor.feet_of(replacement), release.feet_of(outgoing))
+			else:
+				assert_eq(sim.floor.defenders().size(), 4)
+			events.append_array(steps.run_to_end())
+			assert_eq(steps.stage, Steps.Stage.TERMINAL)
+			assert_eq(_kinds(events).count(Kind.POSSESSION_ENDED), 1)
+			assert_eq(sim.reads.size(), 2)
+			var contest := sim.reads[1].execution.defender
+			assert_ne(contest, outgoing)
+			assert_true(contest in sim.reads[1].floor.defenders())
+			if has_bench:
+				assert_same(contest, replacement)

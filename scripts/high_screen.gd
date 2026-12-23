@@ -89,6 +89,8 @@ func _can_start() -> bool:
 			or floor.phase != PossessionContext.Phase.SET or context.phase != floor.phase \
 			or floor.ball_handler != _game.ball_handler or coverage not in Defense.Coverage.values():
 		return false
+	if floor.attackers().size() != 5 or floor.defenders().size() != 5:
+		return false
 	var attackers := context.active_attackers()
 	var defenders := context.active_defenders()
 	for player in floor.attackers():
@@ -318,7 +320,18 @@ func _shoot(read: Read, events: Array[GameState.PossessionEvent]) -> void:
 	read.release = floor.snapshot()
 	_participants.append(shot.defender)
 	var assist := _game._possession_last_passer
+	var defenders := _game._roster_for_side(_game._other_side())
+	var defender_index := defenders.find(shot.defender)
 	read.result = _game._resolve_context_inner(shot, -1, events, false, true)
+	# A personal foul can exchange a starter before free throws or a new
+	# read. Update the live assignment without altering the release snapshot.
+	var replacement := defenders[defender_index]
+	if not _game.can_player_enter(replacement):
+		replacement = null
+	if replacement != shot.defender:
+		floor.replace_fouled_defender(shot.defender, replacement)
+		if not _game._events_end_possession(events):
+			_game.possession_context._defenders = floor.defenders()
 	if shot.attempted_field_goal:
 		floor.shoot()
 	for event in events:
@@ -333,6 +346,7 @@ func _shoot(read: Read, events: Array[GameState.PossessionEvent]) -> void:
 			Kind.TURNOVER:
 				floor.recover(event.actor, Floor.Recovery.DEFLECTION if floor.in_flight else Floor.Recovery.STEAL)
 	if read.result in [Result.REBOUND, Result.SETUP]:
+		_sync(_route.inspect_floor(floor, _seconds))
 		_must_finish = true
 		_second_chance = read.result == Result.REBOUND
 		_game._possession_last_passer = null

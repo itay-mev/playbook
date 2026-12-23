@@ -37,8 +37,9 @@ class Read:
 	func trace() -> String:
 		var entries := PackedStringArray()
 		for player in assignments:
+			var mark := assignments[player]
 			entries.append("%s guarded by %s, nearest %s %.2fft" % [
-				player.id, assignments[player].id, closest[player].id, separation[player],
+				player.id, mark.id if mark != null else &"none", closest[player].id, separation[player],
 			])
 		return "side=%d t=%.2fs | " % [context.side, seconds] + " | ".join(entries)
 
@@ -182,10 +183,13 @@ func inspect_floor(floor_state: Floor, seconds: float) -> Read:
 		if floor_state.can_receive(attacker):
 			read.lane_clearance[attacker] = floor_state.lane_clearance(feet)
 			context.set_passing_lane_blocked(attacker, read.lane_clearance[attacker] <= PASS_REACH)
-	if corner != null and floor_state.can_receive(corner) and read.separation[corner] >= OPEN \
-			and read.positions[_helper].distance_to(read.positions[_roller]) < OPEN:
-		context.set_defensive_read(_helper, corner)
-	elif coverage == Coverage.OVER and floor_state.can_receive(_roller) and read.separation[_roller] >= OPEN \
-			and read.positions[_big].distance_to(read.positions[_handler]) < OPEN:
-		context.set_defensive_read(_big, _roller)
+	var helper := floor_state.defender_for(corner)
+	var big := floor_state.defender_for(_roller)
+	if helper != null and floor_state.can_receive(corner) and read.separation[corner] >= OPEN \
+			and read.positions[helper].distance_to(read.positions[_roller]) < OPEN:
+		context.set_defensive_read(helper, corner)
+	elif coverage == Coverage.OVER and big != null and floor_state.can_receive(_roller) \
+			and read.separation[_roller] >= OPEN \
+			and read.positions[big].distance_to(read.positions[_handler]) < OPEN:
+		context.set_defensive_read(big, _roller)
 	return read

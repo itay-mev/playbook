@@ -112,11 +112,20 @@ func snapshot() -> PossessionFloor:
 
 
 func attackers() -> Array[Player]:
-	return _attackers.duplicate()
+	return _active(_attackers)
 
 
 func defenders() -> Array[Player]:
-	return _defenders.duplicate()
+	return _active(_defenders)
+
+
+## A foul can leave a slot vacant. Keep the other assignments paired by
+## index, even when a defensive rebound turns this team into the offense.
+func _active(slots: Array[Player]) -> Array[Player]:
+	var players := slots.duplicate()
+	while null in players:
+		players.erase(null)
+	return players
 
 
 func feet_of(player: Player) -> Vector2:
@@ -139,20 +148,21 @@ func _set_feet(player: Player, feet: Vector2) -> void:
 
 
 func defender_for(attacker: Player) -> Player:
-	var index := _attackers.find(attacker)
+	var index := _attackers.find(attacker) if attacker != null else -1
 	return _defenders[index] if index >= 0 else null
 
 
 func can_contest(player: Player) -> bool:
-	return _defenders.has(player)
+	return player != null and _defenders.has(player)
 
 
 func separation(attacker: Player) -> float:
-	if not _attackers.has(attacker):
+	if attacker == null or not _attackers.has(attacker):
 		return INF
 	var nearest := INF
 	for defender in _defenders:
-		nearest = minf(nearest, _feet[defender].distance_to(_feet[attacker]))
+		if defender != null:
+			nearest = minf(nearest, _feet[defender].distance_to(_feet[attacker]))
 	return nearest
 
 
@@ -162,13 +172,15 @@ func lane_clearance(to_feet: Vector2) -> float:
 		return 0.0
 	var nearest := INF
 	for defender in _defenders:
+		if defender == null:
+			continue
 		var point := Geometry2D.get_closest_point_to_segment(_feet[defender], _feet[_handler], to_feet)
 		nearest = minf(nearest, _feet[defender].distance_to(point))
 	return nearest
 
 
 func can_receive(receiver: Player) -> bool:
-	return not in_flight and receiver != _handler and _attackers.has(receiver)
+	return not in_flight and receiver != null and receiver != _handler and _attackers.has(receiver)
 
 
 func start_screen(roller: Player) -> bool:
@@ -193,17 +205,30 @@ func switch_defenders(first: Player, second: Player) -> bool:
 func substitute(outgoing: Player, incoming: Player) -> bool:
 	if in_flight or not _feet.has(outgoing) or incoming == null or _feet.has(incoming):
 		return false
-	var team := _attackers if _attackers.has(outgoing) else _defenders
-	team[team.find(outgoing)] = incoming
-	_feet[incoming] = _feet[outgoing]
-	_feet.erase(outgoing)
-	_opposite_feet[incoming] = _opposite_feet[outgoing]
-	_opposite_feet.erase(outgoing)
+	_replace_slot(outgoing, incoming)
 	if _handler == outgoing:
 		_handler = incoming
 	_phase = PossessionContext.Phase.SET
 	_screener = null
 	return true
+
+
+## A foul during an unresolved action preserves the current matchups.
+func replace_fouled_defender(outgoing: Player, incoming: Player) -> bool:
+	if in_flight or not can_contest(outgoing) or _feet.has(incoming):
+		return false
+	_replace_slot(outgoing, incoming)
+	return true
+
+
+func _replace_slot(outgoing: Player, incoming: Player) -> void:
+	var team := _attackers if _attackers.has(outgoing) else _defenders
+	team[team.find(outgoing)] = incoming
+	if incoming != null:
+		_feet[incoming] = _feet[outgoing]
+		_opposite_feet[incoming] = _opposite_feet[outgoing]
+	_feet.erase(outgoing)
+	_opposite_feet.erase(outgoing)
 
 
 func pass_to(receiver: Player, catch_feet := Vector2.INF) -> bool:
