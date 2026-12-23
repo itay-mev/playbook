@@ -5,6 +5,10 @@ extends RefCounted
 enum Phase { INACTIVE, SET, SCREEN, OUTLET, POST }
 enum Location { UNAVAILABLE, PERIMETER, PAINT }
 
+var revision: int:
+	get:
+		return _revision
+var _revision := 0
 var side: int:
 	get:
 		return _side
@@ -49,6 +53,10 @@ var _defenders: Array[Player] = []
 var _blocked_lanes: Dictionary[Player, bool] = {}
 
 
+func _invalidate_read() -> void:
+	_revision += 1
+
+
 func location_of(player: Player) -> Location:
 	return _locations.get(player, Location.UNAVAILABLE)
 
@@ -57,7 +65,9 @@ func location_of(player: Player) -> Location:
 func set_location(player: Player, location: Location) -> bool:
 	if not _locations.has(player):
 		return false
-	_locations[player] = location
+	if _locations[player] != location:
+		_invalidate_read()
+		_locations[player] = location
 	return true
 
 
@@ -65,6 +75,9 @@ func set_location(player: Player, location: Location) -> bool:
 func set_passing_lane_blocked(receiver: Player, blocked: bool) -> bool:
 	if not _locations.has(receiver):
 		return false
+	if blocked == passing_lane_is_blocked(receiver):
+		return true
+	_invalidate_read()
 	if blocked:
 		_blocked_lanes[receiver] = true
 	else:
@@ -82,6 +95,8 @@ func set_defensive_read(helper: Player = null, teammate: Player = null) -> bool:
 	if helper != null or teammate != null:
 		if helper == null or not _defenders.has(helper) or not _locations.has(teammate):
 			return false
+	if _helping_defender != helper or _open_teammate != teammate:
+		_invalidate_read()
 	_helping_defender = helper
 	_open_teammate = teammate
 	return true
@@ -112,6 +127,7 @@ func _clear() -> void:
 
 
 func _set_offense(handler: Player, reassign_lead: bool = false) -> void:
+	_invalidate_read()
 	if reassign_lead and handler != null:
 		_formation_lead = lineup_slot_for(handler)
 	_phase = Phase.SET
