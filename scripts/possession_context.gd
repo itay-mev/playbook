@@ -175,3 +175,20 @@ func _starting_location(player: Player) -> Location:
 
 func lineup_slot_for(player: Player) -> Player.Position:
 	return _lineup_slots.get(player, player.position) if player != null else Player.Position.PG
+
+
+## Copies let a detached preview rearrange the active lineup independently.
+func active_attackers() -> Array[Player]:
+	var attackers: Array[Player] = []
+	for player in _locations:
+		if location_of(player) != Location.UNAVAILABLE:
+			attackers.append(player)
+	return attackers
+
+
+func active_defenders() -> Array[Player]:
+	return _defenders.duplicate()
+
+
+func formation_lead_slot() -> Player.Position:
+	return _formation_lead
