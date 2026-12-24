@@ -80,6 +80,7 @@ static func offense(handler: Player, look: Tendencies.Look, decision_seed: int) 
 		remaining.three_available = look.three_available and not result.passed_up_jumper
 		remaining.midrange_available = look.midrange_available and not result.passed_up_jumper
 		remaining.rim_path_open = look.rim_path_open
+		remaining.reset_available = look.reset_available
 		for target in look.eligible_receivers:
 			if target not in result.missed:
 				remaining.eligible_receivers.append(target)

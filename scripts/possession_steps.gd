@@ -27,12 +27,19 @@ var stage: Stage:
 
 var _game: GameState
 var _read: Callable
+var _floor: Floor
+var _recover: Callable
 var _revision: int
 var _stage := Stage.START
 
 
-func _init(game: GameState, next_read: Callable = Callable()) -> void:
+func _init(
+	game: GameState, next_read: Callable = Callable(),
+	live_floor: Floor = null, on_recover: Callable = Callable(),
+) -> void:
 	_game = game
+	_floor = live_floor
+	_recover = on_recover
 	_read = next_read if next_read.is_valid() else game.step_autonomous
 	_revision = game.read_revision
 	if game.is_final:
@@ -50,6 +57,9 @@ func pending() -> Opportunity:
 	view.team = _game._other_side()
 	view.helper = context.helping_defender
 	view.outlet = context.open_teammate
+	if _floor != null:
+		view.floor = _floor.snapshot()
+		return view
 	var slots: Dictionary[Player, Player.Position] = {}
 	for player in context.active_defenders():
 		slots[player] = _game.get_player_lineup_slot(player)
@@ -73,6 +83,8 @@ func respond(id: int, team: int, instruction: StringName = CONTINUE) -> Array[Ga
 	if instruction == RECOVER:
 		var applied := _decision_event(events, Kind.INSTRUCTION_APPLIED)
 		applied.instruction = instruction
+		if _recover.is_valid():
+			_recover.call(applied.defender, applied.receiver)
 		_game.possession_context.set_defensive_read()
 	return _advance(events)
 
@@ -102,7 +114,8 @@ func _advance(events: Array[GameState.PossessionEvent] = []) -> Array[GameState.
 	_stage = Stage.ACTION
 	var context := _game.possession_context
 	var last: GameState.PossessionEvent = committed.back()
-	if last.kind == Kind.SETUP_RESOLVED and context.phase == PossessionContext.Phase.SCREEN \
+	if last.kind in [Kind.SETUP_RESOLVED, Kind.SCREEN_RESPONSE] \
+			and context.phase == PossessionContext.Phase.SCREEN \
 			and context.helping_defender != null and context.open_teammate != null \
 			and not context.passing_lane_is_blocked(context.open_teammate):
 		_stage = Stage.OPPORTUNITY

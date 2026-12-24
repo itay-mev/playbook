@@ -14,6 +14,7 @@ class Look:
 	var three_available := false
 	var midrange_available := false
 	var rim_path_open := false
+	var reset_available := true
 	## Active teammates with an open passing lane, in lineup order.
 	var eligible_receivers: Array[Player] = []
 	## From 0 (no advantage) to 1 (wide open after help).
@@ -52,7 +53,8 @@ static func preferences(handler: Player, look: Look) -> Array[Option]:
 			continue
 		var advantage := clampf(look.receiver_advantage.get(teammate, 0.0), 0.0, 1.0)
 		options.append(Option.new(Action.PASS, passing * lerpf(0.2, 1.0, advantage), teammate))
-	options.append(Option.new(Action.RESET, RESET_WEIGHT))
+	if look.reset_available or options.is_empty():
+		options.append(Option.new(Action.RESET, RESET_WEIGHT))
 	return options
 
 
