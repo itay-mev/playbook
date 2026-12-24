@@ -12,6 +12,8 @@ enum EventKind {
 	SPECIAL_SETUP,
 	## An explicit pass and catch sequence used by Highlight Reel's lob.
 	PASS, CATCH,
+	## Only the opt-in possession driver emits these between committed reads.
+	COACHING_OPPORTUNITY, INSTRUCTION_APPLIED,
 }
 enum EndReason {
 	NONE, MADE_SHOT, DEFENSIVE_REBOUND, FORCED_TURNOVER, NO_LEGAL_CALL, COACH_ENDED, AI_CALL_LIMIT,
@@ -90,6 +92,8 @@ class PossessionEvent extends RefCounted:
 	var attempt_count: int = 0
 	var personal_fouls: int = 0
 	var reason: EndReason = EndReason.NONE
+	var decision_id: int = 0
+	var instruction: StringName
 
 
 ## An executable assignment for a hand copy or a situational play (hand_index == -1).
@@ -160,6 +164,10 @@ var ball_handler: Player:
 var possession_context: PossessionContext:
 	get:
 		return _possession
+## Also changes for a stoppage or a changed defensive read between calls.
+var read_revision: int:
+	get:
+		return _call_revision + _possession.revision
 var play_calls: int:
 	get:
 		return _play_calls
@@ -416,6 +424,7 @@ func exchange_roster_players(starter_index: int, bench_index: int) -> bool:
 	_instant_offense_available.erase(outgoing)
 	_player_conditions[incoming] = incoming_condition
 	_bench_conditions[outgoing] = outgoing_condition
+	_possession._invalidate_read()
 	return true
 
 
@@ -484,6 +493,7 @@ func call_timeout() -> bool:
 		_timeout_used_quarter = quarter
 		_timeouts_used_this_quarter = 0
 	_timeouts_used_this_quarter += 1
+	_possession._invalidate_read()
 	_last_timeout_recovery.clear()
 	for player: Player in roster:
 		var recovered := _rng.randf() < TIMEOUT_RECOVERY_CHANCE
@@ -2785,6 +2795,23 @@ func _run_opponent_if_started(events: Array[PossessionEvent]) -> void:
 		return
 	while not is_final and _active_side == Side.OPPONENT:
 		events.append_array(step_opponent())
+
+
+## Legacy preview fallback for a single read. Keep the campaign's automatic
+## reply outside this path. An empty batch means no supported action here.
+func step_autonomous() -> Array[PossessionEvent]:
+	var events: Array[PossessionEvent] = []
+	if is_final:
+		return events
+	if _active_side == Side.OPPONENT:
+		if _hand.is_empty():
+			return events
+		return step_opponent()
+	for offer in get_legal_call_offers():
+		if offer.play.special_effect != &"audible":
+			_resolve_context(offer.preview, offer.hand_index, events)
+			return events
+	return events
 
 
 ## Resolve one accepted opponent call or end the possession with the usual turnover.
