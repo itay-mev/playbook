@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1320" height="414" viewBox="0 0 1320 414" role="img" aria-labelledby="title desc">
+  <title id="title">High screen and corner kick-out</title>
+  <desc id="desc">The center plants for a quarter second and rolls. The power forward clears left, then drifts four more feet when the defender tags the roll. The wings hold. The guard passes to the corner.</desc>
+  <defs>
+    <style>
+      text { font-family: Arial, sans-serif; text-anchor: middle; fill: #192539; font-size: 17px }
+      .heading { font-size: 21px; font-weight: bold }
+      .player circle { fill: #192539 }
+      .player text { fill: white; font-size: 12px; font-weight: bold }
+      .route { fill: none; stroke: #087469; stroke-width: .42; stroke-linecap: round }
+    </style>
+    <!-- Court coordinates are in feet. The rim is the origin. -->
+    <g id="court" stroke="#ae906a" stroke-width=".21" fill="none">
+      <rect x="-25" y="-4.787" width="50" height="36" fill="#f9ecd5"/>
+      <rect x="-8" y="-4.787" width="16" height="19" fill="#efd4b3"/>
+      <circle cy="14.213" r="6"/>
+      <path d="M-22 -4.787 V8.948 A23.75 23.75 0 0 0 22 8.948 V-4.787"/>
+      <path d="M-4 0 A4 4 0 0 0 4 0 M-3 -1.25 H3" stroke="#86542a"/>
+      <circle r=".75" stroke="#be4419" stroke-width=".35"/>
+    </g>
+    <g id="wings" class="player">
+      <circle cx="-136" cy="152" r="12"/><text x="-136" y="156">SF</text>
+      <circle cx="128" cy="160" r="12"/><text x="128" y="164">SG</text>
+    </g>
+    <g id="read" class="player">
+      <circle cx="40" cy="200" r="12"/><text x="40" y="204">PG</text>
+      <circle cx="16" cy="96" r="12"/><text x="16" y="100">C</text>
+    </g>
+    <circle id="ball" r="5.5" fill="#ef6824" stroke="#762f0e" stroke-width="1.5"/>
+  </defs>
+  <rect width="1320" height="414" fill="#fffaf0"/>
+  <g transform="translate(220 92)">
+    <text class="heading" y="-58">Start · 0.00 s</text>
+    <use xlink:href="#court" transform="scale(8)"/>
+    <use xlink:href="#wings"/>
+    <g class="player">
+      <circle cy="216" r="12"/><text y="220">PG</text>
+      <circle cx="16" cy="192" r="12"/><text x="16" y="196">C</text>
+      <circle cx="-56" cy="96" r="12"/><text x="-56" y="100">PF</text>
+    </g>
+    <use xlink:href="#ball" x="-12" y="211"/>
+    <text y="286">The center plants for 0.25 s.</text>
+  </g>
+  <g transform="translate(660 92)">
+    <text class="heading" y="-58">Help · 1.00 s</text>
+    <use xlink:href="#court" transform="scale(8)"/>
+    <path class="route" transform="scale(8)" d="M0 27 L5 25 M2 24 V12 M-7 12 L-23 4"/>
+    <use xlink:href="#wings"/>
+    <use xlink:href="#read"/>
+    <g class="player">
+      <circle cx="-184" cy="32" r="12"/><text x="-184" y="36">PF</text>
+    </g>
+    <use xlink:href="#ball" x="52" y="195"/>
+    <text y="286">The corner defender helps on the roll.</text>
+  </g>
+  <g transform="translate(1100 92)">
+    <text class="heading" y="-58">Catch · 2.00 s</text>
+    <use xlink:href="#court" transform="scale(8)"/>
+    <path class="route" transform="scale(8)" d="M-23 4 V0"/>
+    <path d="M40 200 L-184 0" stroke="#bc4118" stroke-width="3" stroke-dasharray="8 6"/>
+    <use xlink:href="#wings"/>
+    <use xlink:href="#read"/>
+    <g class="player">
+      <circle cx="-184" r="12"/><text x="-184" y="4">PF</text>
+    </g>
+    <use xlink:href="#ball" x="-174" y="9"/>
+    <text y="286">The guard passes after the four-foot drift.</text>
+  </g>
+</svg>
