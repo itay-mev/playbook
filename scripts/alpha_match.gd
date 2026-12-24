@@ -29,6 +29,7 @@ static func start(
 		player.display_name = "Opponent " + position_name
 		player.position = position
 		player.stats = PlayerStats.for_position(position)
+		player.stats.game_iq = PlayerStats.generated_game_iq(seed, String(player.id))
 		opponents.append(player)
 	if opponent_overall >= 0:
 		_tune_opponent_overall(opponents, opponent_overall)
@@ -52,15 +53,15 @@ static func _tune_opponent_overall(opponents: Array[Player], target: int) -> voi
 	for offset: int in range(-99, 100):
 		var total := 0
 		for player: Player in opponents:
-			for stat: int in PlayerStats.Stat.values():
+			for stat: int in PlayerStats.LIVE_STAT_COUNT:
 				total += clampi(player.stats.value_of(stat) + offset, 0, 99)
-		var average := float(total) / float(opponents.size() * PlayerStats.Stat.size())
+		var average := float(total) / float(opponents.size() * PlayerStats.LIVE_STAT_COUNT)
 		var distance := absf(average - float(target))
 		if distance < best_distance:
 			best_distance = distance
 			best_offset = offset
 	for player: Player in opponents:
-		for stat: int in PlayerStats.Stat.values():
+		for stat: int in PlayerStats.LIVE_STAT_COUNT:
 			player.stats.set_value(stat, clampi(player.stats.value_of(stat) + best_offset, 0, 99))
 
 

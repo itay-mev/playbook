@@ -101,6 +101,23 @@ func test_player_without_stats_reads_neutral_and_keeps_legacy_chances() -> void:
 	assert_eq(bare_game.player_score, explicit_game.player_score)
 
 
+func test_game_iq_appends_to_saved_ids_and_uses_the_standard_rating_scale() -> void:
+	var names := ["CLOSE_SHOT", "DRIVING_LAYUP", "MID_RANGE_SHOT", "THREE_POINT_SHOT", "FREE_THROW",
+		"PASS_ACCURACY", "BALL_HANDLE", "SPEED_WITH_BALL", "INTERIOR_DEFENSE", "PERIMETER_DEFENSE",
+		"STEAL", "BLOCK", "OFFENSIVE_REBOUND", "DEFENSIVE_REBOUND", "SPEED", "STRENGTH",
+		"VERTICAL", "STAMINA", "AGGRESSION", "GAME_IQ"]
+	for index: int in names.size():
+		assert_eq(PlayerStats.Stat[names[index]], index, names[index])
+	var player := _player(Player.Position.SF)
+	assert_eq(player.stat_value(PlayerStats.Stat.GAME_IQ), 50)
+	player.stats = PlayerStats.new()
+	player.stats.set_value(PlayerStats.Stat.GAME_IQ, -1)
+	assert_eq(player.stat_value(PlayerStats.Stat.GAME_IQ), 0)
+	assert_false(player.stats.is_neutral())
+	player.stats.game_iq = 100
+	assert_eq(player.stat_value(PlayerStats.Stat.GAME_IQ), 99)
+
+
 func test_position_defaults_are_stored_on_the_player_and_fit_their_archetype() -> void:
 	var guard := _player(Player.Position.PG, PlayerStats.for_position(Player.Position.PG))
 	var wing := _player(Player.Position.SG, PlayerStats.for_position(Player.Position.SG))

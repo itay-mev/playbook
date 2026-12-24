@@ -65,10 +65,7 @@ func show_offer(run: CampaignRun) -> void:
 		details.add_child(portrait)
 		_add_label(details, "PlayerName", player.display_name, PlaybookTheme.FONT_HEADING)
 		_add_label(details, "Position", Player.Position.keys()[player.position])
-		var total := 0
-		for stat: PlayerStats.Stat in PlayerStats.Stat.values():
-			total += player.stat_value(stat)
-		_add_label(details, "Overall", "OVR %d" % roundi(float(total) / PlayerStats.Stat.size()))
+		_add_label(details, "Overall", "OVR %d" % PlayerStats.overall_for(player))
 		_add_label(details, "Ability", Draft.ABILITIES[player.position], PlaybookTheme.FONT_META)
 		var trade_button := Button.new()
 		trade_button.name = "Trade%d" % index
