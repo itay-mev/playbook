@@ -1,3 +1,5 @@
+> **Coaching overhaul**  Read [Coaching a campaign](coaching-rules.md) for the current preview rules and editable card catalog. The design below describes the legacy game and its earlier proposals. The new rules take precedence for the overhaul.
+
 # Coaching clipboard
 
 Click the spring clamp at the bottom of the court, or focus it with Tab and press Enter or Space. The clipboard slides over the floor. Hovering the clamp only highlights it — the drawer never opens on hover. Click the clamp again, or click anywhere else on the screen, to close it.
