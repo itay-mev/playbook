@@ -52,4 +52,6 @@ The default, Pick and Roll and Pick and Pop use the high screen. The six other o
 
 Five zone shapes shift toward the ball. Man coverage changes the cushion and route around the pick. Four presses represent pressure at the first half-court read. Full backcourt pursuit, continuous motion, box-outs, outlets and opponent counters still need their own reviews. A team with fewer than five eligible players uses the existing one-on-one fallback.
 
+At the first read after a pick, each point of temporary screener Strength adds 0.1 feet to the on-ball defender’s gap. Temporary defender Strength counters this, capped at 1.5 feet in either direction. This is a prototype contact rule. The handler’s Speed with Ball influences driving, without changing the animation clock. Both active lineups rest at quarter breaks. The existing Rim Protector ability can subtract one from the points awarded on a made shot. Count the attempt by release position.
+
 The mismatch distance, pressure distances, spacing coordinates and Off the Dribble preference weight are prototype choices. Revisit them using attempts, makes, turnovers and defensive concessions separately. A selected matchup never forces a finish. Do not use a successful automated test as human readability approval.

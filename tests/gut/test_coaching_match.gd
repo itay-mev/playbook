@@ -57,6 +57,38 @@ func test_exhibition_uses_two_independent_drafts_and_preserves_home_lineup() -> 
 	assert_same(game.roster[0], draft.bench[0])
 
 
+func test_screen_strength_changes_first_guard_recovery_only_after_a_pick() -> void:
+	for id in ["pick_and_roll", "pick_and_pop", "isolation"]:
+		var distances: Array[float] = []
+		for boost in [0, 5]:
+			var catalog := data.duplicate(true)
+			catalog.coaches.kyro_austin["values"].strength = boost
+			catalog.coaches.kyro_austin.grants = []
+			catalog.base_deck = [id]
+			var game := AlphaMatch.start([], 44, false, [], true)
+			var session := Match.new(game, catalog, Run.new(catalog, "kyro_austin", 44), 44)
+			assert_true(_play(session, id))
+			session.continue_play(session.revision)
+			assert_false(session.resolve_trip(session.revision).is_empty())
+			var floor_state := session.driver.last_screen.reads[0].floor
+			var holder := floor_state.ball_handler
+			var guard := floor_state.defender_for(holder)
+			distances.append(floor_state.feet_of(holder).distance_to(floor_state.feet_of(guard)))
+		assert_almost_eq(distances[1] - distances[0], 0.0 if id == "isolation" else 0.5, 0.001)
+
+
+func test_both_active_lineups_rest_once_at_intermission() -> void:
+	var session := _match(14)
+	var game := session.game
+	for side in [0, 1]:
+		for condition in game._conditions_for(side).values():
+			condition.exhaustion = 4
+	session._stop(Phase.INTERMISSION)
+	for side in [0, 1]:
+		for player in game._roster_for_side(side):
+			assert_eq(game.get_player_exhaustion(player, side), 3)
+
+
 func test_real_catalog_and_seeded_matches_continue_only_at_breaks_and_baskets() -> void:
 	for coach: String in data.coaches:
 		var session := _match(42, [], coach)

@@ -161,7 +161,6 @@ func _position(state: Floor) -> void:
 			var current := state.defender_for(player)
 			if current != requested and state.feet_of(player).distance_to(state.feet_of(requested)) <= 12.0:
 				state.switch_defenders(current, requested)
-		_opening = false
 	for player in _attack.wings():
 		if player == holder:
 			continue
@@ -198,6 +197,28 @@ func _position(state: Floor) -> void:
 			var destination := ball + Vector2(-1.75 if ball.x > 0 else 1.75, 0)
 			state.move_player(helper, state.feet_of(helper).move_toward(destination, 18.0))
 	_attack.track_floor(state)
+	if _opening and state.screener != null:
+		_screen_contact(state)
+	_opening = false
+
+
+## At the turn, temporary Strength affects how quickly the guard recovers
+## around a pick. Do not apply screen contact again on the catch or rebound.
+func _screen_contact(state: Floor) -> void:
+	var guard := state.defender_for(_handler)
+	var screener := state.screener
+	if guard == null:
+		return
+	var strength := PlayerStats.Stat.STRENGTH
+	var boost := _attack.effective_stat(screener, strength, {
+		"screener": screener, "screening": true, "defender": state.defender_for(screener),
+	}) - screener.stat_value(strength)
+	var resistance := _defense.effective_stat(guard, strength) - guard.stat_value(strength)
+	var delay := clampf(float(boost - resistance) * 0.1, -1.5, 1.5)
+	var mark := state.feet_of(guard)
+	var gap := mark - state.feet_of(_handler)
+	if not is_zero_approx(delay) and not gap.is_zero_approx():
+		state.move_player(guard, mark + gap.normalized() * maxf(delay, -gap.length()))
 
 
 func _clearance(state: Floor, spot: Vector2) -> float:

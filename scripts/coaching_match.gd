@@ -29,7 +29,8 @@ var _timeout_requested := false
 ## Give both starting fives campaign abilities, skills and traits. Keep the
 ## existing campaign and its opponent tuning independent of this exhibition.
 static func exhibition(home: CampaignRun, seed: int) -> GameState:
-	var away := CampaignRun.new(null, seed ^ 0x4a7327)
+	var draft_seed := seed ^ 0x4a7327
+	var away := CampaignRun.new(null, draft_seed if draft_seed != 0 else -1)
 	away.begin_draft()
 	for i in away.draft_candidates.size():
 		if away.choose_draft_candidate(i % 2) != OK:
@@ -143,8 +144,13 @@ func _stop(reason: Phase) -> void:
 			deck.begin_stoppage(_stops)
 	if reason == Phase.INTERMISSION:
 		game.set_quarter_break_roster_window(true)
-		game.recover_active_exhaustion(game.intermission_recovery_amount())
-		game.recover_bench_exhaustion()
+		var rest := game.intermission_recovery_amount()
+		game.recover_active_exhaustion(rest)
+		for condition in game._conditions_for(Side.OPPONENT).values():
+			condition.exhaustion = maxi(condition.exhaustion - rest, 0)
+		# The regular possession transition already rests reserves on entering OT.
+		if not game.is_overtime:
+			game.recover_bench_exhaustion()
 
 
 ## Both Continue and Enter consume the same token. No timer or automatic call.
