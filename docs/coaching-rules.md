@@ -6,7 +6,7 @@ This is the design authority for #328. It supersedes the earlier possession prom
 
 Choose a named coach, build a roster and start each match with a plan. A good setup can run for the entire game without another card. Players read the floor and choose the finish. Spot a pattern, exploit a scheme that works against this opponent and change it when needed. Tactical changes should matter. Keep the overall skill of draft alternatives reasonably close so roster fit counts without the luck of one exceptional offer dominating the run. Opponent coaching adjustments come later. There is no assistant coach or unsolicited opportunity timer. Judge a decision by the basketball and the result.
 
-Keep the established schedule while testing. Retain the 8–12 minute pacing target for measurement. The shot clock, game clock and live save migration are separate decisions.
+The custom engine currently uses 90-second quarters, a provisional 18-second shot clock and 45-second overtime periods. Keep play moving through makes, misses and changes of quarter. The coach has four timeouts per half, with a fresh allocation at halftime. Unused first-half timeouts expire. A request takes effect at the next possession boundary. Manual pause does not grant a stoppage.
 
 ## The deck
 
@@ -28,7 +28,7 @@ Every run starts with one copy of each of these ten cards plus the chosen coach�
 | Match setup | Shuffle, draw five and start with three Play Calls. Set up to one scheme on each side from hand. Adjustments and Assignments are optional. |
 | Possession start | Refresh to three Play Calls. Activate instructions due on this possession. Run the plan even with no playable cards. No routine redraw. |
 | Live ball | Accept Assignments and Adjustments at any time. Pay once and queue them. Never rewrite the current possession, a shot in flight or a replay. Offensive instructions take effect on your next offense. Defensive instructions take effect on your next defense. |
-| Made basket | Wait for **Continue** or **Enter**. Let the coach play an Assignment or Adjustment before resuming. No countdown. A miss alone does not stop play. |
+| Made basket | Play continues immediately. The other side recovers the ball and brings it up. |
 | Stoppage or timeout | Refresh to three Play Calls. Draw up to five if below five. Keep larger hands. Change either or both schemes. Allow **one** Assignment or Adjustment total. Allow up to three exchanges, each discarding one card and drawing a replacement. |
 | Always | Hand limit ten. Show the discard pile and the remaining deck including copies. Never reveal future draw order. Multiple schemes can be in the deck. Only one per side is active and only setup or a stoppage can change it. |
 
@@ -83,7 +83,7 @@ Edit names, descriptions, amounts, costs, tags, durations, starting cards and gr
 
 These details were not all specified. Keep them easy to revisit.
 
-- The mandatory basket pause is separate from a full stoppage. It gives no free draw, scheme swap, exchange or additional refresh. A timeout or period break is a full stoppage. Setup uses the stoppage limits. A terminal buzzer takes priority over Continue.
+- Setup and called timeouts use the stoppage limits. Neither scores nor period changes grant an extra draw, scheme change or discard. The final buzzer ends the game.
 - A team without a drawn scheme plays a basic system on that end. Duplicate grants add copies, so Kyro has two copies of Pick and Roll. Played cards recycle through discard when the draw pile runs out. A scheme stays installed until replaced. Count copies, never display shuffle order and never exceed ten.
 - Treat ongoing instructions without an explicit end as lasting until replaced, cleared or the match ends. Count The Box bonus on defensive possessions. Reset clears your Assignments, preserving Adjustments and schemes. Resolve the draw when played. Never count the current trip toward a queued duration. Revalidate targets after substitutions.
 - Map Defense to Interior and Perimeter Defense, Driving to Driving Layup, Passing to Pass Accuracy and Kyro’s speed to Speed with Ball. Use the existing 0–99 rating limits. Ike refers to the most recent team three-point attempt. Test these interpretations before balancing.

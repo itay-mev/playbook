@@ -1,5 +1,13 @@
 # Basketball Playbook agent guide
 
+## Current game
+
+Work directly on main for Playbook. Ordinary commits and pushes are authorized. Iterate on the custom engine in `engine/` and the coaching rules in `docs/coaching-rules.md`. Use a focused check of the affected behavior. Keep generated builds local. No ticket, branch, PR or merge sequence is required for this workflow.
+
+## Historical Godot workflow
+
+The following notes describe the previous Godot project and its ticket process. They do not govern custom engine work.
+
 Start with [Agent onboarding](docs/onboarding.md) for the checkout, development,
 validation, and Windows build steps. Use the rules below throughout the ticket.
 Machine-specific tool paths, current blockers, and live repository state live in

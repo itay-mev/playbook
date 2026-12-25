@@ -1,5 +1,13 @@
 # Basketball Playbook
 
+**Play the new 3D game** with [Playbook.cmd](Playbook.cmd) on Windows with Node.js 22.12 or newer. The first build installs dependencies. You can also run `npm ci` and `npm run build` inside [engine](engine), then open `build/sprint/Playbook.html` in a WebGL 2 browser. The single HTML file works offline.
+
+Choose a coach at the top left or start with Kyro Austin. Click a card to inspect it and click outside it to return. Drag a card to the court to play it. At setup and timeouts, drag schemes to their slots or cards to Discard. Use Roster to make substitutions or inspect your coach, Tendencies and complete deck.
+
+**Enter** starts the game or continues from a timeout. **T** requests a timeout at the next possession boundary. Four are available each half. Baskets and quarter changes flow directly into play. **Space** pauses manually. A live order affects future possessions. Read the [engine notes](engine/README.md) for scope and development.
+
+## Legacy Godot game
+
 A solo basketball roguelike deckbuilder. Your deck is your playbook, and you coach persistent players through a game decided on the scoreboard. The [design](docs/design.md) describes the alpha and later milestones.
 
 ## Debug cheats

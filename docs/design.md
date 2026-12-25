@@ -1,3 +1,5 @@
+> **Current game**  Start with [the custom engine](../engine/README.md). Baskets and quarters flow into live play. Each half grants four timeouts.
+>
 > **Coaching overhaul**  Read [Coaching a campaign](coaching-rules.md) for the current preview rules and editable card catalog. The design below describes the legacy game and its earlier proposals. The new rules take precedence for the overhaul.
 
 ## PART 0 — THE DESIGN

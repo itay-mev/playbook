@@ -1,0 +1,676 @@
+import catalog from '../resources/coaching.json' with { type: 'json' }
+export { catalog }
+export const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
+const mix = (a, b, t) => a + (b - a) * t
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
+const basket = 12.65
+const roles = ['PG', 'SG', 'SF', 'PF', 'C']
+const names = [
+  'Cole',
+  'Reyes',
+  'Ward',
+  'Banks',
+  'Okafor',
+  'Young',
+  'Carter',
+  'Blake',
+  'Lewis',
+  'Davis',
+  'Miles',
+  'Grant',
+]
+const numbers = [3, 11, 14, 24, 34, 7, 23, 10, 15, 41, 8, 20]
+const row = (x, z) => ({ x, z })
+const start = [
+  [0.3, 0],
+  [-2, -5],
+  [-2, 5],
+  [-4.5, -2.7],
+  [-4.5, 2.7],
+]
+export class Game {
+  constructor(coach = 'kyro_austin', run = {}, seed = 386) {
+    this.seed = seed
+    this.rng = () => (this.seed = (Math.imul(1664525, this.seed) + 1013904223) >>> 0) / 4294967296
+    this.coach = coach
+    this.deck = run.deck?.slice() || [...catalog.base_deck, ...catalog.coaches[coach].grants]
+    this.tendencies = run.tendencies?.slice() || []
+    this.pile = this.deck.slice()
+    this.discard = []
+    this.hand = []
+    this.o = ''
+    this.d = ''
+    this.orders = []
+    this.queue = []
+    this.score = [0, 0]
+    this.q = 1
+    this.left = 4
+    this.clock = 90
+    this.time = 0
+    this.stop = 'Start Game'
+    this.paused = false
+    this.final = false
+    this.trip = 0
+    this.ball = { x: 0.8, z: 0, y: 1 }
+    this.streak = 0
+    this.lastMiss = false
+    this.flash = 0
+    this.side = 0
+    this.dir = 1
+    this.players = names.map((name, i) => {
+      const [x, z] = start[i % 5],
+        team = +(i >= 5 && i < 10)
+      return {
+        name,
+        n: numbers[i],
+        i,
+        role: roles[i % 5],
+        team,
+        x: team ? (i === 5 ? 1.8 : -x) : x,
+        z,
+        angle: team ? -1.57 : 1.57,
+        vx: 0,
+        vz: 0,
+        step: i,
+        jump: 0,
+        raise: 0,
+        reach: 0,
+        pts: 0,
+        skill: 64 + Math.floor(this.rng() * 12),
+        height: [1.84, 1.9, 1.96, 2.04, 2.13][i % 5],
+      }
+    })
+    this.ten = this.players.slice(0, 10)
+    this.home = this.ten.slice(0, 5)
+    this.away = this.ten.slice(5)
+    this.holder = this.home[0]
+    this.stage = 'setup'
+    this.arm = 0
+    this.revision = 0
+    this.refill()
+    this.grip(1)
+  }
+  get active() {
+    return !this.stop && !this.paused && !this.final
+  }
+  get attacking() {
+    return this.side ? this.away : this.home
+  }
+  get defending() {
+    return this.side ? this.home : this.away
+  }
+  get hoop() {
+    return row(this.dir * basket, 0)
+  }
+  get overtime() {
+    return this.q > 4
+  }
+  notify(text) {
+    this.message = text
+    this.messageTime = 1.8
+    this.revision++
+  }
+  take() {
+    if (!this.pile.length) {
+      this.pile = this.discard
+      this.discard = []
+    }
+    if (this.pile.length) return this.pile.splice(Math.floor(this.rng() * this.pile.length), 1)[0]
+  }
+  draw(n) {
+    while (n-- > 0 && this.hand.length < 10) {
+      const id = this.take()
+      if (!id) break
+      this.hand.push(id)
+    }
+  }
+  refill() {
+    this.energy = 3
+    this.swaps = 3
+    this.used = false
+    this.draw(5 - this.hand.length)
+    this.revision++
+  }
+  exchange(i) {
+    if (!this.stop || !this.swaps || !this.hand[i] || this.final) return false
+    const next = this.take()
+    if (!next) return false
+    this.discard.push(this.hand[i])
+    this.hand[i] = next
+    this.swaps--
+    this.revision++
+    return true
+  }
+  cost(id) {
+    const c = catalog.cards[id]
+    return c.cost - (this.stop ? c.stoppage_discount || 0 : 0)
+  }
+  can(i) {
+    const id = this.hand[i],
+      c = catalog.cards[id]
+    if (!c || this.final || this.energy < this.cost(id)) return false
+    return ['offense', 'defense'].includes(c.kind) ? !!this.stop : !this.stop || !this.used
+  }
+  play(i, targets = []) {
+    if (!this.can(i)) return false
+    const id = this.hand[i],
+      c = catalog.cards[id]
+    if (
+      targets.length !== c.targets.length ||
+      new Set(targets).size !== targets.length ||
+      targets.some((p, j) => !(c.targets[j] === 'ally' ? this.home : this.away).includes(p))
+    )
+      return false
+    this.energy -= this.cost(id)
+    this.hand.splice(i, 1)
+    if (['offense', 'defense'].includes(c.kind)) {
+      const slot = c.kind[0]
+      if (this[slot]) this.discard.push(this[slot])
+      this[slot] = id
+      this.notify(c.name + ' installed')
+    } else {
+      this.used = true
+      this.draw(c.draw || 0)
+      this.discard.push(id)
+      this.queue.push({ id, targets, q: this.q, life: c.values.possessions || Infinity })
+      this.notify(c.name + ' queued')
+    }
+    return true
+  }
+  sub(i, j) {
+    if (!this.stop || i < 0 || i > 4 || j < 10 || j > 11) return
+    const a = this.players[i],
+      b = this.players[j]
+    for (const k of ['name', 'n', 'skill', 'pts']) [a[k], b[k]] = [b[k], a[k]]
+    for (const list of [this.orders, this.queue]) for (const o of list) if (o.targets.includes(a)) o.life = 0
+    this.revision++
+  }
+  begin() {
+    if (!this.stop || this.final) return
+    const tip = this.stop === 'Start Game'
+    this.stop = ''
+    this.paused = false
+    this.swaps = 0
+    if (tip) this.possession(0, this.home[0])
+    else if (this.restart) {
+      const { side, owner } = this.restart
+      this.restart = null
+      this.possession(side, owner)
+    }
+    this.revision++
+  }
+  timeout() {
+    if (this.stop || this.final || !this.left || this.requested) return false
+    this.left--
+    this.requested = true
+    this.notify('Timeout at next possession')
+    return true
+  }
+  order(id) {
+    return this.orders.find((o) => o.id === id)?.targets
+  }
+  set(stage) {
+    this.stage = stage
+    this.age = 0
+  }
+  possession(side, owner) {
+    this.side = side
+    this.dir = side ? -1 : 1
+    this.holder = owner
+    this.flight = null
+    this.trip++
+    this.energy = 3
+    this.shotClock = 18
+    this.passes = 0
+    this.screen = false
+    this.assisted = false
+    for (const o of this.queue) {
+      if (!o.life) continue
+      if (o.id === 'reset') this.orders = this.orders.filter((a) => catalog.cards[a.id].kind !== 'assignment')
+      else {
+        this.orders = this.orders.filter((a) => a.id !== o.id)
+        this.orders.push(o)
+      }
+    }
+    this.queue = []
+    this.orders = this.orders.filter((o) => o.life > 0 && (o.id !== 'interim_point_guard' || o.q === this.q))
+    this.scheme = side ? 'motion' : this.o
+    this.cover = side ? this.d : 'pressure_man'
+    this.pg = (!side && this.order('interim_point_guard')?.[0]) || this.attacking[0]
+    this.lane = this.rng() < 0.5 ? -1 : 1
+    this.mark = this.attacking.slice()
+    if (side) {
+      const assign = (p, q) => {
+        const i = this.defending.indexOf(p),
+          j = this.mark.indexOf(q)
+        if (i >= 0 && j >= 0) [this.mark[i], this.mark[j]] = [q, this.mark[i]]
+      }
+      const box = this.order('the_box')
+      if (box)
+        assign(
+          box[0],
+          this.away.reduce((a, b) => (b.pts > a.pts ? b : a)),
+        )
+      for (const id of ['chauffeur', 'three_and_d', 'switch_on']) {
+        const t = this.order(id)
+        if (!t) continue
+        if (id === 'switch_on') assign(t[0], this.mark[this.home.indexOf(t[1])])
+        else assign(t[0], t[1] || this.pg)
+      }
+      const o = this.orders.find((o) => o.id === 'the_box')
+      if (o) o.life--
+    } else if (this.order('weak_link')) {
+      const [p, q] = this.order('weak_link'),
+        i = this.away.indexOf(q),
+        j = this.home.indexOf(p)
+      ;[this.mark[i], this.mark[j]] = [this.mark[j], this.mark[i]]
+    }
+    this.set(owner === this.pg ? 'advance' : 'outlet')
+    this.revision++
+  }
+  deadBall(side, owner) {
+    if (this.clock <= 0) {
+      if (this.q >= 4 && this.score[0] !== this.score[1]) {
+        this.final = true
+        this.revision++
+        this.set('final')
+        return
+      }
+      this.q++
+      this.clock = this.q > 4 ? 45 : 90
+      if (this.q === 3) this.left = 4
+      this.notify(this.q > 4 ? 'Overtime' : 'Quarter ' + this.q)
+    }
+    if (this.requested) {
+      this.requested = false
+      this.stop = 'Continue'
+      this.restart = { side, owner }
+      this.refill()
+      this.set('timeout')
+      return
+    }
+    this.possession(side, owner)
+  }
+  grip(dt) {
+    const p = this.holder
+    if (!p) return
+    const lift = clamp(p.raise, 0, 1),
+      dribble = Math.abs(Math.cos(this.time * 8.8))
+    const start = { ...this.ball }
+    const forward = 0.4,
+      lateral = 0.38 * (1 - lift)
+    this.ball.x = p.x + Math.sin(p.angle) * forward + Math.cos(p.angle) * lateral
+    this.ball.z = p.z + Math.cos(p.angle) * forward - Math.sin(p.angle) * lateral
+    this.ball.y = mix(0.15 + dribble * 0.97, p.height + 0.37, lift) + p.jump
+    // Keep the ball continuous as a catch changes into a live dribble.
+    const gap = Math.hypot(this.ball.x - start.x, this.ball.y - start.y, this.ball.z - start.z)
+    const u = Math.min(1, (dt * 11) / Math.max(0.001, gap))
+    for (const k of ['x', 'y', 'z']) this.ball[k] = mix(start[k], this.ball[k], u)
+  }
+  fly(kind, end, t, arc, who = null) {
+    this.flight = { kind, start: { ...this.ball }, end, t, arc, who }
+    this.thrower = this.holder
+    this.holder = null
+    this.set(kind)
+  }
+  pass(p) {
+    if (!p || p === this.holder) return
+    this.passes++
+    const t = clamp(distance(this.holder, p) / 15, 0.26, 1.45)
+    this.fly('pass', { x: p.x, y: 1.32, z: p.z }, t, 0.21 + t * 0.35, p)
+    this.sound?.('pass')
+  }
+  gap(p) {
+    return Math.min(...this.defending.map((a) => distance(p, a)))
+  }
+  decision() {
+    const p = this.holder,
+      close = distance(p, this.hoop),
+      open = this.gap(p)
+    if (this.clock < 0.6 || this.shotClock < 1 || close < 1.9) {
+      this.set('load')
+      return
+    }
+    if (this.screen && p === this.attacking[4] && this.scheme === 'pick_and_roll' && close > 2) {
+      this.set('drive')
+      this.assisted = false
+      return
+    }
+    const options = this.attacking.filter((a) => a !== p)
+    const value = (a) => this.gap(a) * 1.45 - distance(a, this.hoop) * 0.12 + this.rng() * 1.3
+    let best = options.map((a) => [a, value(a)]).sort((a, b) => b[1] - a[1])[0][0]
+    if (this.screen && !this.passes && this.rng() < 0.68) best = this.attacking[4]
+    if (!this.side && !this.passes && this.order('weak_link')) best = this.order('weak_link')[0]
+    const cut = ['motion', 'princeton', 'read_and_react'].includes(this.scheme)
+    const shootMore = !this.side && this.tendencies.includes('off_the_dribble')
+    if (
+      this.passes < 3 &&
+      best !== p &&
+      this.scheme !== 'isolation' &&
+      ((this.passes === 0 && (cut || this.screen)) ||
+        this.rng() < (open < 1.4 ? 0.65 : 0.22) * (shootMore ? 0.65 : 1))
+    ) {
+      this.pass(best)
+      return
+    }
+    const attack = ['dribble_drive', 'isolation', 'pick_and_roll'].includes(this.scheme)
+    if (close < 3 || (open > 2.1 && close < 7.8) || this.rng() < (attack ? 0.18 : 0.46)) {
+      this.set('load')
+    } else {
+      this.set('drive')
+      this.assisted = false
+    }
+  }
+  shoot() {
+    const p = this.holder,
+      d = distance(p, this.hoop),
+      open = this.gap(p)
+    const arc = d >= 7.22 || Math.abs(p.z) > 6.68
+    this.value = arc ? 3 : 2
+    let bonus = (p.skill - 70) * 0.004
+    if (!this.side) {
+      if (this.coach === 'ike_joel' && arc && open > 1.5) bonus += 0.04 * (this.lastMiss ? 2 : 1)
+      if (this.coach === 'kyro_austin' && this.screen && p === this.pg) bonus += 0.044
+      if (this.tendencies.includes('off_the_dribble') && !this.assisted) bonus += 0.015
+      if (this.tendencies.includes('game_time') && this.q === 4 && this.clock < 18 && arc) bonus += 0.1
+      if (this.order('weak_link')?.[0] === p && d < 3) bonus += 0.07
+    } else {
+      if (this.order('the_box') && p === this.mark[this.home.indexOf(this.order('the_box')[0])]) bonus -= 0.06
+      if (this.coach === 'terance_caelan' && this.cover.startsWith('zone')) bonus -= 0.04
+      if (this.coach === 'harley_ramsey' && this.cover.includes('press')) bonus -= 0.05
+    }
+    const chance = clamp(
+      (arc ? 0.36 : d < 2.4 ? 0.72 : 0.48) +
+        bonus +
+        clamp((open - 1.45) * 0.13, -0.21, 0.12) -
+        Math.max(0, d - 8) * 0.1,
+      0.04,
+      0.93,
+    )
+    this.made = this.rng() < chance
+    if (!this.side && arc) this.lastMiss = !this.made
+    const a = this.rng() * Math.PI * 2,
+      r = this.made ? 0.045 : 0.23
+    this.shooter = p
+    this.fly(
+      'shot',
+      { x: this.hoop.x + r * Math.cos(a), y: 3.05, z: r * Math.sin(a) },
+      clamp(0.43 + d * 0.067, 0.5, 1.35),
+      0.6 + d * 0.109,
+    )
+    this.sound?.('shot')
+  }
+  flightStep() {
+    const f = this.flight,
+      t = clamp(this.age / f.t, 0, 1),
+      b = this.ball
+    if (f.who) {
+      f.end.x = f.who.x + 0.32 * Math.sin(f.who.angle)
+      f.end.z = f.who.z + 0.32 * Math.cos(f.who.angle)
+    }
+    for (const k of ['x', 'y', 'z']) b[k] = mix(f.start[k], f.end[k], t)
+    b.y += 4 * t * (1 - t) * f.arc
+    if (t < 1) return
+    this.flight = null
+    if (f.kind === 'pass') {
+      const defender = this.defending.reduce((a, p) => (distance(p, b) < distance(a, b) ? p : a))
+      const safe = this.side
+        ? 0
+        : (this.tendencies.includes('glue') ? 0.02 : 0) +
+          (this.order('interim_point_guard')?.[0] === this.thrower ? 0.03 : 0) -
+          (this.tendencies.includes('locker_room_issues') ? 0.01 : 0)
+      if (distance(defender, b) < 1 && this.rng() < 0.16 - safe) {
+        this.holder = defender
+        this.notify(defender.name + ' steals')
+        this.deadBall(1 - this.side, defender)
+        return
+      }
+      this.holder = f.who
+      this.assisted = true
+      this.set('read')
+    } else if (f.kind === 'shot') {
+      if (this.made) {
+        this.score[this.side] += this.value
+        this.shooter.pts += this.value
+        this.flash = 0.7
+        this.scoringSide = this.side
+        this.sound?.('net')
+        this.revision++
+        this.fly('net', { ...b, y: 2.34 }, 0.16, 0)
+      } else {
+        this.sound?.('rim')
+        const end = { x: b.x - this.dir * (0.6 + this.rng() * 2.1), z: (this.rng() - 0.5) * 4, y: 2.42 }
+        this.fly('rebound', end, 0.6, 0.58)
+      }
+    } else if (f.kind === 'net') {
+      const p = this.defending.reduce((a, p) => (distance(p, b) < distance(a, b) ? p : a))
+      this.fly('gather', { ...b, y: 0.9 }, 0.59, -0.65, p)
+    } else if (f.kind === 'gather') {
+      this.holder = f.who
+      this.deadBall(1 - this.side, this.holder)
+    } else {
+      let best = -Infinity
+      for (const p of this.ten) {
+        const skill =
+          (p.height - 1.8) * 3 +
+          (p.team === 0 && this.coach === 'jozef_seweryn' ? 0.18 * (1 + this.streak) : 0)
+        const score = skill - distance(b, p) + this.rng() * 1.25 + (p.team !== this.side ? 0.55 : 0)
+        if (score > best) {
+          this.holder = p
+          best = score
+        }
+      }
+      this.streak = this.holder.team ? 0 : this.streak + 1
+      this.deadBall(this.holder.team, this.holder)
+    }
+  }
+  targets() {
+    const a = this.attacking,
+      d = this.defending,
+      s = this.dir,
+      k = this.lane,
+      b = this.ball
+    const advancing = ['outlet', 'advance'].includes(this.stage)
+    const reb = ['shot', 'rebound', 'net', 'gather'].includes(this.stage)
+    const set = (p, x, z) => {
+      p.tx = clamp(x * s, -13.65, 13.65)
+      p.tz = clamp(z, -7.1, 7.1)
+    }
+    const spot = [
+      [4.6, 0],
+      [9.8, -6.8],
+      [11.6, 6.8],
+      [6, 5],
+      [10.9, -2.4],
+    ]
+    const spread = this.scheme === 'space_and_pace' || this.scheme === 'isolation'
+    if (spread) {
+      spot[4] = [6, -5.6]
+      spot[3] = [5.8, 5.6]
+    }
+    if (this.scheme === 'princeton') spot[4] = [8.4, 0]
+    if (this.screen)
+      spot[4] =
+        this.stage === 'screen' && this.age < 0.69
+          ? [6.1, k * 1.5]
+          : this.scheme === 'pick_and_pop'
+            ? [5.4, -k * 3.4]
+            : [11.5, k * 0.84]
+    if (!advancing && ['motion', 'princeton', 'read_and_react'].includes(this.scheme)) {
+      const t = this.time * 0.98
+      spot[1] = [10 + Math.sin(t) * 1.7, Math.cos(t) * 5.9]
+      spot[2] = [8.6 - Math.sin(t) * 2.7, -Math.cos(t) * 6.4]
+    }
+    for (let i = 0; i < 5; i++) {
+      const p = a[i]
+      let [x, z] = spot[i]
+      if (advancing && p !== this.pg) {
+        x = Math.min(x, s * b.x + [3, 5.8, 4.6, 1.4, 7][i])
+        z = [2, -5.6, 5.6, 3.3, -2.6][i]
+      }
+      if (!this.side && p === this.order('three_and_d')?.[0] && !advancing) {
+        x = 8
+        z = b.z > 0 ? -6.1 : 6.1
+      }
+      if (p === this.holder) {
+        if (this.stage === 'drive') {
+          x = 12.1
+          z = k * 0.55
+        } else if (this.stage === 'advance') {
+          x = 5.05
+          z = k * 1.1
+        } else if (this.stage === 'screen') {
+          x = 6.25
+          z = k * 2.8
+        } else {
+          x = s * p.x
+          z = p.z
+        }
+      }
+      if (this.flight?.kind === 'pass' && this.flight.who === p) {
+        x = s * p.x
+        z = p.z
+      }
+      set(p, x, z)
+    }
+    const zone = this.cover.startsWith('zone')
+    const rows = zone ? this.cover.slice(5).split('_').map(Number) : []
+    const press = this.cover.includes('press')
+    const hug = this.cover === 'sagging_man' ? 2.4 : press ? 0.62 : 1.18
+    for (let i = 0; i < 5; i++) {
+      const p = d[i],
+        q = this.mark[i]
+      let x = s * q.x,
+        z = q.z
+      const len = Math.max(0.1, distance(q, this.hoop))
+      const gap = Math.min(len * 0.68, hug + (q === this.holder ? 0 : 0.6))
+      x += ((basket - x) * gap) / len
+      z -= (z * gap) / len
+      if (advancing && !press && s * b.x < 1) x = Math.max(x, Math.min(7, s * b.x + 5 + i * 0.8))
+      if (zone) {
+        let j = i,
+          n = 0
+        while (j >= rows[n]) j -= rows[n++]
+        x = 6.1 + (n * 5) / (rows.length - 1) + clamp(s * b.x - 6, -2, 2) * 0.36
+        z = (j - (rows[n] - 1) / 2) * (rows[n] === 2 ? 5.9 : 4.15) + b.z * 0.32
+        if (distance(q, b) < 1 && Math.hypot(x - s * b.x, z - b.z) < 3) {
+          x = s * b.x + 1
+          z = b.z
+        }
+      }
+      if (
+        this.side &&
+        this.order('shut_down')?.[0] === this.holder &&
+        i === (this.mark.indexOf(this.holder) + 1) % 5
+      ) {
+        x = s * b.x + 0.42
+        z = b.z + 1
+      }
+      if (this.screen && q === this.pg && distance(a[4], p) < 1.35) {
+        x = s * p.x
+        z = p.z
+      }
+      set(p, x, z)
+    }
+    if (reb) {
+      const target = this.flight.kind === 'rebound' ? this.flight.end : this.hoop
+      for (const p of this.ten) {
+        const crash = !p.team && this.order('paint_bullies') && p.i % 5 >= 3
+        if (p === this.shooter && this.age < 0.3) continue
+        if (distance(p, target) < 4.4 || crash || this.flight.who === p) {
+          const r = crash || this.stage === 'rebound' ? 0.28 : 1.25
+          set(p, s * target.x + Math.sin(p.i * 4) * r, target.z + Math.cos(p.i * 4) * r)
+        }
+      }
+    }
+  }
+  move(dt) {
+    this.targets()
+    for (const p of this.ten) {
+      let dx = p.tx - p.x,
+        dz = p.tz - p.z
+      const norm = Math.hypot(dx, dz)
+      const pace =
+        (this.scheme === 'space_and_pace' ? 7.8 : 6.65) +
+        (p.team ? 0 : this.tendencies.includes('winning_culture') && this.score[0] < this.score[1] ? 0.2 : 0)
+      const v = Math.min(pace, norm * 4.2) / Math.max(norm, 0.01)
+      dx *= v
+      dz *= v
+      for (const q of this.ten)
+        if (q !== p) {
+          const r = distance(q, p)
+          if (r < 1.05 && r > 0.0001) {
+            const f = ((1.05 - r) * (p === this.holder ? 4 : 11)) / r
+            dx += (p.x - q.x) * f
+            dz += (p.z - q.z) * f
+          }
+        }
+      const accel = (dt * 26) / Math.max(dt * 26, Math.hypot(dx - p.vx, dz - p.vz))
+      p.vx = mix(p.vx, dx, accel)
+      p.vz = mix(p.vz, dz, accel)
+      p.x = clamp(p.x + p.vx * dt, -13.75, 13.75)
+      p.z = clamp(p.z + p.vz * dt, -7.25, 7.25)
+      const speed = Math.hypot(p.vx, p.vz)
+      p.step += dt * speed * 2.18
+      const at =
+        p === this.holder || (this.flight?.kind === 'shot' && p === this.shooter) ? this.hoop : this.ball
+      const dir = speed > 3 && p !== this.holder ? Math.atan2(p.vx, p.vz) : Math.atan2(at.x - p.x, at.z - p.z)
+      p.angle += Math.atan2(Math.sin(dir - p.angle), Math.cos(dir - p.angle)) * Math.min(1, dt * 14)
+      const load = this.stage === 'load' && p === this.holder,
+        shoot = this.stage === 'shot' && p === this.shooter
+      const contest = this.stage === 'shot' && p.team !== this.side && distance(p, this.shooter) < 1.8
+      const board = this.stage === 'rebound' && distance(p, this.flight.end) < 1.8
+      const h = load
+        ? this.age - 0.12
+        : shoot
+          ? this.age + 0.24
+          : contest
+            ? this.age
+            : board
+              ? this.age - 0.28
+              : -1
+      const y = h >= 0 ? Math.max(0, Math.sin(clamp(h / 0.58, 0, 1) * Math.PI)) * 0.55 : 0
+      p.jump = Math.max(y, p.jump - dt * 2.95)
+      p.raise = mix(p.raise, load || (shoot && this.age < 0.25) || board || contest ? 1 : 0, dt * 14)
+      p.reach = mix(
+        p.reach,
+        this.stage === 'pass' && (p === this.thrower || p === this.flight.who) ? 1 : 0,
+        dt * 13,
+      )
+    }
+  }
+  step(dt) {
+    if (!this.active) return
+    this.time += dt
+    this.age += dt
+    if (!['net', 'gather'].includes(this.stage)) this.clock = Math.max(0, this.clock - dt)
+    this.shotClock = Math.max(0, this.shotClock - dt)
+    this.flash = Math.max(0, this.flash - dt)
+    this.move(dt)
+    if (this.flight) {
+      this.flightStep()
+      return
+    }
+    this.grip(dt)
+    if (this.stage === 'load') {
+      if (this.age >= 0.36) this.shoot()
+      return
+    }
+    if (this.clock <= 0.45 || this.shotClock <= 0.8) {
+      this.set('load')
+      return
+    }
+    if (this.stage === 'outlet' && this.age > 0.44) this.pass(this.pg)
+    else if (this.stage === 'advance' && (this.holder.x * this.dir > 4.25 || this.age > 4)) {
+      this.screen = this.scheme.startsWith('pick_')
+      this.set(this.screen ? 'screen' : 'read')
+    } else if (this.stage === 'screen' && this.age > 1.31) this.decision()
+    else if (this.stage === 'read' && this.age > 0.53) {
+      if (this.holder.x * this.dir < 3) {
+        this.set('advance')
+        this.passes = 0
+      } else this.decision()
+    } else if (this.stage === 'drive' && (distance(this.holder, this.hoop) < 1.65 || this.age > 1.65))
+      this.set('load')
+  }
+}
