@@ -44,6 +44,8 @@ var defensive_plan: DefensivePlan
 var screener: Player
 var pop := false
 var on_read: Callable
+var on_release: Callable
+var on_result: Callable
 var shot_preference := 1.0
 var _game: GameState
 var _seed: int
@@ -81,6 +83,13 @@ func _init(
 
 func steps() -> Steps:
 	return _driver
+
+
+## A coached set can enter the same player reads without planting a screen.
+func start_set(movement: Spacing, containment: Defense) -> void:
+	spacing = movement
+	_route = containment
+	_participants = [floor.ball_handler]
 
 
 func _recover(helper: Player, outlet: Player) -> void:
@@ -197,6 +206,8 @@ func _next_read() -> Array[GameState.PossessionEvent]:
 			_pass(read, events)
 		_:
 			_shoot(read, events)
+			if on_result.is_valid():
+				on_result.call(events)
 	if _game._events_end_possession(events):
 		_game._apply_play_exhaustion(read.execution, events, _participants)
 	return events
@@ -336,6 +347,8 @@ func _shoot(read: Read, events: Array[GameState.PossessionEvent]) -> void:
 	var contest := _route.inspect_floor(floor, _seconds)
 	_sync(contest)
 	contest.apply_contest(shot)
+	if on_release.is_valid():
+		on_release.call(floor, shot)
 	_game._price_execution(shot, true)
 	# Bound the preview to a single second chance, even with a guaranteed board.
 	if _second_chance:

@@ -20,6 +20,8 @@ var shot_preference := 1.0
 var stat_bonus: Callable
 ## Optional positional changes on the live floor just before each choice.
 var on_read: Callable
+var on_setup: Callable
+var on_result: Callable
 var _defenses: Array[Plan] = []
 var _offenses: Array[Offense] = []
 var _seed: int
@@ -86,10 +88,15 @@ func play_trip(
 		last_screen.pop = pop
 		last_screen.shot_preference = shot_preference
 		last_screen.on_read = on_read
+		last_screen.on_result = on_result
+		if on_setup.is_valid():
+			on_setup.call(last_screen)
 		for event in last_screen.steps().run_to_end():
 			if event.kind != Kind.COACHING_OPPORTUNITY:
 				events.append(event)
 		last_screen.on_read = Callable()
+		last_screen.on_release = Callable()
+		last_screen.on_result = Callable()
 	else:
 		_short_lineup(events, decision_seed)
 	game._trip_stat_bonus = Callable()
@@ -146,7 +153,10 @@ func _short_lineup(events: Array[GameState.PossessionEvent], decision_seed: int)
 		if second_chance:
 			shot.rebound_chance = 0.0
 		participants.append_array([shooter, defender])
+		var start := events.size()
 		var result := game._resolve_context_inner(shot, -1, events, false, true)
+		if on_result.is_valid():
+			on_result.call(events.slice(start))
 		if game._events_end_possession(events):
 			game._apply_play_exhaustion(shot, events, participants)
 			return
