@@ -60,7 +60,7 @@ All schemes cost **1**. Defense has five zones (3-2, 2-3, 1-3-1, 2-1-2, 1-2-2), 
 | Locker Room Issues | All players lose 1 Passing. |
 | Glue | All players gain 2 Passing. |
 | Winning Culture | All players gain 2 Stamina while trailing. |
-| Game Time | Add 10 Three-Point to attempts on the last possession of the fourth quarter. |
+| Game Time | Add 10 Three-Point to attempts on your final offensive possession of the fourth quarter. Both teams get one eligible trip under the fixed schedule. |
 | Off the Dribble | Ball handlers prefer shooting. Unassisted attempts get +1 Three-Point or +1 Mid-Range as applicable. Determine eligibility before the result, even on misses. |
 
 ## Coach examples

@@ -412,7 +412,7 @@
     },
     "game_time": {
       "name": "Game Time",
-      "description": "On the final possession of the fourth quarter, your team gets {+three_point} [Three-Point].",
+      "description": "On your last offensive possession of the fourth quarter, get {+three_point} [Three-Point].",
       "values": {
         "three_point": 10
       }
