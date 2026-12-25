@@ -1,0 +1,429 @@
+{
+  "version": 1,
+  "base_deck": [
+    "zone_3_2",
+    "pressure_man",
+    "pressure_man_press",
+    "pick_and_roll",
+    "isolation",
+    "space_and_pace",
+    "reset",
+    "weak_link",
+    "switch_on",
+    "three_and_d"
+  ],
+  "cards": {
+    "the_box": {
+      "name": "The Box",
+      "kind": "assignment",
+      "cost": 1,
+      "targets": [
+        "ally"
+      ],
+      "tags": [],
+      "description": "Guard their top scorer. Your defender gets {+defense} [Defense] for {possessions} defensive possessions.",
+      "values": {
+        "defense": 5,
+        "possessions": 3
+      }
+    },
+    "weak_link": {
+      "name": "Weak Link",
+      "kind": "assignment",
+      "cost": 1,
+      "targets": [
+        "ally",
+        "opponent"
+      ],
+      "tags": [],
+      "description": "Seek a switch onto the chosen defender. While matched, gain {+driving} [Driving] and {+strength} [Strength].",
+      "values": {
+        "driving": 5,
+        "strength": 5
+      }
+    },
+    "reset": {
+      "name": "Reset",
+      "kind": "assignment",
+      "cost": 2,
+      "targets": [],
+      "tags": [],
+      "description": "Clear your [Assignments]. Draw {draw} cards. Costs {stoppage_discount} less at a [Stoppage].",
+      "values": {},
+      "stoppage_discount": 1,
+      "draw": 2
+    },
+    "shut_down": {
+      "name": "Shut Down",
+      "kind": "assignment",
+      "cost": 2,
+      "targets": [
+        "opponent"
+      ],
+      "tags": [],
+      "description": "Double-team this opponent whenever they have the ball. Costs {stoppage_discount} less at a [Stoppage].",
+      "values": {},
+      "stoppage_discount": 1
+    },
+    "interim_point_guard": {
+      "name": "Interim Point Guard",
+      "kind": "assignment",
+      "cost": 1,
+      "targets": [
+        "ally"
+      ],
+      "tags": [],
+      "description": "Bring the ball up and gain {+passing} [Passing] for the rest of this quarter.",
+      "values": {
+        "passing": 3
+      }
+    },
+    "chauffeur": {
+      "name": "Chauffeur",
+      "kind": "adjustment",
+      "cost": 1,
+      "targets": [
+        "ally"
+      ],
+      "tags": [],
+      "description": "Always guard the opponent bringing the ball up.",
+      "values": {}
+    },
+    "paint_bullies": {
+      "name": "Paint Bullies",
+      "kind": "adjustment",
+      "cost": 1,
+      "targets": [],
+      "tags": [],
+      "description": "Your power forward and center crowd the paint on every [Rebound].",
+      "values": {}
+    },
+    "three_and_d": {
+      "name": "3&D",
+      "kind": "adjustment",
+      "cost": 1,
+      "targets": [
+        "ally",
+        "opponent"
+      ],
+      "tags": [],
+      "description": "Move to the open-side wing on offense. Guard the chosen opponent on defense.",
+      "values": {}
+    },
+    "switch_on": {
+      "name": "Switch On",
+      "kind": "adjustment",
+      "cost": 2,
+      "targets": [
+        "ally",
+        "ally"
+      ],
+      "tags": [],
+      "description": "Swap two teammates’ defensive matchups. Costs {stoppage_discount} less at a [Stoppage].",
+      "values": {},
+      "stoppage_discount": 1
+    },
+    "zone_3_2": {
+      "name": "3-2 Zone",
+      "kind": "defense",
+      "cost": 1,
+      "targets": [],
+      "tags": [
+        "zone"
+      ],
+      "description": "Defend the half court in a 3-2 [Zone].",
+      "values": {}
+    },
+    "zone_2_3": {
+      "name": "2-3 Zone",
+      "kind": "defense",
+      "cost": 1,
+      "targets": [],
+      "tags": [
+        "zone"
+      ],
+      "description": "Defend the half court in a 2-3 [Zone].",
+      "values": {}
+    },
+    "zone_1_3_1": {
+      "name": "1-3-1 Zone",
+      "kind": "defense",
+      "cost": 1,
+      "targets": [],
+      "tags": [
+        "zone"
+      ],
+      "description": "Defend the half court in a 1-3-1 [Zone].",
+      "values": {}
+    },
+    "zone_2_1_2": {
+      "name": "2-1-2 Zone",
+      "kind": "defense",
+      "cost": 1,
+      "targets": [],
+      "tags": [
+        "zone"
+      ],
+      "description": "Defend the half court in a 2-1-2 [Zone].",
+      "values": {}
+    },
+    "zone_1_2_2": {
+      "name": "1-2-2 Zone",
+      "kind": "defense",
+      "cost": 1,
+      "targets": [],
+      "tags": [
+        "zone"
+      ],
+      "description": "Defend the half court in a 1-2-2 [Zone].",
+      "values": {}
+    },
+    "pressure_man": {
+      "name": "Pressure Man",
+      "kind": "defense",
+      "cost": 1,
+      "targets": [],
+      "tags": [
+        "man"
+      ],
+      "description": "Pressure your matchup in the half court.",
+      "values": {}
+    },
+    "sagging_man": {
+      "name": "Sagging Man",
+      "kind": "defense",
+      "cost": 1,
+      "targets": [],
+      "tags": [
+        "man"
+      ],
+      "description": "Give your matchup space to protect the paint.",
+      "values": {}
+    },
+    "press_1_2_1_1": {
+      "name": "1-2-1-1 Court Press",
+      "kind": "defense",
+      "cost": 1,
+      "targets": [],
+      "tags": [
+        "press"
+      ],
+      "description": "Use a 1-2-1-1 [Press] across the full court.",
+      "values": {}
+    },
+    "press_2_2_1": {
+      "name": "2-2-1 Court Press",
+      "kind": "defense",
+      "cost": 1,
+      "targets": [],
+      "tags": [
+        "press"
+      ],
+      "description": "Use a 2-2-1 [Press] across the full court.",
+      "values": {}
+    },
+    "press_1_2_2": {
+      "name": "1-2-2 Court Press",
+      "kind": "defense",
+      "cost": 1,
+      "targets": [],
+      "tags": [
+        "press"
+      ],
+      "description": "Use a 1-2-2 [Press] across the full court.",
+      "values": {}
+    },
+    "pressure_man_press": {
+      "name": "Pressure Man Court Press",
+      "kind": "defense",
+      "cost": 1,
+      "targets": [],
+      "tags": [
+        "press"
+      ],
+      "description": "Use a Pressure Man [Press] across the full court.",
+      "values": {}
+    },
+    "pick_and_roll": {
+      "name": "Pick and Roll",
+      "kind": "offense",
+      "cost": 1,
+      "targets": [],
+      "tags": [
+        "screen"
+      ],
+      "description": "Set a [Screen], then roll toward the basket.",
+      "values": {}
+    },
+    "pick_and_pop": {
+      "name": "Pick and Pop",
+      "kind": "offense",
+      "cost": 1,
+      "targets": [],
+      "tags": [
+        "screen"
+      ],
+      "description": "Set a [Screen], then pop out to the arc.",
+      "values": {}
+    },
+    "isolation": {
+      "name": "Isolation",
+      "kind": "offense",
+      "cost": 1,
+      "targets": [],
+      "tags": [
+        "isolation"
+      ],
+      "description": "Clear space for the ball handler to attack one defender.",
+      "values": {}
+    },
+    "space_and_pace": {
+      "name": "Space and Pace",
+      "kind": "offense",
+      "cost": 1,
+      "targets": [],
+      "tags": [
+        "pace"
+      ],
+      "description": "Push up the floor and spread out to open driving lanes.",
+      "values": {}
+    },
+    "princeton": {
+      "name": "Princeton",
+      "kind": "offense",
+      "cost": 1,
+      "targets": [],
+      "tags": [
+        "cut"
+      ],
+      "description": "Pass through the high post and cut behind defenders.",
+      "values": {}
+    },
+    "motion": {
+      "name": "Motion",
+      "kind": "offense",
+      "cost": 1,
+      "targets": [],
+      "tags": [
+        "cut"
+      ],
+      "description": "Keep moving with cuts and off-ball screens.",
+      "values": {}
+    },
+    "read_and_react": {
+      "name": "Read and React",
+      "kind": "offense",
+      "cost": 1,
+      "targets": [],
+      "tags": [
+        "react"
+      ],
+      "description": "Move off the ball in response to passes and drives.",
+      "values": {}
+    },
+    "dribble_drive": {
+      "name": "Dribble-Drive",
+      "kind": "offense",
+      "cost": 1,
+      "targets": [],
+      "tags": [
+        "drive"
+      ],
+      "description": "Attack gaps off the dribble and space the wings.",
+      "values": {}
+    }
+  },
+  "coaches": {
+    "jozef_seweryn": {
+      "name": "Józef Seweryn",
+      "grants": [
+        "paint_bullies"
+      ],
+      "description": "On defense, active players get {+stamina} [Stamina] and {+strength} [Strength]. Each consecutive [Rebound] adds {per_rebound} to both until the opponent rebounds.",
+      "values": {
+        "stamina": 1,
+        "strength": 1,
+        "per_rebound": 1
+      }
+    },
+    "ike_joel": {
+      "name": "Ike Joel",
+      "grants": [],
+      "description": "Open threes get {+three_point} [Three-Point]. Multiply this bonus by {multiplier} if your team missed its last three.",
+      "values": {
+        "three_point": 3,
+        "multiplier": 2
+      }
+    },
+    "terance_caelan": {
+      "name": "Terance Caelan",
+      "grants": [],
+      "description": "In a [Zone], active guards get {+steal} [Steal], forwards get {+defense} [Defense] and centers get {+block} [Block].",
+      "values": {
+        "steal": 2,
+        "defense": 2,
+        "block": 2
+      }
+    },
+    "harley_ramsey": {
+      "name": "Harley Ramsey",
+      "grants": [],
+      "description": "In a [Press], all players get {+stamina} [Stamina] and {+defense} [Defense].",
+      "values": {
+        "stamina": 5,
+        "defense": 3
+      }
+    },
+    "kyro_austin": {
+      "name": "Kyro Austin",
+      "grants": [
+        "pick_and_roll",
+        "pick_and_pop"
+      ],
+      "description": "Set a [Screen] to give the handler {+speed_with_ball} [Speed with Ball] and {+three_point} [Three-Point]. The screener gets {+strength} [Strength] during the screen.",
+      "values": {
+        "speed_with_ball": 3,
+        "three_point": 2,
+        "strength": 5
+      }
+    }
+  },
+  "tendencies": {
+    "locker_room_issues": {
+      "name": "Locker Room Issues",
+      "description": "All players get {+passing} [Passing].",
+      "values": {
+        "passing": -1
+      }
+    },
+    "glue": {
+      "name": "Glue",
+      "description": "All players get {+passing} [Passing].",
+      "values": {
+        "passing": 2
+      }
+    },
+    "winning_culture": {
+      "name": "Winning Culture",
+      "description": "While trailing, all players get {+stamina} [Stamina].",
+      "values": {
+        "stamina": 2
+      }
+    },
+    "game_time": {
+      "name": "Game Time",
+      "description": "On your last offensive possession of the fourth quarter, get {+three_point} [Three-Point].",
+      "values": {
+        "three_point": 10
+      }
+    },
+    "off_the_dribble": {
+      "name": "Off the Dribble",
+      "description": "Ball handlers shoot more often. Unassisted attempts get {+three_point} [Three-Point] or {+mid_range} [Mid-Range].",
+      "values": {
+        "three_point": 1,
+        "mid_range": 1
+      }
+    }
+  }
+}

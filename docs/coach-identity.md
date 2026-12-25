@@ -1,3 +1,5 @@
+> **Coaching overhaul**  Read [Coaching a campaign](coaching-rules.md) for the current preview rules and editable card catalog. The design below describes the legacy game and its earlier proposals. The new rules take precedence for the overhaul.
+
 # Run coaches
 
 At the start of a new campaign, the player sees three seeded offers from the

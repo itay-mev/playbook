@@ -39,6 +39,12 @@ var coverage: Defense.Coverage
 var spacing: Spacing
 var rotation: Judgment.DefenseDecision
 var reads: Array[Read] = []
+## A match driver supplies a plan and legal screen pair for cardless trips.
+var defensive_plan: DefensivePlan
+var screener: Player
+var pop := false
+var on_read: Callable
+var shot_preference := 1.0
 var _game: GameState
 var _seed: int
 var _help: bool
@@ -95,32 +101,46 @@ func _can_start() -> bool:
 	for player in floor.attackers():
 		if player not in attackers or floor.defender_for(player) not in defenders:
 			return false
+	if defensive_plan != null:
+		return floor.can_receive(screener)
 	return context.lineup_slot_for(floor.ball_handler) in [Player.Position.PG, Player.Position.SG]
 
 
 func _plant(events: Array[GameState.PossessionEvent]) -> void:
 	if not _can_start():
 		return
-	var index := _game.hand.find_custom(func(play: Play) -> bool:
-		return play != null and play.id == PICK.id
-	)
-	if index < 0:
-		return
-	var roller := floor.attackers()[Player.Position.C]
-	var setup := _game.preview_call(index, floor.ball_handler, roller)
-	if setup.reason != PlayContext.IllegalReason.NONE:
-		return
-	_game._resolve_context_inner(setup, index, events)
+	var roller := screener
+	if defensive_plan == null:
+		var index := _game.hand.find_custom(func(play: Play) -> bool:
+			return play != null and play.id == PICK.id
+		)
+		if index < 0:
+			return
+		roller = floor.attackers()[Player.Position.C]
+		var setup := _game.preview_call(index, floor.ball_handler, roller)
+		if setup.reason != PlayContext.IllegalReason.NONE:
+			return
+		_game._resolve_context_inner(setup, index, events)
+	else:
+		var setup := PlayContext.new(PICK)
+		if _game._resolve_roles(setup, floor.ball_handler, roller, null) != PlayContext.IllegalReason.NONE:
+			return
+		setup.call_cost = 0
+		_game._resolve_context_inner(setup, -1, events, false, true)
 	_participants = [floor.ball_handler, roller]
 	floor.move_player(roller, Vector2(2, 24))
 	floor.start_screen(roller)
 	var turn := Vector2(5, 25)
-	var roll := Vector2(2, 12)
+	var roll := Vector2(-8, 25) if pop else Vector2(2, 12)
 	spacing = Spacing.plan(floor, turn, roll)
 	var tag := spacing.corner if _help else null
 	if _help:
 		spacing = Spacing.plan(floor, turn, roll, tag)
-	_route = Defense.plan(floor, spacing.feet_at, coverage, tag)
+	if defensive_plan == null:
+		_route = Defense.plan(floor, spacing.feet_at, coverage, tag)
+	else:
+		_route = defensive_plan.screen(floor, spacing.feet_at, tag)
+		coverage = _route.coverage
 	var defense := _route.apply_at(floor, _seconds)
 	_sync(defense)
 	var response := _game._add_event(events, Kind.SCREEN_RESPONSE, _game._other_side())
@@ -149,6 +169,8 @@ func _next_read() -> Array[GameState.PossessionEvent]:
 		var opening := _route.inspect_floor(floor, _seconds)
 		rotation = Judgment.defense(opening, spacing.corner, _seed)
 		_advance(0.05)
+	if on_read.is_valid():
+		on_read.call(floor)
 	var read := Read.new()
 	read.floor = floor.snapshot()
 	read.defense = _route.inspect_floor(floor, _seconds)
@@ -220,6 +242,8 @@ func _options(read: Read) -> Tendencies.Look:
 	var defense := read.defense
 	var handler := floor.ball_handler
 	var look := Tendencies.Look.new()
+	look.stat_bonus = _game._trip_stat_bonus
+	look.shot_preference = shot_preference
 	look.separation_feet = defense.separation[handler]
 	look.three_available = CourtGeometry.points(floor.feet_of(handler)) == 3
 	look.midrange_available = not look.three_available
