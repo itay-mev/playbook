@@ -296,6 +296,9 @@ var _scoring_log: Array[Dictionary] = []
 var _score_at_possession_start: Array[int] = [0, 0]
 var _pg_handoff: Play
 var _situational_plays: Array[Play] = []
+## Active only while the isolated match driver resolves a trip.
+var _trip_stat_bonus: Callable
+var _trip_execution: PlayContext
 var _call_revision: int = 0
 var _called_play_ids: Dictionary[StringName, bool] = {}
 var _captains_huddle_used: Dictionary[Player, bool] = {}
@@ -887,6 +890,7 @@ func _preview_play(
 
 ## The preview supplies live roles and a contest before these modifiers run.
 func _price_execution(context: PlayContext, continuation := false) -> PlayContext:
+	_trip_execution = context
 	var play := context.play
 	var shooter_condition: PlayerCondition = _offense_conditions().get(context.shooter)
 	if previous_play_has_tag(play.previous_play_tag):
@@ -973,6 +977,7 @@ func _price_execution(context: PlayContext, continuation := false) -> PlayContex
 	context.call_cost = 0 if continuation else maxi(context.call_cost, 0)
 	if context.call_cost > _play_calls:
 		context.reason = PlayContext.IllegalReason.INSUFFICIENT_CALLS
+	_trip_execution = null
 	return context
 
 
@@ -1058,6 +1063,8 @@ func _stat(player: Player, stat: PlayerStats.Stat) -> int:
 	if player == null:
 		return STAT_NEUTRAL
 	var value := player.stat_value(stat)
+	if _trip_stat_bonus.is_valid():
+		value = clampi(value + int(_trip_stat_bonus.call(player, stat, _trip_execution)), 0, 99)
 	if campaign_rules_enabled and _player_conditions.has(player):
 		return _team_heat[Side.PLAYER].scale_attribute(value)
 	if campaign_rules_enabled and _opponent_conditions.has(player):

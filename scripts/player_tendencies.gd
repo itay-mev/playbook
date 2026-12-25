@@ -15,10 +15,18 @@ class Look:
 	var midrange_available := false
 	var rim_path_open := false
 	var reset_available := true
+	var stat_bonus: Callable
+	var shot_preference := 1.0
 	## Active teammates with an open passing lane, in lineup order.
 	var eligible_receivers: Array[Player] = []
 	## From 0 (no advantage) to 1 (wide open after help).
 	var receiver_advantage: Dictionary[Player, float] = {}
+
+	func rating(handler: Player, stat: PlayerStats.Stat) -> int:
+		var base := handler.stat_value(stat)
+		if stat_bonus.is_valid():
+			return clampi(base + int(stat_bonus.call(handler, stat, null)), 0, 99)
+		return base
 
 
 class Option:
@@ -36,18 +44,18 @@ class Option:
 static func preferences(handler: Player, look: Look) -> Array[Option]:
 	var options: Array[Option] = []
 	var space := clampf(look.separation_feet / OPEN_FEET, 0.0, 1.0)
-	var shot_factor := lerpf(0.1, 1.0, space)
+	var shot_factor := lerpf(0.1, 1.0, space) * maxf(look.shot_preference, 0.01)
 	if look.three_available:
-		var three := handler.stat_value(PlayerStats.Stat.THREE_POINT_SHOT)
+		var three := look.rating(handler, PlayerStats.Stat.THREE_POINT_SHOT)
 		options.append(Option.new(Action.PULL_UP_THREE, _weight(three) * shot_factor))
 	if look.midrange_available:
-		var mid := handler.stat_value(PlayerStats.Stat.MID_RANGE_SHOT)
+		var mid := look.rating(handler, PlayerStats.Stat.MID_RANGE_SHOT)
 		options.append(Option.new(Action.MIDRANGE, _weight(mid) * shot_factor))
 	if look.rim_path_open:
-		var layup := handler.stat_value(PlayerStats.Stat.DRIVING_LAYUP)
-		var handle := handler.stat_value(PlayerStats.Stat.BALL_HANDLE)
+		var layup := look.rating(handler, PlayerStats.Stat.DRIVING_LAYUP)
+		var handle := look.rating(handler, PlayerStats.Stat.BALL_HANDLE)
 		options.append(Option.new(Action.DRIVE, _weight((layup + handle) * 0.5)))
-	var passing := _weight(handler.stat_value(PlayerStats.Stat.PASS_ACCURACY))
+	var passing := _weight(look.rating(handler, PlayerStats.Stat.PASS_ACCURACY))
 	for teammate: Player in look.eligible_receivers:
 		if teammate == null or teammate == handler:
 			continue

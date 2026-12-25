@@ -76,6 +76,8 @@ static func offense(handler: Player, look: Tendencies.Look, decision_seed: int) 
 		and not result.recognized.is_empty() and attention.randf() < edge
 	if result.chosen.receiver in result.missed or result.passed_up_jumper:
 		var remaining := Tendencies.Look.new()
+		remaining.stat_bonus = look.stat_bonus
+		remaining.shot_preference = look.shot_preference
 		remaining.separation_feet = look.separation_feet
 		remaining.three_available = look.three_available and not result.passed_up_jumper
 		remaining.midrange_available = look.midrange_available and not result.passed_up_jumper
