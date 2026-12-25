@@ -7,9 +7,12 @@ if not exist node_modules\.package-lock.json (
 )
 call npm run build
 if errorlevel 1 goto fail
-start "" "%~dp0build\sprint\Playbook.html"
+dotnet publish desktop\Playbook.csproj -c Release -o "..\build\sprint\desktop"
+if errorlevel 1 goto fail
+start "" "%~dp0build\sprint\desktop\Playbook.exe"
 exit /b 0
 :fail
-echo Install Node.js 22.12 or newer and try again.
+echo Desktop build failed. Check Node.js and .NET 9 SDK.
+echo The HTML fallback is in build\sprint after a successful npm build.
 pause
 exit /b 1

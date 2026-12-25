@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { clamp } from './game.js'
+import { clamp, catalog } from './game.js'
+import { court } from './officials.js'
 export const teal = '#13f0d2',
   orange = '#ff5429'
 const V = T.Vector3,
@@ -70,7 +71,7 @@ function hardwood(ctx, w, h) {
   c.scale(w / 32, h / 18)
   c.fillStyle = '#102031'
   c.fillRect(-16, -9, 32, 18)
-  c.fillStyle = '#203a49'
+  c.fillStyle = '#073239'
   c.fillRect(-15.15, -8.1, 30.3, 16.2)
   c.save()
   c.beginPath()
@@ -81,7 +82,7 @@ function hardwood(ctx, w, h) {
   for (let z = -7.62; z < 7.62; z += 0.18) {
     for (let x = -17 - rand() * 2; x < 14.3; ) {
       const width = 1.4 + rand() * 2.5
-      c.fillStyle = 'hsl(' + (29 + rand() * 4) + ' 62% ' + (60 + rand() * 12) + '%)'
+      c.fillStyle = 'hsl(' + (33 + rand() * 3) + ' 59% ' + (68 + rand() * 7) + '%)'
       c.fillRect(x, z, width - 0.005, 0.176)
       for (let j = 0; j < 14; j++) {
         c.fillStyle = rand() < 0.5 ? '#fff6ca26' : '#60220413'
@@ -102,22 +103,28 @@ function hardwood(ctx, w, h) {
     if (fill) c.fill()
     else c.stroke()
   }
-  c.lineWidth = 0.061
+  c.lineWidth = court.stripe
   for (const side of [-1, 1]) {
     c.save()
     c.scale(side, 1)
-    c.strokeStyle = '#fff8df'
-    c.fillStyle = '#122d3b16'
-    const angle = Math.asin(6.69 / 7.23)
+    const angle = Math.asin(court.corner / court.radius)
+    // Start on the far sideline, follow the inside of the arc, then exit along the near corner.
     c.beginPath()
-    c.moveTo(14.25, -6.69)
-    c.arc(12.65, 0, 7.23, pi - angle, pi + angle)
-    c.lineTo(14.25, 6.69)
+    c.moveTo(14.25, -court.corner)
+    c.arc(court.rim, 0, court.radius, pi + angle, pi - angle, true)
+    c.lineTo(14.25, court.corner)
+    c.fillStyle = '#99401730'
     c.fill()
+    c.strokeStyle = '#142e39'
+    c.lineWidth = 0.08
     c.stroke()
-    c.fillStyle = '#11394bf0'
+    c.strokeStyle = '#fff8e8'
+    c.lineWidth = court.stripe
+    c.fillStyle = '#103043'
+    arc(8.45, 0, 1.83, 0, pi * 2, true)
+    c.fillStyle = '#076468'
     c.fillRect(8.45, -2.45, 5.8, 4.9)
-    c.fillStyle = '#075963a6'
+    c.fillStyle = '#1bc7ab'
     c.fillRect(8.45, -2.45, 5.8, 0.17)
     c.fillRect(8.45, 2.28, 5.8, 0.17)
     c.strokeRect(8.45, -2.45, 5.8, 4.9)
@@ -131,17 +138,22 @@ function hardwood(ctx, w, h) {
       for (const x of [9.55, 10.45, 11.35, 12.25]) line(x, z * 2.45, x, z * 2.68)
       line(5.2, z * 7.6, 5.2, z * 7.23)
     }
-    c.translate(14.79, 0)
-    c.rotate(-pi / 2)
-    c.fillStyle = '#6eacb2'
-    c.font = '800 .56px barlow-condensed'
+    c.restore()
+    c.save()
+    c.translate(side * 14.62, 0)
+    c.rotate((-side * pi) / 2)
+    c.fillStyle = '#e9efdd'
+    c.font = '800 .54px barlow-condensed'
     c.textAlign = 'center'
     c.fillText('B R E A K W A T E R', 0, 0.16)
     c.restore()
   }
   c.strokeStyle = '#fff8df'
+  c.lineWidth = 0.075
   c.strokeRect(-14.2, -7.58, 28.4, 15.16)
   line(0, -7.6, 0, 7.6)
+  c.strokeStyle = '#183443'
+  line(0, -7.57, 0, 7.57)
   c.fillStyle = '#102a39'
   arc(0, 0, 2.32, 0, 2 * pi, true)
   c.strokeStyle = '#112331'
@@ -183,9 +195,17 @@ function hardwood(ctx, w, h) {
     c.fillRect(x, z, rand() * 0.35, 0.012)
   }
   c.restore()
+  c.fillStyle = '#0c2332'
+  c.fillRect(-16, 7.65, 32, 1.35)
+  c.fillStyle = '#13d7b6'
+  c.fillRect(-15, 7.72, 30, 0.055)
+  c.textAlign = 'center'
+  c.font = 'italic 800 .47px barlow-condensed'
+  c.fillStyle = '#fffae9'
+  c.fillText('B R E A K W A T E R     A R E N A', 0, 8.29)
   c.strokeStyle = '#6fa7a6'
   c.lineWidth = 0.06
-  c.strokeRect(-14.95, -8.22, 29.9, 16.44)
+  c.strokeRect(-14.95, -8.22, 29.9, 17.1)
 }
 function arena(root) {
   const floor = shape(
@@ -215,7 +235,7 @@ function arena(root) {
   let seed = 7
   const rand = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
   for (const side of [0, 1, -1]) {
-    const stand = add(root, new T.Group(), side * 16.8, 0, side ? 0 : -9)
+    const stand = add(root, new T.Group(), side * 16.8, 0, side ? 0 : -11.8)
     stand.rotation.y = (-side * pi) / 2
     block(stand, '#152536', 0, 0.45, 0, 35, 0.95, 0.45)
     face(stand, boards, 0, 0.48, 0.24, 34, 0.86)
@@ -322,12 +342,11 @@ function span(obj, a, b, r) {
   obj.scale.set(r, tmp.length() + 0.022, r)
   obj.quaternion.setFromUnitVectors(up, tmp.normalize())
 }
-function player(root, i) {
+function player(root, i, team = i >= 5) {
   const g = add(root, new T.Group())
   const shadow = face(root, shadowMap, 0, 0.021, 0, 1.7, 1.09)
   shadow.rotation.x = -pi / 2
-  const team = i >= 5,
-    kit = team ? '#f9451b' : '#0be7cf',
+  const kit = team ? '#f9451b' : '#0be7cf',
     trim = team ? '#601729' : '#054754',
     ink = team ? '#fff7db' : '#062532'
   const skin = [
@@ -341,7 +360,7 @@ function player(root, i) {
     '#e1a878',
     '#7b4433',
     '#995333',
-  ][i]
+  ][i % 10]
   const core = add(g, new T.Group())
   const torso = shape(core, new T.CylinderGeometry(0.293, 0.207, 0.575, 14), kit, 0, 0.305, 0, 1, 1, 0.7)
   oval(core, kit, 0, 0.545, 0, 0.286, 0.11, 0.182)
@@ -377,8 +396,22 @@ function player(root, i) {
   oval(core, trim, 0, 0.036, 0, 0.23, 0.072, 0.167)
   oval(core, kit, 0, -0.061, 0, 0.245, 0.13, 0.164)
   const labels = []
-  for (const s of [-1, 1]) labels.push(face(core, null, 0, 0.35, s * 0.187, 0.32, 0.35, s === 1 ? 0 : pi))
-  let jersey = -1
+  for (const s of [-1, 1]) {
+    const label = shape(
+      core,
+      new T.CylinderGeometry(0.287, 0.235, 0.354, 18, 1, true, -0.578, 1.156),
+      new T.MeshBasicMaterial({ transparent: true, depthWrite: false }),
+      0,
+      0.353,
+      0,
+      1,
+      1,
+      0.717,
+    )
+    if (s < 0) label.rotation.y = pi
+    labels.push(label)
+  }
+  let jersey = ''
   const legs = [],
     arms = []
   for (const s of [-1, 1]) {
@@ -406,15 +439,21 @@ function player(root, i) {
     if (m.isMesh && !m.material.transparent) m.castShadow = true
   })
   return (p, game) => {
-    if (jersey !== p.n) {
-      jersey = p.n
+    if (!p) {
+      g.visible = shadow.visible = false
+      return
+    }
+    g.visible = shadow.visible = true
+    if (jersey !== p.n + game.opponent) {
+      labels[0].material.map?.dispose()
+      jersey = p.n + game.opponent
       const map = texture(128, 144, (c, w) => {
         c.fillStyle = ink
         c.textAlign = 'center'
         c.font = '800 34px barlow-condensed'
-        c.fillText(team ? 'FLARE' : 'TIDE', w / 2, 33)
+        c.fillText(team ? game.opponent.toUpperCase() : 'TIDE', w / 2, 33, 120)
         c.font = '800 113px barlow-condensed'
-        c.fillText(jersey, w / 2, 128)
+        c.fillText(p.n, w / 2, 128)
       })
       for (const label of labels) {
         label.material.map = map
@@ -425,10 +464,12 @@ function player(root, i) {
       run = clamp(Math.hypot(p.vx, p.vz) / 5, 0, 1),
       scale = p.height / 2.03
     const holding = game.holder === p,
-      defense = p.team !== game.side
+      defense = !p.seat && !game.huddle && p.team !== game.side && game.stage !== 'tip'
     const idle = Math.sin(game.time * 3.9 + p.i) * 0.012
+    const seat = p.seat || 0
     const hip =
-      0.925 +
+      0.925 -
+      seat * 0.32 +
       idle -
       0.054 * run * Math.abs(Math.sin(t)) -
       0.064 * (defense ? 1 : 0) +
@@ -458,6 +499,9 @@ function player(root, i) {
         knee = thigh.clone().lerp(foot, 0.51)
       knee.z += Math.sqrt(Math.max(0.008, 0.224 - thigh.distanceToSquared(foot) * 0.25)) * 0.82
       knee.x += s * 0.033
+      foot.z += (0.49 - foot.z) * seat
+      knee.z += (0.43 - knee.z) * seat
+      knee.y += (0.54 - knee.y) * seat
       span(leg.thigh, thigh, knee, 0.122)
       span(leg.shorts, thigh, thigh.clone().lerp(knee, 0.66), 0.154)
       span(leg.hem, thigh.clone().lerp(knee, 0.59), thigh.clone().lerp(knee, 0.68), 0.15)
@@ -474,6 +518,7 @@ function player(root, i) {
         0.54 * Math.sin(core.rotation.x) - s * core.rotation.y * 0.2,
       )
       let hand = new V(s * 0.36, hip + 0.049 + Math.abs(stride) * 0.22, 0.18 - stride * 0.35)
+      hand.lerp(new V(s * 0.22, 0.645, 0.465), seat)
       if (defense) {
         hand.x += s * 0.39 * (1 - run)
         hand.y += 0.28 * (1 - run)
@@ -497,6 +542,259 @@ function player(root, i) {
     }
   }
 }
+const blend = (a, b, t) => a + (b - a) * t
+const smooth = (t) => {
+  t = clamp(t, 0, 1)
+  return t * t * (3 - 2 * t)
+}
+function official(root, number, coach = false) {
+  const g = add(root, new T.Group())
+  const cloth = coach ? '#222d40' : '#131721',
+    shirt = coach ? cloth : '#bbbfc5'
+  const legs = [],
+    arms = [],
+    skin = ['#904625', '#724230', '#d7935b', '#aa5c32', '#edb47b'][number]
+  const shade = face(g, shadowMap, 0, 0.015, 0, 1.33, 0.95)
+  shade.rotation.x = -pi / 2
+  shape(g, new T.CylinderGeometry(0.289, 0.213, 0.565, 10), shirt, 0, 1.19, 0, 1, 1, 0.73)
+  oval(g, skin, 0, 1.68, 0, 0.164, 0.218, 0.166)
+  oval(g, number === 0 || number === 4 ? '#737078' : '#181319', 0, 1.81, -0.014, 0.174, 0.112, 0.178)
+  for (const s of [-1, 1]) {
+    oval(g, '#271d1b', s * 0.065, 1.69, 0.15, 0.019, 0.016, 0.014)
+    const thigh = limb(g, cloth),
+      shin = limb(g, cloth)
+    const shoe = oval(g, '#131924', s * 0.17, 0.084, 0.06, 0.094, 0.076, 0.172)
+    legs.push({ thigh, shin, shoe })
+    oval(g, shirt, s * 0.252, 1.386, 0, 0.105, 0.117, 0.116)
+    arms.push({
+      upper: limb(g, shirt),
+      lower: limb(g, coach ? cloth : skin),
+      hand: oval(g, skin, 0, 0, 0, 0.066, 0.083, 0.062),
+    })
+    if (!coach) block(g, cloth, s * 0.219, 1.18, 0, 0.056, 0.53, 0.206)
+  }
+  const cap = oval(
+    g,
+    number === 0 || number === 4 ? '#737078' : '#181319',
+    0,
+    1.81,
+    -0.014,
+    0.176,
+    0.114,
+    0.18,
+  )
+  const glasses = add(g, new T.Group(), 0, 1.69, 0.155)
+  block(glasses, '#15141a', 0, 0, 0, 0.29, 0.041, 0.02)
+  const beard = oval(g, '#472621', 0, 1.56, 0.042, 0.153, 0.122, 0.127)
+  glasses.visible = beard.visible = false
+  let board
+  if (coach) {
+    block(g, '#f6ede4', 0, 1.34, 0.182, 0.15, 0.27, 0.03)
+    block(g, number === 3 ? teal : orange, 0, 1.28, 0.206, 0.045, 0.39, 0.023)
+    board = add(g, new T.Group(), -0.19, 1.15, 0.468)
+    block(board, '#d4af6f', 0, 0, 0, 0.48, 0.034, 0.32)
+    block(board, '#fbf7ee', 0, 0.021, 0, 0.43, 0.012, 0.29)
+    for (const z of [-0.08, 0, 0.08]) block(board, '#1f3441', 0, 0.032, z, 0.26, 0.008, 0.01)
+  } else {
+    block(g, cloth, 0, 1.45, 0, 0.4, 0.087, 0.28)
+    const badge = texture(128, 64, (c) => {
+      c.fillStyle = '#111a26'
+      c.font = '800 60px barlow-condensed'
+      c.textAlign = 'center'
+      c.fillText(18 + number * 7, 64, 55)
+    })
+    face(g, badge, 0, 1.29, -0.209, 0.39, 0.194, pi)
+    block(g, '#242832', 0, 1.26, 0.204, 0.045, 0.22, 0.019)
+  }
+  let phase = 0
+  return (x, z, lookX, lookZ, t, raise, signal, dt, walk = false, coachId = '') => {
+    if (coach) {
+      const k = Object.keys(catalog.coaches).indexOf(coachId)
+      cap.material = mat(['#b7aea1', '#221816', '#3d251f', '#332425', '#1c1716'][k])
+      cap.scale.y = [0.076, 0.118, 0.145, 0.044, 0.106][k]
+      glasses.visible = k === 4 || k === 1
+      beard.visible = k === 0 || k === 2
+    }
+    const dx = x - g.position.x,
+      dz = z - g.position.z,
+      spanLength = Math.hypot(dx, dz)
+    const travel = walk ? Math.min(spanLength, dt * 6.6) : spanLength
+    if (spanLength > 0.001) {
+      g.position.x += (dx * travel) / spanLength
+      g.position.z += (dz * travel) / spanLength
+    }
+    const running = walk ? Math.min(1, travel / Math.max(dt * 4, 0.001)) : 0
+    phase += travel * 2.36
+    g.rotation.y = Math.atan2(lookX - g.position.x, lookZ - g.position.z)
+    for (let i = 0; i < 2; i++) {
+      const s = i ? 1 : -1,
+        leg = legs[i],
+        arm = arms[i]
+      const stride = Math.sin(phase) * s * running
+      leg.shoe.position.z = 0.067 + 0.37 * stride
+      leg.shoe.position.y = 0.085 + Math.max(0, s * Math.cos(phase)) * running * 0.18
+      const knee = new V(0.15 * s, 0.505, 0.087 + 0.21 * stride)
+      span(leg.thigh, new V(0.134 * s, 0.945, 0), knee, 0.128)
+      span(leg.shin, knee, leg.shoe.position, 0.103)
+      const shoulder = new V(0.26 * s, 1.38, 0)
+      const hand = new V(0.32 * s, 0.875, 0.1 - 0.2 * stride)
+      if (coach) {
+        if (!i) hand.set(-0.35, 1.117, 0.409)
+        else
+          hand.set(
+            0.35 - 0.39 * raise,
+            1.06 + 0.31 * raise + 0.08 * Math.sin(t * 6),
+            0.42 + 0.1 * Math.cos(t * 5),
+          )
+      } else {
+        hand.lerp(new V(0.126 * s, 2.08, 0.355), raise)
+        if (i) hand.lerp(new V(0.33, 2.1, 0.05), signal)
+      }
+      const elbow = shoulder.clone().lerp(hand, 0.5)
+      elbow.x += s * 0.085
+      elbow.z -= 0.109
+      elbow.y -= 0.1
+      arm.hand.position.copy(hand)
+      span(arm.upper, shoulder, elbow, 0.092)
+      span(arm.lower, elbow, hand, 0.071)
+    }
+  }
+}
+function staff(root) {
+  const crew = [0, 1, 2].map((i) => official(root, i))
+  const managers = [3, 4].map((i) => official(root, i, true))
+  block(root, '#132537', 0, 0.48, -9.9, 5.4, 0.96, 1.1)
+  face(
+    root,
+    texture(768, 112, (c) => {
+      c.fillStyle = '#0c2432'
+      c.fillRect(0, 0, 768, 112)
+      c.textAlign = 'center'
+      c.fillStyle = teal
+      c.font = 'italic 800 72px barlow-condensed'
+      c.fillText('PLAYBOOK     /     LIVE', 384, 82)
+    }),
+    0,
+    0.53,
+    -9.33,
+    5.2,
+    0.76,
+  )
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      const x = s * (6.25 + i * 0.87)
+      block(root, '#233346', x, 0.459, -9.83, 0.744, 0.126, 0.68)
+      block(root, '#1b3147', x, 0.872, -10.12, 0.744, 0.758, 0.114)
+      block(root, s === -1 ? teal : orange, x, 1.19, -10.05, 0.73, 0.068, 0.03)
+      for (const k of [-1, 1]) block(root, '#78828b', x + k * 0.3, 0.231, -9.84, 0.048, 0.48, 0.51)
+    }
+    block(root, '#cb4224', s * 11, 0.4, -9.77, 0.9, 0.8, 0.72)
+    block(root, '#edece3', s * 11, 0.825, -9.77, 0.95, 0.096, 0.76)
+  }
+  let t = 0,
+    last
+  return (g, dt, rigs) => {
+    if (!g.paused) t += dt
+    const initial = last !== g
+    last = g
+    const b = g.ball,
+      d = g.dir,
+      h = smooth(g.huddle)
+    const toss = g.stage === 'tip' || g.stage === 'setup'
+    const half = clamp(d * b.x, -11, 10)
+    const lead = clamp(half + 9, 4.8, 14.72) * d
+    const trail = clamp(half - 5, -13, 4) * d
+    const slot = clamp(half - 1, -10, 8.55) * d
+    const sign = g.foulSignal > 0 || g.stage === 'timeout' ? 1 : 0
+    const raise = g.stage === 'tip' ? smooth(g.age / 0.31) * smooth((1.03 - g.age) / 0.43) : 0
+    // The baseline official becomes the trail on a change of direction.
+    for (let i = 0; i < 3; i++) {
+      const isLead = i === (d > 0 ? 1 : 2)
+      let x = i === 0 ? slot : isLead ? lead : trail,
+        z = i === 0 ? -7.86 : isLead ? 3.1 : 7.91
+      if (toss) {
+        x = [0, 5, -3.9][i]
+        z = [-1.07, 7.78, -7.96][i]
+      }
+      if (h) {
+        x = blend(x, (i - 1) * 1.3, h)
+        z = blend(z, 0, h)
+      }
+      crew[i](x, z, b.x, b.z, t, i === 0 ? raise : 0, isLead ? sign : 0, dt, !initial)
+    }
+    for (let team = 0; team < 2; team++) {
+      const s = team ? 1 : -1
+      managers[team](
+        s * (5.05 + 0.55 * Math.sin(t * 0.72) * (1 - h) + 2.8 * h),
+        -8.59,
+        b.x * (1 - h) + s * 7.85 * h,
+        blend(b.z, -6, h),
+        t,
+        h,
+        0,
+        dt,
+        !initial,
+        team ? g.rival : g.coach,
+      )
+      for (let i = 0; i < g.reserves[team].length; i++) {
+        const p = g.reserves[team][i],
+          sit = 1 - smooth(g.huddle * 3)
+        rigs[p.look](
+          {
+            ...p,
+            x: s * (6.25 + i * 0.87),
+            z: -9.83 + 0.42 * (1 - sit),
+            seat: sit,
+            angle: Math.atan2(s * (1.6 - i * 0.87), 2.7),
+            vx: 0,
+            vz: 0,
+            raise: 0,
+            reach: 0,
+            jump: 0,
+          },
+          g,
+        )
+      }
+    }
+    const used = new Set(g.players.map((p) => p.look))
+    for (let i = 0; i < rigs.length; i++) if (!used.has(i)) rigs[i](null, g)
+    for (const p of g.ten) {
+      if (!g.huddle) {
+        rigs[p.look](p, g)
+        continue
+      }
+      const s = p.team ? 1 : -1,
+        k = p.i % 5,
+        a = (k - 2) * 0.67
+      const x = s * 7.85 + 1.92 * Math.sin(a),
+        z = -8.49 + 1.77 * Math.cos(a)
+      const dx = x - p.x,
+        dz = z - p.z
+      const u = smooth((g.huddle - k * 0.014) / 0.944)
+      const face = Math.atan2(-Math.sin(a), -Math.cos(a))
+      const walk = Math.atan2(dx, dz) + (g.returning ? pi : 0)
+      const end = walk + Math.atan2(Math.sin(face - walk), Math.cos(face - walk)) * smooth((u - 0.79) / 0.21)
+      const step = u * Math.hypot(dx, dz)
+      const speed = Math.sin(pi * u) * 4.2
+      rigs[p.look](
+        {
+          ...p,
+          x: p.x + dx * u,
+          z: p.z + dz * u,
+          angle: p.angle + Math.atan2(Math.sin(end - p.angle), Math.cos(end - p.angle)) * smooth(u * 8),
+          vx: speed,
+          vz: 0,
+          step: p.step + step * 2.45,
+          jump: p.jump * (1 - u),
+          raise: p.raise * (1 - u),
+          reach: 0,
+        },
+        g,
+      )
+    }
+  }
+}
+
 export function createScene(canvas) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   renderer.shadowMap.enabled = true
@@ -516,7 +814,8 @@ export function createScene(canvas) {
   add(world, new T.DirectionalLight('#b1edff', 1.64), 7, 6, -12)
   arena(world)
   const nets = [hoop(world, 1), hoop(world, -1)]
-  const rigs = Array.from({ length: 10 }, (_, i) => player(world, i))
+  const sideline = staff(world)
+  const rigs = Array.from({ length: 20 }, (_, i) => player(world, i, i >= 15 || (i >= 5 && i < 10)))
   const ball = add(world, new T.Group())
   oval(ball, '#ff6611', 0, 0, 0, 0.139, 0.139, 0.139).castShadow = true
   for (let i = 0; i < 3; i++) ring(ball, '#271419', 0, 0, 0, 0.139, 0.006, 0).rotation.y = (pi * i) / 3
@@ -540,28 +839,40 @@ export function createScene(canvas) {
   resize()
   return (g, dt) => {
     const b = g.ball
-    const target = clamp(b.x * 0.66, -8, 8)
+    const tip = g.stage === 'tip'
+    const h = smooth(g.huddle),
+      close = smooth((g.huddle - 0.38) / 0.62)
+    const target = g.stop === 'Start Game' ? 0 : clamp(b.x * 0.66, -8, 8)
     x += (target - x) * (1 - Math.exp(-dt * 3.8))
     z += (b.z * 0.25 - z) * (1 - Math.exp(-dt * 3))
-    const desired = g.stop === 'Start Game' ? 0 : 1
+    const desired = g.stop === 'Start Game' ? 0 : tip ? 1.85 : 1
     zoom += (desired - zoom) * (1 - Math.exp(-dt * 2.4))
     const distance = 1.15 - 0.17 * zoom + Math.max(0, 1.58 - camera.aspect) * 0.52
-    camera.position.set(x * 0.6, 16.1 * distance, 20.25 * distance + z)
-    camera.lookAt(x, 1.04 + g.flash * 0.125, z + 3.63 * distance)
+    camera.position.set(
+      blend(x * 0.6 * (1 - h), -6.25, close),
+      blend(16.1 * distance, 5.5, close),
+      blend(20.25 * distance + z, 0.1, close),
+    )
+    camera.lookAt(
+      blend(x * (1 - h), -7.85, close),
+      blend(1.04 + g.flash * 0.125, 0.72, close),
+      blend(z + 3.42 * distance, -7.44, h * 0.24 + close * 0.76),
+    )
     camera.updateMatrixWorld()
-    for (let i = 0; i < 10; i++) rigs[i](g.ten[i], g)
+    sideline(g, dt, rigs)
+    ball.visible = shadow.visible = h < 0.035
     ball.position.set(b.x, b.y, b.z)
     ball.scale.setScalar(1.14)
     ball.rotation.set(g.time * 8, g.time * 5, g.time * 12)
     shadow.position.set(b.x, 0.016, b.z)
     shadow.material.opacity = clamp(1 - b.y * 0.14, 0.27, 1)
-    focus.visible = !!g.holder
+    focus.visible = !!g.holder && !g.huddle
     if (g.holder) {
       focus.position.set(g.holder.x, 0.031, g.holder.z)
       focus.material = mat(g.holder.team ? orange : teal, false)
     }
     for (const [i, net] of nets.entries()) {
-      const t = g.scoringSide === i ? g.flash : 0
+      const t = (g.q >= 3 ? 1 - g.scoringSide : g.scoringSide) === i ? g.flash : 0
       net.scale.y = 1 + t * Math.sin(t * 23) * 0.31
       net.rotation.z = Math.sin(t * 32) * 0.22 * t
     }

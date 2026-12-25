@@ -1,24 +1,30 @@
 # Playbook 3D
 
-The simulation advances at 120 fixed steps per second. It updates ten players, accelerations, matchups, ball ownership, screens, shot quality and rebounds. The renderer uses Three.js for WebGL, procedural meshes and lighting. Court geometry, character posing, motion, camera, gameplay, sound and controls live here. No Godot runtime or external server is used.
+## Windows game
 
-## Play
+Double-click Playbook.exe. The desktop build hosts the game inside a Windows Forms window using Microsoft WebView2. The game ships inside the EXE. No local server or separate browser is needed. WebGL 2 and the WebView2 runtime are required. F11 switches between windowed and fullscreen.
 
-Build with Node.js 22.12 or newer. From this directory, run `npm ci` once and `npm run build` after edits. Open `../build/sprint/Playbook.html` or use the root Windows launcher. The HTML contains the catalog, fonts and game. A GPU with WebGL 2 support is required.
+Build from the repository root with Playbook.cmd on Windows x64 with Node.js 22.12+ and .NET 9 SDK. To build just the offline HTML, run `npm ci` and `npm run build` in this directory and open `../build/sprint/Playbook.html`.
 
-- Before the match, select a coach or keep Kyro Austin. Drag Pick and Roll onto offense and Pressure Man onto defense. Enter tips off. You can leave the team to play on its own.
-- Inspect with a click or number key. Click off the card to dismiss it. P plays the inspected hand card and D discards it when legal. Dragging directly to Discard replaces one card. Three discards are available at setup and each timeout.
-- T calls timeout at the next possession boundary. Enter resumes. Space or Esc manually pauses with no hand refresh. Opening Roster or inspecting a card leaves the live clock running. Quarter changes and made shots never wait for input.
-- Four timeouts per half. The second half starts with four. Overtime keeps the unused second-half budget. The 90-second quarters, 18-second shot clock and 45-second overtimes are initial pacing choices.
-- Rewards carry through the next match in this session. Reloading starts over.
+## Coaching
 
-## Where to edit
+- Start a quick game or choose Campaign and select one of three slots. Enter starts the jump. The team winning the tip has the opening possession. The other team opens quarters two and three, and the winner starts the fourth. Halftime switches baskets.
+- Click a hand card to inspect it, then click outside to dismiss. Drag it to the court to play. Set schemes at setup and timeouts. Drag to Discard for a replacement. A targeted order waits for the final target. Number keys inspect, P plays and D discards.
+- T requests one of four timeouts per half. The team finishes its trip, then both teams huddle on their sidelines. Replace a starter in Roster by selecting the starter and a reserve. Use Enter or Continue to return. The second half starts with four new timeouts. Overtime keeps the remaining second-half budget.
+- There is one playback speed. Scores and quarter changes continue automatically. Space or Esc pauses manually. Inspecting cards and opening the roster leave live play running.
+- The game uses four 90-second quarters, 45-second overtimes, a 24-second shot clock and a 14-second offensive rebound reset. Close contests can draw shooting fouls. A made shot earns one extra throw, a miss earns two or three. Non-shooting defensive fouls lead to a sideline inbound or two throws in the penalty. Charges give up the ball. Personal fouls, points and rebounds are on the roster. Six fouls trigger substitution when a reserve is eligible.
 
-- `game.js` owns the live game and coaching state. The ball follows passes, dribbles and shots. A contest is evaluated at release and a rebound is awarded near the loose ball. A bucket triggers recovery and outlet play.
-- `arena.js` builds the floor, stands, baskets, articulated player rigs and camera. Positions are in meters. X runs from basket to basket, Y is height and Z crosses the sidelines.
-- `main.js` connects the clock, input, sound and menus. `style.css` controls the hand and scoreboard. Edit [coaching.json](../resources/coaching.json) and rebuild for new copy.
-- `node film.js take01` renders the opening sequence into a new folder in build/sprint with local Edge. Give each take a new name.
+## Campaign
 
-## Work still open
+Choose a coach and draft five starters and two reserves. Each act has two lead-in games and a 16-team elimination bracket. Lead-in losses allow progression. A tournament loss ends the run. Win the final in act three to become champion. Training, signings, trades, tryouts and post-win cards can develop the team. The deck caps at twenty. Tryouts and signings allow up to five reserves.
 
-This is a playable match prototype. The legacy campaign, draft, save files, fouls, complete stat system and replay have not been ported. Several tactics use approximations. Press variants share a pressure behavior, some sets share movement, and coach effects use provisional modifiers. Numeric tuning of every effect is not yet driven by the catalog. The score model still chooses makes at release and the net and glass are visual. More work remains on foot planting, collisions, inbound plays, off-ball cuts and shot variety.
+Each draft choice and between-game decision saves locally. Reloading during a match returns to pregame. The Windows profile lives under `%LOCALAPPDATA%\Playbook\Courtside`. Browser saves belong to that browser profile. Godot saves remain separate and cannot be imported.
+
+## Engine
+
+- `game.js` advances the basketball simulation at 120 fixed steps per second. `officials.js` owns the jump, foul and inbound sequences plus shared three-point geometry. A shot on the stripe counts as two.
+- `arena.js` builds and animates players, coaches, officials, hardwood, benches, baskets and the camera in Three.js. X runs from basket to basket, Y is height and Z crosses the sidelines. Distances are meters.
+- `campaign.js` manages seeded teams, brackets, rewards and autosaves. `main.js` connects UI, audio and the game clock. Edit [coaching.json](../resources/coaching.json) and rebuild for new card copy.
+- `desktop/` packages the Windows game. `node record.js take01` renders the jump and timeout sequence with local Edge into a new folder under build/sprint. Use a fresh name for each capture.
+
+This campaign adapts the earlier progression. Player specialties, trades, injuries and fatigue do not have full legacy parity. The officiating is simplified. It does not cover every violation, review, NBA clock exception or exhausted-bench ruling. Contact and rebounds use positions and probability. Several tactical variants share movement patterns. The current opponents do not adapt mid-game.

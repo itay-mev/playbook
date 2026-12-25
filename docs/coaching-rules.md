@@ -6,7 +6,7 @@ This is the design authority for #328. It supersedes the earlier possession prom
 
 Choose a named coach, build a roster and start each match with a plan. A good setup can run for the entire game without another card. Players read the floor and choose the finish. Spot a pattern, exploit a scheme that works against this opponent and change it when needed. Tactical changes should matter. Keep the overall skill of draft alternatives reasonably close so roster fit counts without the luck of one exceptional offer dominating the run. Opponent coaching adjustments come later. There is no assistant coach or unsolicited opportunity timer. Judge a decision by the basketball and the result.
 
-The custom engine currently uses 90-second quarters, a provisional 18-second shot clock and 45-second overtime periods. Keep play moving through makes, misses and changes of quarter. The coach has four timeouts per half, with a fresh allocation at halftime. Unused first-half timeouts expire. A request takes effect at the next possession boundary. Manual pause does not grant a stoppage.
+The custom engine currently uses 90-second quarters, a 24-second shot clock with a 14-second offensive rebound reset and 45-second overtime periods. Keep play moving through makes, misses and changes of quarter. The coach has four timeouts per half, with a fresh allocation at halftime. Unused first-half timeouts expire. A request takes effect at the next possession boundary. Manual pause does not grant a stoppage.
 
 ## The deck
 

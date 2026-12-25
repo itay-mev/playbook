@@ -1,4 +1,5 @@
 import { createScene, teal, orange } from './arena.js'
+import { Campaign } from './campaign.js'
 import { Game, catalog, clamp } from './game.js'
 const $ = (selector) => document.querySelector(selector)
 const hud = $('#hud'),
@@ -36,7 +37,6 @@ const act = (key, content, cls = 'icon', title = '', disabled = false) =>
   `<button class="${cls}" data-do="${key}" aria-label="${title || key}" title="${title}" ${disabled ? 'disabled' : ''}>${content}</button>`
 let g,
   render,
-  speed = 1,
   modal = '',
   revision = -1,
   dragging = null,
@@ -50,6 +50,7 @@ let soundOn = true,
   prevScore = [0, 0],
   rewards = [],
   earned = ''
+const campaign = new Campaign({ panel, close, fresh, act, face, format, list })
 function enable() {
   if (soundOn) {
     audio ??= new AudioContext()
@@ -73,6 +74,11 @@ function sound(id) {
     node.connect(gain).connect(ctx.destination)
     node.start(a)
     node.stop(a + d + 0.02)
+  }
+  if (id === 'buzzer') tone(148, 145, 0.64, 0.071, 'sawtooth')
+  if (id === 'whistle') {
+    tone(3070, 3230, 0.26, 0.052)
+    tone(3220, 3390, 0.27, 0.04)
   }
   if (id === 'bounce') {
     tone(171, 54, 0.15, 0.18)
@@ -122,7 +128,17 @@ function card(id, i, big = false) {
 function brand(i) {
   const pop = g.score[i] > prevScore[i]
   prevScore[i] = g.score[i]
-  return `<div style="--team:${i ? orange : teal}" class="brand ${i ? 'away' : ''}">${mark(i)}<strong>${i ? 'Flare' : 'Tide'}</strong><span class="points ${pop ? 'pop' : ''}">${g.score[i]}</span></div>`
+  return `<div style="--team:${i ? orange : teal}" class="brand ${i ? 'away' : ''}">${mark(i)}<div class="team"><strong>${
+    i
+      ? g.opponent.length <= 5
+        ? g.opponent
+        : g.opponent
+            .split(' ')
+            .map((s) => s.slice(0, 2))
+            .join('')
+            .slice(0, 4)
+      : 'Tide'
+  }</strong><small>${g.fouls[i] >= (g.q > 4 ? 4 : 5) ? 'PENALTY' : g.fouls[i] + ' FOUL' + (g.fouls[i] === 1 ? '' : 'S')}</small></div><span class="points ${pop ? 'pop' : ''}">${g.score[i]}</span></div>`
 }
 function draw() {
   revision = g.revision
@@ -137,16 +153,13 @@ function draw() {
       'pile panel',
       k === 'deck' ? 'Remaining deck' : 'Discard pile',
     )
-  const speedButtons = [1, 1.5, 2]
-    .map((n) => act('speed:' + n, n + '×', 'panel ' + (speed === n ? 'chosen' : '')))
-    .join('')
-  hud.innerHTML = `<div class="left toolbar">${act('roster', icon('roster') + '<b>Roster</b>')}${act('sound', icon(soundOn ? 'volume' : 'mute'), 'icon', 'Sound')}${!g.trip && !g.tendencies.length ? act('tab:1', catalog.coaches[g.coach].name, 'icon', 'Choose coach') : ''}</div>
+  hud.innerHTML = `<div class="left toolbar">${act('roster', icon('roster') + '<b>Roster</b>')}${act('sound', icon(soundOn ? 'volume' : 'mute'), 'icon', 'Sound')}${g.stop === 'Start Game' || g.final ? act('campaign', campaign.current ? 'Season' : 'Campaign') : ''}${!campaign.current && g.stop === 'Start Game' && !g.tendencies.length ? act('tab:1', catalog.coaches[g.coach].name, 'icon', 'Choose coach') : ''}</div>
  <div class="score">${brand(0)}<div class="timer"><strong id="clock"></strong><small>${g.q <= 4 ? 'Q' + g.q : 'OT' + (g.q - 4)} <b id="shot"></b></small></div>${brand(1)}</div>
- <div class="right toolbar">${act('timeout', icon('timeout') + '<b>' + (g.requested ? 'Called' : 'Timeout') + '</b><i>' + g.left + '/4</i>', 'icon', 'Timeout', !!g.stop || g.requested || !g.left || g.final)}
- ${act('pause', icon(g.paused ? 'play' : 'pause') + '<b>' + (g.paused ? 'Resume' : 'Pause') + '</b>', 'icon', 'Pause', !!g.stop || g.final)}</div>
- <div class="left dock">${scheme(g.o, 'offense', teal)}${scheme(g.d, 'defense', orange)}${g.final || g.stop ? act('start', g.final ? 'Rewards' : g.stop, 'action') : '<div class="speed">' + speedButtons + '</div>'}</div>
+ <div class="right toolbar">${act('timeout', icon('timeout') + '<b>' + (g.requested ? 'Called' : 'Timeout') + '</b><i>' + g.left + '/4</i>', 'icon', 'Timeout', !!g.stop || g.returning || g.requested || !g.left || g.final)}
+ ${act('pause', icon(g.paused ? 'play' : 'pause') + '<b>' + (g.paused ? 'Resume' : 'Pause') + '</b>', 'icon', 'Pause', !!g.stop || g.returning || g.final)}</div>
+ <div class="left dock">${scheme(g.o, 'offense', teal)}${scheme(g.d, 'defense', orange)}${g.final || g.stop ? act('start', g.final ? 'Rewards' : g.stop, 'action') : ''}</div>
  <div class="hand">${g.hand.map((id, i) => card(id, i)).join('')}</div>
- <div class="right resources">${counter('discard', g.swaps, '#c5e0f0')}${counter('energy', g.energy, '#ffde7d')}<div class="piles">${pile('discard', g.discard.length)}${pile('deck', g.pile.length)}</div></div><div id="notice"></div>`
+ <div class="right resources">${counter('discard', g.swaps, '#c5e0f0')}${counter('energy', g.energy, '#ffde7d')}<div class="piles">${pile('discard', g.discard.length)}${pile('deck', g.pile.length)}</div></div><div id="notice"></div>${g.stage === 'timeout' && !g.returning ? '<div class="huddle"><small class="micro">Timeout &nbsp; / &nbsp; Tide</small><strong>' + catalog.coaches[g.coach].name + '</strong></div>' : ''}`
   timer()
 }
 function timer() {
@@ -160,7 +173,11 @@ function timer() {
       ? 'PAUSE'
       : g.final
         ? 'FT'
-        : Math.ceil(g.shotClock)
+        : g.stage === 'tip'
+          ? 'TIP'
+          : g.interruption && !g.interruption.quick
+            ? 'FOUL'
+            : Math.ceil(g.shotClock)
   $('#notice').textContent = g.messageTime > 0 ? g.message : ''
 }
 function close() {
@@ -216,14 +233,14 @@ function roster(n = 0) {
   let body = ''
   if (!n)
     body =
-      [...g.home, ...g.players.slice(10)]
+      [...g.home, ...g.reserves[0]]
         .map((p) =>
           act(
             'sub:' + p.i,
-            `<b>${p.i >= 10 ? 'RES' : p.role} &nbsp; #${p.n} &nbsp; ${p.name}</b><span>${p.pts} PTS</span> OVR ${p.skill}`,
+            `<b>${p.i >= 10 ? 'RES' : p.role} &nbsp; #${p.n} &nbsp; ${p.name}</b><span>${p.pts} PTS &nbsp; ${p.boards} REB &nbsp; ${p.fouls} PF</span> OVR ${p.skill}`,
             'item ' + (p.i === sub ? 'chosen' : ''),
             '',
-            !g.stop,
+            !g.stop || p.fouls >= 6,
           ),
         )
         .join('') + (g.stop ? '<p>Choose a starter and a reserve to substitute.</p>' : '')
@@ -237,7 +254,8 @@ function roster(n = 0) {
       '</h2><p>' +
       format(c) +
       '</p></div></div>'
-    if (!g.trip && !g.tendencies.length)
+    body += '<h2>' + g.opponent + ' · ' + catalog.coaches[g.rival].name + '</h2>'
+    if (!campaign.current && g.stop === 'Start Game' && !g.tendencies.length)
       body += Object.entries(catalog.coaches)
         .map(([id, c]) => act('coach:' + id, '<b>' + c.name + '</b><span>' + format(c) + '</span>', 'item'))
         .join('')
@@ -290,6 +308,11 @@ function play(i) {
   )
 }
 function summary() {
+  if (campaign.current) {
+    rewards = ['campaign']
+    campaign.finish(g)
+    return
+  }
   if (!rewards.length) {
     const pool = Object.keys(catalog.cards)
     for (let i = 0; i < 3; i++) rewards.push(pool.splice(Math.floor(g.rng() * pool.length), 1)[0])
@@ -297,7 +320,7 @@ function summary() {
     earned = rest[Math.floor(g.rng() * rest.length)]
   }
   panel(
-    'Tide ' + g.score[0] + ' • ' + g.score[1] + ' Flare',
+    'Tide ' + g.score[0] + ' • ' + g.score[1] + ' ' + g.opponent,
     (earned ? '<h2>New tendency</h2>' + list([earned], catalog.tendencies) : '') +
       '<h2>Add a card</h2>' +
       rewards
@@ -319,22 +342,20 @@ function summary() {
 function command(key) {
   const [op, val] = key.split(':'),
     i = Number(val)
+  if (op === 'campaign') return campaign.menu()
+  if (op === 'season') return campaign.command(val)
   if (op === 'start') g.final ? summary() : g.begin()
-  if (op === 'pause' && !g.final && !g.stop) {
+  if (op === 'pause' && !g.final && !g.stop && !g.returning) {
     g.paused = !g.paused
     g.revision++
   }
   if (op === 'timeout') g.timeout()
   if (op === 'roster') roster()
   if (op === 'tab') roster(i)
-  if (op === 'close') close()
+  if (op === 'close') modal === 'season' ? campaign.exit() : close()
   if (op === 'scheme') inspect(-1, g[val[0]])
   if (op === 'deck') panel('Remaining deck', list(g.pile), 'deck')
   if (op === 'discard') panel('Discard pile', list(g.discard), 'discard')
-  if (op === 'speed') {
-    speed = i
-    draw()
-  }
   if (op === 'sound') {
     soundOn = !soundOn
     draw()
@@ -349,6 +370,7 @@ function command(key) {
   }
   if (
     op === 'coach' &&
+    !campaign.current &&
     !g.trip &&
     g.deck.length === catalog.base_deck.length + catalog.coaches[g.coach].grants.length &&
     !g.tendencies.length
@@ -382,7 +404,7 @@ function cancelDrag() {
 document.addEventListener('click', (e) => {
   const key = e.target.closest('[data-do]')?.dataset.do
   if (key) command(key)
-  else if (e.target === overlay) close()
+  else if (e.target === overlay) modal === 'season' ? campaign.exit() : close()
 })
 document.addEventListener('pointerdown', (e) => {
   enable()
@@ -429,8 +451,17 @@ document.addEventListener('pointerup', (e) => {
 addEventListener('pointercancel', cancelDrag)
 addEventListener('blur', cancelDrag)
 addEventListener('keydown', (e) => {
+  if (e.key === 'F11' && window.chrome?.webview) {
+    e.preventDefault()
+    window.chrome.webview.postMessage('fullscreen')
+    return
+  }
   if (e.repeat) return
   enable()
+  if (modal === 'season' && e.key === 'Escape') {
+    campaign.exit()
+    return
+  }
   if (e.key === 'Escape') {
     if (modal || dragging) close()
     else command('pause')
@@ -475,7 +506,7 @@ async function boot() {
   function frame(now) {
     const dt = clamp((now - last) * 0.001, 0, 0.12)
     last = now
-    acc += dt * speed
+    acc += dt
     while (acc >= 1 / 120) {
       g.step(1 / 120)
       acc -= 1 / 120
@@ -494,7 +525,7 @@ async function boot() {
       if (g.final && !rewards.length) summary()
       draw()
     }
-    const current = 100 * Math.ceil(g.clock) + Math.ceil(g.shotClock || 0)
+    const current = g.stage + ':' + (100 * Math.ceil(g.clock) + Math.ceil(g.shotClock || 0))
     if (clock !== current) {
       timer()
       clock = current

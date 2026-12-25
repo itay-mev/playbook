@@ -1,10 +1,9 @@
 # Basketball Playbook
 
-**Play the new 3D game** with [Playbook.cmd](Playbook.cmd) on Windows with Node.js 22.12 or newer. The first build installs dependencies. You can also run `npm ci` and `npm run build` inside [engine](engine), then open `build/sprint/Playbook.html` in a WebGL 2 browser. The single HTML file works offline.
+**Play on Windows** with [Playbook.cmd](Playbook.cmd) from a checkout. It builds the new desktop game at `build/sprint/desktop/Playbook.exe`. The first build uses Node.js 22.12 or newer and the .NET 9 SDK. The published EXE runs on Windows x64 with the Microsoft WebView2 runtime. No server or browser tab is needed. See the [engine notes](engine/README.md) for the offline HTML option and controls.
 
-Choose a coach at the top left or start with Kyro Austin. Click a card to inspect it and click outside it to return. Drag a card to the court to play it. At setup and timeouts, drag schemes to their slots or cards to Discard. Use Roster to make substitutions or inspect your coach, Tendencies and complete deck.
+Choose **Campaign** for three save slots, the draft and a three-act tournament run. For a quick game, choose a coach at the top left or start with Kyro Austin. Click cards to read them, drag to play, and use the gray Roster button to review players and make substitutions. Enter begins the opening jump or continues a timeout. T calls a timeout, Space pauses manually, and F11 toggles fullscreen in the desktop app. Only normal game speed is available.
 
-**Enter** starts the game or continues from a timeout. **T** requests a timeout at the next possession boundary. Four are available each half. Baskets and quarter changes flow directly into play. **Space** pauses manually. A live order affects future possessions. Read the [engine notes](engine/README.md) for scope and development.
 
 ## Legacy Godot game
 

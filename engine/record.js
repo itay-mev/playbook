@@ -1,0 +1,49 @@
+import { chromium } from 'playwright-core'
+import { pathToFileURL } from 'node:url'
+import { resolve } from 'node:path'
+import { mkdirSync } from 'node:fs'
+const browser = await chromium.launch({
+  channel: 'msedge',
+  headless: true,
+  args: ['--enable-webgl', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+})
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+  page.on('pageerror', (e) => console.log('error', e.stack))
+  const folder = resolve('../build/sprint'),
+    shots = folder + '/' + process.argv[2]
+  mkdirSync(shots)
+  await page.addInitScript(() => {
+    let next
+    window.requestAnimationFrame = (fn) => {
+      next = fn
+      return 1
+    }
+    window.advance = (t) => next(t)
+  })
+  await page.goto(pathToFileURL(folder + '/Playbook.html').href)
+  await page.waitForTimeout(800)
+  const start = await page.evaluate(() => {
+    const t = performance.now()
+    window.advance(t)
+    return t
+  })
+  await page.screenshot({ path: folder + '/CenterCourt.png' })
+  await page.locator('[data-do=sound]').evaluate((el) => el.click())
+  await page.keyboard.press('Enter')
+  let resume = 0
+  for (let n = 0; n < 540; n++) {
+    if (n === 100) await page.keyboard.press('t')
+    if (!resume && (await page.locator('.huddle').count())) resume = n + 164
+    if (n === resume) await page.keyboard.press('Enter')
+    await page.evaluate((t) => window.advance(t), start + ((n + 1) * 1000) / 30)
+    await page.screenshot({
+      path: shots + '/' + String(n).padStart(4, '0') + '.jpg',
+      quality: 94,
+      timeout: 12000,
+    })
+    if (n % 90 === 0) console.log(n, await page.locator('.score').innerText())
+  }
+} finally {
+  await browser.close()
+}
