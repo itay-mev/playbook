@@ -14,6 +14,7 @@ export { catalog }
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
 const mix = (a, b, t) => a + (b - a) * t
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
+const isPress = (id) => id.startsWith('press_') || id.endsWith('_press')
 const basket = court.rim
 const roles = ['PG', 'SG', 'SF', 'PF', 'C']
 const names = [
@@ -130,6 +131,23 @@ export class Game {
     this.arm = 0
     this.revision = 0
     this.refill()
+    // Campaign preparation never consumes game randomness or duplicates cards.
+    const prep = run.prep
+    if (prep?.pin && !this.hand.includes(prep.pin)) {
+      const at = this.pile.indexOf(prep.pin)
+      if (at >= 0) {
+        const same = this.hand.findIndex((id) => catalog.cards[id].kind === catalog.cards[prep.pin].kind)
+        const slot = same < 0 ? 0 : same
+        ;[this.hand[slot], this.pile[at]] = [prep.pin, this.hand[slot]]
+      }
+    }
+    if (prep?.extra) {
+      const saved = this.seed
+      this.seed = saved ^ 0x19ad3781
+      this.draw(prep.extra)
+      this.seed = saved
+    }
+    if (prep?.boost) for (const p of this.players) if (!p.team) p.skill = Math.min(99, p.skill + prep.boost)
     circle(this)
   }
   get active() {
@@ -278,8 +296,7 @@ export class Game {
     this.flight = null
     this.trip++
     this.energy = 3
-    this.shotClock = this.secondChance ? 14 : 24
-    this.secondChance = false
+    this.shotClock = 24
     this.passes = 0
     this.screen = false
     this.assisted = false
@@ -446,7 +463,7 @@ export class Game {
       if (this.rival === 'kyro_austin' && this.screen) bonus += 0.03
     } else if (
       (this.rival === 'terance_caelan' && this.cover.startsWith('zone')) ||
-      (this.rival === 'harley_ramsey' && this.cover.includes('press'))
+      (this.rival === 'harley_ramsey' && isPress(this.cover))
     )
       bonus -= 0.04
     if (!this.side) {
@@ -458,7 +475,7 @@ export class Game {
     } else {
       if (this.order('the_box') && p === this.mark[this.home.indexOf(this.order('the_box')[0])]) bonus -= 0.06
       if (this.coach === 'terance_caelan' && this.cover.startsWith('zone')) bonus -= 0.04
-      if (this.coach === 'harley_ramsey' && this.cover.includes('press')) bonus -= 0.05
+      if (this.coach === 'harley_ramsey' && isPress(this.cover)) bonus -= 0.05
     }
     const chance = clamp(
       (arc ? 0.36 : d < 2.4 ? 0.72 : 0.48) +
@@ -550,8 +567,16 @@ export class Game {
         }
       }
       this.holder.boards++
-      this.secondChance = this.holder.team === this.side && this.clock > 0
+      this.revision++
       this.streak = this.holder.team ? 0 : this.streak + 1
+      if (this.holder.team === this.side && this.clock > 0) {
+        this.shotClock = 14
+        this.screen = this.assisted = false
+        this.passes = 0
+        this.set('read')
+        this.notify(this.holder.name + ' · Offensive rebound')
+        return
+      }
       this.deadBall(this.holder.team, this.holder)
     }
   }
@@ -626,7 +651,7 @@ export class Game {
     }
     const zone = this.cover.startsWith('zone')
     const rows = zone ? this.cover.slice(5).split('_').map(Number) : []
-    const press = this.cover.includes('press')
+    const press = isPress(this.cover)
     const hug = this.cover === 'sagging_man' ? 2.4 : press ? 0.62 : 1.18
     for (let i = 0; i < 5; i++) {
       const p = d[i],

@@ -8,7 +8,8 @@ const browser = await chromium.launch({
 })
 try {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } })
-  page.on('pageerror', (e) => console.log('error', e.stack))
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.stack))
   const folder = resolve('../build/sprint')
   await page.addInitScript(() => {
     let next
@@ -33,20 +34,53 @@ try {
     }
   }
   const shot = async (tag) => {
-    await page.waitForTimeout(280)
+    await page.waitForTimeout(680)
     await page.screenshot({ path: folder + '/' + process.argv[2] + tag + '.png' })
   }
   const tap = async (key) =>
-    page.evaluate((k) => document.querySelector('[data-do="' + k + '"]').click(), key)
+    page.evaluate(
+      (k) =>
+        document
+          .querySelector('[data-do="' + k + '"]')
+          .dispatchEvent(new MouseEvent('click', { bubbles: true })),
+      key,
+    )
   await tap('campaign')
   await shot('slots')
   await tap('season:slot-0')
+  await tap('season:mode-tour')
   await shot('coach')
   await tap('season:coach-harley_ramsey')
   await tap('season:draft-1')
   await shot('draft')
   await tap('season:fill')
+  await shot('lineup')
+  await page.waitForTimeout(1390)
   await shot('hub')
+  const slot = 'playbook.season.v1.0'
+  const initial = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)), slot)
+  for (const act of [1, 2]) {
+    await page.evaluate(([k, r]) => localStorage.setItem(k, JSON.stringify(r)), [slot, { ...initial, act }])
+    await tap('season:slots')
+    await tap('season:slot-0')
+    await shot('map' + act)
+  }
+  await tap('season:stop-trial')
+  await shot('choose')
+  await tap('season:take-0')
+  await shot('trial')
+  await page.waitForTimeout(5700)
+  await shot('result')
+  await tap('season:continue')
+  await shot('bus')
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.evaluate(([k, r]) => localStorage.setItem(k, JSON.stringify(r)), [slot, initial])
+  await tap('season:slots')
+  await tap('season:slot-0')
+  await tap('season:stop-film')
+  await shot('film')
+  await tap('season:take-4')
+  await shot('route')
   await tap('season:bracket')
   await shot('bracket')
   await tap('season:hub')
@@ -63,6 +97,8 @@ try {
   if ((await page.locator('.season').innerText()) !== hub) throw Error('Reload mismatch')
   await tap('season:play')
   await frame(100)
+  await shot('intro')
+  await page.waitForTimeout(760)
   await shot('ready')
   await tap('roster')
   await tap('sub:0')
@@ -72,6 +108,7 @@ try {
   await tap('start')
   await frame(1200)
   await shot('campaign')
+  if (errors.length) throw Error(errors.join('\\n'))
   console.log(hub, await page.locator('.score').innerText())
 } finally {
   await browser.close()

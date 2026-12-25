@@ -634,27 +634,6 @@ button.chosen {
 .season article h2 {
   margin: 0.2em 0;
 }
-.season .lane {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 0.36em;
-  margin: 1em 0;
-}
-.lane div {
-  background: #243442;
-  border-radius: 0.42em;
-  padding: 0.8em 0.38em;
-  text-align: center;
-  color: #aeb9bf;
-}
-.lane .done {
-  color: var(--a);
-}
-.lane .now {
-  background: #0b4e51;
-  color: #fcfbeb;
-  box-shadow: inset 0 -3px var(--a);
-}
 .season .item .portrait {
   height: 4.6em;
   width: 4em;
@@ -718,4 +697,421 @@ button.chosen {
 }
 .toolbar .icon {
   font-weight: 600;
+}
+
+.modal:has(.season) {
+  width: 74em;
+  max-height: 54em;
+  padding: 1.5em 2em;
+  background: linear-gradient(127deg, #192e3e, #111c28 52%, #0d1925);
+  animation: reveal 0.23s ease-out;
+}
+.modal:has(.season) h1 {
+  margin: 0 0 0.18em;
+}
+.season .atlas,
+.season .gym,
+.jersey {
+  width: 100%;
+  height: auto;
+  stroke: none;
+  fill: none;
+  font: 800 1em barlow-condensed;
+  display: block;
+  overflow: hidden;
+}
+.season .atlas,
+.season .gym {
+  margin: 0.95em 0;
+  border-radius: 0.85em;
+  border: 1px solid #d4fcff33;
+}
+.season .gym {
+  margin: 1em auto;
+}
+.season .jersey {
+  width: 4em;
+}
+.fork.live {
+  cursor: pointer;
+}
+.fork.live:hover circle,
+.fork.live:focus-visible circle {
+  fill: #30615e;
+  stroke: white;
+}
+.matchup,
+.ready,
+.recap,
+.season .offer {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+}
+.matchup {
+  justify-content: space-between;
+  margin: 1em 0 1.3em;
+}
+.matchup div:nth-child(2) {
+  text-align: right;
+  line-height: 1.5;
+}
+.matchup h2 {
+  margin: 0.15em 0 0;
+}
+.ready {
+  padding: 1em 1.25em;
+  margin: 1em 0;
+  border-radius: 0.55em;
+  line-height: 1.4;
+  background: #174140;
+  animation: reveal 0.35s ease both;
+}
+.ready b {
+  color: var(--a);
+}
+.ready .action {
+  margin-left: auto;
+}
+.season .forks button {
+  display: flex;
+  gap: 1em;
+  align-items: center;
+  padding: 1em 1.25em;
+  line-height: 1.3;
+}
+.season .forks strong {
+  font-size: 1.5em;
+  margin: 0 0 0.22em;
+}
+.forks svg,
+.ready svg {
+  flex: none;
+  width: 2.3em;
+  height: 2.3em;
+  color: #ffdb95;
+}
+.season .candidates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5em 1em;
+}
+.season .candidates .item {
+  margin: 0;
+  line-height: 1.4;
+  padding: 0.68em 1em;
+}
+.candidates b {
+  font-size: 1.16em;
+}
+.offer .icon {
+  white-space: nowrap;
+}
+.season .prospects button {
+  position: relative;
+  overflow: hidden;
+  padding: 3.8em 1.7em;
+  animation: deal 0.45s cubic-bezier(0.19, 0.9, 0.22, 1.1) both;
+}
+.season .prospects button:nth-child(2) {
+  animation-delay: 0.08s;
+}
+.season .prospects button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 36%, #fffa 50%, transparent 64%);
+  animation: glint 0.87s ease both;
+  pointer-events: none;
+}
+.season .prospects .jersey {
+  position: absolute;
+  width: 10em;
+  right: 1em;
+  top: 1em;
+  transform: rotate(9deg);
+  filter: drop-shadow(0 0.7em 0.78em #0005);
+}
+.lockers {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.6em;
+  margin: 1.4em 0;
+}
+.locker {
+  background: #12202d;
+  border: 1px dashed #7892a2;
+  border-radius: 0.65em;
+  min-height: 11em;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  color: #88a1b6;
+}
+.filled {
+  background: linear-gradient(#234151, #102333);
+  border: 1px solid #427474;
+  color: #edf4ef;
+}
+.locker .jersey {
+  width: 6.5em;
+  z-index: 2;
+  transform-origin: 0 0;
+}
+.locker b {
+  margin-top: 0.4em;
+}
+.season .tally {
+  justify-content: center;
+  margin-bottom: 1em;
+}
+.trial .tally span {
+  background: #77363b;
+  text-align: center;
+  border-radius: 50%;
+  width: 2em;
+  line-height: 2em;
+  font-size: 1.4em;
+  color: #ffdfc8;
+  animation: reveal 0.18s var(--delay) both;
+}
+.trial .tally .hit {
+  color: #92fff1;
+  background: #125e57;
+}
+.tally strong,
+.verdict {
+  font-size: 1.45em;
+  animation: reveal 0.24s 6.4s both;
+}
+.verdict {
+  color: var(--a);
+}
+.modal:has(.page-reward) h1,
+.recap h2 {
+  color: #ffdb93;
+  animation: stamp 0.46s both;
+}
+:is(.page-reward, .page-coaches, .page-event, .page-slots) .item,
+.page-event .offer,
+.page-hub .choices button {
+  animation: reveal 0.25s ease-out both;
+}
+.season .item:nth-child(2),
+.season .offer:nth-child(2),
+.page-hub .choices button:nth-child(2) {
+  animation-delay: 0.055s;
+}
+.season .item:nth-child(3),
+.season .offer:nth-child(3) {
+  animation-delay: 0.11s;
+}
+.season .item:nth-child(4) {
+  animation-delay: 0.15s;
+}
+.season .item:nth-child(5) {
+  animation-delay: 0.18s;
+}
+.walkon {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 2.4em;
+  background: linear-gradient(110deg, #0c5d5df5 48%, #111e29f7 48%);
+  animation: wipe 1.86s both;
+  pointer-events: auto;
+  cursor: pointer;
+  font-size: min(1.2vw, 2.1vh);
+}
+.walkon strong {
+  font-size: 5.5em;
+  animation: stamp 0.5s both;
+}
+.walkon i {
+  font-size: 2.3em;
+  font-weight: 800;
+  color: #ffdc91;
+}
+.pulse {
+  animation: breath 2s infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.train {
+  animation: metro 6s linear infinite;
+}
+.wind {
+  animation: wind 20s linear infinite alternate;
+}
+.sail {
+  animation: sail 8s linear infinite alternate;
+}
+.travel {
+  animation: depart 1.15s both;
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    translate: 0 0.8em;
+  }
+}
+@keyframes stamp {
+  from {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(0.95);
+  }
+}
+@keyframes deal {
+  from {
+    opacity: 0;
+    transform: perspective(50em) rotateY(72deg) translateY(1.8em);
+  }
+}
+@keyframes glint {
+  from {
+    translate: -100%;
+  }
+  to {
+    translate: 100%;
+  }
+}
+@keyframes wipe {
+  0% {
+    clip-path: polygon(0 0, 0 0, 0 100%, 0 100%);
+  }
+  18%,
+  65% {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+  }
+  100% {
+    clip-path: polygon(100% 0, 100% 0, 100% 100%, 100% 100%);
+  }
+}
+@keyframes breath {
+  0% {
+    transform: scale(0.9);
+  }
+  80%,
+  100% {
+    transform: scale(1.38);
+    opacity: 0;
+  }
+}
+@keyframes metro {
+  0% {
+    transform: translateX(-180px);
+  }
+  100% {
+    transform: translateX(1100px);
+  }
+}
+@keyframes wind {
+  to {
+    transform: translateX(86px);
+  }
+}
+@keyframes sail {
+  to {
+    transform: translate(467px, 188px);
+  }
+}
+@keyframes depart {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  12%,
+  85% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal:has(.season),
+  .season *,
+  .walkon {
+    animation-duration: 0.01s !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+  .travel,
+  .walkon,
+  .trial .gym {
+    display: none;
+  }
+}
+.intro {
+  text-align: center;
+}
+.walkon .micro {
+  color: white;
+  margin-bottom: 1.2em;
+}
+.walkon strong {
+  display: inline-block;
+  max-width: 8em;
+  vertical-align: middle;
+}
+.walkon i {
+  margin: 0 0.7em;
+}
+.walkon .lineup {
+  display: flex;
+  justify-content: center;
+  gap: 1.2em;
+  font-size: 0.9em;
+  margin-bottom: 1.6em;
+}
+.lineup > div {
+  animation: deal 0.33s calc(0.14s + 0.06s * var(--i)) both;
+}
+.lineup .jersey {
+  width: 8.6em;
+  margin: auto auto 0.75em;
+  filter: drop-shadow(0 0.65em 0.45em #0005);
+}
+.confetti {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.confetti i {
+  position: absolute;
+  top: -2em;
+  width: 0.6em;
+  height: 1.3em;
+  background: #ffdf86;
+  animation: fall 1.75s ease-in both;
+}
+.confetti i:nth-child(even) {
+  background: var(--a);
+}
+.confetti i:nth-child(3n) {
+  background: #ff826e;
+}
+@keyframes fall {
+  to {
+    translate: 1em 56em;
+    rotate: 580deg;
+    opacity: 0;
+  }
+}
+.modal:has(.season) {
+  position: relative;
+}
+
+.season .micro.recent {
+  margin: -0.4em 0 1em;
+  color: #9bacb9;
+}
+.season .prospects strong {
+  max-width: 10.3em;
+}
+.season .prospects .jersey {
+  pointer-events: none;
 }

@@ -1,3 +1,4 @@
+import { interlude } from './cinema.js'
 import { createScene, teal, orange } from './arena.js'
 import { Campaign } from './campaign.js'
 import { Game, catalog, clamp } from './game.js'
@@ -50,7 +51,7 @@ let soundOn = true,
   prevScore = [0, 0],
   rewards = [],
   earned = ''
-const campaign = new Campaign({ panel, close, fresh, act, face, format, list })
+const campaign = new Campaign({ interlude, sound, panel, close, fresh, act, face, format, list })
 function enable() {
   if (soundOn) {
     audio ??= new AudioContext()
@@ -114,6 +115,8 @@ function fresh(coach, run, seed) {
   earned = ''
   close()
   draw()
+  if (run?.roster)
+    interlude('Tide', 'Act ' + (run.act + 1) + ' / Starting lineup', run.roster.slice(0, 5), g.opponent)
 }
 function card(id, i, big = false) {
   const c = catalog.cards[id],
@@ -401,12 +404,20 @@ function cancelDrag() {
   drag.innerHTML = ''
   document.querySelectorAll('.hot').forEach((b) => b.classList.remove('hot'))
 }
+document.addEventListener('animationstart', (e) => {
+  if (e.target.matches('.tally span')) sound(e.target.classList.contains('hit') ? 'net' : 'rim')
+})
 document.addEventListener('click', (e) => {
   const key = e.target.closest('[data-do]')?.dataset.do
   if (key) command(key)
   else if (e.target === overlay) modal === 'season' ? campaign.exit() : close()
 })
 document.addEventListener('pointerdown', (e) => {
+  if (document.querySelector('.walkon')) {
+    document.querySelector('.walkon').remove()
+    e.preventDefault()
+    return
+  }
   enable()
   if (modal || e.button !== 0) return
   const card = e.target.closest('.card')
@@ -457,6 +468,7 @@ addEventListener('keydown', (e) => {
     return
   }
   if (e.repeat) return
+  document.querySelector('.walkon')?.remove()
   enable()
   if (modal === 'season' && e.key === 'Escape') {
     campaign.exit()
@@ -468,6 +480,8 @@ addEventListener('keydown', (e) => {
     return
   }
   if (modal) {
+    if (modal === 'season' && e.key === 'Enter' && e.target.matches('.fork.live'))
+      command(e.target.dataset.do)
     if (modal === 'card' && selected >= 0) {
       if (e.key.toLowerCase() === 'd') {
         g.exchange(selected)

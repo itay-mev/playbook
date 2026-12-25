@@ -1,3 +1,6 @@
+import { maps, leg, visit, choices, stops, icon, resolveStop, trial } from './journey.js'
+import { draft, confetti, flyJersey, jersey, gym } from './cinema.js'
+import { atlas } from './atlas.js'
 import { catalog } from './game.js'
 const names = [
   'Jordan',
@@ -78,7 +81,6 @@ const clubs = [
   'Southport',
 ]
 const fixtures = ['Exhibition', 'Challenge', 'Round of 16', 'Quarterfinal', 'Semifinal', 'Final']
-const labels = ['Exhibition', 'Camp', 'Challenge', 'Last 16', 'Quarters', 'Semis', 'Final']
 const roles = ['PG', 'SG', 'SF', 'PF', 'C']
 const skills = ['Shooter', 'Playmaker', 'Stopper', 'Rebounder', 'Slasher']
 const ids = Object.keys(catalog.coaches)
@@ -98,7 +100,7 @@ function draw(arr, rng, count) {
   while (options.length && out.length < count) out.push(options.splice(rng(options.length), 1)[0])
   return out
 }
-function candidate(seed, i, level = 0) {
+export function candidate(seed, i, level = 0) {
   const rnd = random(seed + i * 971)
   const role = i < 10 ? Math.floor(i / 2) : rnd(5)
   return {
@@ -116,7 +118,7 @@ function numberFor(r, p) {
   while (r.roster.some((other) => other.n === n.n)) n.n = (n.n % 99) + 1
   return n
 }
-function opponent(r) {
+export function opponent(r) {
   const seed = r.seed + r.act * 12017 + r.round * 317
   const name = r.round < 2 ? r.friendlies[r.round] : r.bracket[1]
   const i = clubs.indexOf(name)
@@ -130,7 +132,7 @@ function opponent(r) {
     visitors,
   }
 }
-function schedule(r) {
+export function schedule(r) {
   const teams = draw(clubs, random(r.seed + r.act * 149), 16)
   r.friendlies = teams.slice(-2)
   r.bracket = ['Tide', ...teams.slice(0, 15)]
@@ -166,7 +168,12 @@ export class Campaign {
     this.page = page
     this.ui.panel(
       title,
-      '<div class="season">' + (this.warn ? '<p>' + this.warn + '</p>' : '') + body + '</div>',
+      '<div class="season page-' +
+        page +
+        '">' +
+        (this.warn ? '<p>' + this.warn + '</p>' : '') +
+        body +
+        '</div>',
       'season',
     )
     document.querySelector('.modal').scrollTop = 0
@@ -174,12 +181,15 @@ export class Campaign {
   menu() {
     const b = this.button.bind(this)
     let html =
-      '<div class="micro">Three acts &nbsp; / &nbsp; Single elimination</div><p>Draft seven players and take Tide through three tournaments. Lead-in losses are safe. A bracket loss ends your run.</p>'
+      '<div class="micro">Three acts &nbsp; / &nbsp; Three tournaments</div><p>Draft seven players and take Tide on the road. Choose Tour or Knockout when you start a season.</p>'
     for (let i = 0; i < 3; i++) {
       const r = read(i),
         complete = r?.outcome
       const info = r
-        ? (r.coach ? catalog.coaches[r.coach].name : 'Coach selection') +
+        ? (r.chooseMode
+            ? 'Mode selection'
+            : (r.tour ? 'Tour · ' : 'Knockout · ') +
+              (r.coach ? catalog.coaches[r.coach].name : 'Coach selection')) +
           ' &nbsp; / &nbsp; ' +
           (complete ||
             'Act ' +
@@ -220,15 +230,17 @@ export class Campaign {
       this.page === 'draft' ||
       this.page === 'coaches' ||
       this.page === 'reward' ||
-      this.page === 'event'
+      this.page === 'event' ||
+      (this.page === 'film' && !this.current?.event)
     )
       this.menu()
     else if (this.current) this.hub()
     else this.menu()
   }
-  start(slot) {
+  start(slot, chooseMode = false) {
     const r = (this.current = {
       version: 1,
+      chooseMode,
       slot,
       seed: Math.floor(Math.random() * 900000) + 11,
       act: 0,
@@ -242,10 +254,27 @@ export class Campaign {
     this.save()
     this.hub()
   }
-  hub() {
+  hub(travel = false) {
     const r = this.current,
       b = this.button.bind(this)
     if (!r) return this.menu()
+    if (r.chooseMode)
+      return this.show(
+        'Choose your season',
+        '<div class="micro">Three acts &nbsp; / &nbsp; Lead-in losses are safe in both modes</div><div class="choices">' +
+          b(
+            'mode-tour',
+            '<strong>Tour</strong>Replay a tournament loss against the same opponent. Your route and event rewards stay locked.',
+            'panel',
+          ) +
+          b(
+            'mode-knockout',
+            '<strong>Knockout</strong>Single elimination. One tournament loss ends your season.',
+            'panel',
+          ) +
+          '</div>',
+        'coaches',
+      )
     if (!r.coach) {
       return this.show(
         'Choose a coach',
@@ -277,113 +306,242 @@ export class Campaign {
           (i + 1) +
           ' of 7 &nbsp; / &nbsp; ' +
           (roles[i] || 'Reserve') +
-          '</div><div class="choices">' +
-          pair
-            .map((p, k) =>
-              b(
-                'draft-' + k,
-                '<small class="micro">' +
-                  p.role +
-                  ' &nbsp; / &nbsp; ' +
-                  p.skill +
-                  ' OVR</small><strong>' +
-                  p.name +
-                  '</strong>' +
-                  p.specialty +
-                  ' · ' +
-                  Math.round(p.height * 100) +
-                  ' cm',
-                'panel',
-              ),
-            )
-            .join('') +
           '</div>' +
-          r.roster.map((p) => this.line(p)).join('') +
-          '<hr>' +
+          draft(r, pair, b) +
           b('fill', 'Fill remaining spots'),
         'draft',
       )
     }
     if (r.reward) return this.reward()
     if (r.event) return this.event()
+    if (visit(r)?.replay) return this.screening()
     const wins = r.results.filter((x) => x.home > x.away).length
     let html =
-      '<div class="micro">Slot 0' +
-      (r.slot + 1) +
+      '<div class="micro">Act ' +
+      (r.act + 1) +
+      ' of 3 &nbsp; / &nbsp; ' +
+      (r.tour ? 'Tour' : 'Knockout') +
       ' &nbsp; / &nbsp; ' +
       catalog.coaches[r.coach].name +
       ' &nbsp; / &nbsp; ' +
       wins +
       ' W &nbsp; ' +
       (r.results.length - wins) +
-      ' L</div>'
+      ' L &nbsp; / &nbsp; Slot 0' +
+      (r.slot + 1) +
+      '</div>'
     if (!r.outcome) {
       const next = opponent(r),
-        idx = r.round ? r.round + 1 : 0
+        record = visit(r)
       html +=
-        '<div class="lane">' +
-        labels
-          .map((s, i) => '<div class="' + (i < idx ? 'done' : i === idx ? 'now' : '') + '">' + s + '</div>')
-          .join('') +
-        '</div>'
-      html +=
-        '<article><div class="micro">' +
+        atlas(r, fixtures, travel) +
+        '<div class="matchup"><div><div class="micro">' +
         fixtures[r.round] +
         ' &nbsp; / &nbsp; ' +
-        (r.round < 2 ? 'Lead-in' : 'Win or go home') +
+        (r.round < 2
+          ? 'Lead-in'
+          : r.tour
+            ? 'Tour · ' + (r.rematches ? 'Rematch ' + r.rematches : 'Tournament')
+            : 'Single elimination') +
         '</div><h2>Tide &nbsp; vs &nbsp; ' +
         next.opponent +
-        '</h2>' +
+        '</h2></div><div>' +
         catalog.coaches[next.rival].name +
-        ' · ' +
+        '<br><em>' +
         catalog.cards[next.offense].name +
-        ' / ' +
+        ' · ' +
         catalog.cards[next.defense].name +
-        '</article>'
+        '</em></div></div>'
+      if (r.results.length && !r.rematches) {
+        const m = r.results.at(-1)
+        html +=
+          '<div class="micro recent">Last result &nbsp; / &nbsp; ' +
+          (m.home > m.away ? 'Win' : 'Loss') +
+          ' &nbsp; · &nbsp; Tide ' +
+          m.home +
+          ' – ' +
+          m.away +
+          ' ' +
+          m.opponent +
+          '</div>'
+      }
+      if (r.rematches) {
+        const last = r.results.at(-1)
+        html +=
+          '<div class="micro">Last game &nbsp; / &nbsp; Tide ' +
+          last.home +
+          ' – ' +
+          last.away +
+          ' ' +
+          last.opponent +
+          ' &nbsp; / &nbsp; Same stop, fresh draw</div>'
+      }
+      if (record) {
+        html +=
+          '<div class="ready">' +
+          icon(record.id) +
+          '<div><b>' +
+          stops[record.id][0] +
+          '</b><br>' +
+          record.note +
+          '</div>' +
+          b('play', r.rematches ? 'Prepare rematch' : 'Prepare game', 'action') +
+          '</div>'
+      } else {
+        html +=
+          '<div class="micro">Choose one stop before tipoff</div><div class="choices forks">' +
+          choices(r)
+            .map((id) =>
+              b(
+                'stop-' + id,
+                icon(id) + '<div><strong>' + stops[id][0] + '</strong>' + stops[id][1] + '</div>',
+                'panel',
+              ),
+            )
+            .join('') +
+          '</div>'
+      }
       html +=
         '<div class="row">' +
-        b('play', 'Prepare game', 'action') +
         b('bracket', 'Bracket') +
         b('team', 'Team & deck') +
+        b('guide', 'Route guide') +
+        (r.results.length ? b('log', 'Results') : '') +
         b('slots', 'Save slots') +
         '</div>'
     } else
       html +=
-        '<h2>' +
+        '<div class="recap"><h2>' +
         r.outcome +
-        '</h2><div class="row">' +
+        '</h2>' +
         b('team', 'Team & deck') +
         b('slots', 'Save slots') +
         b('replace', 'Start over') +
-        '</div>'
-    if (r.results.length)
-      html +=
-        '<hr><div class="micro">Results</div>' +
-        r.results
-          .slice()
-          .reverse()
-          .map(
-            (m) =>
-              '<div class="item"><b>Act ' +
-              (m.act + 1) +
+        '</div>' +
+        this.history()
+    this.show(
+      r.outcome ? 'Season recap' : maps[r.act].name,
+      (r.outcome === 'Champions' ? confetti() : '') + html,
+    )
+  }
+  history() {
+    const r = this.current
+    return r.results
+      .slice()
+      .reverse()
+      .map((m) => {
+        const record = r.journal?.[6 * m.act + m.round]
+        return (
+          '<div class="item"><b>Act ' +
+          (m.act + 1) +
+          ' · ' +
+          fixtures[m.round] +
+          '</b><span>' +
+          m.opponent +
+          (record
+            ? '<br><em>' +
+              stops[record.id][0] +
               ' · ' +
-              fixtures[m.round] +
-              '</b><span>' +
-              m.opponent +
-              '</span>' +
-              (m.home > m.away ? 'W' : 'L') +
-              ' &nbsp; ' +
-              m.home +
-              ' – ' +
-              m.away +
-              '</div>',
+              record.note.replace('Next game', 'Game only') +
+              '</em>'
+            : '') +
+          '</span>' +
+          (m.home > m.away ? 'W' : 'L') +
+          ' &nbsp; ' +
+          m.home +
+          ' – ' +
+          m.away +
+          '</div>'
+        )
+      })
+      .join('')
+  }
+  screening(prospect) {
+    const r = this.current,
+      record = visit(r),
+      p = prospect || record.player
+    const shots = prospect ? trial(r, p).shots : record.shots
+    const b = this.button.bind(this)
+    this.show(
+      prospect ? 'Tryout film' : 'Shooting trial',
+      gym(p, shots) +
+        '<div class="row">' +
+        b(prospect ? 'hub' : 'continue', prospect ? 'Back to tryouts' : 'Continue', 'action') +
+        '<div class="verdict">' +
+        (prospect ? 'Scouting only · Ratings unchanged' : record.note) +
+        '</div></div>',
+      'film',
+    )
+  }
+  stop(id, index) {
+    const r = this.current,
+      b = this.button.bind(this)
+    if (visit(r) || !choices(r).includes(id)) return this.hub()
+    this.stopId = id
+    this.cardSlot = index
+    const [title, copy] = stops[id]
+    let html = '<p>' + copy + '</p>'
+    if (id === 'clinic' || id === 'trial') {
+      html +=
+        '<div class="candidates">' +
+        r.roster
+          .map((p, i) =>
+            b(
+              'take-' + i,
+              jersey(p) +
+                '<div><b>' +
+                p.name +
+                '</b><br>' +
+                p.role +
+                ' · ' +
+                p.specialty +
+                ' · ' +
+                p.skill +
+                ' OVR' +
+                (id === 'trial' ? '<br>Shot chance ' + (trial(r, p).chance * 100).toFixed(1) + '%' : '') +
+                '</div>',
+              'item',
+            ),
           )
-          .join('')
-    this.show(r.outcome ? 'Season recap' : 'Act ' + (r.act + 1) + ' / 3', html)
+          .join('') +
+        '</div>'
+    } else if (id === 'film' || id === 'workshop') {
+      const replacing = Number.isInteger(index)
+      const from = r.deck[index]
+      if (replacing) html += '<h2>Replace ' + catalog.cards[from].name + ' with</h2>'
+      const options = replacing
+        ? Object.keys(catalog.cards).filter(
+            (k) => k !== from && catalog.cards[k].kind === catalog.cards[from].kind,
+          )
+        : r.deck
+      html +=
+        '<div class="candidates">' +
+        options
+          .map((k, i) =>
+            b(
+              replacing ? 'install-' + k : id === 'film' ? 'take-' + i : 'edit-' + i,
+              '<div><b>' +
+                catalog.cards[k].name +
+                '</b><br>' +
+                catalog.cards[k].kind +
+                ' · ' +
+                catalog.cards[k].cost +
+                ' energy' +
+                (replacing ? '<br>' + this.ui.format(catalog.cards[k]) : '') +
+                '</div>',
+              'item',
+            ),
+          )
+          .join('') +
+        '</div>'
+    } else html += b('take', 'Confirm stop', 'action')
+    this.show(title, html + '<hr>' + b(Number.isInteger(index) ? 'stop-workshop' : 'hub', 'Back'), 'subpage')
   }
   line(p) {
     return (
-      '<div class="item"><b>#' +
+      '<div class="item">' +
+      jersey(p) +
+      '<b>#' +
       p.n +
       ' &nbsp; ' +
       p.name +
@@ -404,7 +562,14 @@ export class Campaign {
     const result = { act: r.act, round: r.round, opponent: g.opponent, home, away }
     r.results.push(result)
     r.roster = [...g.home, ...g.reserves[0]].map((p) => r.roster.find((q) => q.id === p.id))
-    const rng = random(r.seed + r.results.length * 137)
+    if (home < away && r.round >= 2 && r.tour) {
+      r.rematches = (r.rematches || 0) + 1
+      this.save()
+      return this.hub()
+    }
+    r.prep = null
+    r.rematches = 0
+    const rng = random(r.seed + (leg(r) + 1) * 137)
     if (home < away && r.round >= 2) r.outcome = 'Eliminated'
     else if (r.round === 5 && r.act === 2) r.outcome = 'Champions'
     else if (home > away) {
@@ -436,12 +601,16 @@ export class Campaign {
           ),
         )
         .join('')
-    this.show('Victory', html + b('skip', 'Skip card'), 'reward')
+    this.show(
+      m.round === 5 ? maps[m.act].name + ' champions' : 'Victory',
+      (m.round === 5 ? confetti() : '') + html + b('skip', 'Skip card'),
+      'reward',
+    )
   }
   advance() {
     const r = this.current,
       last = r.results.at(-1),
-      rng = random(r.seed + 1741 * r.results.length)
+      rng = random(r.seed + 1741 * (leg(r) + 1))
     r.reward = null
     if (r.round === 0 && last.home > last.away) r.event = 'camp'
     if (r.round === 1 && last.home > last.away && r.roster.length < 10) r.event = 'sign'
@@ -485,11 +654,23 @@ export class Campaign {
       .map((p, i) =>
         r.picks?.includes(i)
           ? ''
-          : b(
+          : '<div class="offer">' +
+            b(
               'offer-' + i,
-              '<b>' + p.name + '</b><span>' + p.role + ' · ' + p.specialty + '</span>' + p.skill + ' OVR',
+              jersey(p) +
+                '<b>' +
+                p.name +
+                '</b><span>' +
+                p.role +
+                ' · ' +
+                p.specialty +
+                '</span>' +
+                p.skill +
+                ' OVR',
               'item',
-            ),
+            ) +
+            (r.event === 'tryouts' ? b('film-' + i, 'Watch trial') : '') +
+            '</div>',
       )
       .join('')
     this.show(
@@ -515,7 +696,7 @@ export class Campaign {
     if (op === 'slots') return this.menu()
     if (op === 'slot') {
       const saved = read(i)
-      if (!saved) return this.start(i)
+      if (!saved) return this.start(i, true)
       this.current = saved
       return this.hub()
     }
@@ -523,7 +704,7 @@ export class Campaign {
     if (op === 'replace')
       return this.show(
         'Replace this season?',
-        '<p>Starting again replaces the finished run in slot ' +
+        '<p>Starting again permanently replaces the season in slot ' +
           (r.slot + 1) +
           '.</p><div class="row">' +
           b('hub', 'Cancel') +
@@ -531,19 +712,80 @@ export class Campaign {
           '</div>',
         'confirm',
       )
-    if (op === 'confirm') return this.start(r.slot)
+    if (op === 'confirm' && this.page === 'confirm') return this.start(r.slot, true)
+    if (op === 'mode' && r.chooseMode) {
+      r.tour = v === 'tour'
+      r.chooseMode = false
+    }
     if (op === 'coach') {
       r.coach = v
       r.deck = [...catalog.base_deck, ...catalog.coaches[v].grants]
     }
     if (op === 'draft' || op === 'fill') {
+      const origin =
+        op === 'draft'
+          ? document.querySelector('[data-do="season:draft-' + i + '"] .jersey')?.getBoundingClientRect?.()
+          : null
       do {
         r.roster.push(candidate(r.seed, r.roster.length * 2 + (i || 0)))
       } while (op === 'fill' && r.roster.length < 7)
+      this.save()
+      this.ui.sound?.('card')
+      this.hub()
+      if (r.roster.length === 7) this.ui.interlude?.('Draft complete', maps[0].name + ' / Tide', r.roster)
+      else if (origin)
+        flyJersey(origin, document.querySelector('.filled:nth-child(' + r.roster.length + ') .jersey'))
+      return
     }
+    if (op === 'guide') {
+      return this.show(
+        maps[r.act].name,
+        maps[r.act].forks
+          .map((pair, j) => {
+            const pick = r.journal?.[6 * r.act + j]?.id
+            return (
+              '<div class="item"><b>' +
+              fixtures[j] +
+              '</b>' +
+              pair
+                .map(
+                  (id) =>
+                    '<span>' +
+                    icon(id) +
+                    ' <em>' +
+                    stops[id][0] +
+                    (pick === id ? ' ✓' : '') +
+                    '</em><br>' +
+                    stops[id][1] +
+                    '</span>',
+                )
+                .join('') +
+              '</div>'
+            )
+          })
+          .join('') + b('hub', 'Back'),
+        'subpage',
+      )
+    }
+    if (op === 'log') return this.show('Results', this.history() + b('hub', 'Back'), 'subpage')
+    if (op === 'stop') return this.stop(v)
+    if (op === 'edit') return this.stop('workshop', i)
+    if (op === 'take' || op === 'install') {
+      if (!resolveStop(r, this.stopId, op === 'install' ? this.cardSlot : i, v)) return this.hub()
+      this.save()
+      this.ui.sound?.('card')
+      return this.hub(true)
+    }
+    if (op === 'continue' && visit(r)?.replay) {
+      visit(r).replay = false
+      this.save()
+      return this.hub(true)
+    }
+    if (op === 'film' && r.event === 'tryouts') return this.screening(this.offers()[i])
     if (op === 'play') {
+      if (r.outcome || r.event || r.reward || !visit(r) || visit(r).replay) return this.hub()
       const next = opponent(r)
-      return this.ui.fresh(r.coach, { ...r, ...next }, r.seed + r.results.length * 271)
+      return this.ui.fresh(r.coach, { ...r, ...next }, r.seed + leg(r) * 271 + (r.rematches || 0) * 104729)
     }
     if (op === 'bracket') {
       let body = '<p>' + r.bracket.length + ' teams remain.</p><div class="rivals">'
@@ -559,7 +801,10 @@ export class Campaign {
           this.ui.list(r.tendencies, catalog.tendencies) +
           '<h2>Full deck</h2>' +
           this.ui.list(r.deck) +
-          b('hub', 'Back'),
+          '<div class="row">' +
+          b('hub', 'Back') +
+          b('replace', 'Start over') +
+          '</div>',
         'subpage',
       )
     if (op === 'reward') {

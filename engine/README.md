@@ -16,7 +16,13 @@ Build from the repository root with Playbook.cmd on Windows x64 with Node.js 22.
 
 ## Campaign
 
-Choose a coach and draft five starters and two reserves. Each act has two lead-in games and a 16-team elimination bracket. Lead-in losses allow progression. A tournament loss ends the run. Win the final in act three to become champion. Training, signings, trades, tryouts and post-win cards can develop the team. The deck caps at twenty. Tryouts and signings allow up to five reserves.
+Choose **Tour** for rematches or **Knockout** for single elimination. Existing seasons keep Knockout rules. Draft five starters and two reserves. Each act has two safe lead-in games and a 16-team bracket. Win the final in act three to become champion. Training, signings, trades, tryouts and post-win cards can develop the team. The deck caps at twenty. Tryouts and signings allow up to five reserves.
+
+Each map has six forks. Open **Route guide** to preview the stops. Pick one stop per game by clicking a highlighted node or its button. Back out before selecting a player, choosing a card or confirming a workout to change your mind. Your choice stays locked on a Tour rematch. The rematch has a fresh draw against the same opponent. Rewards and bracket advancement happen once per win.
+
+The opening **Shooting trial** is automatic. Pick a player, then watch the five attempts or press Continue to skip the film. The result saves before playback. Between-act tryout films are scouting previews and grant no training. Click or press a key to skip lineup introductions. Reduced motion follows the system setting.
+
+See [campaign balance](campaign-balance.md) for the tested event effects and route comparisons.
 
 Each draft choice and between-game decision saves locally. Reloading during a match returns to pregame. The Windows profile lives under `%LOCALAPPDATA%\Playbook\Courtside`. Browser saves belong to that browser profile. Godot saves remain separate and cannot be imported.
 
@@ -24,7 +30,7 @@ Each draft choice and between-game decision saves locally. Reloading during a ma
 
 - `game.js` advances the basketball simulation at 120 fixed steps per second. `officials.js` owns the jump, foul and inbound sequences plus shared three-point geometry. A shot on the stripe counts as two.
 - `arena.js` builds and animates players, coaches, officials, hardwood, benches, baskets and the camera in Three.js. X runs from basket to basket, Y is height and Z crosses the sidelines. Distances are meters.
-- `campaign.js` manages seeded teams, brackets, rewards and autosaves. `main.js` connects UI, audio and the game clock. Edit [coaching.json](../resources/coaching.json) and rebuild for new card copy.
+- `campaign.js` manages seeded teams, brackets, rewards and autosaves. Edit routes and event rules in `journey.js`. Map illustrations and travel live in `atlas.js`. Jerseys, introductions and trial film live in `cinema.js`. `main.js` connects UI, audio and the game clock. Edit [coaching.json](../resources/coaching.json) and rebuild for new card copy.
 - `desktop/` packages the Windows game. `node record.js take01` renders the jump and timeout sequence with local Edge into a new folder under build/sprint. Use a fresh name for each capture.
 
 This campaign adapts the earlier progression. Player specialties, trades, injuries and fatigue do not have full legacy parity. The officiating is simplified. It does not cover every violation, review, NBA clock exception or exhausted-bench ruling. Contact and rebounds use positions and probability. Several tactical variants share movement patterns. The current opponents do not adapt mid-game.
