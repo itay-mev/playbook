@@ -1,5 +1,6 @@
+import { homeTeam, visitor, badge, teamPicker, clubs as mascots, palette } from './teams.js'
 import { maps, leg, visit, choices, stops, fixture, startRound, resolveStop, trial } from './journey.js'
-import { draft, confetti, flyJersey, jersey } from './cinema.js'
+import { draft, confetti, flyJersey, portrait } from './cinema.js'
 import { atlas } from './atlas.js'
 import { catalog } from './game.js'
 const names = [
@@ -134,7 +135,7 @@ const national = [
 ]
 function lookFor(r, p) {
   const used = new Set(r.roster.map((q) => q.look))
-  const options = [0, 1, 2, 3, 4, 10, 11, 12, 13, 14].filter((k) => !used.has(k))
+  const options = [0, 1, 2, 3, 4, 10, 11, 12, 13, 14, 20, 21, 22].filter((k) => !used.has(k))
   return options[p.n % options.length]
 }
 const roles = ['PG', 'SG', 'SF', 'PF', 'C']
@@ -142,7 +143,7 @@ const skills = ['Shooter', 'Playmaker', 'Stopper', 'Rebounder', 'Slasher']
 const ids = Object.keys(catalog.coaches)
 const offense = Object.keys(catalog.cards).filter((id) => catalog.cards[id].kind === 'offense')
 const defense = Object.keys(catalog.cards).filter((id) => catalog.cards[id].kind === 'defense')
-const key = (i) => 'playbook.season.v1.' + i
+const slotKey = (i) => 'playbook.season.v1.' + i
 function random(seed) {
   let x = seed >>> 0
   return (n) => {
@@ -189,6 +190,7 @@ export function opponent(r) {
   const visitors = Array.from({ length: 10 }, (_, j) => candidate(seed + 194, j < 5 ? j * 2 : j + 5, tier))
   return {
     opponent: name,
+    awayKit: visitor(r, name),
     rival: ids[i % ids.length],
     offense: offense[i % offense.length],
     defense: defense[i % defense.length],
@@ -200,12 +202,12 @@ export function schedule(r) {
   r.bracketStart = maps[r.act].start
   r.friendlies = draw(league, rng, r.bracketStart)
   const field = r.act === 1 ? league : r.act === 0 ? national.slice(15) : national
-  r.bracket = ['Tide', ...draw(field, rng, 2 ** (6 - r.bracketStart) - 1)]
+  r.bracket = [homeTeam(r).name, ...draw(field, rng, 2 ** (6 - r.bracketStart) - 1)]
   r.round = 0
 }
 function read(i) {
   try {
-    const data = JSON.parse(localStorage.getItem(key(i)))
+    const data = JSON.parse(localStorage.getItem(slotKey(i)))
     return data?.version === 1 && data.slot === i ? data : null
   } catch {
     return null
@@ -220,7 +222,7 @@ export class Campaign {
   }
   save() {
     try {
-      localStorage.setItem(key(this.current.slot), JSON.stringify(this.current))
+      localStorage.setItem(slotKey(this.current.slot), JSON.stringify(this.current))
       this.warn = ''
     } catch {
       this.warn = 'Saving is unavailable. This session can still continue.'
@@ -248,51 +250,69 @@ export class Campaign {
     for (let i = 0; i < 3; i++) {
       const r = read(i),
         complete = r?.outcome
-      const info = r
-        ? (r.chooseMode
-            ? 'Mode selection'
-            : (r.tour ? 'Rematches · ' : 'Knockout · ') +
-              (r.coach ? catalog.coaches[r.coach].name : 'Coach selection')) +
-          ' &nbsp; / &nbsp; ' +
-          (complete ||
-            'Act ' +
-              (r.act + 1) +
-              ' · ' +
-              (r.roster.length < 7 ? 'Draft ' + r.roster.length + '/7' : r.reward ? 'Rewards' : fixture(r)))
-        : ''
-      html += b(
-        'slot-' + i,
-        '<b>Slot 0' +
-          (i + 1) +
-          '</b><span>' +
-          info +
-          '</span>' +
-          (r ? (complete ? 'Review' : 'Resume') : 'New'),
-        'item',
-      )
+      const team = homeTeam(r)
+      const info = !r
+        ? ''
+        : r.chooseMode
+          ? 'New season'
+          : (r.tour ? 'Normal' : 'Hardcore') +
+            ' · ' +
+            (complete ||
+              (r.choosing
+                ? 'Team selection'
+                : !r.coach
+                  ? 'Coach selection'
+                  : r.roster.length < 7
+                    ? 'Draft ' + r.roster.length + '/7'
+                    : 'Act ' + (r.act + 1) + ' · ' + fixture(r)))
+      html +=
+        '<div class="slotrow">' +
+        b(
+          'slot-' + i,
+          '<strong>0' +
+            (i + 1) +
+            '</strong>' +
+            (r && !r.choosing && !r.chooseMode ? badge(team) + '<b>' + team.name + '</b>' : '') +
+            '<span>' +
+            info +
+            '</span>' +
+            (r ? (complete ? 'Review' : 'Resume') : 'New'),
+          'item',
+        ) +
+        (r
+          ? this.ui.act(
+              'season:delete-' + i,
+              '<svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>',
+              'icon trash',
+              'Delete slot ' + (i + 1),
+            )
+          : '') +
+        '</div>'
     }
-
     this.show('Campaign', html, 'slots')
   }
   exit() {
     if (this.page === 'slots') return this.ui.home()
-    if (this.page === 'hub' || this.page === 'map') return this.menu()
-    if (
-      this.page === 'draft' ||
-      this.page === 'decision' ||
-      this.page === 'coaches' ||
-      this.page === 'reward' ||
-      this.page === 'event' ||
-      (this.page === 'film' && !this.current?.event)
-    )
-      this.menu()
-    else if (this.current) this.hub()
-    else this.menu()
+    if (this.page === 'identity') {
+      this.current.chooseMode = true
+      this.save()
+      return this.hub()
+    }
+    if (this.page === 'coaches') {
+      this.current.choosing = true
+      this.save()
+      return this.hub()
+    }
+    if (this.page === 'workshop') return this.stop('workshop')
+    if (this.page === 'subpage' || (this.page === 'film' && this.current?.event)) return this.hub()
+    return this.menu()
   }
   start(slot, chooseMode = false) {
     const r = (this.current = {
       version: 1,
       chooseMode,
+      choosing: chooseMode,
+      brand: { logo: 0, color: 0 },
       slot,
       seed: Math.floor(Math.random() * 900000) + 11,
       act: 0,
@@ -312,13 +332,14 @@ export class Campaign {
     if (!r) return this.menu()
     if (r.chooseMode)
       return this.show(
-        'Choose your season',
+        'Campaign',
         '<div class="choices">' +
-          b('mode-tour', '<strong>Rematches</strong>Replay tournament losses.', 'panel') +
-          b('mode-knockout', '<strong>Knockout</strong>Single elimination.', 'panel') +
+          b('mode-normal', '<strong>Normal</strong>Retry losses', 'panel') +
+          b('mode-hardcore', '<strong>Hardcore</strong>One loss ends the season', 'panel') +
           '</div>',
-        'coaches',
+        'difficulty',
       )
+    if (r.choosing) return this.show('Choose your team', teamPicker(r, b), 'identity')
     if (!r.coach) {
       return this.show(
         'Choose a coach',
@@ -370,8 +391,8 @@ export class Campaign {
         '<div class="recap"><h2>' +
         r.outcome +
         '</h2>' +
-        b('team', 'Team & deck') +
-        b('slots', 'Saves') +
+        b('team', 'Roster') +
+        b('deck', 'Deck') +
         b('replace', 'Start over') +
         '</div>' +
         this.history(),
@@ -469,7 +490,7 @@ export class Campaign {
           .map((p, i) =>
             b(
               'take-' + i,
-              jersey(p) +
+              portrait(p, homeTeam(this.current)) +
                 '<div><b>' +
                 p.name +
                 '</b><br>' +
@@ -516,12 +537,12 @@ export class Campaign {
           .join('') +
         '</div>'
     }
-    this.show(title, html + (Number.isInteger(index) ? b('stop-workshop', 'Back') : ''), 'decision')
+    this.show(title, html, Number.isInteger(index) ? 'workshop' : 'decision')
   }
   line(p) {
     return (
       '<div class="item">' +
-      jersey(p) +
+      portrait(p, homeTeam(this.current)) +
       '<b>#' +
       p.n +
       ' &nbsp; ' +
@@ -550,7 +571,7 @@ export class Campaign {
     }
     r.results.push(result)
     r.roster = [...g.home, ...g.reserves[0]].map((p) => r.roster.find((q) => q.id === p.id))
-    if (home < away && r.round >= startRound(r) && r.tour) {
+    if (home < away && r.tour) {
       r.rematches = (r.rematches || 0) + 1
       this.save()
       return this.hub()
@@ -558,7 +579,7 @@ export class Campaign {
     r.prep = null
     r.rematches = 0
     const rng = random(r.seed + (leg(r) + 1) * 137)
-    if (home < away && r.round >= startRound(r)) r.outcome = 'Eliminated'
+    if (home < away) r.outcome = 'Eliminated'
     else if (r.round === 5 && r.act === 2) r.outcome = 'Champions'
     else if (home > away) {
       const earned = draw(
@@ -576,7 +597,8 @@ export class Campaign {
     const r = this.current,
       b = this.button.bind(this),
       m = r.results.at(-1)
-    let html = '<div class="micro">Tide ' + m.home + ' – ' + m.away + ' ' + m.opponent + '</div>'
+    let html =
+      '<div class="micro">' + homeTeam(r).name + ' ' + m.home + ' – ' + m.away + ' ' + m.opponent + '</div>'
     if (r.reward.earned) html += '<h2>New tendency</h2>' + this.ui.list([r.reward.earned], catalog.tendencies)
     html +=
       '<h2>Draft a card</h2>' +
@@ -604,7 +626,7 @@ export class Campaign {
     if (r.round === 1 && r.round < startRound(r) && last.home > last.away && r.roster.length < 10)
       r.event = 'sign'
     if (r.round >= startRound(r)) {
-      const teams = ['Tide']
+      const teams = [homeTeam(r).name]
       for (let i = 2; i < r.bracket.length; i += 2) teams.push(r.bracket[i + rng(2)])
       r.bracket = teams
     }
@@ -618,9 +640,14 @@ export class Campaign {
   offers() {
     const r = this.current
     const seed = r.seed + r.act * 121 + (r.event === 'trade' ? 33 : r.event === 'tryouts' ? 68 : 17)
-    return Array.from({ length: r.event === 'sign' ? 1 : 3 }, (_, i) =>
-      numberFor(r, candidate(seed, 10 + i, 2 + r.act)),
-    )
+    const offers = []
+    for (let i = 0; i < (r.event === 'sign' ? 1 : 3); i++) {
+      const p = numberFor(r, candidate(seed, 10 + i, 2 + r.act))
+      const picked = r.roster.find((q) => q.id === p.id)
+      p.look = picked?.look ?? lookFor({ roster: [...r.roster, ...offers] }, p)
+      offers.push(p)
+    }
+    return offers
   }
   event() {
     const r = this.current,
@@ -629,8 +656,11 @@ export class Campaign {
     if (r.event === 'camp')
       return this.show(
         'Training camp',
-        r.roster.map((p, i) => b('train-' + i, p.name + ' · ' + p.skill + ' OVR · +4', 'item')).join('') +
-          b('drill', 'Team drill · +1 each'),
+        r.roster
+          .map((p, i) =>
+            b('train-' + i, portrait(p, homeTeam(r)) + p.name + ' · ' + p.skill + ' OVR · +4', 'item'),
+          )
+          .join('') + b('drill', 'Team drill · +1 each'),
         'event',
       )
     const trade = r.event === 'trade',
@@ -642,7 +672,7 @@ export class Campaign {
           : '<div class="offer">' +
             b(
               'offer-' + i,
-              jersey(p) +
+              portrait(p, homeTeam(this.current)) +
                 '<b>' +
                 p.name +
                 '</b><span>' +
@@ -675,6 +705,19 @@ export class Campaign {
       return this.ui.fresh()
     }
     if (op === 'slots') return this.menu()
+    if (op === 'delete' && this.page === 'slots' && read(i)) {
+      this.ui.confirm('Delete slot ' + (i + 1) + '?', () => {
+        try {
+          localStorage.removeItem(slotKey(i))
+          if (this.current?.slot === i) this.current = null
+          this.warn = ''
+        } catch {
+          this.warn = 'Could not delete this save.'
+        }
+        this.menu()
+      })
+      return
+    }
     if (op === 'slot') {
       const saved = read(i)
       if (!saved) return this.start(i, true)
@@ -686,20 +729,20 @@ export class Campaign {
     }
     if (!r) return this.menu()
     if (op === 'replace')
-      return this.show(
-        'Replace this season?',
-        '<p>Starting again permanently replaces the season in slot ' +
-          (r.slot + 1) +
-          '.</p><div class="row">' +
-          b('hub', 'Cancel') +
-          b('confirm', 'Replace') +
-          '</div>',
-        'confirm',
-      )
-    if (op === 'confirm' && this.page === 'confirm') return this.start(r.slot, true)
-    if (op === 'mode' && r.chooseMode) {
-      r.tour = v === 'tour'
+      return this.ui.confirm('Replace slot ' + (r.slot + 1) + '?', () => this.start(r.slot, true), 'Replace')
+    if (op === 'mode' && r.chooseMode && ['normal', 'hardcore'].includes(v)) {
+      r.tour = v === 'normal'
       r.chooseMode = false
+      r.choosing = true
+      r.brand ??= { logo: 0, color: 0 }
+    }
+    if (r.choosing && !r.chooseMode) {
+      if (op === 'logo' && mascots[i]) r.brand.logo = i
+      if (op === 'color' && palette[i]) r.brand.color = i
+      if (op === 'committeam') {
+        r.choosing = false
+        r.bracket[0] = homeTeam(r).name
+      }
     }
     if (op === 'coach') {
       r.coach = v
@@ -717,12 +760,12 @@ export class Campaign {
       this.save()
       this.ui.sound?.('card')
       this.hub()
-      if (r.roster.length === 7) this.ui.interlude?.('Tide', 'Draft class', r.roster)
+      if (r.roster.length === 7)
+        this.ui.interlude?.(homeTeam(r).name, 'Draft class', r.roster, '', homeTeam(r))
       else if (origin)
         flyJersey(origin, document.querySelector('.filled:nth-child(' + r.roster.length + ') .jersey'))
       return
     }
-    if (op === 'log') return this.show('Results', this.history() + b('hub', 'Back'), 'subpage')
     if (op === 'stop') return this.stop(v)
     if (op === 'edit') return this.stop('workshop', i)
     if (op === 'take' || op === 'install') {
@@ -742,32 +785,24 @@ export class Campaign {
       const next = opponent(r)
       return this.ui.fresh(r.coach, { ...r, ...next }, r.seed + leg(r) * 271 + (r.rematches || 0) * 104729)
     }
-    if (op === 'bracket') {
-      let body = '<div class="rivals">'
-      for (let j = 0; j < r.bracket.length; j += 2)
-        body += '<div>' + r.bracket[j] + ' &nbsp; / &nbsp; ' + r.bracket[j + 1] + '</div>'
-      return this.show(maps[r.act].name, body + '</div><hr>' + b('hub', 'Back'), 'subpage')
-    }
     if (op === 'team')
       return this.show(
-        'Team & deck',
-        r.roster.map((p) => this.line(p)).join('') +
+        'Roster',
+        '<h2>' +
+          catalog.coaches[r.coach].name +
+          '</h2>' +
+          r.roster.map((p) => this.line(p)).join('') +
           '<h2>Tendencies</h2>' +
-          this.ui.list(r.tendencies, catalog.tendencies) +
-          '<h2>Full deck</h2>' +
-          this.ui.list(r.deck) +
-          '<div class="row">' +
-          b('hub', 'Back') +
-          b('replace', 'Start over') +
-          '</div>',
+          this.ui.list(r.tendencies, catalog.tendencies),
         'subpage',
       )
+    if (op === 'deck') return this.show('Deck', this.ui.list(r.deck), 'subpage')
     if (op === 'reward') {
       if (r.deck.length >= 20) {
         this.newCard = r.reward.offers[i]
         return this.show(
           'Replace a card',
-          r.deck.map((id, j) => b('swap-' + j, catalog.cards[id].name, 'item')).join('') + b('hub', 'Cancel'),
+          r.deck.map((id, j) => b('swap-' + j, catalog.cards[id].name, 'item')).join(''),
           'subpage',
         )
       }
@@ -792,16 +827,17 @@ export class Campaign {
           'Replace a player',
           r.roster
             .map((p, j) =>
-              j < 5 && r.event !== 'trade' ? '' : b('change-' + j, p.name + ' · ' + p.skill + ' OVR', 'item'),
+              j < 5 && r.event !== 'trade'
+                ? ''
+                : b('change-' + j, portrait(p, homeTeam(r)) + p.name + ' · ' + p.skill + ' OVR', 'item'),
             )
-            .join('') + b('hub', 'Cancel'),
+            .join(''),
           'subpage',
         )
       }
     }
     if (op === 'offer' || op === 'change') {
       const p = numberFor(r, this.offers()[this.pick])
-      p.look = op === 'change' ? r.roster[i].look : lookFor(r, p)
       if (op === 'change') r.roster[i] = p
       else r.roster.push(p)
       if (r.event !== 'tryouts' || r.picks.push(this.pick) === 2) this.nextEvent()

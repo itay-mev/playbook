@@ -1,3 +1,4 @@
+import { freeThrow } from './ratings.js'
 // All distances in meters. A foot on the stripe is inside.
 export const court = { rim: 12.65, radius: 7.24, corner: 6.71, stripe: 0.064 }
 export function threePoint(distance, z) {
@@ -210,6 +211,14 @@ function foulStep(g, dt) {
       t > (f.quick ? 0.36 : 1.25) &&
       [...f.spots].every(([p, q]) => (f.quick && p !== player && p !== f.receiver) || dist(p, q) < 0.025)
     ) {
+      // Substitutes report before a throw-in or the last live free throw.
+      if (!f.quick && (!count || f.attempt === count)) {
+        if (!f.checkedIn) {
+          f.checkedIn = true
+          g.checkIn(count ? player : null)
+          if (g.subWait) return
+        }
+      }
       if (count) {
         g.notify('Free throws  ·  ' + player.name + '  ·  ' + f.attempt + ' / ' + count)
         g.set('stripe')
@@ -242,7 +251,7 @@ function foulStep(g, dt) {
     }
     if (t >= 0.71) {
       f.from = { ...g.ball }
-      f.made = g.rng() < 0.73 + (player.skill - 70) * 0.01
+      f.made = g.rng() < freeThrow(player)
       g.set('free')
     }
   } else if (g.stage === 'free') {
@@ -250,13 +259,15 @@ function foulStep(g, dt) {
     player.raise = cap(1.6 - u * 2)
     g.ball = point(f.from, spot(dir * (court.rim - (f.made ? 0 : 0.225)), 0, 3.05), u, 1.28)
     if (u < 1) return
+    player.stats.fta++
+    g.revision++
     if (f.made) {
-      g.score[side]++
+      player.stats.ft++
+      g.points(side, 1)
       player.pts++
       g.scoringSide = side
       g.flash = 0.7
       g.sound?.('net')
-      g.revision++
     } else g.sound?.('rim')
     if (f.attempt < count) {
       f.attempt++

@@ -1,4 +1,6 @@
-import { interlude } from './cinema.js'
+import { menu, output } from './options.js'
+import { badge, homeTeam } from './teams.js'
+import { interlude, portrait } from './cinema.js'
 import { createScene, teal, orange } from './arena.js'
 import { Campaign } from './campaign.js'
 import { Game, catalog, clamp } from './game.js'
@@ -9,8 +11,7 @@ const hud = $('#hud'),
 const icons = {
   roster: 'M3 21v-2a6 6 0 0 1 12 0v2 M13 4a4 4 0 0 1 0 7 M17 13q5 0 5 7 M5 7a4 4 0 1 1 8 0a4 4 0 1 1-8 0',
   timeout: 'M5 7V3h14v4M12 3v18M9 21h6',
-  pause: 'M7 4v16M17 4v16',
-  play: 'M7 4l12 8L7 20z',
+  back: 'M9 3L3 9l6 6M3 9h12a6 6 0 0 1 0 12H9',
   discard: 'M3 6h18M6 6l1 15h10l1-15M9 5V3h6v2M10 10v7M14 10v7',
   deck: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
   energy: 'M14 2L4 14h7l-1 8 10-12h-7z',
@@ -24,12 +25,6 @@ const icons = {
 }
 const icon = (name) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + icons[name] + '"/></svg>'
 const kinds = { offense: '#086576', defense: '#a33226', assignment: '#62387e', adjustment: '#226448' }
-const mark = (team) =>
-  '<svg viewBox="0 0 42 42" class="mark"><path d="' +
-  (team
-    ? 'M21 2Q21 11 29 15L31 9Q45 32 23 40Q31 32 20 24Q20 32 12 35Q0 28 9 13L13 19Q13 10 21 2'
-    : 'M1 30C15 27 9 3 30 5Q38 6 36 16Q29 9 25 16Q23 26 41 24Q31 36 18 31Q10 37 1 30M8 26Q17 24 22 10Q14 22 8 26') +
-  '"/></svg>'
 const format = (c) =>
   c.description
     .replace(/\{(\+?)(\w+)\}/g, (_, sign, k) => sign + (c.values[k] ?? c[k]))
@@ -51,14 +46,26 @@ let soundOn = true,
   prevScore = [0, 0],
   rewards = [],
   earned = ''
+const options = menu({
+  home,
+  freeze: () => {
+    cancelDrag()
+    document.querySelector('.walkon')?.remove()
+  },
+  resume: (elapsed) => {
+    if (view?.start) view.start += elapsed
+  },
+})
+const menuButton = () => act('menu', 'Menu', 'icon menubutton', 'Menu')
 const campaign = new Campaign({
+  confirm: options.confirm,
   interlude,
   sound,
   panel: seasonScreen,
   home,
   practice,
   recruits: (pair) => {
-    view = { pair, start: performance.now(), time: 0 }
+    view = { kit: homeTeam(campaign.current), pair, start: performance.now(), time: 0 }
   },
   fresh,
   act,
@@ -86,10 +93,11 @@ function sound(id) {
     gain.gain.setValueAtTime(0.00001, a)
     gain.gain.linearRampToValueAtTime(v, a + 0.007)
     gain.gain.exponentialRampToValueAtTime(0.0001, a + d)
-    node.connect(gain).connect(ctx.destination)
+    node.connect(gain).connect(output(ctx, id))
     node.start(a)
     node.stop(a + d + 0.02)
   }
+  if (id === 'horn') tone(280, 265, 0.18, 0.04, 'sawtooth')
   if (id === 'buzzer') tone(148, 145, 0.64, 0.071, 'sawtooth')
   if (id === 'whistle') {
     tone(3070, 3230, 0.26, 0.052)
@@ -100,6 +108,11 @@ function sound(id) {
     tone(398, 115, 0.065, 0.027, 'triangle')
   }
   if (id === 'pass') tone(360, 125, 0.093, 0.018, 'triangle')
+  if (id === 'slam') {
+    tone(153, 52, 0.245, 0.24, 'triangle')
+    tone(498, 178, 0.28, 0.09)
+    tone(257, 79, 0.18, 0.065, 'sawtooth', 0.014)
+  }
   if (id === 'rim') {
     tone(570, 440, 0.21, 0.058, 'triangle')
     tone(235, 102, 0.12, 0.06)
@@ -114,7 +127,7 @@ function sound(id) {
       filter = ctx.createBiquadFilter()
     source.buffer = buffer
     filter.frequency.value = 4200
-    source.connect(filter).connect(ctx.destination)
+    source.connect(filter).connect(output(ctx, id))
     source.start()
     tone(740, 780, 0.17, 0.037, 'sine', 0.08)
     tone(1100, 1190, 0.19, 0.03, 'sine', 0.17)
@@ -145,7 +158,7 @@ function home() {
   cut()
 }
 function practice(player, shots) {
-  view = { player, shots, start: performance.now(), time: 0 }
+  view = { kit: homeTeam(campaign.current), player, shots, start: performance.now(), time: 0 }
 }
 function seasonScreen(title, body) {
   const transition = modal !== 'season' || ['film', 'map'].includes(campaign.page)
@@ -154,20 +167,16 @@ function seasonScreen(title, body) {
   const map = campaign.page === 'map',
     film = campaign.page === 'film',
     drafting = campaign.page === 'draft'
-  const back = ['slots', 'coaches', 'draft', 'event', 'reward', 'decision'].includes(campaign.page)
+  const back = !map && (!film || campaign.current?.event)
   overlay.innerHTML =
     '<section class="campus ' +
     (map ? 'campusmap' : film ? 'practice' : drafting ? 'draftfloor' : '') +
     '">' +
     (map || film
       ? body
-      : '<div class="sheet"><header><h1>' +
-        title +
-        '</h1>' +
-        (back ? act('season:exit', campaign.page === 'slots' ? 'Home' : 'Saves') : '') +
-        '</header>' +
-        body +
-        '</div>') +
+      : '<div class="sheet"><header><h1>' + title + '</h1>' + '</header>' + body + '</div>') +
+    (campaign.page === 'slots' ? '' : menuButton()) +
+    (back ? act('season:exit', icon('back'), 'icon backarrow', 'Back') : '') +
     '</section>'
   if (map) {
     const scroll = $('.scrollcourt'),
@@ -201,7 +210,13 @@ function fresh(coach, run, seed) {
   close()
   draw()
   if (run?.roster)
-    interlude('Tide', 'Act ' + (run.act + 1) + ' / Starting lineup', run.roster.slice(0, 5), g.opponent)
+    interlude(
+      g.kits[0].name,
+      'Act ' + (run.act + 1) + ' / Starting lineup',
+      run.roster.slice(0, 5),
+      g.opponent + ' ' + g.kits[1].name,
+      g.kits[0],
+    )
 }
 function card(id, i, big = false) {
   const c = catalog.cards[id],
@@ -216,17 +231,69 @@ function card(id, i, big = false) {
 function brand(i) {
   const pop = g.score[i] > prevScore[i]
   prevScore[i] = g.score[i]
-  return `<div style="--team:${i ? orange : teal}" class="brand ${i ? 'away' : ''}">${mark(i)}<div class="team"><strong>${
-    i
-      ? g.opponent.length <= 5
-        ? g.opponent
-        : g.opponent
-            .split(' ')
-            .map((s) => s.slice(0, 2))
-            .join('')
-            .slice(0, 4)
-      : 'Tide'
-  }</strong><small>${g.fouls[i] >= (g.q > 4 ? 4 : 5) ? 'PENALTY' : g.fouls[i] + ' FOUL' + (g.fouls[i] === 1 ? '' : 'S')}</small></div><span class="points ${pop ? 'pop' : ''}">${g.score[i]}</span></div>`
+  const t = g.kits[i]
+  return `<div title="${i ? g.opponent : t.name}" style="--team:${t.hex}" class="brand ${i ? 'away' : ''}">${badge(t)}<div class="team"><strong>${t.name}</strong><small>${g.fouls[i] >= (g.q > 4 ? 4 : 5) ? 'PENALTY' : g.fouls[i] + ' FOUL' + (g.fouls[i] === 1 ? '' : 'S')}</small></div><span class="points ${pop ? 'pop' : ''}">${g.score[i]}</span></div>`
+}
+function huddle() {
+  if (g.stage !== 'timeout' || g.returning) return ''
+  if (!g.breakTitle)
+    return (
+      '<div class="huddle"><small class="micro">Timeout &nbsp; / &nbsp; ' +
+      g.kits[g.awayTimeout ? 1 : 0].name +
+      '</small><strong>' +
+      catalog.coaches[g.awayTimeout ? g.rival : g.coach].name +
+      '</strong></div>'
+    )
+  const periods = g.periodScores
+  return `<div class="huddle intermission"><strong>${g.breakTitle}</strong>
+ <table><thead><tr><th></th>${periods.map((_, i) => '<th>' + (i < 4 ? 'Q' + (i + 1) : 'OT' + (i - 3)) + '</th>').join('')}</tr></thead>
+ <tbody>${g.kits.map((kit, i) => '<tr><th>' + badge(kit) + kit.name + '</th>' + periods.map((s) => '<td>' + s[i] + '</td>').join('') + '</tr>').join('')}</tbody></table></div>`
+}
+function boxScore() {
+  const statKeys = [
+    'pts',
+    'boards',
+    'assists',
+    'steals',
+    'fg',
+    'fga',
+    'three',
+    'threeA',
+    'ft',
+    'fta',
+    'fouls',
+  ]
+  const line = (s) =>
+    [
+      s.pts,
+      s.boards,
+      s.assists,
+      s.steals,
+      s.fg + '–' + s.fga,
+      s.three + '–' + s.threeA,
+      s.ft + '–' + s.fta,
+      s.fouls,
+    ]
+      .map((value) => '<td>' + value + '</td>')
+      .join('')
+  const teams = g.kits
+    .map((kit, i) => {
+      const team = [...(i ? g.away : g.home), ...g.reserves[i]]
+      const totals = Object.fromEntries(statKeys.map((k) => [k, 0]))
+      const rows = team
+        .map((p) => {
+          const data = { ...p.stats, pts: p.pts, boards: p.boards, fouls: p.fouls }
+          for (const k of statKeys) totals[k] += data[k]
+          return `<tr><th>${portrait(p, kit)}<small>${p.n}</small> ${p.name}</th>${line(data)}</tr>`
+        })
+        .join('')
+      return `<table style="--kit:${kit.hex}">
+ <thead><tr><th>${badge(kit)} ${kit.name}</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>FG</th><th>3P</th><th>FT</th><th>PF</th></tr></thead>
+ <tbody>${rows}</tbody><tfoot><tr><th>Total</th>${line(totals)}</tr></tfoot></table>`
+    })
+    .join('')
+  modal = 'box'
+  overlay.innerHTML = '<section class="boxscore" role="dialog" aria-label="Box score">' + teams + '</section>'
 }
 function draw() {
   revision = g.revision
@@ -241,13 +308,13 @@ function draw() {
       'pile panel',
       k === 'deck' ? 'Remaining deck' : 'Discard pile',
     )
-  hud.innerHTML = `<div class="left toolbar">${act('roster', icon('roster') + '<b>Roster</b>')}${act('sound', icon(soundOn ? 'volume' : 'mute'), 'icon', 'Sound')}${g.stop === 'Start Game' || g.final ? act('campaign', campaign.current ? 'Map' : 'Campaign') : ''}${!campaign.current && g.stop === 'Start Game' && !g.tendencies.length ? act('tab:1', catalog.coaches[g.coach].name, 'icon', 'Choose coach') : ''}</div>
- <div class="score">${brand(0)}<div class="timer"><strong id="clock"></strong><small>${g.q <= 4 ? 'Q' + g.q : 'OT' + (g.q - 4)} <b id="shot"></b></small></div>${brand(1)}</div>
+  hud.innerHTML = `<div class="left toolbar">${act('roster', icon('roster') + '<b>Roster</b>' + (g.pendingSubs.size ? '<i>' + g.pendingSubs.size + ' queued</i>' : ''))}${act('sound', icon(soundOn ? 'volume' : 'mute'), 'icon', 'Sound')}${g.stop === 'Start Game' || g.final ? act('campaign', campaign.current ? 'Map' : 'Campaign') : ''}${!campaign.current && g.stop === 'Start Game' && !g.tendencies.length ? act('tab:1', catalog.coaches[g.coach].name, 'icon', 'Choose coach') : ''}</div>
+ <button class="score" data-do="box" aria-label="Box score" aria-expanded="${modal === 'box'}">${brand(0)}<div class="timer"><strong id="clock"></strong><small>${g.q <= 4 ? 'Q' + g.q : 'OT' + (g.q - 4)} <b id="shot"></b></small></div>${brand(1)}</button>
  <div class="right toolbar">${act('timeout', icon('timeout') + '<b>' + (g.requested ? 'Called' : 'Timeout') + '</b><i>' + g.left + '/4</i>', 'icon', 'Timeout', !!g.stop || g.returning || g.requested || !g.left || g.final)}
- ${act('pause', icon(g.paused ? 'play' : 'pause') + '<b>' + (g.paused ? 'Resume' : 'Pause') + '</b>', 'icon', 'Pause', !!g.stop || g.returning || g.final)}</div>
- <div class="left dock">${scheme(g.o, 'offense', teal)}${scheme(g.d, 'defense', orange)}${g.final || g.stop ? act('start', g.final ? 'Rewards' : g.stop, 'action') : ''}</div>
+ ${menuButton()}</div>
+ <div class="left dock">${g.stop ? act('subs', 'Subs', 'icon', 'Substitutions') : ''}${scheme(g.o, 'offense', teal)}${scheme(g.d, 'defense', orange)}${g.final || g.stop ? act('start', g.final ? 'Rewards' : g.stop, 'action') : ''}</div>
  <div class="hand">${g.hand.map((id, i) => card(id, i)).join('')}</div>
- <div class="right resources">${counter('discard', g.swaps, '#c5e0f0')}${counter('energy', g.energy, '#ffde7d')}<div class="piles">${pile('discard', g.discard.length)}${pile('deck', g.pile.length)}</div></div><div id="notice"></div>${g.stage === 'timeout' && !g.returning ? '<div class="huddle"><small class="micro">Timeout &nbsp; / &nbsp; Tide</small><strong>' + catalog.coaches[g.coach].name + '</strong></div>' : ''}`
+ <div class="right resources">${counter('discard', g.swaps, '#c5e0f0')}${counter('energy', g.energy, '#ffde7d')}<div class="piles">${pile('discard', g.discard.length)}${pile('deck', g.pile.length)}</div></div><div id="notice"></div>${huddle()}`
   timer()
 }
 function timer() {
@@ -255,7 +322,9 @@ function timer() {
   $('#clock').textContent = g.final ? 'FINAL' : Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')
   $('#shot').textContent = g.stop
     ? g.trip
-      ? 'TIMEOUT'
+      ? g.breakTitle
+        ? 'BREAK'
+        : 'TIMEOUT'
       : 'TIPOFF'
     : g.paused
       ? 'PAUSE'
@@ -269,6 +338,7 @@ function timer() {
   $('#notice').textContent = g.messageTime > 0 ? g.message : ''
 }
 function close() {
+  if (modal === 'box') $('.score')?.setAttribute('aria-expanded', 'false')
   modal = ''
   targets = []
   choice = null
@@ -319,18 +389,40 @@ function roster(n = 0) {
       .join('') +
     '</div>'
   let body = ''
-  if (!n)
-    body = [...g.home, ...g.reserves[0]]
-      .map((p) =>
-        act(
-          'sub:' + p.i,
-          `<b>${p.i >= 10 ? 'RES' : p.role} &nbsp; #${p.n} &nbsp; ${p.name}</b><span>${p.pts} PTS &nbsp; ${p.boards} REB &nbsp; ${p.fouls} PF</span> OVR ${p.skill}`,
-          'item ' + (p.i === sub ? 'chosen' : ''),
-          '',
-          !g.stop || p.fouls >= 6,
-        ),
+  if (!n) {
+    const row = (p) => {
+      const active = p.i < 5,
+        incoming = g.pendingSubs.get(p)
+      const queued = [...g.pendingSubs.values()].includes(p)
+      const status =
+        p.fouls >= 6
+          ? 'Fouled out'
+          : incoming
+            ? 'Cancel · #' + incoming.n
+            : queued
+              ? 'Queued'
+              : sub === p.i
+                ? 'Selected'
+                : active
+                  ? 'Sub out'
+                  : g.stop
+                    ? 'Sub in'
+                    : 'Queue'
+      return act(
+        'sub:' + p.i,
+        `${portrait(p, g.kits[0])}<b>${p.role} #${p.n} &nbsp; ${p.name}</b><span>${p.pts} PTS &nbsp; ${p.boards} REB &nbsp; ${p.fouls} PF</span><small>${p.skill} OVR</small><em>${status}</em>`,
+        'item ' + (sub === p.i || incoming || queued ? 'chosen' : ''),
+        status,
+        p.fouls >= 6 || g.final,
       )
-      .join('')
+    }
+    body =
+      '<div class="rotation"><div><h2>On court</h2>' +
+      g.home.map(row).join('') +
+      '</div><div><h2>Bench</h2>' +
+      g.reserves[0].map(row).join('') +
+      '</div></div>'
+  }
   if (n === 1) {
     const c = catalog.coaches[g.coach]
     body =
@@ -383,7 +475,14 @@ function play(i) {
         .map((p) =>
           act(
             'target:' + p.i,
-            '<strong>#' + p.n + '</strong>' + p.name + '<small>' + p.role + '</small>',
+            portrait(p, g.kits[p.team]) +
+              '<strong>#' +
+              p.n +
+              '</strong>' +
+              p.name +
+              '<small>' +
+              p.role +
+              '</small>',
             'panel',
             '',
             targets.includes(p),
@@ -407,7 +506,7 @@ function summary() {
     earned = rest[Math.floor(g.rng() * rest.length)]
   }
   panel(
-    'Tide ' + g.score[0] + ' • ' + g.score[1] + ' ' + g.opponent,
+    g.kits[0].name + ' ' + g.score[0] + ' • ' + g.score[1] + ' ' + g.opponent,
     (earned ? '<h2>New tendency</h2>' + list([earned], catalog.tendencies) : '') +
       '<h2>Add a card</h2>' +
       rewards
@@ -429,18 +528,26 @@ function summary() {
 function command(key) {
   const [op, val] = key.split(':'),
     i = Number(val)
+  if (op === 'menu') return options.show()
   if (op === 'campaign') return campaign.current ? campaign.hub() : campaign.menu()
   if (key === 'season:exit') return campaign.exit()
   if (op === 'season') return campaign.command(val)
   if (!g) return
-  if (op === 'start') g.final ? summary() : g.begin()
-  if (op === 'pause' && !g.final && !g.stop && !g.returning) {
-    g.paused = !g.paused
-    g.revision++
+  if (op === 'box') {
+    if (modal === 'box') close()
+    else {
+      boxScore()
+      $('.score').setAttribute('aria-expanded', 'true')
+    }
+    return
   }
+  if (op === 'start') g.final ? summary() : g.begin()
   if (op === 'timeout') g.timeout()
-  if (op === 'roster') roster()
-  if (op === 'tab') roster(i)
+  if (op === 'roster' || op === 'subs') roster()
+  if (op === 'tab') {
+    sub = -1
+    roster(i)
+  }
   if (op === 'close') modal === 'season' ? campaign.exit() : close()
   if (op === 'scheme') inspect(-1, g[val[0]])
   if (op === 'deck') panel('Remaining deck', list(g.pile), 'deck')
@@ -450,9 +557,14 @@ function command(key) {
     draw()
   }
   if (op === 'sub') {
-    if (i < 5) sub = i
+    const queued = [...g.pendingSubs].find(([out, enter]) => out.i === i || enter.i === i)
+    if (queued) {
+      g.cancelSub(queued[0].i)
+      sub = -1
+    } else if (i === sub) sub = -1
+    else if (sub < 0 || i < 5 === sub < 5) sub = i
     else {
-      g.sub(sub, i)
+      g.sub(Math.min(sub, i), Math.max(sub, i))
       sub = -1
     }
     roster()
@@ -495,7 +607,7 @@ document.addEventListener('animationstart', (e) => {
 })
 document.addEventListener('click', (e) => {
   const key = e.target.closest('[data-do]')?.dataset.do
-  if (key) command(key)
+  if (key && !options.active) command(key)
   else if (e.target === overlay && g) close()
 })
 document.addEventListener('pointerdown', (e) => {
@@ -505,7 +617,7 @@ document.addEventListener('pointerdown', (e) => {
     return
   }
   enable()
-  if (modal || e.button !== 0) return
+  if (options.active || modal || e.button !== 0) return
   const card = e.target.closest('.card')
   if (card) {
     const i = +card.dataset.card
@@ -548,9 +660,16 @@ document.addEventListener('pointerup', (e) => {
 addEventListener('pointercancel', cancelDrag)
 addEventListener('blur', cancelDrag)
 addEventListener('keydown', (e) => {
-  if (e.key === 'F11' && window.chrome?.webview) {
+  if (e.key === 'F11') {
     e.preventDefault()
-    window.chrome.webview.postMessage('fullscreen')
+    if (!e.repeat) options.fullscreen()
+    return
+  }
+  if (options.active) {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      if (!e.repeat) options.back()
+    }
     return
   }
   if (e.repeat) return
@@ -563,16 +682,14 @@ addEventListener('keydown', (e) => {
     }
     return
   }
-  if (modal === 'season' && e.key === 'Escape') {
-    campaign.exit()
-    return
-  }
   if (e.key === 'Escape') {
-    if (modal || dragging) close()
-    else command('pause')
+    e.preventDefault()
+    if (modal && modal !== 'season') close()
+    else options.show()
     return
   }
   if (modal) {
+    if (modal === 'box' && e.target.closest('button.score')) return
     if (modal === 'season' && e.key === 'Enter' && !e.target.closest('button'))
       $('.pin.live.gamepin, .filmfoot button')?.click()
     if (modal === 'card' && selected >= 0) {
@@ -588,13 +705,14 @@ addEventListener('keydown', (e) => {
     }
     return
   }
+  if (e.target.matches('button.score:focus-visible') && ['Enter', ' '].includes(e.key)) return
   if (e.key === 'Enter') {
     e.preventDefault()
-    command(g.paused ? 'pause' : 'start')
+    command('start')
   }
   if (e.key === ' ') {
     e.preventDefault()
-    command('pause')
+    options.show()
   }
   if (e.key.toLowerCase() === 't') command('timeout')
   if (/^\d$/.test(e.key)) inspect((Number(e.key) + 9) % 10)
@@ -613,6 +731,10 @@ async function boot() {
   function frame(now) {
     const dt = clamp((now - last) * 0.001, 0, 0.12)
     last = now
+    if (options.active) {
+      requestAnimationFrame(frame)
+      return
+    }
     if (!g) {
       clock = -1
       acc = 0
@@ -640,6 +762,7 @@ async function boot() {
     }
     if (revision !== g.revision) {
       if (modal === 'roster') roster(tab)
+      if (modal === 'box') boxScore()
       if (g.final && !rewards.length) summary()
       if (!g) {
         requestAnimationFrame(frame)

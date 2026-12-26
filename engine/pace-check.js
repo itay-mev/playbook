@@ -28,6 +28,7 @@ for (const side of [0, 1]) {
     let last = '',
       trip = 0
     for (let t = 0; t < 110000 && !g.final; t++) {
+      if (g.stop) g.begin()
       g.step(1 / 120)
       if (g.side === side) {
         if (g.trip !== trip) {

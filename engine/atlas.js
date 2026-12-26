@@ -1,3 +1,4 @@
+import { homeTeam, badge, visitor } from './teams.js'
 import { maps, fixture, stops, visit, startRound } from './journey.js'
 
 const ball = 'M12 2a10 10 0 1 0 .001 0M5 5l14 14M5 19 19 5M2 11Q11 12 11 2M13 22Q13 13 22 13'
@@ -28,6 +29,7 @@ export function atlas(r, next, b, catalog) {
     const label = fixture(r, i)
     const club = i < startRound(r) ? r.friendlies[i] : i === startRound(r) && r.round <= i ? r.bracket[1] : ''
     const name = current ? next.opponent : result?.opponent || club
+    const away = name ? visitor(r, name) : null
     const info = current
       ? catalog.coaches[next.rival].name +
         '<br>' +
@@ -42,13 +44,13 @@ export function atlas(r, next, b, catalog) {
     nodes += node({
       x,
       y,
-      label: name || label,
+      label: name ? name + ' ' + away.name : label,
       info,
       path: i === 5 ? trophy : ball,
       match: true,
       cmd: current && record ? 'play' : null,
       done: i < r.round,
-      caption: label + (name ? '<small>' + name + '</small>' : ''),
+      caption: label + (name ? '<small>' + badge(away) + name + '</small>' : ''),
     })
     pair.forEach((id, j) => {
       const fx = (j ? 73 : 25) + [0, -4, 3, -2, 4, 0][i],
@@ -70,18 +72,16 @@ export function atlas(r, next, b, catalog) {
       })
     })
   })
+  const own = homeTeam(r)
   return `<div class="seasonmap">
- <aside class="teamstrip"><div class="pennant"><svg viewBox="0 0 24 24"><path d="${trophy}"/></svg><b>0${r.act + 1}</b></div>
- <h1>${map.name}</h1><div class="rule"></div>
- <div class="teamname">Tide <span>${wins}–${r.results.length - wins}</span></div>
- <div class="coachname">${catalog.coaches[r.coach].name}</div>
+ <aside class="teamstrip">
+ <div class="pennant">Act ${r.act + 1}</div>
+ <h1>${map.name}</h1>
+ <div class="teamname">${badge(own)} ${own.name} <span>${wins}–${r.results.length - wins}</span></div>
  ${record ? '<div class="prepnote">' + record.note + '</div>' : ''}
- ${r.rematches ? '<div class="prepnote">Rematch ' + r.rematches + '</div>' : ''}
+ ${r.rematches ? '<div class="prepnote">Retry ' + r.rematches + '</div>' : ''}
  </aside>
  <div class="scrollcourt" tabindex="0"><div class="chart">
- <svg class="lines" viewBox="0 0 100 140" preserveAspectRatio="none"><g class="courtlines">
- <path d="M2 4H98V136H2ZM2 70H98M30 4V32H70V4M30 136V108H70V136M8 4V17C8 68 92 68 92 17V4M8 136V123C8 72 92 72 92 123V136"/>
- <circle cx="50" cy="70" r="12"/><circle cx="50" cy="32" r="11"/><circle cx="50" cy="108" r="11"/></g>
- ${lines}</svg>${nodes}</div></div>
- <nav class="seasonnav">${b('team', 'Team & deck') + b('bracket', 'Bracket') + (r.results.length ? b('log', 'Results') : '') + b('slots', 'Saves')}</nav></div>`
+ <svg class="lines" viewBox="0 0 100 140" preserveAspectRatio="none">${lines}</svg>${nodes}</div></div>
+ <nav class="seasonnav">${b('team', 'Roster') + b('deck', 'Deck')}</nav></div>`
 }

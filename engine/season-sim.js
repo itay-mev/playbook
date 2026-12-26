@@ -86,7 +86,10 @@ if (isMainThread) {
         if (pos >= 0) g.play(pos)
       }
       g.begin()
-      for (let t = 0; !g.final && t < 120 * 900; t++) g.step(1 / 120)
+      for (let t = 0; !g.final && t < 120 * 900; t++) {
+        if (g.stop) g.begin()
+        g.step(1 / 120)
+      }
       assert(g.final)
       c.finish(g)
       if (r.reward) go('skip')

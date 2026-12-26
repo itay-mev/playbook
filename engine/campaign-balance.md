@@ -2,7 +2,7 @@
 
 ## College season
 
-The season now spans five regular conference games and three tournaments with 8, 16 and 64 teams. Knockout requires 13 straight tournament wins. Rematches retain the selected preparation and opponent. The route comparison below predates this schedule.
+The season now spans five regular conference games and three tournaments with 8, 16 and 64 teams. Hardcore requires 18 straight wins. Normal retries retain the selected preparation and opponent after any loss. The route comparison below predates this schedule.
 
 ### Space and Pace
 

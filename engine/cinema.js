@@ -1,15 +1,41 @@
-export function jersey(p) {
-  return `<svg class="jersey" viewBox="0 0 120 130" aria-hidden="true"><path fill="#102941" stroke="#83e6de" stroke-width="3" d="M40 7Q60 22 80 7L101 14Q91 46 110 52L107 121Q60 130 13 121L10 52Q29 46 19 14Z"/>
-<path fill="#0c706f" d="M40 10Q60 48 80 10L96 15Q83 45 106 54L102 116Q60 125 18 116L14 54Q37 45 24 15Z"/>
-<path d="M15 71L83 118H25ZM103 55L40 119H97Z" fill="#096061"/>
-<path d="M37 11Q60 51 83 11M18 112Q60 118 102 112" stroke="#72f2df" stroke-width="3" fill="none"/>
-<text text-anchor="middle" fill="#adfff2" x="60" y="56" font-size="20">T I D E</text>
-<text text-anchor="middle" fill="#fff7df" x="60" y="100" font-size="52">${p.n}</text></svg>`
+let snapshot
+export function setPhotographer(fn) {
+  snapshot = fn
+}
+export function portrait(p, kit) {
+  if (!snapshot) return ''
+  return `<img class="headshot" alt="" src="${snapshot(p.look, kit)}">`
+}
+import { identity, homeTeam } from './teams.js'
+import { freeThrow, passProtection, contest, baseShot, rebound } from './ratings.js'
+
+function report(p, i) {
+  const pct = (n) => (n * 100).toFixed(1) + '%'
+  const rows = [
+    ['At rim', pct(baseShot(p, 1, false))],
+    ['Mid-range', pct(baseShot(p, 5, false))],
+    ['Three-point', pct(baseShot(p, 7, true))],
+    ['Free throw', pct(freeThrow(p))],
+    ['Rebounding', rebound(p).toFixed(2)],
+  ]
+  if (passProtection(p)) rows.push(['Pass steal risk', '−' + (100 * passProtection(p)).toFixed(1) + ' pp'])
+  if (contest(p)) rows.push(['Nearby shot chance', '−' + (100 * contest(p)).toFixed(1) + ' pp'])
+  return `<aside class="scout scout${i}" id="scout${i}"><strong>${p.name}</strong><small class="micro">Base ratings</small>
+ ${rows.map(([k, v]) => '<div>' + k + '<b>' + v + '</b></div>').join('')}</aside>`
+}
+export function jersey(p, kit = identity()) {
+  return `<svg class="jersey" viewBox="0 0 120 130" aria-hidden="true"><path fill="#102941" stroke="${kit.ink}" stroke-width="3" d="M40 7Q60 22 80 7L101 14Q91 46 110 52L107 121Q60 130 13 121L10 52Q29 46 19 14Z"/>
+<path fill="${kit.hex}" d="M40 10Q60 48 80 10L96 15Q83 45 106 54L102 116Q60 125 18 116L14 54Q37 45 24 15Z"/>
+<path d="M15 71L83 118H25ZM103 55L40 119H97Z" fill="#0002"/>
+<path d="M37 11Q60 51 83 11M18 112Q60 118 102 112" stroke="${kit.ink}" stroke-width="3" fill="none"/>
+<text text-anchor="middle" fill="${kit.ink}" x="60" y="56" font-size="${kit.name.length > 6 ? 15 : 19}">${kit.name.toUpperCase()}</text>
+<text text-anchor="middle" fill="${kit.ink}" x="60" y="100" font-size="52">${p.n}</text></svg>`
 }
 export function draft(r, pair, b) {
+  const kit = homeTeam(r)
   const picks = Array.from({ length: 7 }, (_, i) => {
     const p = r.roster[i]
-    return `<div class="locker ${p ? 'filled' : ''}">${p ? jersey(p) + '<b>' + p.name.split(' ').at(-1) + '</b>' : '<strong>' + (['PG', 'SG', 'SF', 'PF', 'C'][i] || 'BENCH') + '</strong>'}</div>`
+    return `<div class="locker ${p ? 'filled' : ''}">${p ? portrait(p, kit) + jersey(p, kit) + '<b>' + p.name.split(' ').at(-1) + '</b>' : '<strong>' + (['PG', 'SG', 'SF', 'PF', 'C'][i] || 'BENCH') + '</strong>'}</div>`
   })
   return (
     '<div class="choices prospects">' +
@@ -17,7 +43,8 @@ export function draft(r, pair, b) {
       .map((p, i) =>
         b(
           'draft-' + i,
-          jersey(p) +
+          portrait(p, kit) +
+            jersey(p, kit) +
             '<small class="micro">' +
             p.role +
             ' &nbsp; / &nbsp; ' +
@@ -33,7 +60,11 @@ export function draft(r, pair, b) {
         ),
       )
       .join('') +
-    '</div><div class="lockers">' +
+    '</div>' +
+    pair
+      .map((p, i) => '<div aria-hidden="true" class="playerzone zone' + i + '"></div>' + report(p, i))
+      .join('') +
+    '<div class="lockers">' +
     picks.join('') +
     '</div>'
   )
@@ -53,7 +84,7 @@ export function flyJersey(origin, slot) {
 }
 
 // Short interstitials never own game state. Any input can cut straight to the next screen.
-export function interlude(heading, subtitle, team, opponent = '') {
+export function interlude(heading, subtitle, team, opponent = '', kit = identity()) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
   document.querySelector('.walkon')?.remove()
   const intro = document.createElement('div')
@@ -65,7 +96,15 @@ export function interlude(heading, subtitle, team, opponent = '') {
     '</div><div class="lineup">' +
     team
       .map(
-        (p, i) => '<div style="--i:' + i + '">' + jersey(p) + '<b>' + p.name.split(' ').at(-1) + '</b></div>',
+        (p, i) =>
+          '<div style="--i:' +
+          i +
+          '">' +
+          portrait(p, kit) +
+          jersey(p, kit) +
+          '<b>' +
+          p.name.split(' ').at(-1) +
+          '</b></div>',
       )
       .join('') +
     '</div><strong>' +

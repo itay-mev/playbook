@@ -48,6 +48,7 @@ function simulate(i, route) {
     boards = [0, 0]
   let last = ''
   for (let t = 0; t < 120 * 900 && !g.final; t++) {
+    if (g.stop) g.begin()
     g.step(1 / 120)
     if (g.stage === 'shot' && last !== 'shot') {
       attempts[g.side]++

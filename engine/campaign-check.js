@@ -1,3 +1,6 @@
+import { visitor, homeTeam, palette, clubs } from './teams.js'
+import { afterShot } from './officials.js'
+let confirmAction
 import assert from 'node:assert/strict'
 import { Campaign } from './campaign.js'
 import { Game, catalog } from './game.js'
@@ -5,9 +8,16 @@ import { choices, visit, resolveStop, trial } from './journey.js'
 
 let game
 const slots = new Map()
-globalThis.localStorage = { setItem: (k, v) => slots.set(k, v), getItem: (k) => slots.get(k) }
+globalThis.localStorage = {
+  removeItem: (k) => slots.delete(k),
+  setItem: (k, v) => slots.set(k, v),
+  getItem: (k) => slots.get(k),
+}
 globalThis.document = { querySelector: () => ({}) }
 const ui = {
+  confirm: (_, ok) => {
+    confirmAction = ok
+  },
   fresh: (...args) => (game = new Game(...args)),
   face: () => '',
   act: () => '',
@@ -24,7 +34,9 @@ const reload = () => {
 }
 const seen = new Set()
 function season(branch, loss = false) {
-  c.start(0)
+  c.start(0, true)
+  go('mode-hardcore')
+  go('committeam')
   c.current.seed = 81725 + branch
   go('coach-kyro_austin')
   go('draft-1')
@@ -78,7 +90,7 @@ function season(branch, loss = false) {
     assert.equal(r.roster[0].skill, before)
     assert(!r.prep)
     reload()
-    if (loss && n === 3) {
+    if (loss && n === 0) {
       assert.equal(c.current.outcome, 'Eliminated')
       return
     }
@@ -134,9 +146,27 @@ console.log(
   'Both routes across all 18 fixtures, trials, reloads, rewards, roster and deck caps, elimination and both ends of rebounds passed. Match scores staged.',
 )
 c.start(0, true)
-go('mode-tour')
+go('mode-normal')
+go('logo-19')
+go('color-13')
+reload()
+assert.equal(c.page, 'identity')
+go('committeam')
 go('coach-ike_joel')
 go('fill')
+go('stop-film')
+go('take-0')
+go('play')
+const kits = game.kits
+assert.equal(kits[0].name, 'Aces')
+assert.equal(kits[0].hex, palette[13][1])
+game.score = [20, 26]
+c.finish(game)
+reload()
+assert.equal(c.current.round, 0)
+assert(!c.current.outcome)
+go('play')
+assert.deepEqual(game.kits, kits)
 c.current.round = 5
 go('stop-workout')
 const fixed = structuredClone(c.current)
@@ -161,4 +191,172 @@ assert.equal(c.current.tendencies.length, 1)
 go('skip')
 assert.equal(c.current.act, 1)
 assert(!c.current.prep)
-console.log('Tour rematches preserve opponent, event and rewards through three losses and a win.')
+console.log('Normal rematches preserve opponent, event and rewards through three losses and a win.')
+const slotZero = slots.get('playbook.season.v1.0')
+c.start(1, true)
+c.menu()
+go('delete-1')
+assert(slots.has('playbook.season.v1.1'))
+confirmAction()
+assert(!slots.has('playbook.season.v1.1'))
+assert.equal(slots.get('playbook.season.v1.0'), slotZero)
+for (let logo = 0; logo < clubs.length; logo++)
+  for (let color = 0; color < palette.length; color++) {
+    const r = { seed: 810, brand: { logo, color } }
+    const other = visitor(r, 'Copper State')
+    assert.notEqual(other.name, homeTeam(r).name)
+    assert.notEqual(other.hex, homeTeam(r).hex)
+    assert.deepEqual(other, visitor(r, 'Copper State'))
+  }
+function active() {
+  const g = new Game()
+  g.begin()
+  g.tipWinner = 0
+  g.possession(0, g.home[0])
+  return g
+}
+{
+  const g = active()
+  const reserve = g.reserves[0][0]
+  const look = reserve.look
+  assert(g.sub(0, 10))
+  assert(!g.sub(1, 10))
+  g.inbound = 'baseline'
+  g.deadBall(1, g.away[1])
+  assert.equal(g.pendingSubs.size, 1)
+  g.interruption = null
+  g.inbound = 'sideline'
+  g.deadBall(0, g.home[1])
+  assert.equal(g.pendingSubs.size, 0)
+  assert.equal(g.home[0].look, look)
+  g.sub(1, 11)
+  g.cancelSub(1)
+  assert.equal(g.pendingSubs.size, 0)
+}
+{
+  const g = active()
+  g.shooter = g.home[0]
+  const shooter = g.shooter.look,
+    enter = g.players[11].look
+  g.pendingShots = 2
+  g.sub(0, 10)
+  g.sub(1, 11)
+  assert(afterShot(g))
+  const attempts = []
+  for (let i = 0; i < 2400 && g.interruption; i++) {
+    g.step(1 / 120)
+    if (g.stage === 'stripe' && !attempts.includes(g.interruption.attempt)) {
+      attempts.push(g.interruption.attempt)
+      assert.equal(g.pendingSubs.size, 3 - g.interruption.attempt)
+      assert.equal(g.shooter.look, shooter)
+    }
+  }
+  assert.deepEqual(attempts, [1, 2])
+  assert.equal(g.home[1].look, enter)
+  assert.equal(g.pendingSubs.size, 1)
+}
+{
+  const g = active()
+  g.points(0, 3)
+  g.points(0, 3)
+  g.sub(2, 11)
+  g.deadBall(1, g.away[1])
+  assert(g.awayTimeout && g.stop)
+  assert.equal(g.awayLeft, 3)
+  assert.equal(g.left, 4)
+  assert.equal(g.pendingSubs.size, 0)
+  assert(g.sub(0, 10))
+  g.begin()
+  g.step(0.1)
+  assert(!g.wantsTimeout(1))
+  g.awayLeft = 0
+  g.trip += 5
+  assert(!g.wantsTimeout(1))
+}
+{
+  const g = active()
+  g.clock = 0
+  g.timeout()
+  g.deadBall(1, g.away[0])
+  assert.equal(g.breakTitle, 'End of Q1')
+  assert.equal(g.left, 4)
+  assert.equal(g.swaps, 3)
+  assert.equal(g.energy, 3)
+  assert.equal(g.stop, 'Continue')
+  assert(g.sub(2, 11))
+  const scheme = g.hand.findIndex((id) => ['offense', 'defense'].includes(catalog.cards[id].kind))
+  assert(g.play(scheme))
+  g.step(4)
+  assert.equal(g.huddle, 1)
+  g.begin()
+  g.step(4)
+  assert.equal(g.stage, 'lineup')
+  g.awayLeft = g.left = 1
+  g.clock = 0
+  g.deadBall(0, g.home[1])
+  assert.equal(g.breakTitle, 'Halftime')
+  assert.equal(g.left, 4)
+  assert.equal(g.awayLeft, 4)
+}
+let breaks = 0,
+  timeouts = 0
+for (let seed = 0; seed < 6; seed++) {
+  const g = new Game(undefined, {}, 19 + seed)
+  g.begin()
+  for (let i = 0; i < 120 * 900 && !g.final; i++) {
+    g.step(1 / 120)
+    if (g.stop) {
+      if (g.breakTitle) breaks++
+      else if (g.awayTimeout) timeouts++
+      assert(g.awayLeft >= 0 && g.left === 4)
+      g.begin()
+    }
+  }
+  assert(g.final)
+  for (const side of [0, 1]) {
+    const team = g.players.filter((p) => p.team === side)
+    assert.equal(
+      team.reduce((sum, p) => sum + p.pts, 0),
+      g.score[side],
+    )
+    for (const p of team) {
+      const s = p.stats
+      assert.equal(p.pts, s.fg * 2 + s.three + s.ft)
+      assert(s.fg <= s.fga && s.ft <= s.fta && s.three <= s.threeA && s.threeA <= s.fga)
+    }
+  }
+  assert.deepEqual(
+    g.score,
+    [0, 1].map((i) => g.periodScores.reduce((sum, row) => sum + row[i], 0)),
+  )
+}
+console.log({ fullGames: 6, breaks, timeouts })
+assert(breaks >= 18 && timeouts > 0)
+
+// Follow real drives through the rim, including misses and contact.
+const finishes = new Set()
+for (const seed of [16, 21, 23]) {
+  const g = new Game(undefined, {}, seed)
+  g.o = seed % 2 ? 'space_and_pace' : 'pick_and_roll'
+  for (let i = 0; i < 108000 && !g.final; i++) {
+    if (g.stop) g.begin()
+    g.step(1 / 120)
+    if (!g.dunk) continue
+    const { rim, p } = g.dunk
+    assert(Number.isFinite(p.jump) && p.jump >= 0)
+    if (g.stage === 'load') {
+      const r = Math.hypot(g.ball.x - rim, g.ball.z)
+      assert(Math.hypot(r - 0.242, g.ball.y - 3.05) > 0.197, 'Ball intersects iron on the way up')
+    }
+    if (g.stage === 'shot') {
+      assert.equal(g.value, 2)
+      assert(g.flight.start.y > 3.25)
+      finishes.add(g.made ? 'made' : 'miss')
+      finishes.add(g.side)
+      if (g.pendingShots) finishes.add('foul')
+    }
+  }
+  assert(g.final)
+}
+assert.deepEqual(finishes, new Set(['made', 'miss', 'foul', 0, 1]))
+console.log('Dunks on both ends, misses, foul shots and rim clearance passed.')

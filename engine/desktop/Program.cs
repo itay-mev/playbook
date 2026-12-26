@@ -50,6 +50,7 @@ internal static class Program
                         form.FormBorderStyle = FormBorderStyle.None;
                         form.WindowState = FormWindowState.Maximized;
                     }
+                    browser.PostWebMessageAsJson(form.FormBorderStyle == FormBorderStyle.None ? "true" : "false");
                 };
                 browser.Navigate("https://court.playbook.local/index.html");
                 if (!check) { view.Focus(); return; }
