@@ -15,13 +15,14 @@
   "cards": {
     "the_box": {
       "name": "The Box",
+      "duration": { "type": "defensive_possessions", "amount": 3 },
       "kind": "assignment",
       "cost": 1,
       "targets": [
         "ally"
       ],
       "tags": [],
-      "description": "Guard their top scorer. Your defender gets {+defense} [Defense] for {possessions} defensive possessions.",
+      "description": "Guard their top scorer. Your defender gets {+defense} [Defense] for {duration} defensive possessions.",
       "values": {
         "defense": 5,
         "possessions": 3
@@ -29,6 +30,7 @@
     },
     "weak_link": {
       "name": "Weak Link",
+      "duration": { "type": "game" },
       "kind": "assignment",
       "cost": 1,
       "targets": [
@@ -44,6 +46,7 @@
     },
     "reset": {
       "name": "Reset",
+      "duration": { "type": "instant" },
       "kind": "assignment",
       "cost": 2,
       "targets": [],
@@ -55,6 +58,7 @@
     },
     "shut_down": {
       "name": "Shut Down",
+      "duration": { "type": "game" },
       "kind": "assignment",
       "cost": 2,
       "targets": [
@@ -67,6 +71,7 @@
     },
     "interim_point_guard": {
       "name": "Interim Point Guard",
+      "duration": { "type": "quarter" },
       "kind": "assignment",
       "cost": 1,
       "targets": [
@@ -80,6 +85,7 @@
     },
     "chauffeur": {
       "name": "Chauffeur",
+      "duration": { "type": "game" },
       "kind": "adjustment",
       "cost": 1,
       "targets": [
@@ -91,6 +97,7 @@
     },
     "paint_bullies": {
       "name": "Paint Bullies",
+      "duration": { "type": "game" },
       "kind": "adjustment",
       "cost": 1,
       "targets": [],
@@ -100,6 +107,7 @@
     },
     "three_and_d": {
       "name": "3&D",
+      "duration": { "type": "game" },
       "kind": "adjustment",
       "cost": 1,
       "targets": [
@@ -112,6 +120,7 @@
     },
     "switch_on": {
       "name": "Switch On",
+      "duration": { "type": "game" },
       "kind": "adjustment",
       "cost": 2,
       "targets": [
@@ -122,6 +131,46 @@
       "description": "Swap two teammates’ defensive matchups. Costs {stoppage_discount} less at a [Stoppage].",
       "values": {},
       "stoppage_discount": 1
+    },
+    "green_light": {
+      "name": "Green Light",
+      "kind": "assignment",
+      "cost": 2,
+      "targets": ["ally"],
+      "tags": [],
+      "duration": { "type": "offensive_possessions", "amount": 3 },
+      "description": "Spot up beyond the arc. Take open threes with {+three_point} [Three-Point] for {duration} offensive possessions.",
+      "values": { "three_point": 8 }
+    },
+    "box_out": {
+      "name": "Box Out",
+      "kind": "assignment",
+      "cost": 1,
+      "targets": ["ally", "opponent"],
+      "tags": [],
+      "duration": { "type": "defensive_possessions", "amount": 4 },
+      "description": "Keep the chosen opponent off the glass for {duration} defensive possessions. Gain {+rebound} [Rebound] while within 2 m of them.",
+      "values": { "rebound": 6 }
+    },
+    "backdoor": {
+      "name": "Backdoor",
+      "kind": "adjustment",
+      "cost": 1,
+      "targets": ["ally"],
+      "tags": ["cut"],
+      "duration": { "type": "offensive_possessions", "amount": 2 },
+      "description": "Cut to the rim on the first read for {duration} offensive possessions. Get the pass if open. Requires an off-ball player.",
+      "values": {}
+    },
+    "safe_hands": {
+      "name": "Safe Hands",
+      "kind": "adjustment",
+      "cost": 1,
+      "targets": ["ally"],
+      "tags": [],
+      "duration": { "type": "until_stoppage" },
+      "description": "Gain {+passing} [Passing] until the next timeout or quarter break.",
+      "values": { "passing": 8 }
     },
     "zone_3_2": {
       "name": "3-2 Zone",
@@ -389,6 +438,16 @@
     }
   },
   "tendencies": {
+    "stage_fright": {
+      "name": "Stage Fright",
+      "description": "All players get {+free_throw} [Free Throw].",
+      "values": { "free_throw": -6 }
+    },
+    "steady_nerves": {
+      "name": "Steady Nerves",
+      "description": "All players get {+free_throw} [Free Throw].",
+      "values": { "free_throw": 5 }
+    },
     "locker_room_issues": {
       "name": "Locker Room Issues",
       "description": "All players get {+passing} [Passing].",

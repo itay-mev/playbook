@@ -120,7 +120,8 @@ function season(branch, loss = false) {
     go('play')
     assert.equal(new Set(game.players.map((p) => p.look)).size, game.players.length)
     assert.equal(r.bracket.length, 2 ** (6 - Math.max(r.round, [3, 2, 0][r.act])))
-    assert.equal(game.hand.length, id === 'draw' ? 7 : 5)
+    assert.equal(game.hand.length, id === 'draw' ? 7 : id === 'locker' ? 6 : 5)
+    if (id === 'locker') assert(r.tendencies.includes(visit(r).earned))
     assert.deepEqual([...game.pile, ...game.hand].sort(), r.deck.slice().sort())
     if (id === 'film') assert(game.hand.includes(r.deck[0]))
     const before = r.roster[0].skill
@@ -137,6 +138,10 @@ function season(branch, loss = false) {
       return
     }
     if (c.current.reward) {
+      const kinds = c.current.reward.offers.map((id) => catalog.cards[id].kind)
+      assert.deepEqual(kinds.slice(0, 2), ['assignment', 'adjustment'])
+      assert(['offense', 'defense'].includes(kinds[2]))
+      assert.equal(!!c.current.reward.earned, n % 6 === 5)
       go('reward-1')
       if (c.current.reward) go('swap-3')
     }
@@ -163,7 +168,7 @@ function season(branch, loss = false) {
 season(0)
 season(1)
 season(1, true)
-assert.equal(seen.size, 6)
+assert.equal(seen.size, 7)
 for (const side of [0, 1]) {
   for (const turnover of [false, true]) {
     const g = new Game()
@@ -256,6 +261,104 @@ function active() {
   g.tipWinner = 0
   g.possession(0, g.home[0])
   return g
+}
+{
+  const g = active()
+  const [guard, wing, big] = g.home
+  g.hand = ['backdoor', 'box_out', 'safe_hands']
+  assert(g.play(0, [wing]))
+  assert(g.play(0, [big, g.away[4]]))
+  assert(g.play(0, [guard]))
+  assert(!g.orders.length)
+  g.possession(1, g.away[0])
+  assert.equal(g.orders.find((o) => o.id === 'backdoor').life, 2)
+  assert.equal(g.orders.find((o) => o.id === 'box_out').life, 3)
+  g.possession(0, guard)
+  g.rng = () => 0.99
+  g.decision()
+  assert.equal(g.stage, 'slash')
+  assert.equal(g.cutter, wing)
+  g.timeout()
+  g.deadBall(1, g.away[0])
+  assert(!g.order('safe_hands'))
+  g.begin()
+  g.resumeTrip()
+  g.possession(0, guard)
+  assert(g.order('backdoor'))
+  g.possession(1, g.away[0])
+  assert(!g.order('backdoor'))
+  assert(g.order('box_out'))
+}
+// Test the other supported expiry settings without changing the catalog.
+for (const duration of [
+  { type: 'possessions', amount: 2 },
+  { type: 'half' },
+  { type: 'conditional', condition: 'until_target_scores' },
+  { type: 'conditional', condition: 'until_team_scores' },
+  { type: 'conditional', condition: 'until_opponent_scores' },
+]) {
+  const g = active()
+  const p = g.home[1]
+  const id = 'safe_hands'
+  g.hand = [id]
+  assert(g.play(0, [p]))
+  Object.assign(g.queue[0], { duration, life: duration.amount ?? Infinity })
+  g.possession(1, g.away[0])
+  g.q = 2
+  g.possession(0, g.home[0])
+  assert(g.order(id))
+  p.pts++
+  g.points(1, 2)
+  g.points(0, 1)
+  g.q = 3
+  g.possession(1, g.away[0])
+  assert(!g.order(id))
+}
+// The same three-shot sequence on both ends. Only a missed last shot goes live.
+for (const side of [0, 1]) {
+  for (const finalMake of [false, true]) {
+    const g = active()
+    const shooter = (side ? g.away : g.home)[1]
+    g.possession(side, shooter)
+    g.shooter = shooter
+    g.pendingShots = 3
+    g.ball = { x: g.dir * 12.425, y: 3.05, z: 0 }
+    assert(afterShot(g))
+    const f = g.interruption
+    const rolls = [0.99, 0, finalMake ? 0 : 0.99]
+    g.rng = () => rolls[f.attempt - 1]
+    let collected = 0, bounced = 0, inbound = false, floor = false
+    for (let i = 0; i < 2400; i++) {
+      const before = { ...g.ball }
+      if (g.stage === 'rebound' || g.stage === 'advance') break
+      const caught = f.collected, passed = f.bounced
+      g.step(1 / 120)
+      assert.equal(g.clock, 90)
+      const b = g.ball
+      assert(b.y >= 0.15)
+      assert(Math.hypot(b.x - before.x, b.y - before.y, b.z - before.z) < 0.18, g.stage)
+      if (!caught && f.collected) {
+        assert(Math.hypot(b.x - f.ref.x, b.z - f.ref.z) < 0.5)
+        collected++
+      }
+      if (g.stage === 'deliver' && !passed && f.bounced) {
+        assert(b.y < 0.24)
+        bounced++
+      }
+      if (g.stage === 'gather' && b.y < 0.2) floor = true
+      if (g.stage === 'inbound') {
+        assert(Math.abs(g.interruption.player.x) > 14)
+        inbound = true
+      }
+    }
+    assert.equal(collected, 3)
+    assert.equal(bounced, 3)
+    assert.equal(inbound, finalMake)
+    assert.equal(floor, finalMake)
+    assert.equal(g.stage, finalMake ? 'advance' : 'rebound')
+    assert.equal(shooter.stats.fta, 3)
+    assert.equal(shooter.stats.ft, finalMake ? 2 : 1)
+  }
 }
 function forceContact(g, side, stage = 'read') {
   g.side = side

@@ -9,7 +9,7 @@ export const maps = [
       ['trial', 'film'],
       ['clinic', 'draw'],
       ['workshop', 'workout'],
-      ['clinic', 'trial'],
+      ['locker', 'trial'],
       ['film', 'workout'],
       ['draw', 'workout'],
     ],
@@ -20,7 +20,7 @@ export const maps = [
     forks: [
       ['workshop', 'trial'],
       ['film', 'clinic'],
-      ['workout', 'draw'],
+      ['locker', 'draw'],
       ['trial', 'workout'],
       ['workshop', 'clinic'],
       ['film', 'draw'],
@@ -31,7 +31,7 @@ export const maps = [
     start: 0,
     forks: [
       ['trial', 'workout'],
-      ['clinic', 'workshop'],
+      ['clinic', 'locker'],
       ['draw', 'trial'],
       ['workout', 'film'],
       ['clinic', 'draw'],
@@ -40,6 +40,8 @@ export const maps = [
   },
 ]
 export const stops = {
+  locker: ['Team dinner', 'Gain a random permanent Tendency, good or bad. Draw one extra card next game.',
+    'M3 3v5q0 3 3 3t3-3V3M6 3v18M20 3q-6 2-6 10h6M20 3v18'],
   clinic: ['Skills clinic', '+3 OVR for one player this season.', 'M5 4h14v16H5zM8 8h8m-4 3v6m-3-3h6'],
   film: ['Film room', 'Choose one opening card.', 'M3 5h18v14H3zM10 9l5 3-5 3z'],
   trial: [
@@ -57,7 +59,20 @@ export const stops = {
 }
 export const leg = (r) => 6 * r.act + r.round
 export const visit = (r) => r.journal?.[leg(r)]
-export const choices = (r) => maps[r.act].forks[r.round]
+export function choices(r, round = r.round) {
+  const pair = maps[r.act].forks[round]
+  // Preserve an older save's committed branch when the fork has changed.
+  const committed = r.journal?.[6 * r.act + round]?.id || (round === r.round && r.pending)
+  return committed && !pair.includes(committed) ? pair.map((k) => k === 'locker' ? committed : k) : pair
+}
+export function gainTendency(r) {
+  const available = Object.keys(catalog.tendencies).filter((id) => !r.tendencies.includes(id))
+  if (!available.length) return
+  const roll = Math.imul(r.seed ^ Math.imul(leg(r) + 1, 7919), 0x9e3779b1) >>> 0
+  const id = available[Math.floor((roll / 4294967296) * available.length)]
+  r.tendencies.push(id)
+  return id
+}
 export const icon = (id) => '<svg viewBox="0 0 24 24"><path d="' + stops[id][2] + '"/></svg>'
 
 export function trial(r, p) {
@@ -106,6 +121,10 @@ export function resolveStop(r, id, index, replacement) {
     if (!r.deck[index]) return false
     prep = { pin: r.deck[index] }
     record.note = catalog.cards[prep.pin].name + ' · Opening hand'
+  } else if (id === 'locker') {
+    record.earned = gainTendency(r)
+    prep = { extra: 1 }
+    record.note = (record.earned ? catalog.tendencies[record.earned].name + ' · ' : '') + 'Six opening cards'
   } else if (id === 'draw') {
     prep = { extra: 2 }
     record.note = 'Seven opening cards · Next game'

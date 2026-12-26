@@ -1,5 +1,5 @@
 import { homeTeam, visitor, badge, teamPicker, clubs as mascots, palette } from './teams.js'
-import { maps, leg, visit, choices, stops, fixture, startRound, resolveStop, trial } from './journey.js'
+import { maps, leg, visit, choices, stops, fixture, startRound, resolveStop, trial, gainTendency } from './journey.js'
 import { draft, confetti, flyJersey, portrait, thumbnail } from './cinema.js'
 import { atlas } from './atlas.js'
 import { catalog } from './game.js'
@@ -156,6 +156,14 @@ function draw(arr, rng, count) {
     out = []
   while (options.length && out.length < count) out.push(options.splice(rng(options.length), 1)[0])
   return out
+}
+export function cardOffers(r, rng) {
+  return [['assignment'], ['adjustment'], ['offense', 'defense']].map((kinds) => {
+    const pool = Object.keys(catalog.cards).filter((id) => kinds.includes(catalog.cards[id].kind))
+    const fresh = pool.filter((id) => !r.deck.includes(id))
+    const group = fresh.length ? fresh : pool
+    return group[rng(group.length)]
+  })
 }
 export function candidate(seed, i, level = 0) {
   const rnd = random(seed + i * 971)
@@ -384,7 +392,7 @@ export class Campaign {
     if (visit(r)?.replay) return this.screening()
     if (r.pending) return this.stop(r.pending)
     if (!r.outcome) {
-      return this.show(maps[r.act].name, atlas(r, opponent(r), b, catalog), 'map')
+      return this.show(maps[r.act].name, atlas(r, opponent(r), b, catalog, this.ui.format), 'map')
     }
     this.show(
       'Season recap',
@@ -480,7 +488,7 @@ export class Campaign {
     r.pending = id
     this.save()
     this.stopId = id
-    if (id === 'draw' || id === 'workout') return this.command('take')
+    if (id === 'draw' || id === 'workout' || id === 'locker') return this.command('take')
     this.cardSlot = index
     const [title, copy] = stops[id]
     let html = id === 'trial' ? '<div class="micro">' + copy + '</div>' : ''
@@ -584,13 +592,8 @@ export class Campaign {
     if (home < away) r.outcome = 'Eliminated'
     else if (r.round === 5 && r.act === 2) r.outcome = 'Champions'
     else if (home > away) {
-      const earned = draw(
-        Object.keys(catalog.tendencies).filter((t) => !r.tendencies.includes(t)),
-        rng,
-        1,
-      )[0]
-      if (earned) r.tendencies.push(earned)
-      r.reward = { earned, offers: draw(Object.keys(catalog.cards), rng, 3) }
+      const earned = r.round === 5 ? gainTendency(r) : undefined
+      r.reward = { earned, offers: cardOffers(r, rng) }
     } else this.advance()
     this.save()
     this.hub()

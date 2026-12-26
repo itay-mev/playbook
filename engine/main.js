@@ -26,7 +26,10 @@ const icon = (name) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' +
 const kinds = { offense: '#086576', defense: '#a33226', assignment: '#62387e', adjustment: '#226448' }
 const format = (c) =>
   c.description
-    .replace(/\{(\+?)(\w+)\}/g, (_, sign, k) => sign + (c.values[k] ?? c[k]))
+    .replace(/\{(\+?)(\w+)\}/g, (_, sign, k) => {
+      const value = k === 'duration' ? c.duration.amount : c.values[k] ?? c[k]
+      return (value < 0 ? '' : sign) + value
+    })
     .replace(/\[([^\]]+)\]/g, '<em>$1</em>')
 const act = (key, content, cls = 'icon', label = '', disabled = false) =>
   `<button class="${cls}" data-do="${key}" aria-label="${label || key}" ${disabled ? 'disabled' : ''}>${content}</button>`
@@ -343,14 +346,15 @@ function activeEffect(order) {
   const { kind, name, values } = catalog.cards[order.id]
   const stats = Object.entries(values)
     .filter(([key, n]) => key !== 'possessions' && n)
-    .map(([key, n]) => `<b class="${n < 0 ? 'loss' : ''}">${n > 0 ? '+' : ''}${n} ${key}</b>`)
+    .map(([key, n]) => `<b class="${n < 0 ? 'loss' : ''}">${n > 0 ? '+' : ''}${n} ${key.replaceAll('_', ' ')}</b>`)
     .join('')
   const players = g.affectedPlayers(order).map((p) => {
     const kit = g.kits[p.team]
     return `<div style="--team:${kit.hex}">${portrait(p, kit)}${p.name}${p.team ? '' : stats}</div>`
   })
+  const left = Number.isFinite(order.life) ? `<strong>${order.life + Number(order.counting)}</strong>` : ''
   return `<div class="effect" data-effect="${order.id}" style="--kind:${kinds[kind]}">
-    ${icon(kind)}<strong>${name}</strong>
+    ${icon(kind)}<strong>${name}</strong>${left}
     <div role="tooltip">${players.join('')}</div></div>`
 }
 function draw() {

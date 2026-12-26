@@ -511,11 +511,19 @@ export function player(root, i, team, busts) {
     const idle = Math.sin(game.time * 3.9 + p.i) * 0.012
     const seat = p.seat || 0
     const finish = game.dunk?.p === p && game.dunk.t ? game.dunk : null
+    const inbounder = game.stage === 'gather' && game.flight.who === p
+    const pickup = inbounder
+      ? game.flight.motion.caught ? 1
+        : smooth((1.2 - Math.hypot(game.ball.x - p.x, game.ball.z - p.z)) / 0.6) * smooth((1.95 - game.ball.y) / 0.6)
+      : 0
+    const cradle = game.interruption?.player === p ? game.interruption.playerHands || 0 : pickup
+    const crouch = pickup ? pickup * smooth((1.26 - game.ball.y) / 0.75) : 0
     const w = finish?.blend || 0
     const hip =
       0.925 -
       seat * 0.32 +
       idle -
+      crouch * 0.28 -
       0.054 * run * Math.abs(Math.sin(t)) -
       0.064 * (defense ? 1 : 0) +
       p.jump -
@@ -527,7 +535,7 @@ export function player(root, i, team, busts) {
     shadow.position.set(p.x, 0.012, p.z)
     shadow.material.opacity = 0.77 - p.jump * 0.57
     core.position.y = hip
-    core.rotation.x = (defense ? 0.17 : 0.074) + run * 0.17 - p.raise * 0.23
+    core.rotation.x = (defense ? 0.17 : 0.074) + run * 0.17 - p.raise * 0.23 + crouch * 0.46
     core.rotation.y = Math.sin(t) * run * 0.115
     core.rotation.z = -Math.cos(t) * run * 0.046
     if (pose) {
@@ -596,6 +604,7 @@ export function player(root, i, team, busts) {
       }
       hand.lerp(new V(s * 0.122, hip + 0.47, 0.717), p.reach)
       hand.lerp(new V(s * 0.102, hip + 1.265, 0.34), p.raise)
+      if (cradle) holdBall(hand, shoulder, game.ball, p, s, cradle, scale)
       if (pose?.hands?.[j]) hand.set(...pose.hands[j])
       if (finish) {
         const t = finish.t,
@@ -647,6 +656,13 @@ const smooth = (t) => {
   t = clamp(t, 0, 1)
   return t * t * (3 - 2 * t)
 }
+function holdBall(hand, shoulder, ball, actor, s, weight, scale = 1) {
+  const dx = ball.x - actor.x, dz = ball.z - actor.z
+  const sin = Math.sin(actor.angle), cos = Math.cos(actor.angle)
+  const aim = new V(dx * cos - dz * sin + s * 0.143, ball.y - 0.035, dx * sin + dz * cos - 0.045)
+  aim.divideScalar(scale).sub(shoulder).clampLength(0, 0.81).add(shoulder)
+  hand.lerp(aim, weight)
+}
 function official(root, number) {
   const g = add(root, new T.Group())
   const cloth = '#131721',
@@ -683,18 +699,12 @@ function official(root, number) {
   face(g, badge, 0, 1.29, -0.209, 0.39, 0.194, pi)
   block(g, '#242832', 0, 1.26, 0.204, 0.045, 0.22, 0.019)
   let phase = 0
-  return (x, z, lookX, lookZ, t, raise, signal, dt, walk = false) => {
-    const dx = x - g.position.x,
-      dz = z - g.position.z,
-      spanLength = Math.hypot(dx, dz)
-    const travel = walk ? Math.min(spanLength, dt * 6.6) : spanLength
-    if (spanLength > 0.001) {
-      g.position.x += (dx * travel) / spanLength
-      g.position.z += (dz * travel) / spanLength
-    }
-    const running = walk ? Math.min(1, travel / Math.max(dt * 4, 0.001)) : 0
+  return (ref, raise, signal, dt, initial, ball, hands) => {
+    const travel = initial ? 0 : Math.hypot(ref.x - g.position.x, ref.z - g.position.z)
+    g.position.set(ref.x, 0, ref.z)
+    const running = Math.min(1, travel / Math.max(dt * 4, 0.001))
     phase += travel * 2.36
-    g.rotation.y = Math.atan2(lookX - g.position.x, lookZ - g.position.z)
+    g.rotation.y = ref.angle
     for (let i = 0; i < 2; i++) {
       const s = i ? 1 : -1,
         leg = legs[i],
@@ -709,6 +719,7 @@ function official(root, number) {
       const hand = new V(0.32 * s, 0.875, 0.1 - 0.2 * stride)
       hand.lerp(new V(0.126 * s, 2.08, 0.355), raise)
       if (i) hand.lerp(new V(0.33, 2.1, 0.05), signal)
+      if (hands) holdBall(hand, shoulder, ball, ref, s, hands)
       const elbow = shoulder.clone().lerp(hand, 0.5)
       elbow.x += s * 0.085
       elbow.z -= 0.109
@@ -822,27 +833,14 @@ function staff(root) {
     const b = g.ball,
       d = g.dir,
       h = smooth(g.huddle)
-    const toss = g.stage === 'tip' || g.stage === 'setup'
-    const half = clamp(d * b.x, -11, 10)
-    const lead = clamp(half + 9, 4.8, 14.72) * d
-    const trail = clamp(half - 5, -13, 4) * d
-    const slot = clamp(half - 1, -10, 8.55) * d
     const sign = g.foulSignal > 0 || g.stage === 'timeout' ? 1 : 0
     const raise = g.stage === 'tip' ? smooth(g.age / 0.31) * smooth((1.03 - g.age) / 0.43) : 0
     // The baseline official becomes the trail on a change of direction.
     for (let i = 0; i < 3; i++) {
       const isLead = i === (d > 0 ? 1 : 2)
-      let x = i === 0 ? slot : isLead ? lead : trail,
-        z = i === 0 ? -7.86 : isLead ? 3.1 : 7.91
-      if (toss) {
-        x = [0, 5, -3.9][i]
-        z = [-1.07, 7.78, -7.96][i]
-      }
-      if (h) {
-        x = blend(x, (i - 1) * 1.3, h)
-        z = blend(z, 0, h)
-      }
-      crew[i](x, z, b.x, b.z, t, i === 0 ? raise : 0, isLead ? sign : 0, dt, !initial)
+      const ref = g.crew[i]
+      const hands = g.interruption?.ref === ref ? g.interruption.refHands : 0
+      crew[i](ref, i === 0 ? raise : 0, isLead ? sign : 0, dt, initial, b, hands)
     }
     for (let team = 0; team < 2; team++) {
       const s = team ? 1 : -1

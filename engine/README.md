@@ -13,6 +13,7 @@ Build from the repository root with Playbook.cmd on Windows x64 with Node.js 22.
 - Active Assignments appear in purple above the schemes, and Adjustments in green. Hover for half a second to see the affected players and any stat changes. Queued cards appear there when they take effect.
 - T requests one of four timeouts per half. The team finishes its trip, then both teams huddle on their sidelines. The opposing coach can also call a timeout to interrupt a run or set up a late possession. Each coach has a separate budget. Use Enter or Continue to return. The second half starts with four new timeouts. Overtime keeps the remaining second-half budget.
 - Play continues after baskets. Quarter breaks, halftime and overtime bring the teams to their benches. Change schemes, play an order, discard or substitute before choosing Continue. These breaks cost no timeout.
+- After a basket, the inbounder collects the bouncing ball and carries it behind the baseline. Between free throws the lead official retrieves the ball and bounce-passes it to the shooter. A final miss is a live rebound.
 - Players at least 1.93 m tall can finish with a two-handed dunk when they have room to gather and land. Both teams use the same approach and timing checks. A dunk can miss or draw a shooting foul.
 - Click the scoreboard to toggle both box scores. The first five rows are the active lineups. FG, 3P and FT show makes and attempts. Inspecting cards, box scores and rosters leaves play running.
 - BONUS appears under the team that will shoot two free throws on the next common defensive foul. The opponent has four fouls to give per quarter and three in overtime. Under [NBA Rule 12B, Section V](https://official.nba.com/rule-no-12-fouls-and-penalties/), at most one remains in the final two minutes. Scaled to these short periods, that window starts at 0:15 in regulation and 0:18 in overtime. Shooting fouls count toward the limit and retain their usual attempts. Charges do not count. Each period starts fresh.
@@ -30,11 +31,30 @@ Scroll up the whiteboard to preview upcoming games and events. Hover any node fo
 
 Start opens the save slots. Select the trash icon next to an occupied slot and confirm to delete that season. The bottom-right arrow returns to the previous screen. Older Rematches saves use Normal rules. Older Knockout saves use Hardcore rules.
 
+Each nonfinal win offers one Assignment, one Adjustment and one scheme. Each slot favors cards missing from your deck. The first two tournament titles grant a permanent Tendency. Team dinner appears once per act and gives a blind Tendency plus a sixth opening card for the next fixture. The result is saved before the reveal. Normal retries keep it. A full Tendency collection still gets the extra card.
+
 See [campaign balance](campaign-balance.md) for simulation details.
 
 Map pauses the current campaign match. Select its game node to resume, even after checking Roster or Deck. Returning to Main Menu or closing the game clears the in-memory match. Reopening the slot starts that fixture at pregame.
 
 Each draft choice and between-game decision saves locally. The Windows profile lives under `%LOCALAPPDATA%\Playbook\Courtside`. Browser saves belong to that browser profile. Godot saves remain separate and cannot be imported.
+
+## Editing card durations
+
+In [coaching.json](../resources/coaching.json), set `duration` on an Assignment or Adjustment. For example, `"duration": { "type": "offensive_possessions", "amount": 3 }` gives three offensive possessions. Put `{duration}` in the description for the number. The badge includes the current qualifying possession. A queued order starts at the next possession, and an offensive rebound keeps the current one going.
+
+| Type | When the effect ends |
+| --- | --- |
+| `possessions` | After `amount` possessions on either end |
+| `offensive_possessions`, `defensive_possessions` | After `amount` possessions on that end |
+| `quarter`, `half` | At the end of that period or half. Each overtime is separate. |
+| `until_stoppage` | At a timeout or period break |
+| `conditional` | At the next possession boundary after the named condition. Set `condition` to `until_target_scores`, `until_team_scores` or `until_opponent_scores`. |
+| `game` | At the end of the match. This is the default for ongoing orders. |
+| `until_replaced` | When another copy replaces that order. Schemes always last until another scheme takes that slot. |
+| `instant` | No persistent effect. Reset draws immediately and clears Assignments on the next possession. |
+
+Replaying a card replaces the existing copy. Reset clears Assignments. Substituting a target cancels targeted orders. A new mechanic still needs simulation code. For The Box the custom engine reads `duration.amount`, and `values.possessions` remains for the legacy catalog.
 
 ## Engine
 

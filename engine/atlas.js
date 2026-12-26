@@ -1,5 +1,5 @@
 import { homeTeam, badge, visitor } from './teams.js'
-import { maps, fixture, stops, visit, startRound } from './journey.js'
+import { maps, fixture, stops, visit, startRound, choices } from './journey.js'
 
 const ball = 'M12 2a10 10 0 1 0 .001 0M5 5l14 14M5 19 19 5M2 11Q11 12 11 2M13 22Q13 13 22 13'
 const trophy = 'M6 3h12v6q0 6-6 7-6-1-6-7ZM6 5H2q0 7 5 7m11-7h4q0 7-5 7M12 16v5m-5 0h10'
@@ -10,7 +10,7 @@ function node({ x, y, label, info, path, cmd, done, match, caption }) {
   ${caption ? '<strong class="fixture">' + caption + '</strong>' : ''}
   <span class="details"><strong>${label}</strong>${info}</span></${tag}>`
 }
-export function atlas(r, next, b, catalog) {
+export function atlas(r, next, b, catalog, format) {
   const map = maps[r.act],
     record = visit(r)
   const wins = r.results.filter((m) => m.home > m.away).length
@@ -20,7 +20,8 @@ export function atlas(r, next, b, catalog) {
     lines += `<path class="${style}" d="M${x} ${y} C${x} ${y - 5},${xx} ${yy + 5},${xx} ${yy}"/>`
   }
   const centers = [47, 56, 42, 52, 46, 50]
-  map.forks.forEach((pair, i) => {
+  map.forks.forEach((_, i) => {
+    const pair = choices(r, i)
     const x = centers[i],
       y = 118 - i * 21,
       current = i === r.round
@@ -79,6 +80,7 @@ export function atlas(r, next, b, catalog) {
  <h1>${map.name}</h1>
  <div class="teamname">${badge(own)} ${own.name} <span>${wins}–${r.results.length - wins}</span></div>
  ${record ? '<div class="prepnote">' + record.note + '</div>' : ''}
+ ${record?.earned ? '<div class="prepnote">' + format(catalog.tendencies[record.earned]) + '</div>' : ''}
  ${r.rematches ? '<div class="prepnote">Retry ' + r.rematches + '</div>' : ''}
  </aside>
  <div class="scrollcourt" tabindex="0"><div class="chart">
