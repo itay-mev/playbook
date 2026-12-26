@@ -1,5 +1,5 @@
-import { maps, leg, visit, choices, stops, icon, resolveStop, trial } from './journey.js'
-import { draft, confetti, flyJersey, jersey, gym } from './cinema.js'
+import { maps, leg, visit, choices, stops, fixture, startRound, resolveStop, trial } from './journey.js'
+import { draft, confetti, flyJersey, jersey } from './cinema.js'
 import { atlas } from './atlas.js'
 import { catalog } from './game.js'
 const names = [
@@ -80,7 +80,63 @@ const clubs = [
   'Stonebridge',
   'Southport',
 ]
-const fixtures = ['Exhibition', 'Challenge', 'Round of 16', 'Quarterfinal', 'Semifinal', 'Final']
+const league = clubs.slice(0, 15)
+const national = [
+  ...league,
+  'Fox River',
+  'Magnolia State',
+  'Grand Mesa',
+  'Fairmont Tech',
+  'New Albion',
+  'Bayfield',
+  'Ashford',
+  'Sun Valley',
+  'Lakeview A&M',
+  'West Rock',
+  'Kingston State',
+  'Ridgeline',
+  'Rose Hill',
+  'Fulton',
+  'Hawthorn',
+  'East Canyon',
+  'Northbridge',
+  'Silver Falls',
+  'Pioneer Tech',
+  'Clayton State',
+  'Fort Mason',
+  'Eastern Plains',
+  'Pacific Crest',
+  'Granite City',
+  'Linden College',
+  'Coastal Tech',
+  'Jackson Ridge',
+  'High Desert',
+  'Oak Grove',
+  'Valor State',
+  'Brookside',
+  'Red Sands',
+  'Mountain Tech',
+  'Palmer',
+  'Union Park',
+  'Port Davis',
+  'Greenwood',
+  'Delta State',
+  'South Ridge',
+  'Lakeshore',
+  'Central City',
+  'Millbrook',
+  'Crestview',
+  'Maple State',
+  'Eastgate',
+  'Falls College',
+  'Briarwood',
+  'Red Hill',
+]
+function lookFor(r, p) {
+  const used = new Set(r.roster.map((q) => q.look))
+  const options = [0, 1, 2, 3, 4, 10, 11, 12, 13, 14].filter((k) => !used.has(k))
+  return options[p.n % options.length]
+}
 const roles = ['PG', 'SG', 'SF', 'PF', 'C']
 const skills = ['Shooter', 'Playmaker', 'Stopper', 'Rebounder', 'Slasher']
 const ids = Object.keys(catalog.coaches)
@@ -113,6 +169,13 @@ export function candidate(seed, i, level = 0) {
     specialty: skills[(rnd(5) + i) % 5],
   }
 }
+function draftPair(r) {
+  const offset = r.roster.length * 2
+  const pair = [candidate(r.seed, offset), candidate(r.seed, offset + 1)]
+  pair[0].look = lookFor(r, pair[0])
+  pair[1].look = lookFor({ roster: [...r.roster, pair[0]] }, pair[1])
+  return pair
+}
 function numberFor(r, p) {
   const n = { ...p }
   while (r.roster.some((other) => other.n === n.n)) n.n = (n.n % 99) + 1
@@ -120,8 +183,8 @@ function numberFor(r, p) {
 }
 export function opponent(r) {
   const seed = r.seed + r.act * 12017 + r.round * 317
-  const name = r.round < 2 ? r.friendlies[r.round] : r.bracket[1]
-  const i = clubs.indexOf(name)
+  const name = r.round < startRound(r) ? r.friendlies[r.round] : r.bracket[1]
+  const i = Math.max(0, name === 'Southport' ? 15 : national.indexOf(name))
   const tier = r.act * 2 + [-5, 0, 0, 1, 2, 3][r.round]
   const visitors = Array.from({ length: 10 }, (_, j) => candidate(seed + 194, j < 5 ? j * 2 : j + 5, tier))
   return {
@@ -133,9 +196,11 @@ export function opponent(r) {
   }
 }
 export function schedule(r) {
-  const teams = draw(clubs, random(r.seed + r.act * 149), 16)
-  r.friendlies = teams.slice(-2)
-  r.bracket = ['Tide', ...teams.slice(0, 15)]
+  const rng = random(r.seed + r.act * 149)
+  r.bracketStart = maps[r.act].start
+  r.friendlies = draw(league, rng, r.bracketStart)
+  const field = r.act === 1 ? league : r.act === 0 ? national.slice(15) : national
+  r.bracket = ['Tide', ...draw(field, rng, 2 ** (6 - r.bracketStart) - 1)]
   r.round = 0
 }
 function read(i) {
@@ -176,31 +241,25 @@ export class Campaign {
         '</div>',
       'season',
     )
-    document.querySelector('.modal').scrollTop = 0
   }
   menu() {
     const b = this.button.bind(this)
-    let html =
-      '<div class="micro">Three acts &nbsp; / &nbsp; Three tournaments</div><p>Draft seven players and take Tide on the road. Choose Tour or Knockout when you start a season.</p>'
+    let html = ''
     for (let i = 0; i < 3; i++) {
       const r = read(i),
         complete = r?.outcome
       const info = r
         ? (r.chooseMode
             ? 'Mode selection'
-            : (r.tour ? 'Tour · ' : 'Knockout · ') +
+            : (r.tour ? 'Rematches · ' : 'Knockout · ') +
               (r.coach ? catalog.coaches[r.coach].name : 'Coach selection')) +
           ' &nbsp; / &nbsp; ' +
           (complete ||
             'Act ' +
               (r.act + 1) +
               ' · ' +
-              (r.roster.length < 7
-                ? 'Draft ' + r.roster.length + '/7'
-                : r.reward
-                  ? 'Rewards'
-                  : fixtures[r.round]))
-        : 'Start a new campaign'
+              (r.roster.length < 7 ? 'Draft ' + r.roster.length + '/7' : r.reward ? 'Rewards' : fixture(r)))
+        : ''
       html += b(
         'slot-' + i,
         '<b>Slot 0' +
@@ -212,22 +271,15 @@ export class Campaign {
         'item',
       )
     }
-    html +=
-      '<hr><div class="row">' +
-      b('exhibition', 'Quick game') +
-      (this.current ? b('hub', 'Current season') : '') +
-      '</div>'
+
     this.show('Campaign', html, 'slots')
   }
   exit() {
-    if (this.page === 'slots') {
-      if (this.current) {
-        this.current = null
-        this.ui.fresh()
-      } else this.ui.close()
-    } else if (
-      this.page === 'hub' ||
+    if (this.page === 'slots') return this.ui.home()
+    if (this.page === 'hub' || this.page === 'map') return this.menu()
+    if (
       this.page === 'draft' ||
+      this.page === 'decision' ||
       this.page === 'coaches' ||
       this.page === 'reward' ||
       this.page === 'event' ||
@@ -254,24 +306,16 @@ export class Campaign {
     this.save()
     this.hub()
   }
-  hub(travel = false) {
+  hub() {
     const r = this.current,
       b = this.button.bind(this)
     if (!r) return this.menu()
     if (r.chooseMode)
       return this.show(
         'Choose your season',
-        '<div class="micro">Three acts &nbsp; / &nbsp; Lead-in losses are safe in both modes</div><div class="choices">' +
-          b(
-            'mode-tour',
-            '<strong>Tour</strong>Replay a tournament loss against the same opponent. Your route and event rewards stay locked.',
-            'panel',
-          ) +
-          b(
-            'mode-knockout',
-            '<strong>Knockout</strong>Single elimination. One tournament loss ends your season.',
-            'panel',
-          ) +
+        '<div class="choices">' +
+          b('mode-tour', '<strong>Rematches</strong>Replay tournament losses.', 'panel') +
+          b('mode-knockout', '<strong>Knockout</strong>Single elimination.', 'panel') +
           '</div>',
         'coaches',
       )
@@ -297,9 +341,9 @@ export class Campaign {
     }
     if (r.roster.length < 7) {
       const i = r.roster.length
-      const pair = [candidate(r.seed, i * 2), candidate(r.seed, i * 2 + 1)]
-      return this.show(
-        'Draft your team',
+      const pair = draftPair(r)
+      this.show(
+        'Draft',
         '<div class="micro">' +
           catalog.coaches[r.coach].name +
           ' &nbsp; / &nbsp; Pick ' +
@@ -311,117 +355,26 @@ export class Campaign {
           b('fill', 'Fill remaining spots'),
         'draft',
       )
+      return this.ui.recruits?.(pair)
     }
     if (r.reward) return this.reward()
     if (r.event) return this.event()
     if (visit(r)?.replay) return this.screening()
-    const wins = r.results.filter((x) => x.home > x.away).length
-    let html =
-      '<div class="micro">Act ' +
-      (r.act + 1) +
-      ' of 3 &nbsp; / &nbsp; ' +
-      (r.tour ? 'Tour' : 'Knockout') +
-      ' &nbsp; / &nbsp; ' +
-      catalog.coaches[r.coach].name +
-      ' &nbsp; / &nbsp; ' +
-      wins +
-      ' W &nbsp; ' +
-      (r.results.length - wins) +
-      ' L &nbsp; / &nbsp; Slot 0' +
-      (r.slot + 1) +
-      '</div>'
+    if (r.pending) return this.stop(r.pending)
     if (!r.outcome) {
-      const next = opponent(r),
-        record = visit(r)
-      html +=
-        atlas(r, fixtures, travel) +
-        '<div class="matchup"><div><div class="micro">' +
-        fixtures[r.round] +
-        ' &nbsp; / &nbsp; ' +
-        (r.round < 2
-          ? 'Lead-in'
-          : r.tour
-            ? 'Tour · ' + (r.rematches ? 'Rematch ' + r.rematches : 'Tournament')
-            : 'Single elimination') +
-        '</div><h2>Tide &nbsp; vs &nbsp; ' +
-        next.opponent +
-        '</h2></div><div>' +
-        catalog.coaches[next.rival].name +
-        '<br><em>' +
-        catalog.cards[next.offense].name +
-        ' · ' +
-        catalog.cards[next.defense].name +
-        '</em></div></div>'
-      if (r.results.length && !r.rematches) {
-        const m = r.results.at(-1)
-        html +=
-          '<div class="micro recent">Last result &nbsp; / &nbsp; ' +
-          (m.home > m.away ? 'Win' : 'Loss') +
-          ' &nbsp; · &nbsp; Tide ' +
-          m.home +
-          ' – ' +
-          m.away +
-          ' ' +
-          m.opponent +
-          '</div>'
-      }
-      if (r.rematches) {
-        const last = r.results.at(-1)
-        html +=
-          '<div class="micro">Last game &nbsp; / &nbsp; Tide ' +
-          last.home +
-          ' – ' +
-          last.away +
-          ' ' +
-          last.opponent +
-          ' &nbsp; / &nbsp; Same stop, fresh draw</div>'
-      }
-      if (record) {
-        html +=
-          '<div class="ready">' +
-          icon(record.id) +
-          '<div><b>' +
-          stops[record.id][0] +
-          '</b><br>' +
-          record.note +
-          '</div>' +
-          b('play', r.rematches ? 'Prepare rematch' : 'Prepare game', 'action') +
-          '</div>'
-      } else {
-        html +=
-          '<div class="micro">Choose one stop before tipoff</div><div class="choices forks">' +
-          choices(r)
-            .map((id) =>
-              b(
-                'stop-' + id,
-                icon(id) + '<div><strong>' + stops[id][0] + '</strong>' + stops[id][1] + '</div>',
-                'panel',
-              ),
-            )
-            .join('') +
-          '</div>'
-      }
-      html +=
-        '<div class="row">' +
-        b('bracket', 'Bracket') +
-        b('team', 'Team & deck') +
-        b('guide', 'Route guide') +
-        (r.results.length ? b('log', 'Results') : '') +
-        b('slots', 'Save slots') +
-        '</div>'
-    } else
-      html +=
+      return this.show(maps[r.act].name, atlas(r, opponent(r), b, catalog), 'map')
+    }
+    this.show(
+      'Season recap',
+      (r.outcome === 'Champions' ? confetti() : '') +
         '<div class="recap"><h2>' +
         r.outcome +
         '</h2>' +
         b('team', 'Team & deck') +
-        b('slots', 'Save slots') +
+        b('slots', 'Saves') +
         b('replace', 'Start over') +
         '</div>' +
-        this.history()
-    this.show(
-      r.outcome ? 'Season recap' : maps[r.act].name,
-      (r.outcome === 'Champions' ? confetti() : '') + html,
+        this.history(),
     )
   }
   history() {
@@ -435,7 +388,7 @@ export class Campaign {
           '<div class="item"><b>Act ' +
           (m.act + 1) +
           ' · ' +
-          fixtures[m.round] +
+          fixture(m) +
           '</b><span>' +
           m.opponent +
           (record
@@ -462,25 +415,53 @@ export class Campaign {
       p = prospect || record.player
     const shots = prospect ? trial(r, p).shots : record.shots
     const b = this.button.bind(this)
+    const marks = shots
+      .map(
+        (hit, i) =>
+          '<span class="' +
+          (hit ? 'hit' : 'miss') +
+          '" style="--delay:' +
+          (i * 2.1 + 1.37) +
+          's">' +
+          (hit ? '✓' : '×') +
+          '</span>',
+      )
+      .join('')
     this.show(
-      prospect ? 'Tryout film' : 'Shooting trial',
-      gym(p, shots) +
-        '<div class="row">' +
-        b(prospect ? 'hub' : 'continue', prospect ? 'Back to tryouts' : 'Continue', 'action') +
-        '<div class="verdict">' +
-        (prospect ? 'Scouting only · Ratings unchanged' : record.note) +
-        '</div></div>',
+      prospect ? 'Tryouts' : 'Shooting trial',
+      '<div class="filmhead"><strong>#' +
+        p.n +
+        ' ' +
+        p.name +
+        '</strong></div><div class="filmfoot"><div class="row tally">' +
+        marks +
+        '</div><strong class="verdict">' +
+        (prospect ? shots.filter(Boolean).length + ' / 5' : record.note) +
+        '</strong>' +
+        b(prospect ? 'hub' : 'continue', 'Next', 'action') +
+        '</div>',
       'film',
+    )
+    this.ui.practice?.(
+      {
+        ...p,
+        look: p.look ?? r.roster.find((q) => q.id === p.id)?.look ?? lookFor(r, p) ?? r.roster[5].look,
+      },
+      shots,
     )
   }
   stop(id, index) {
     const r = this.current,
       b = this.button.bind(this)
     if (visit(r) || !choices(r).includes(id)) return this.hub()
+    if (r.pending && r.pending !== id) return this.hub()
+    r.pending = id
+    this.save()
     this.stopId = id
+    if (id === 'draw' || id === 'workout') return this.command('take')
     this.cardSlot = index
     const [title, copy] = stops[id]
-    let html = '<p>' + copy + '</p>'
+    let html = id === 'trial' ? '<div class="micro">' + copy + '</div>' : ''
     if (id === 'clinic' || id === 'trial') {
       html +=
         '<div class="candidates">' +
@@ -534,8 +515,8 @@ export class Campaign {
           )
           .join('') +
         '</div>'
-    } else html += b('take', 'Confirm stop', 'action')
-    this.show(title, html + '<hr>' + b(Number.isInteger(index) ? 'stop-workshop' : 'hub', 'Back'), 'subpage')
+    }
+    this.show(title, html + (Number.isInteger(index) ? b('stop-workshop', 'Back') : ''), 'decision')
   }
   line(p) {
     return (
@@ -559,10 +540,17 @@ export class Campaign {
     if (!r || this.finished === g) return this.hub()
     this.finished = g
     const [home, away] = g.score
-    const result = { act: r.act, round: r.round, opponent: g.opponent, home, away }
+    const result = {
+      bracketStart: startRound(r),
+      act: r.act,
+      round: r.round,
+      opponent: g.opponent,
+      home,
+      away,
+    }
     r.results.push(result)
     r.roster = [...g.home, ...g.reserves[0]].map((p) => r.roster.find((q) => q.id === p.id))
-    if (home < away && r.round >= 2 && r.tour) {
+    if (home < away && r.round >= startRound(r) && r.tour) {
       r.rematches = (r.rematches || 0) + 1
       this.save()
       return this.hub()
@@ -570,7 +558,7 @@ export class Campaign {
     r.prep = null
     r.rematches = 0
     const rng = random(r.seed + (leg(r) + 1) * 137)
-    if (home < away && r.round >= 2) r.outcome = 'Eliminated'
+    if (home < away && r.round >= startRound(r)) r.outcome = 'Eliminated'
     else if (r.round === 5 && r.act === 2) r.outcome = 'Champions'
     else if (home > away) {
       const earned = draw(
@@ -612,9 +600,10 @@ export class Campaign {
       last = r.results.at(-1),
       rng = random(r.seed + 1741 * (leg(r) + 1))
     r.reward = null
-    if (r.round === 0 && last.home > last.away) r.event = 'camp'
-    if (r.round === 1 && last.home > last.away && r.roster.length < 10) r.event = 'sign'
-    if (r.round >= 2) {
+    if (r.round === 0 && r.round < startRound(r) && last.home > last.away) r.event = 'camp'
+    if (r.round === 1 && r.round < startRound(r) && last.home > last.away && r.roster.length < 10)
+      r.event = 'sign'
+    if (r.round >= startRound(r)) {
       const teams = ['Tide']
       for (let i = 2; i < r.bracket.length; i += 2) teams.push(r.bracket[i + rng(2)])
       r.bracket = teams
@@ -629,7 +618,9 @@ export class Campaign {
   offers() {
     const r = this.current
     const seed = r.seed + r.act * 121 + (r.event === 'trade' ? 33 : r.event === 'tryouts' ? 68 : 17)
-    return Array.from({ length: r.event === 'sign' ? 1 : 3 }, (_, i) => candidate(seed, 10 + i, 2 + r.act))
+    return Array.from({ length: r.event === 'sign' ? 1 : 3 }, (_, i) =>
+      numberFor(r, candidate(seed, 10 + i, 2 + r.act)),
+    )
   }
   event() {
     const r = this.current,
@@ -638,19 +629,13 @@ export class Campaign {
     if (r.event === 'camp')
       return this.show(
         'Training camp',
-        '<p>Improve one player by 4 OVR, or run a team drill for +1 OVR each.</p>' +
-          r.roster.map((p, i) => b('train-' + i, p.name + ' · ' + p.skill + ' OVR', 'item')).join('') +
-          b('drill', 'Team drill'),
+        r.roster.map((p, i) => b('train-' + i, p.name + ' · ' + p.skill + ' OVR · +4', 'item')).join('') +
+          b('drill', 'Team drill · +1 each'),
         'event',
       )
     const trade = r.event === 'trade',
       sign = r.event === 'sign'
-    let html = trade
-      ? '<p>Trade one player for a new signing or keep this roster.</p>'
-      : sign
-        ? '<p>A free agent wants to join the team.</p>'
-        : '<p>Sign up to two players. At ten players, a signing replaces a reserve.</p>'
-    html += offers
+    let html = offers
       .map((p, i) =>
         r.picks?.includes(i)
           ? ''
@@ -673,11 +658,7 @@ export class Campaign {
             '</div>',
       )
       .join('')
-    this.show(
-      trade ? 'Trade window' : sign ? 'Free agent' : 'Tryouts',
-      html + b('pass', 'Keep roster'),
-      'event',
-    )
+    this.show(trade ? 'Transfer portal' : sign ? 'Recruit' : 'Tryouts', html + b('pass', 'Next'), 'event')
   }
   nextEvent() {
     const r = this.current
@@ -697,6 +678,9 @@ export class Campaign {
     if (op === 'slot') {
       const saved = read(i)
       if (!saved) return this.start(i, true)
+      saved.roster.forEach((p, i) => {
+        p.look ??= i < 5 ? i : i + 5
+      })
       this.current = saved
       return this.hub()
     }
@@ -727,45 +711,16 @@ export class Campaign {
           ? document.querySelector('[data-do="season:draft-' + i + '"] .jersey')?.getBoundingClientRect?.()
           : null
       do {
-        r.roster.push(candidate(r.seed, r.roster.length * 2 + (i || 0)))
+        const p = draftPair(r)[i || 0]
+        r.roster.push(p)
       } while (op === 'fill' && r.roster.length < 7)
       this.save()
       this.ui.sound?.('card')
       this.hub()
-      if (r.roster.length === 7) this.ui.interlude?.('Draft complete', maps[0].name + ' / Tide', r.roster)
+      if (r.roster.length === 7) this.ui.interlude?.('Tide', 'Draft class', r.roster)
       else if (origin)
         flyJersey(origin, document.querySelector('.filled:nth-child(' + r.roster.length + ') .jersey'))
       return
-    }
-    if (op === 'guide') {
-      return this.show(
-        maps[r.act].name,
-        maps[r.act].forks
-          .map((pair, j) => {
-            const pick = r.journal?.[6 * r.act + j]?.id
-            return (
-              '<div class="item"><b>' +
-              fixtures[j] +
-              '</b>' +
-              pair
-                .map(
-                  (id) =>
-                    '<span>' +
-                    icon(id) +
-                    ' <em>' +
-                    stops[id][0] +
-                    (pick === id ? ' ✓' : '') +
-                    '</em><br>' +
-                    stops[id][1] +
-                    '</span>',
-                )
-                .join('') +
-              '</div>'
-            )
-          })
-          .join('') + b('hub', 'Back'),
-        'subpage',
-      )
     }
     if (op === 'log') return this.show('Results', this.history() + b('hub', 'Back'), 'subpage')
     if (op === 'stop') return this.stop(v)
@@ -774,12 +729,12 @@ export class Campaign {
       if (!resolveStop(r, this.stopId, op === 'install' ? this.cardSlot : i, v)) return this.hub()
       this.save()
       this.ui.sound?.('card')
-      return this.hub(true)
+      return this.hub()
     }
     if (op === 'continue' && visit(r)?.replay) {
       visit(r).replay = false
       this.save()
-      return this.hub(true)
+      return this.hub()
     }
     if (op === 'film' && r.event === 'tryouts') return this.screening(this.offers()[i])
     if (op === 'play') {
@@ -788,10 +743,10 @@ export class Campaign {
       return this.ui.fresh(r.coach, { ...r, ...next }, r.seed + leg(r) * 271 + (r.rematches || 0) * 104729)
     }
     if (op === 'bracket') {
-      let body = '<p>' + r.bracket.length + ' teams remain.</p><div class="rivals">'
+      let body = '<div class="rivals">'
       for (let j = 0; j < r.bracket.length; j += 2)
         body += '<div>' + r.bracket[j] + ' &nbsp; / &nbsp; ' + r.bracket[j + 1] + '</div>'
-      return this.show('Tournament', body + '</div><hr>' + b('hub', 'Back'), 'subpage')
+      return this.show(maps[r.act].name, body + '</div><hr>' + b('hub', 'Back'), 'subpage')
     }
     if (op === 'team')
       return this.show(
@@ -846,6 +801,7 @@ export class Campaign {
     }
     if (op === 'offer' || op === 'change') {
       const p = numberFor(r, this.offers()[this.pick])
+      p.look = op === 'change' ? r.roster[i].look : lookFor(r, p)
       if (op === 'change') r.roster[i] = p
       else r.roster.push(p)
       if (r.event !== 'tryouts' || r.picks.push(this.pick) === 2) this.nextEvent()

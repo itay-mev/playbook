@@ -103,7 +103,7 @@ export class Game {
     const fill = (p, data) => Object.assign(p, data, { pts: 0, fouls: 0, boards: 0 })
     for (const p of this.ten) {
       fill(p, p.team ? run.visitors?.[p.i - 5] : run.roster?.[p.i])
-      p.look = p.i
+      p.look ??= p.i
     }
     this.players = this.ten.slice()
     for (let team = 0; team < 2; team++) {
@@ -123,6 +123,7 @@ export class Game {
           },
           list?.[j + 5],
         )
+        p.look = list?.[j + 5]?.look ?? 10 + team * 5 + j
         this.reserves[team].push(p)
         this.players.push(p)
       }
@@ -295,6 +296,8 @@ export class Game {
     this.holder = owner
     this.flight = null
     this.trip++
+    this.cutUsed = this.faked = false
+    this.cutter = this.biting = null
     this.energy = 3
     this.shotClock = 24
     this.passes = 0
@@ -410,6 +413,74 @@ export class Game {
   gap(p) {
     return Math.min(...this.defending.map((a) => distance(p, a)))
   }
+  paceRead(p, close, open) {
+    const center = this.attacking[4]
+    if (p === center && close < 3.3) {
+      this.set(close < 2.2 ? 'load' : 'drive')
+      return true
+    }
+    if (this.clock < 2 || this.shotClock < 2 || close < 3.5) return false
+    const rim = this.hoop
+    if (
+      close < 8.15 &&
+      open > 1.53 &&
+      threePoint(close, p.z) &&
+      this.rng() < (p.specialty === 'Shooter' ? 0.9 : 0.58)
+    ) {
+      this.set('load')
+      return true
+    }
+    // A cutter needs a weak-side lane past the first line of help.
+    if (!this.cutUsed && !this.passes && !(!this.side && this.order('weak_link'))) {
+      const wing = this.attacking.slice(1, 4).filter((q) => q !== p && this.dir * q.x > 4)
+      const lane = (q) => {
+        const help = Math.min(
+          ...this.defending.map((d) => distance(d, { x: mix(q.x, rim.x, 0.45), z: q.z * 0.6 })),
+        )
+        return help + (q.specialty === 'Slasher' ? 1 : 0) + (q.z * this.lane > 0 ? 0.55 : 0)
+      }
+      const best = wing.sort((a, b) => lane(b) - lane(a))[0]
+      if (best && lane(best) > 1.35 && this.rng() < 0.56) {
+        this.cutter = best
+        this.cutUsed = true
+        this.lane = Math.sign(best.z) || 1
+        this.set('slash')
+        return true
+      }
+    }
+    if (!this.faked && open < 2.05 && open > 0.62 && close < 8.7 && this.rng() < 0.46) {
+      const defender = this.defending.reduce((a, b) => (distance(a, p) < distance(b, p) ? a : b))
+      const closing = (p.x - defender.x) * defender.vx + (p.z - defender.z) * defender.vz > 1
+      this.biting =
+        this.rng() < (closing ? 0.78 : defender.specialty === 'Stopper' ? 0.22 : 0.46) ? defender : null
+      this.faked = true
+      this.set('fake')
+      return true
+    }
+    return false
+  }
+  paceStep() {
+    if (this.stage === 'fake') {
+      if (this.age < 0.43) return
+      if (this.biting) {
+        this.biting.recover = 0.35
+        this.assisted = false
+        this.set('drive')
+      } else this.decision()
+      this.biting = null
+      return
+    }
+    if (this.age < 0.47) return
+    const q = this.cutter,
+      c = this.attacking[4]
+    // If help leaves the block, feed the big. Otherwise hit the cutter in stride.
+    if (this.gap(c) > 1.55 && distance(c, this.hoop) < 2.7) this.pass(c)
+    else if (this.gap(q) > 1.12 && this.dir * q.x > 7) this.pass(q)
+    else if (this.age > 0.84) {
+      this.cutter = null
+      this.decision()
+    }
+  }
   decision() {
     if (this.clock > 1 && reachIn(this)) return
     const p = this.holder,
@@ -419,6 +490,7 @@ export class Game {
       this.set('load')
       return
     }
+    if (this.scheme === 'space_and_pace' && this.paceRead(p, close, open)) return
     if (this.screen && p === this.attacking[4] && this.scheme === 'pick_and_roll' && close > 2) {
       this.set('drive')
       this.assisted = false
@@ -529,7 +601,9 @@ export class Game {
       }
       this.holder = f.who
       this.assisted = true
-      this.set('read')
+      this.set(f.who === this.cutter && distance(f.who, this.hoop) > 2 ? 'drive' : 'read')
+      if (this.stage === 'drive') this.assisted = false
+      this.cutter = null
     } else if (f.kind === 'shot') {
       if (this.made) {
         this.score[this.side] += this.value
@@ -604,6 +678,12 @@ export class Game {
       spot[4] = [6, -5.6]
       spot[3] = [5.8, 5.6]
     }
+    if (this.scheme === 'space_and_pace') {
+      spot[4] = [11.45, -k * 1.52]
+      spot[3] = [5.5, -k * 5.3]
+      spot[1] = [9.8, -6.6]
+      spot[2] = [9.8, 6.6]
+    }
     if (this.scheme === 'princeton') spot[4] = [8.4, 0]
     if (this.screen)
       spot[4] =
@@ -628,6 +708,10 @@ export class Game {
         x = 8
         z = b.z > 0 ? -6.1 : 6.1
       }
+      if (p === this.cutter && (this.stage === 'slash' || this.flight?.kind === 'pass')) {
+        x = 11.65
+        z = k * 1.02
+      }
       if (p === this.holder) {
         if (this.stage === 'drive') {
           x = 12.1
@@ -643,7 +727,7 @@ export class Game {
           z = p.z
         }
       }
-      if (this.flight?.kind === 'pass' && this.flight.who === p) {
+      if (this.flight?.kind === 'pass' && this.flight.who === p && p !== this.cutter) {
         x = s * p.x
         z = p.z
       }
@@ -705,6 +789,10 @@ export class Game {
     for (const p of this.ten) {
       let dx = p.tx - p.x,
         dz = p.tz - p.z
+      if (p.recover > 0 || (p === this.biting && this.stage === 'fake' && this.age > 0.14)) {
+        p.recover = Math.max(0, (p.recover || 0) - dt)
+        dx = dz = 0
+      }
       const norm = Math.hypot(dx, dz)
       const pace =
         (this.scheme === 'space_and_pace' ? 7.8 : 6.65) +
@@ -732,22 +820,34 @@ export class Game {
         p === this.holder || (this.flight?.kind === 'shot' && p === this.shooter) ? this.hoop : this.ball
       const dir = speed > 3 && p !== this.holder ? Math.atan2(p.vx, p.vz) : Math.atan2(at.x - p.x, at.z - p.z)
       p.angle += Math.atan2(Math.sin(dir - p.angle), Math.cos(dir - p.angle)) * Math.min(1, dt * 14)
+      const fake = this.stage === 'fake' && p === this.holder
+      const fooled = this.stage === 'fake' && p === this.biting
       const load = this.stage === 'load' && p === this.holder,
         shoot = this.stage === 'shot' && p === this.shooter
       const contest = this.stage === 'shot' && p.team !== this.side && distance(p, this.shooter) < 1.8
       const board = this.stage === 'rebound' && distance(p, this.flight.end) < 1.8
-      const h = load
+      const h = fooled
         ? this.age - 0.12
-        : shoot
-          ? this.age + 0.24
-          : contest
-            ? this.age
-            : board
-              ? this.age - 0.28
-              : -1
+        : load
+          ? this.age - 0.12
+          : shoot
+            ? this.age + 0.24
+            : contest
+              ? this.age
+              : board
+                ? this.age - 0.28
+                : -1
       const y = h >= 0 ? Math.max(0, Math.sin(clamp(h / 0.58, 0, 1) * Math.PI)) * 0.55 : 0
       p.jump = Math.max(y, p.jump - dt * 2.95)
-      p.raise = mix(p.raise, load || (shoot && this.age < 0.25) || board || contest ? 1 : 0, dt * 14)
+      p.raise = mix(
+        p.raise,
+        fake
+          ? Math.sin(Math.PI * clamp(this.age / 0.43, 0, 1))
+          : fooled || (shoot && this.age < 0.25) || board || contest
+            ? 1
+            : 0,
+        dt * 14,
+      )
       p.reach = mix(
         p.reach,
         this.stage === 'pass' && (p === this.thrower || p === this.flight.who) ? 1 : 0,
@@ -800,6 +900,7 @@ export class Game {
       this.set('load')
       return
     }
+    if (this.stage === 'fake' || this.stage === 'slash') return this.paceStep()
     if (this.stage === 'outlet' && this.age > 0.44) this.pass(this.pg)
     else if (this.stage === 'advance' && (this.holder.x * this.dir > 4.25 || this.age > 4)) {
       this.screen = this.scheme.startsWith('pick_')
@@ -811,6 +912,24 @@ export class Game {
         this.passes = 0
       } else this.decision()
     } else if (this.stage === 'drive' && (distance(this.holder, this.hoop) < 1.65 || this.age > 1.65)) {
+      if (
+        this.scheme === 'space_and_pace' &&
+        this.passes < 3 &&
+        this.clock > 2.2 &&
+        this.shotClock > 2.2 &&
+        this.gap(this.holder) < 1.45
+      ) {
+        const kick = this.attacking
+          .filter(
+            (p) =>
+              p !== this.holder &&
+              threePoint(distance(p, this.hoop), p.z) &&
+              distance(p, this.hoop) < 8.3 &&
+              this.gap(p) > 1.52,
+          )
+          .sort((a, b) => this.gap(b) - this.gap(a))[0]
+        if (kick && this.rng() < 0.64) return this.pass(kick)
+      }
       if (!reachIn(this)) this.set('load')
     }
   }

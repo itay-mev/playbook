@@ -1,6 +1,23 @@
 # Campaign balance
 
-Breakwater Bay introduces the shooting trial and film room before the first match. Summit Pass offers permanent deck changes twice. Midnight City pairs long-term development with short-term preparation and finishes with a choice between rewriting a play and boosting the lineup.
+## College season
+
+The season now spans five regular conference games and three tournaments with 8, 16 and 64 teams. Knockout requires 13 straight tournament wins. Rematches retain the selected preparation and opponent. The route comparison below predates this schedule.
+
+### Space and Pace
+
+Run `node pace-check.js 64` from the engine directory. Each side runs Space and Pace in 64 full games against Motion with the same seed list. Coverage cycles through Pressure Man, Pressure Man Court Press, 2-3 Zone and Sagging Man. The reference is commit 2c838e8.
+
+| Side | Points per possession before | After | Field goals made / attempted | Three-point attempts | Center attempts | Cuts | Pump fakes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Home | 1.223 | 1.351 | 1093 / 1909 | 628 | 305 | 918 | 552 |
+| Away | 1.199 | 1.372 | 1119 / 1998 | 617 | 382 | 864 | 612 |
+
+The center occupies the weak-side block. A wing reads help before cutting. The ball handler can feed the cutter or center, fake a shot against a closeout, drive, or pass back out to an open shooter. No shot accuracy bonus was added. The sample measures this matchup and does not establish balance against every scheme.
+
+## Earlier campaign baseline
+
+The following results describe the previous three 16-team brackets. Running the same scripts today uses the college schedule and revised offense.
 
 ## Matched fixtures
 

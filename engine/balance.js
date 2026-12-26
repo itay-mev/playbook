@@ -11,7 +11,7 @@ export function sample(i) {
   schedule(r)
   r.round = Math.floor(i / 3) % 6
   // For later rounds advance a seeded survivor into the opponent slot.
-  if (r.round >= 3) r.bracket[1] = r.bracket[2 ** (r.round - 2)]
+  if (r.round > r.bracketStart) r.bracket[1] = r.bracket[2 ** (r.round - r.bracketStart)]
   r.roster = Array.from(
     { length: 7 },
     (_, j) =>

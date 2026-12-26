@@ -56,7 +56,7 @@ internal static class Program
                 for (int i=0; i<100; ++i)
                 {
                     await Task.Delay(150);
-                    if(await browser.ExecuteScriptAsync("!!document.querySelector('[data-do=start]')") != "true") continue;
+                    if(await browser.ExecuteScriptAsync("!!document.querySelector('.home [data-do=campaign]')") != "true") continue;
                     await Task.Delay(550);
                     using var shot = File.Create(args[1]);
                     await browser.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, shot);

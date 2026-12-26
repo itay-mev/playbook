@@ -3,7 +3,8 @@ import { catalog } from './game.js'
 // Each column is one fork before the next fixture. Always rejoin at the arena.
 export const maps = [
   {
-    name: 'Breakwater Bay',
+    name: 'Island Invitational',
+    start: 3,
     forks: [
       ['trial', 'film'],
       ['clinic', 'draw'],
@@ -12,10 +13,10 @@ export const maps = [
       ['film', 'workout'],
       ['draw', 'workout'],
     ],
-    heights: [132, 179, 130, 94, 145, 156],
   },
   {
-    name: 'Summit Pass',
+    name: 'Conference Championship',
+    start: 2,
     forks: [
       ['workshop', 'trial'],
       ['film', 'clinic'],
@@ -24,10 +25,10 @@ export const maps = [
       ['workshop', 'clinic'],
       ['film', 'draw'],
     ],
-    heights: [195, 142, 95, 143, 123, 82],
   },
   {
-    name: 'Midnight City',
+    name: 'National Championship',
+    start: 0,
     forks: [
       ['trial', 'workout'],
       ['clinic', 'workshop'],
@@ -36,34 +37,21 @@ export const maps = [
       ['clinic', 'draw'],
       ['workshop', 'workout'],
     ],
-    heights: [125, 89, 147, 184, 136, 98],
   },
 ]
 export const stops = {
-  clinic: ['Skills clinic', 'Give one player +3 OVR for the season.', 'M5 4h14v16H5zM8 8h8m-4 3v6m-3-3h6'],
-  film: [
-    'Film room',
-    'Guarantee one card from your deck in your next opening hand.',
-    'M3 5h18v14H3zM10 9l5 3-5 3z',
-  ],
+  clinic: ['Skills clinic', '+3 OVR for one player this season.', 'M5 4h14v16H5zM8 8h8m-4 3v6m-3-3h6'],
+  film: ['Film room', 'Choose one opening card.', 'M3 5h18v14H3zM10 9l5 3-5 3z'],
   trial: [
     'Shooting trial',
-    'Pick a player. Three or more makes in five shots earn +4 OVR. Otherwise, +1. Lasts all season.',
+    '3 of 5 earns +4 OVR this season. Otherwise +1.',
     'M4 3h16v9H4zM7 10l2 10h6l2-10M5 10h14M9 15h6',
   ],
-  draw: [
-    'Extra reps',
-    'Open the next game with seven cards instead of five.',
-    'M7 5l-4 1 3 14 3-1M10 4h10v15H10zM12 11h6m-3-3v6',
-  ],
-  workout: [
-    'Team workout',
-    'Give everyone +5 OVR for the next game only.',
-    'M3 9v6m3-9v12m12-12v12m3-9v6M6 12h12',
-  ],
+  draw: ['Extra reps', 'Draw two extra opening cards.', 'M7 5l-4 1 3 14 3-1M10 4h10v15H10zM12 11h6m-3-3v6'],
+  workout: ['Team workout', 'Team +5 OVR for one game.', 'M3 9v6m3-9v12m12-12v12m3-9v6M6 12h12'],
   workshop: [
     'Playbook lab',
-    'Replace one card with another of the same type for the season.',
+    'Swap one card for another of its type.',
     'M4 4h13v16H4zM7 15q0-7 7-7m-3-2 3 2-1 4M20 6v12',
   ],
 }
@@ -84,7 +72,15 @@ export function trial(r, p) {
   return { shots, chance }
 }
 export function resolveStop(r, id, index, replacement) {
-  if (r.reward || r.event || r.outcome || visit(r) || !choices(r).includes(id)) return false
+  if (
+    (r.pending && r.pending !== id) ||
+    r.reward ||
+    r.event ||
+    r.outcome ||
+    visit(r) ||
+    !choices(r).includes(id)
+  )
+    return false
   const record = { id }
   let prep = null
   if (id === 'clinic' || id === 'trial') {
@@ -117,8 +113,14 @@ export function resolveStop(r, id, index, replacement) {
     prep = { boost: 5 }
     record.note = 'Team +5 OVR · Next game'
   } else return false
+  delete r.pending
   r.prep = prep
   r.journal ??= {}
   r.journal[leg(r)] = record
   return true
+}
+export const startRound = (r) => r.bracketStart ?? 2
+export function fixture(r, i = r.round) {
+  if (i < startRound(r)) return 'Conference game ' + (i + 1)
+  return ['Round of 64', 'Round of 32', 'Round of 16', 'Quarterfinal', 'Semifinal', 'Final'][i]
 }

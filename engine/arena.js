@@ -795,6 +795,62 @@ function staff(root) {
   }
 }
 
+// Practice uses the arena's player rigs, hardwood, hoop, net and ball.
+function practicePose(view, time) {
+  const index = Math.min(4, Math.floor(time / 2.1))
+  const t = Math.min(2.1, time - 2.1 * index)
+  const hit = view.shots[index]
+  const gather = smooth((t - 0.17) / 0.35)
+  const raise = gather * (1 - smooth((t - 0.72) / 0.35))
+  const jump = 0.27 * Math.sin(pi * clamp((t - 0.24) / 0.63, 0, 1))
+  const p = {
+    ...view.player,
+    i: 0,
+    team: 0,
+    x: 7.2,
+    z: 0,
+    vx: 0,
+    vz: 0,
+    step: 0,
+    angle: pi / 2,
+    raise,
+    jump,
+    reach: 0,
+  }
+  const release = (p.height / 2.03) * (2.19 + 0.264) + 0.09
+  const b = {
+    x: p.x + 0.36,
+    z: -0.37 * (1 - gather),
+    y: blend(1.06 - 0.89 * Math.sin(pi * clamp(t / 0.24, 0, 1)), release, gather),
+  }
+  if (t >= 0.52) {
+    const u = clamp((t - 0.52) / 0.85, 0, 1)
+    b.x = blend(p.x + 0.36, hit ? 12.65 : 12.41, u)
+    b.y = blend(release, 3.05, u) + 4 * 1.31 * u * (1 - u)
+    if (t > 1.37) {
+      const v = (t - 1.37) / 0.73
+      const bounce = hit ? 0.52 : 0.66
+      b.x = blend(b.x, p.x + 0.36, hit ? clamp((v - 0.19) / 0.81, 0, 1) : v)
+      b.z = -0.37 * v
+      b.y =
+        v < bounce
+          ? blend(3.05, 0.15, v / bounce) + (hit ? 0.23 : 1.17) * Math.sin((pi * v) / bounce)
+          : blend(0.15, 1.06, (v - bounce) / (1 - bounce)) +
+            0.41 * Math.sin((pi * (v - bounce)) / (1 - bounce))
+    }
+  }
+  return {
+    player: p,
+    holder: t < 0.52 ? p : null,
+    side: 0,
+    stage: t > 0.1 && t < 0.26 ? 'load' : 'shot',
+    time,
+    ball: b,
+    opponent: '',
+    flash: hit && t >= 1.37 ? Math.max(0, 1.87 - t) : 0,
+  }
+}
+
 export function createScene(canvas) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   renderer.shadowMap.enabled = true
@@ -812,9 +868,11 @@ export function createScene(canvas) {
   key.shadow.radius = 3
   world.add(new T.HemisphereLight('#fffaff', '#d9ac97', 1.51))
   add(world, new T.DirectionalLight('#b1edff', 1.64), 7, 6, -12)
+  const portraitLight = add(world, new T.DirectionalLight('#ffeed8', 1.48), 2, 3, 6)
   arena(world)
   const nets = [hoop(world, 1), hoop(world, -1)]
-  const sideline = staff(world)
+  const staffGroup = add(world, new T.Group())
+  const sideline = staff(staffGroup)
   const rigs = Array.from({ length: 20 }, (_, i) => player(world, i, i >= 15 || (i >= 5 && i < 10)))
   const ball = add(world, new T.Group())
   oval(ball, '#ff6611', 0, 0, 0, 0.139, 0.139, 0.139).castShadow = true
@@ -837,7 +895,63 @@ export function createScene(canvas) {
   }
   addEventListener('resize', resize)
   resize()
-  return (g, dt) => {
+  return (g, dt, view = null) => {
+    portraitLight.visible = !!view?.pair
+    staffGroup.visible = !view
+    if (view) {
+      x = z = zoom = 0
+      const time = view.time
+      for (const rig of rigs) rig(null)
+      focus.visible = false
+      ball.visible = shadow.visible = !!view.player
+      if (view.pair) {
+        const depth = 6.55
+        const dx = depth * Math.tan((19 * pi) / 180) * camera.aspect * 0.39
+        const u = smooth(time / 0.65)
+        view.pair.forEach((p, i) => {
+          const s = i ? 1 : -1
+          const pose = {
+            ...p,
+            x: s * dx,
+            z: -(1 - u) * 1.25,
+            angle: -0.16 * s,
+            team: 0,
+            i,
+            step: u * 3.25,
+            raise: 0,
+            reach: 0,
+            jump: 0,
+            vx: 0,
+            vz: 3.1 * Math.sin(pi * u),
+          }
+          rigs[p.look](pose, { time, side: 0, opponent: '' })
+        })
+        camera.position.set(0, 1.23, depth)
+        camera.lookAt(0, 0.62, 0)
+      } else if (view.player) {
+        const pose = practicePose(view, time)
+        const b = pose.ball
+        rigs[pose.player.look](pose.player, pose)
+        ball.position.set(b.x, b.y, b.z)
+        ball.scale.setScalar(1.07)
+        ball.rotation.set(0, 0, time * 10)
+        shadow.position.set(b.x, 0.016, b.z)
+        shadow.material.opacity = clamp(1 - b.y * 0.15, 0.22, 1)
+        nets[0].scale.y = 1 + pose.flash * Math.sin(pose.flash * 24) * 0.48
+        camera.position.set(
+          5.6 + 0.34 * Math.sin(time * 0.47),
+          2.24,
+          7.45 + Math.max(0, 1.6 - camera.aspect) * 3.4,
+        )
+        camera.lookAt(9.36, 2.03, 0)
+      } else {
+        camera.position.set(9.77 + Math.sin(time * 0.28) * 0.26, 1.98, 2.04)
+        camera.lookAt(11.75, 3.03, -0.88)
+        nets[0].scale.y = 1
+      }
+      renderer.render(world, camera)
+      return
+    }
     const b = g.ball
     const tip = g.stage === 'tip'
     const h = smooth(g.huddle),

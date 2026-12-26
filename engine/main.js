@@ -51,7 +51,21 @@ let soundOn = true,
   prevScore = [0, 0],
   rewards = [],
   earned = ''
-const campaign = new Campaign({ interlude, sound, panel, close, fresh, act, face, format, list })
+const campaign = new Campaign({
+  interlude,
+  sound,
+  panel: seasonScreen,
+  home,
+  practice,
+  recruits: (pair) => {
+    view = { pair, start: performance.now(), time: 0 }
+  },
+  fresh,
+  act,
+  face,
+  format,
+  list,
+})
 function enable() {
   if (soundOn) {
     audio ??= new AudioContext()
@@ -106,7 +120,78 @@ function sound(id) {
     tone(1100, 1190, 0.19, 0.03, 'sine', 0.17)
   }
 }
+let view
+function cut() {
+  const wipe = document.createElement('div')
+  wipe.className = 'cut'
+  document.body.append(wipe)
+  wipe.onanimationend = () => wipe.remove()
+}
+function leaveCourt() {
+  cancelDrag()
+  hud.replaceChildren()
+  g = null
+  view = null
+  document.querySelector('.walkon')?.remove()
+}
+function home() {
+  leaveCourt()
+  campaign.current = null
+  modal = 'home'
+  view = { time: 0 }
+  overlay.innerHTML = `<section class="home"><div class="titlelock"><div class="college">College basketball</div><h1>Playbook</h1>
+  ${act('campaign', 'Start', 'action', 'Start')}
+  ${act('season:exhibition', 'Quick game', 'quick', 'Quick game')}</div></section>`
+  cut()
+}
+function practice(player, shots) {
+  view = { player, shots, start: performance.now(), time: 0 }
+}
+function seasonScreen(title, body) {
+  const transition = modal !== 'season' || ['film', 'map'].includes(campaign.page)
+  leaveCourt()
+  modal = 'season'
+  const map = campaign.page === 'map',
+    film = campaign.page === 'film',
+    drafting = campaign.page === 'draft'
+  const back = ['slots', 'coaches', 'draft', 'event', 'reward', 'decision'].includes(campaign.page)
+  overlay.innerHTML =
+    '<section class="campus ' +
+    (map ? 'campusmap' : film ? 'practice' : drafting ? 'draftfloor' : '') +
+    '">' +
+    (map || film
+      ? body
+      : '<div class="sheet"><header><h1>' +
+        title +
+        '</h1>' +
+        (back ? act('season:exit', campaign.page === 'slots' ? 'Home' : 'Saves') : '') +
+        '</header>' +
+        body +
+        '</div>') +
+    '</section>'
+  if (map) {
+    const scroll = $('.scrollcourt'),
+      pin = $('.pin.live')
+    if (pin) scroll.scrollTop = pin.offsetTop - scroll.clientHeight * 0.7
+    const hover = (e) => {
+      const target = e.target.closest('.pin')
+      if (!target) return
+      const tip = target.querySelector('.details')
+      const r = target.getBoundingClientRect()
+      tip.style.left = (r.left > innerWidth * 0.68 ? r.left - tip.offsetWidth - 14 : r.right + 14) + 'px'
+      tip.style.top = clamp(r.top, 12, innerHeight - tip.offsetHeight - 12) + 'px'
+    }
+    scroll.onpointerover = scroll.onfocusin = hover
+    scroll.onscroll = () => {
+      const pin = scroll.querySelector('.pin:hover,.pin:focus-visible')
+      if (pin) hover({ target: pin })
+    }
+  }
+  if (transition) cut()
+}
 function fresh(coach, run, seed) {
+  view = null
+  cut()
   g = new Game(coach, run, seed)
   g.sound = sound
   revision = -1
@@ -156,7 +241,7 @@ function draw() {
       'pile panel',
       k === 'deck' ? 'Remaining deck' : 'Discard pile',
     )
-  hud.innerHTML = `<div class="left toolbar">${act('roster', icon('roster') + '<b>Roster</b>')}${act('sound', icon(soundOn ? 'volume' : 'mute'), 'icon', 'Sound')}${g.stop === 'Start Game' || g.final ? act('campaign', campaign.current ? 'Season' : 'Campaign') : ''}${!campaign.current && g.stop === 'Start Game' && !g.tendencies.length ? act('tab:1', catalog.coaches[g.coach].name, 'icon', 'Choose coach') : ''}</div>
+  hud.innerHTML = `<div class="left toolbar">${act('roster', icon('roster') + '<b>Roster</b>')}${act('sound', icon(soundOn ? 'volume' : 'mute'), 'icon', 'Sound')}${g.stop === 'Start Game' || g.final ? act('campaign', campaign.current ? 'Map' : 'Campaign') : ''}${!campaign.current && g.stop === 'Start Game' && !g.tendencies.length ? act('tab:1', catalog.coaches[g.coach].name, 'icon', 'Choose coach') : ''}</div>
  <div class="score">${brand(0)}<div class="timer"><strong id="clock"></strong><small>${g.q <= 4 ? 'Q' + g.q : 'OT' + (g.q - 4)} <b id="shot"></b></small></div>${brand(1)}</div>
  <div class="right toolbar">${act('timeout', icon('timeout') + '<b>' + (g.requested ? 'Called' : 'Timeout') + '</b><i>' + g.left + '/4</i>', 'icon', 'Timeout', !!g.stop || g.returning || g.requested || !g.left || g.final)}
  ${act('pause', icon(g.paused ? 'play' : 'pause') + '<b>' + (g.paused ? 'Resume' : 'Pause') + '</b>', 'icon', 'Pause', !!g.stop || g.returning || g.final)}</div>
@@ -235,18 +320,17 @@ function roster(n = 0) {
     '</div>'
   let body = ''
   if (!n)
-    body =
-      [...g.home, ...g.reserves[0]]
-        .map((p) =>
-          act(
-            'sub:' + p.i,
-            `<b>${p.i >= 10 ? 'RES' : p.role} &nbsp; #${p.n} &nbsp; ${p.name}</b><span>${p.pts} PTS &nbsp; ${p.boards} REB &nbsp; ${p.fouls} PF</span> OVR ${p.skill}`,
-            'item ' + (p.i === sub ? 'chosen' : ''),
-            '',
-            !g.stop || p.fouls >= 6,
-          ),
-        )
-        .join('') + (g.stop ? '<p>Choose a starter and a reserve to substitute.</p>' : '')
+    body = [...g.home, ...g.reserves[0]]
+      .map((p) =>
+        act(
+          'sub:' + p.i,
+          `<b>${p.i >= 10 ? 'RES' : p.role} &nbsp; #${p.n} &nbsp; ${p.name}</b><span>${p.pts} PTS &nbsp; ${p.boards} REB &nbsp; ${p.fouls} PF</span> OVR ${p.skill}`,
+          'item ' + (p.i === sub ? 'chosen' : ''),
+          '',
+          !g.stop || p.fouls >= 6,
+        ),
+      )
+      .join('')
   if (n === 1) {
     const c = catalog.coaches[g.coach]
     body =
@@ -345,8 +429,10 @@ function summary() {
 function command(key) {
   const [op, val] = key.split(':'),
     i = Number(val)
-  if (op === 'campaign') return campaign.menu()
+  if (op === 'campaign') return campaign.current ? campaign.hub() : campaign.menu()
+  if (key === 'season:exit') return campaign.exit()
   if (op === 'season') return campaign.command(val)
+  if (!g) return
   if (op === 'start') g.final ? summary() : g.begin()
   if (op === 'pause' && !g.final && !g.stop && !g.returning) {
     g.paused = !g.paused
@@ -410,7 +496,7 @@ document.addEventListener('animationstart', (e) => {
 document.addEventListener('click', (e) => {
   const key = e.target.closest('[data-do]')?.dataset.do
   if (key) command(key)
-  else if (e.target === overlay) modal === 'season' ? campaign.exit() : close()
+  else if (e.target === overlay && g) close()
 })
 document.addEventListener('pointerdown', (e) => {
   if (document.querySelector('.walkon')) {
@@ -470,6 +556,13 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return
   document.querySelector('.walkon')?.remove()
   enable()
+  if (modal === 'home') {
+    if (e.key === 'Enter' && !e.target.closest('button')) {
+      e.preventDefault()
+      campaign.menu()
+    }
+    return
+  }
   if (modal === 'season' && e.key === 'Escape') {
     campaign.exit()
     return
@@ -480,8 +573,8 @@ addEventListener('keydown', (e) => {
     return
   }
   if (modal) {
-    if (modal === 'season' && e.key === 'Enter' && e.target.matches('.fork.live'))
-      command(e.target.dataset.do)
+    if (modal === 'season' && e.key === 'Enter' && !e.target.closest('button'))
+      $('.pin.live.gamepin, .filmfoot button')?.click()
     if (modal === 'card' && selected >= 0) {
       if (e.key.toLowerCase() === 'd') {
         g.exchange(selected)
@@ -512,7 +605,7 @@ async function boot() {
     document.fonts.load('600 18px barlow'),
   ])
   render = createScene($('#arena'))
-  fresh()
+  home()
   let last = performance.now(),
     acc = 0,
     clock = -1,
@@ -520,6 +613,17 @@ async function boot() {
   function frame(now) {
     const dt = clamp((now - last) * 0.001, 0, 0.12)
     last = now
+    if (!g) {
+      clock = -1
+      acc = 0
+      if (view) {
+        view.time = view.start ? Math.max(0, (now - view.start) * 0.001) : view.time + dt
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) view.time = view.player ? 10.5 : 1
+        render(null, dt, view)
+      }
+      requestAnimationFrame(frame)
+      return
+    }
     acc += dt
     while (acc >= 1 / 120) {
       g.step(1 / 120)
@@ -537,6 +641,10 @@ async function boot() {
     if (revision !== g.revision) {
       if (modal === 'roster') roster(tab)
       if (g.final && !rewards.length) summary()
+      if (!g) {
+        requestAnimationFrame(frame)
+        return
+      }
       draw()
     }
     const current = g.stage + ':' + (100 * Math.ceil(g.clock) + Math.ceil(g.shotClock || 0))

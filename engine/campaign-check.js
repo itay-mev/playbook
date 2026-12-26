@@ -35,9 +35,11 @@ function season(branch, loss = false) {
     const id = choices(r)[branch]
     seen.add(id)
     go('stop-' + id)
-    go('hub')
-    assert(!visit(r))
-    go('stop-' + id)
+    if (!visit(r)) {
+      assert.equal(r.pending, id)
+      go('stop-' + choices(r)[1 - branch])
+      assert.equal(r.pending, id)
+    }
     if (id === 'workshop') {
       const prev = r.deck[0]
       go('edit-0')
@@ -47,7 +49,7 @@ function season(branch, loss = false) {
       )
       go('install-' + target)
       assert.equal(r.deck[0], target)
-    } else go('take-0')
+    } else if (!visit(r)) go('take-0')
     assert.equal(visit(r).id, id)
     assert(!resolveStop(r, id, 0))
     reload()
@@ -62,6 +64,8 @@ function season(branch, loss = false) {
       go('continue')
     }
     go('play')
+    assert.equal(new Set(game.players.map((p) => p.look)).size, game.players.length)
+    assert.equal(r.bracket.length, 2 ** (6 - Math.max(r.round, [3, 2, 0][r.act])))
     assert.equal(game.hand.length, id === 'draw' ? 7 : 5)
     assert.deepEqual([...game.pile, ...game.hand].sort(), r.deck.slice().sort())
     if (id === 'film') assert(game.hand.includes(r.deck[0]))
@@ -74,7 +78,7 @@ function season(branch, loss = false) {
     assert.equal(r.roster[0].skill, before)
     assert(!r.prep)
     reload()
-    if (loss && n === 2) {
+    if (loss && n === 3) {
       assert.equal(c.current.outcome, 'Eliminated')
       return
     }
@@ -133,9 +137,8 @@ c.start(0, true)
 go('mode-tour')
 go('coach-ike_joel')
 go('fill')
-c.current.round = 2
+c.current.round = 5
 go('stop-workout')
-go('take')
 const fixed = structuredClone(c.current)
 let lastSeed
 for (let attempt = 0; attempt < 3; attempt++) {
@@ -156,6 +159,6 @@ c.finish(game)
 assert.equal(c.current.rematches, 0)
 assert.equal(c.current.tendencies.length, 1)
 go('skip')
-assert.equal(c.current.round, 3)
+assert.equal(c.current.act, 1)
 assert(!c.current.prep)
 console.log('Tour rematches preserve opponent, event and rewards through three losses and a win.')
