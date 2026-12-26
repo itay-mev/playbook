@@ -158,11 +158,17 @@ function draw(arr, rng, count) {
   return out
 }
 export function cardOffers(r, rng) {
+  const history = r.lastOffered ??= {}
   return [['assignment'], ['adjustment'], ['offense', 'defense']].map((kinds) => {
     const pool = Object.keys(catalog.cards).filter((id) => kinds.includes(catalog.cards[id].kind))
     const fresh = pool.filter((id) => !r.deck.includes(id))
     const group = fresh.length ? fresh : pool
-    return group[rng(group.length)]
+    // Rotate even skipped cards. Only break ties with the fixture seed.
+    const oldest = Math.min(...group.map((id) => history[id] || 0))
+    const due = group.filter((id) => (history[id] || 0) === oldest)
+    const choice = due[rng(due.length)]
+    history[choice] = leg(r) + 1
+    return choice
   })
 }
 export function candidate(seed, i, level = 0) {

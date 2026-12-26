@@ -2,7 +2,7 @@ import { visitor, homeTeam, palette, clubs } from './teams.js'
 import { afterShot, inBonus, reachIn, shootingContact } from './officials.js'
 let confirmAction
 import assert from 'node:assert/strict'
-import { Campaign } from './campaign.js'
+import { Campaign, cardOffers } from './campaign.js'
 import { Game, catalog } from './game.js'
 import { choices, visit, resolveStop, trial } from './journey.js'
 
@@ -33,6 +33,22 @@ const reload = () => {
   assert.equal(JSON.stringify(c.current), snapshot)
 }
 const seen = new Set()
+{
+  const r = { deck: catalog.base_deck.slice(), act: 0 }
+  const offered = [new Set(), new Set(), new Set()]
+  for (r.round = 0; r.round < 6; r.round++) {
+    const menu = cardOffers(r, () => 0)
+    menu.forEach((id, slot) => {
+      assert(!r.deck.includes(id))
+      offered[slot].add(id)
+    })
+  }
+  const eligible = Object.entries(catalog.cards).filter(([id]) => !r.deck.includes(id))
+  const counts = ['assignment', 'adjustment', 'scheme'].map((slot) =>
+    eligible.filter(([, card]) => (['offense', 'defense'].includes(card.kind) ? 'scheme' : card.kind) === slot).length,
+  )
+  assert.deepEqual(offered.map((ids) => ids.size), counts.map((n) => Math.min(n, 6)))
+}
 // Active orders follow the same players and possession boundaries as the court.
 {
   const g = new Game()

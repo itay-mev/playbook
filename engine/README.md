@@ -31,7 +31,7 @@ Scroll up the whiteboard to preview upcoming games and events. Hover any node fo
 
 Start opens the save slots. Select the trash icon next to an occupied slot and confirm to delete that season. The bottom-right arrow returns to the previous screen. Older Rematches saves use Normal rules. Older Knockout saves use Hardcore rules.
 
-Each nonfinal win offers one Assignment, one Adjustment and one scheme. Each slot favors cards missing from your deck. The first two tournament titles grant a permanent Tendency. Team dinner appears once per act and gives a blind Tendency plus a sixth opening card for the next fixture. The result is saved before the reveal. Normal retries keep it. A full Tendency collection still gets the extra card.
+Each nonfinal win offers one Assignment, one Adjustment and one scheme. Each slot favors cards missing from your deck, showing the least recently offered first. The first two tournament titles grant a permanent Tendency. Team dinner appears once per act and gives a blind Tendency plus a sixth opening card for the next fixture. The result is saved before the reveal. Normal retries keep it. A full Tendency collection still gets the extra card.
 
 See [campaign balance](campaign-balance.md) for simulation details.
 
