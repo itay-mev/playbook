@@ -29,6 +29,7 @@ export function menu({ home, freeze, resume }) {
   document.body.append(box)
   let entered,
     confirm,
+    returnToMenu = false,
     full = false
   function open(title, content) {
     box.innerHTML = '<h2>' + title + '</h2>' + content
@@ -67,7 +68,8 @@ export function menu({ home, freeze, resume }) {
   function show() {
     open('Menu', button('home', 'Main Menu') + button('settings', 'Settings') + button('back', 'Close'))
   }
-  function settings() {
+  function settings(fromMenu = false) {
+    returnToMenu = fromMenu
     open(
       'Settings',
       Object.entries({ master: 'Master', court: 'Court', interface: 'Interface' })
@@ -83,12 +85,20 @@ export function menu({ home, freeze, resume }) {
     )
   }
   function back() {
-    if (box.querySelector('[data-full]')) show()
+    if (returnToMenu && box.querySelector('[data-full]')) show()
     else dismiss()
   }
   box.oncancel = (e) => {
     e.preventDefault()
     back()
+  }
+  box.onkeydown = (e) => {
+    if (!e.target.matches('button') || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
+    const entries = [...box.querySelectorAll('button')]
+    if (entries.length < 2) return
+    e.preventDefault()
+    const next = entries.indexOf(e.target) + (e.key === 'ArrowDown' ? 1 : -1)
+    entries[(next + entries.length) % entries.length].focus()
   }
   box.oninput = (e) => {
     const key = e.target.dataset.level
@@ -107,7 +117,7 @@ export function menu({ home, freeze, resume }) {
       dismiss()
       home()
     }
-    if (key === 'settings') settings()
+    if (key === 'settings') settings(true)
     if (key === 'back') back()
     if (key === 'yes') {
       const ok = confirm
@@ -120,6 +130,15 @@ export function menu({ home, freeze, resume }) {
       return box.open
     },
     show,
+    settings,
+    exit() {
+      if (host) return host.postMessage('exit')
+      window.close()
+      // A browser can refuse to close a tab the player opened manually.
+      setTimeout(() => {
+        if (!window.closed) open('Close this tab to exit', button('back', 'Back'))
+      }, 250)
+    },
     fullscreen,
     back,
     confirm(title, ok, label = 'Delete') {

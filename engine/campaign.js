@@ -275,8 +275,9 @@ export class Campaign {
             (r && !r.choosing && !r.chooseMode ? badge(team) + '<b>' + team.name + '</b>' : '') +
             '<span>' +
             info +
-            '</span>' +
-            (r ? (complete ? 'Review' : 'Resume') : 'New'),
+            '</span><em>' +
+            (r ? (complete ? 'Review' : 'Resume') : 'New') +
+            '</em>',
           'item',
         ) +
         (r
@@ -289,7 +290,7 @@ export class Campaign {
           : '') +
         '</div>'
     }
-    this.show('Campaign', html, 'slots')
+    this.show('Campaign', html + b('exhibition', 'Quick Game', 'action quick'), 'slots')
   }
   exit() {
     if (this.page === 'slots') return this.ui.home()
@@ -344,10 +345,10 @@ export class Campaign {
       return this.show(
         'Choose a coach',
         ids
-          .map((id, i) =>
+          .map((id) =>
             b(
               'coach-' + id,
-              this.ui.face(i) +
+              this.ui.face(id) +
                 '<b>' +
                 catalog.coaches[id].name +
                 '</b><span>' +
@@ -794,9 +795,11 @@ export class Campaign {
     if (op === 'team')
       return this.show(
         'Roster',
-        '<h2>' +
+        '<div class="row">' +
+          this.ui.face(r.coach) +
+          '<h2>' +
           catalog.coaches[r.coach].name +
-          '</h2>' +
+          '</h2></div>' +
           r.roster.map((p) => this.line(p)).join('') +
           '<h2>Tendencies</h2>' +
           this.ui.list(r.tendencies, catalog.tendencies),

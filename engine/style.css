@@ -22,6 +22,7 @@ button {
   border: none;
   background: transparent;
   transition:
+    color 0.14s,
     filter 0.13s,
     transform 0.13s;
 }
@@ -68,11 +69,15 @@ body:has(#drag:not(:empty)) #hud > .tipoffStart {
   inset: 0;
   content: '';
   background:
-    linear-gradient(#021020cc, transparent 16%, transparent 65%, #030d19b8 83%, #04101cf7),
+    linear-gradient(#0d0b0ae8, transparent 18%, transparent 65%, #100f0dc2 83%, #0e0c0bf7),
+    radial-gradient(ellipse 26% 19% at 0 0, #090705ad, transparent),
+    radial-gradient(ellipse 26% 19% at 100% 0, #090705ad, transparent),
     radial-gradient(ellipse at 50% 40%, transparent 46%, #0a152844 87%);
   pointer-events: none;
 }
 :root {
+  --button-ink: #e7dece;
+  --button-active: #ffb25a;
   --a: #32edd1;
   --b: #ff643f;
   --panel: #0c1b29;
@@ -123,31 +128,40 @@ svg {
 .right {
   right: 1.5em;
 }
-.panel,
-.icon {
+.panel {
   background: #201f1ef5;
   box-shadow: 0 0.25em 0.8em #0004;
   border: 1px solid var(--line);
   border-radius: 0.62em;
 }
-.icon {
-  display: flex;
-  justify-content: center;
-  gap: 0.66em;
+.icon,
+.action {
+  font:
+    800 1.38em/1 barlow-condensed,
+    sans-serif;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  display: inline-flex;
   align-items: center;
-  min-height: 3.08em;
-  min-width: 3.08em;
-  padding: 0 0.9em;
+  justify-content: center;
+  gap: 0.45em;
+  min-height: 2.32em;
+  min-width: 2.32em;
+  padding: 0.5em 0.7em;
+  white-space: nowrap;
 }
 .icon b {
-  font-size: 1.05em;
+  font-weight: inherit;
 }
 .icon i {
-  color: var(--a);
   font-style: normal;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.86em;
+  letter-spacing: 0.025em;
 }
 .icon svg {
-  color: #fff5df;
+  width: 1.15em;
+  height: 1.15em;
 }
 .score {
   position: absolute;
@@ -234,33 +248,28 @@ svg {
   height: 3.83em;
   text-align: left;
   padding: 0.45em 0.85em;
-  background: linear-gradient(115deg, #302820, #171512);
+  text-shadow: 0 0.1em 0.26em #000;
 }
 .scheme svg {
-  color: var(--team);
   width: 2.08em;
   height: 2.08em;
   flex-shrink: 0;
 }
 .scheme small {
-  color: var(--team);
+  color: inherit;
+  opacity: 0.8;
   display: block;
   margin-bottom: 0.13em;
   font-size: 0.72em;
 }
 .scheme strong {
   font-size: 1.27em;
+  letter-spacing: 0.035em;
   display: block;
   white-space: nowrap;
 }
 .action {
   font-size: 1.52em;
-  border-radius: 0.35em;
-  padding: 0.66em 1em;
-  color: #061523;
-  background: var(--a);
-  box-shadow: 0 0.15em 0 #0b9c93;
-  letter-spacing: 0.025em;
 }
 .tipoffStart {
   position: absolute;
@@ -282,6 +291,7 @@ svg {
 }
 .tipoffStart:enabled:hover {
   background: #ffffff30;
+  color: #fff2cd;
   filter: none;
 }
 .tipoffStart:focus-visible {
@@ -398,7 +408,10 @@ svg {
   display: grid;
   gap: 0.38em;
 }
-.counter {
+.counter.panel {
+  border: none;
+  box-shadow: none;
+  background: transparent;
   gap: 0.58em;
   margin-left: auto;
   width: 7.7em;
@@ -421,26 +434,25 @@ svg {
 .pile {
   display: grid;
   place-items: center;
+  align-content: center;
+  gap: 0.48em;
   width: 6.38em;
   height: 7.85em;
   padding: 0.68em 0;
-  box-shadow:
-    0 0.17em #3b5362,
-    0 0.32em #091722;
+  text-shadow: 0 0.1em 0.26em #000;
 }
 .pile svg {
-  width: 2em;
-  height: 2em;
+  width: 2.35em;
+  height: 2.35em;
 }
 .pile strong {
   font-size: 1.84em;
 }
-.pile small {
-  font-size: 0.78em;
-}
 .pile.hot,
 .scheme.hot {
-  outline: 0.23em solid var(--a);
+  outline: 0.15em solid var(--button-active);
+  background: #ffac5424;
+  color: var(--button-active);
 }
 #drag {
   position: absolute;
@@ -571,9 +583,20 @@ em {
   color: var(--a);
 }
 .portrait {
-  width: 9em;
-  height: 10em;
-  margin-right: 1em;
+  width: 6.8em;
+  height: 6.8em;
+  flex: none;
+  margin-right: 0.65em;
+  border-radius: 0.65em;
+  border: 1px solid #fff2;
+}
+.rosterpage .row:has(.portrait) {
+  padding: 0.7em 0;
+}
+.item .portrait,
+.season .row .portrait {
+  width: 4.6em;
+  height: 4.6em;
 }
 #notice {
   position: absolute;
@@ -604,47 +627,106 @@ em {
 .pop {
   animation: score 0.52s ease;
 }
-button:is(.action, .item, .icon, .panel, .scheme, .pile),
-.pick button {
-  background: #393c41;
-  color: #f4f4f4;
-  border: 1px solid #60646a;
-  border-radius: 0.52rem;
-  box-shadow:
-    0 0.16rem 0.24rem #0003,
-    inset 0 1px #ffffff0e;
+/* Text actions stay unboxed. Content rows keep their own type and spacing. */
+button:is(.icon, .action, .panel, .item) {
+  color: var(--button-ink);
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
-button:is(.action, .item, .icon, .panel):enabled:hover {
-  background: #50545a;
-  filter: none;
-  border-color: #979a9e;
-}
-button:is(.action, .item, .icon, .panel):enabled:active {
-  transform: translateY(1px);
-}
-button:is(.action, .item, .icon, .panel):disabled {
-  opacity: 0.82;
-  color: #c1c3c6;
-}
-button.item b,
-button.scheme small,
-button.scheme svg,
-button.icon svg,
-button.icon i,
-button.pile small,
-.pick button strong {
-  color: #f6f6f6;
-}
+button:is(.icon, .action, .panel, .item):enabled:is(:hover, :focus-visible),
 button.chosen {
-  background: #5b6068;
-  border-color: #e9eced;
-  box-shadow: inset 0 -3px #f5f5f5;
+  color: var(--button-active);
+  filter: none;
 }
-#hud .toolbar {
-  gap: 0.42em;
+button:is(.icon, .action, .panel, .item):focus-visible {
+  outline: none;
 }
-.toolbar .icon {
-  padding: 0 0.8em;
+button:is(.icon, .action):focus-visible {
+  text-decoration: underline;
+  text-decoration-thickness: 0.1em;
+  text-underline-offset: 0.32em;
+}
+.icon:focus-visible svg {
+  filter: drop-shadow(0 0 0.3em #ffb25a7a);
+}
+button:is(.icon, .action, .panel, .item):enabled:active {
+  translate: 0 1px;
+}
+button:is(.item, .panel) strong,
+button.item b,
+.pick button strong {
+  color: inherit;
+}
+button.item,
+.choices button.panel {
+  box-shadow: inset 0 -1px #f8e2bf26;
+}
+button.item:enabled:is(:hover, :focus-visible),
+button.item.chosen,
+.choices button.panel:enabled:is(:hover, :focus-visible),
+.pick button:enabled:is(:hover, :focus-visible) {
+  background: linear-gradient(90deg, #ffb25a17, transparent);
+  box-shadow: inset 0.18em 0 currentColor;
+}
+button.item span {
+  color: #eee8de;
+}
+.tabs {
+  border-bottom: 1px solid #f8e2bf30;
+}
+.tabs .chosen {
+  box-shadow: inset 0 -0.14em currentColor;
+}
+.toolbar,
+.dock,
+.resources,
+.filmfoot,
+.campus > .icon {
+  text-shadow:
+    0 0.08em 0.28em #000,
+    0 0 0.68em #0009;
+}
+.toolbar .icon,
+.dock .action,
+.filmfoot .action {
+  text-shadow: inherit;
+}
+.toolbar .icon,
+.seasonnav .icon {
+  padding-inline: 0.5em;
+}
+.toolbar .icon + .icon,
+.seasonnav .icon + .icon,
+.pile + .pile {
+  position: relative;
+}
+.toolbar .icon + .icon::before,
+.seasonnav .icon + .icon::before,
+.pile + .pile::before {
+  content: '';
+  position: absolute;
+  left: -0.22em;
+  height: 44%;
+  top: 28%;
+  width: 1px;
+  background: #f9e8cc4d;
+}
+.toolbar svg,
+.dock svg,
+.pile svg {
+  filter: drop-shadow(0 0.08em 0.16em #0009);
+}
+.dock .scheme + .scheme {
+  box-shadow: inset 0 1px #f9e8cc38;
+}
+.dock .action {
+  color: var(--button-active);
+  justify-self: start;
+}
+.dock .action:hover {
+  color: white;
 }
 .huddle {
   position: absolute;
@@ -686,10 +768,7 @@ button.chosen {
 .season article h2 {
   margin: 0.2em 0;
 }
-.season .item .portrait {
-  height: 4.6em;
-  width: 4em;
-}
+
 .season .choices {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -745,9 +824,6 @@ button.chosen {
 }
 .modal .item {
   min-height: 3em;
-}
-.toolbar .icon {
-  font-weight: 600;
 }
 
 .jersey {
@@ -1033,26 +1109,9 @@ body:has(.home) #arena {
 .titlelock {
   position: absolute;
   left: 8%;
-  top: 47%;
+  top: 49%;
   translate: 0 -50%;
   animation: reveal 0.46s both;
-}
-.college {
-  font: 800 1.44em barlow;
-  letter-spacing: 0.32em;
-  text-transform: uppercase;
-  color: #ffb963;
-  display: flex;
-  align-items: center;
-  gap: 0.9em;
-}
-.college:before {
-  content: '';
-  height: 0.2em;
-  width: 2.7em;
-  background: currentColor;
-  box-shadow: 0 0.35em currentColor;
-  transform: skew(-15deg);
 }
 .titlelock h1 {
   font-size: 10.6em;
@@ -1062,26 +1121,41 @@ body:has(.home) #arena {
   text-shadow:
     0.02em 0.03em #241912,
     0.048em 0.06em #ce5422;
-  margin: 0.05em 0 0.42em -0.028em;
+  margin: 0 0 0.33em -0.028em;
+}
+.titlelock nav {
+  display: grid;
+  justify-items: start;
+  margin-left: -0.1em;
 }
 .titlelock .action {
-  font-size: 2em;
-  min-width: 9.2em;
-  display: block;
-  letter-spacing: 0.08em;
-  border-radius: 0.24em;
-  animation: reveal 0.42s 0.2s both;
+  justify-content: start;
+  font-size: 1.95em;
+  padding: 0.45em 0;
+  min-height: 2.12em;
+  width: 9em;
+  position: relative;
 }
-.titlelock .quick {
-  font: 800 1.38em barlow-condensed;
-  text-transform: uppercase;
-  color: #e7dece;
-  letter-spacing: 0.05em;
-  width: 13.34em;
-  padding: 1.25em;
+.titlelock .action::before {
+  content: '';
+  position: absolute;
+  left: -1.35em;
+  width: 0.85em;
+  height: 0.13em;
+  background: currentColor;
+  box-shadow: 0 0.22em currentColor;
+  transform: skew(-15deg) scaleX(0);
+  transform-origin: right;
+  transition: transform 0.14s ease-out;
 }
-.titlelock .quick:hover {
-  color: var(--a);
+.titlelock .action:is(:hover, :focus-visible)::before {
+  transform: skew(-15deg);
+}
+.titlelock .action:focus-visible {
+  text-decoration: none;
+}
+.page-slots .quick {
+  margin-top: 1.1em;
 }
 .cut {
   position: fixed;
@@ -1474,11 +1548,11 @@ body:has(.home) #arena {
   pointer-events: auto;
   padding: 0.8em 1.3em;
   line-height: 1.2;
-  border-radius: 0.27em;
-  border-left: 0.33em solid #ffb653;
+  background: #14120edb;
+  box-shadow: inset 0.19em 0 #ffb653;
 }
-.draftfloor .prospects button:hover {
-  border-color: #ffbb6a;
+.draftfloor .prospects button.panel:enabled:is(:hover, :focus-visible) {
+  background: #211b14f2;
 }
 .draftfloor .prospects strong {
   font-size: 1.8em;
@@ -1506,7 +1580,7 @@ body:has(.home) #arena {
 .draftfloor .page-draft > .icon {
   position: absolute;
   right: 0;
-  top: 2.1em;
+  top: 1.45em;
 }
 .campus .season .item .portrait {
   flex-shrink: 0;
@@ -1518,12 +1592,18 @@ body:has(.home) #arena {
   z-index: 10;
 }
 .campus > .menubutton {
-  top: 1.45em;
+  top: 1.05em;
 }
 .menubutton {
-  min-width: 6em;
+  min-width: 3.6em;
+}
+.campusmap > .menubutton {
+  --button-ink: #292622;
+  --button-active: #a33916;
+  text-shadow: none;
 }
 .backarrow {
+  font-size: 1em;
   bottom: 1.5em;
   width: 4.15em;
   height: 3.65em;
@@ -1540,6 +1620,7 @@ body:has(.home) #arena {
   position: relative;
 }
 .slotrow .trash {
+  font-size: 1em;
   position: absolute;
   right: 0;
   height: calc(100% - 1.16em);
@@ -1557,6 +1638,13 @@ body:has(.home) #arena {
 }
 .slotrow .item span {
   color: #e5ded1;
+}
+.slotrow .item em,
+.rotation .item em {
+  font: 800 1.18em/1 barlow-condensed;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: inherit;
 }
 .options {
   width: min(23em, 86vw);
@@ -1854,7 +1942,7 @@ body:has(dialog[open]) :is(#overlay, #hud) * {
   min-width: 5em;
   text-align: center;
 }
-.rotation .chosen {
+.rotation .item.chosen {
   box-shadow: inset 0.26em 0 #ffc782;
 }
 .pick .headshot {

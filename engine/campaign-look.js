@@ -56,7 +56,18 @@ try {
     await tap('campaign')
   }
   await shot('home')
-  await page.locator('.home .action').click()
+  assert.equal((await page.locator('.home').textContent()).replace(/\s+/g, ''), 'PlaybookStartSettingsExit')
+  assert.deepEqual(await page.locator('.home button').allTextContents(), ['Start', 'Settings', 'Exit'])
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  assert(await page.locator('[data-full]').isVisible())
+  await page.keyboard.press('Escape')
+  assert.equal(await page.locator('dialog[open]').count(), 0)
+  await page.locator('.home [data-do=settings]').click()
+  await page.locator('[data-menu=back]').click()
+  assert.equal(await page.locator('dialog[open]').count(), 0)
+  await page.locator('.home [data-do=campaign]').click()
   await shot('slots')
   await page.locator('.backarrow').click()
   if (!(await page.locator('.home').count())) throw Error('Home navigation')
@@ -77,6 +88,10 @@ try {
   assert.equal(await page.locator('.swatches button').count(), 16)
   await tap('season:committeam')
   await shot('coach')
+  const portraits = await page
+    .locator('.page-coaches img.portrait')
+    .evaluateAll((els) => els.map((el) => el.src))
+  assert.equal(new Set(portraits).size, 5)
   await tap('season:coach-harley_ramsey')
   await tap('season:draft-1')
   await page.evaluate(() => window.advance(performance.now() + 900))
@@ -154,6 +169,11 @@ try {
   await page.mouse.move(10, 10)
   await page.waitForTimeout(760)
   await shot('ready')
+  assert.deepEqual(
+    await page.locator('.pile').allTextContents(),
+    await page.locator('.pile strong').allTextContents(),
+  )
+  assert.equal(await page.locator('.pile svg').count(), 2)
   assert.equal(await page.locator('[data-do=subs],[data-do=sound],#hud [data-do="tab:1"],[title]').count(), 0)
   assert.doesNotMatch(await page.locator('.score').innerText(), /FOUL|PENALTY|BONUS/)
   const start = await page.locator('[data-do=start]').boundingBox()
@@ -181,6 +201,10 @@ try {
     assert(await tabs.evaluate((el) => el.isConnected))
     assert.deepEqual(await close.boundingBox(), anchor)
     await noCardHover()
+    if (i === 1) {
+      assert.equal(await page.locator('.rosterpage .portrait').first().getAttribute('src'), portraits[3])
+      await shot('coachTab')
+    }
     if (i === 3) await shot('fullDeck')
   }
   await close.click()
@@ -238,6 +262,15 @@ try {
   await page.locator('[data-menu=yes]').click()
   assert.equal(await page.locator('.trash').count(), 0)
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('playbook.settings.v1')).master), 37)
+  await page.locator('.page-slots .quick').click()
+  assert(await page.locator('.tipoffStart').isVisible())
+  await page.locator('.menubutton').click()
+  await page.locator('[data-menu=home]').click()
+  await page.evaluate(() => {
+    window.close = () => (window.exitRequested = true)
+  })
+  await page.locator('.home [data-do=exit]').click()
+  assert(await page.evaluate(() => window.exitRequested))
   if (errors.length) throw Error(errors.join('\\n'))
   console.log('Campaign UI passed')
 } finally {

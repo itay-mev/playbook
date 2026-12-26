@@ -15,7 +15,8 @@ try {
   const shot = (tag) =>
     page.screenshot({ path: folder + '/' + process.argv[2] + tag + '.png', timeout: 20000 })
   await page.waitForTimeout(1200)
-  await page.locator('.home .quick').click()
+  await page.locator('.home [data-do=campaign]').click()
+  await page.locator('.page-slots .quick').click()
   await page.waitForTimeout(350)
   await shot('setup')
   if (process.argv[3]) {

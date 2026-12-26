@@ -41,7 +41,13 @@ internal static class Program
                 browser.SetVirtualHostNameToFolderMapping("court.playbook.local", files, CoreWebView2HostResourceAccessKind.Deny);
                 browser.WebMessageReceived += (_, message) =>
                 {
-                    if (message.TryGetWebMessageAsString() != "fullscreen") return;
+                    var command = message.TryGetWebMessageAsString();
+                    if (command == "exit")
+                    {
+                        form.BeginInvoke(new Action(form.Close));
+                        return;
+                    }
+                    if (command != "fullscreen") return;
                     if (form.FormBorderStyle == FormBorderStyle.None) {
                         form.WindowState = FormWindowState.Normal;
                         form.FormBorderStyle = FormBorderStyle.Sizable;
@@ -61,7 +67,10 @@ internal static class Program
                     await Task.Delay(550);
                     using var shot = File.Create(args[1]);
                     await browser.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, shot);
-                    form.Close();
+                    // Exercise the same Exit command as a player after capturing the title screen.
+                    await browser.ExecuteScriptAsync("document.querySelector('.home [data-do=exit]').click()");
+                    await Task.Delay(3000);
+                    if (!form.IsDisposed) throw new TimeoutException("Exit did not close Playbook.");
                     return;
                 }
                 throw new TimeoutException("Playbook startup timed out.");

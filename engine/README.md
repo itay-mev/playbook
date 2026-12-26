@@ -8,7 +8,7 @@ Build from the repository root with Playbook.cmd on Windows x64 with Node.js 22.
 
 ## Coaching
 
-- Start opens the three campaign slots. Quick Game goes straight to pregame. Enter activates Start on the title screen and begins tipoff at pregame. The team winning the tip has the opening possession. The other team opens quarters two and three, and the winner starts the fourth. Halftime switches baskets.
+- Start opens the three campaign slots and Quick Game. Settings opens directly from the title screen. Exit closes the desktop game. Use Up and Down to choose a menu option and Enter to select it. Enter defaults to Start and begins tipoff at pregame. The team winning the tip has the opening possession. The other team opens quarters two and three, and the winner starts the fourth. Halftime switches baskets.
 - Click a hand card to inspect it, then click outside to dismiss. Drag it to the court to play. Set schemes at setup and timeouts. Drag to Discard for a replacement. A targeted order waits for the final target. Number keys inspect, P plays and D discards.
 - T requests one of four timeouts per half. The team finishes its trip, then both teams huddle on their sidelines. The opposing coach can also call a timeout to interrupt a run or set up a late possession. Each coach has a separate budget. Use Enter or Continue to return. The second half starts with four new timeouts. Overtime keeps the remaining second-half budget.
 - Play continues after baskets. Quarter breaks, halftime and overtime bring the teams to their benches. Change schemes, play an order, discard or substitute before choosing Continue. These breaks cost no timeout.
@@ -36,7 +36,7 @@ Each draft choice and between-game decision saves locally. Reloading during a ma
 ## Engine
 
 - `game.js` advances the basketball simulation at 120 fixed steps per second. `officials.js` owns the jump, foul and inbound sequences plus shared three-point geometry. A shot on the stripe counts as two.
-- `arena.js` builds and animates players, coaches, officials, hardwood, benches, baskets and the camera in Three.js. X runs from basket to basket, Y is height and Z crosses the sidelines. Distances are meters.
+- `arena.js` builds the Three.js arena and animates players, officials and the camera. `coaches.js` defines each coach's figure and gestures by coach ID. Portraits and sideline figures use the same models. `geometry.js` provides shared mesh and limb helpers. X runs from basket to basket, Y is height and Z crosses the sidelines. Distances are meters.
 - `card-studio.js` stages the match models for the card illustrations. From this directory, run `node render-cards.js` with local Edge to photograph all playable cards or append card IDs for individual shots. Commit the resulting 600 × 400 WebP files in `cards/`. The normal build embeds these stills and needs no extra renderer at runtime.
 - `campaign.js` manages seeded teams, brackets, rewards and autosaves. Edit routes and event rules in `journey.js`. Map nodes and connections live in `atlas.js`. Jerseys, introductions and trial film live in `cinema.js`. `teams.js` defines identities and colors. `ratings.js` supplies draft and simulation ratings. `main.js` connects UI, audio and the game clock. `options.js` handles the pause menu, confirmations and settings. Edit [coaching.json](../resources/coaching.json) and rebuild for new card copy.
 - `desktop/` packages the Windows game. `node record.js take01` renders the jump and timeout sequence with local Edge into a new folder under build/sprint. Use a fresh name for each capture.

@@ -1,7 +1,7 @@
 import { menu, output } from './options.js'
 import { badge, homeTeam } from './teams.js'
-import { interlude, portrait, thumbnail } from './cinema.js'
-import { createScene, teal, orange } from './arena.js'
+import { interlude, portrait, coachPortrait, thumbnail } from './cinema.js'
+import { createScene } from './arena.js'
 import { Campaign } from './campaign.js'
 import { Game, catalog, clamp } from './game.js'
 import { inBonus } from './officials.js'
@@ -67,7 +67,7 @@ const campaign = new Campaign({
   },
   fresh,
   act,
-  face,
+  face: coachPortrait,
   format,
   list,
 })
@@ -149,9 +149,12 @@ function home() {
   campaign.current = null
   modal = 'home'
   view = { time: 0 }
-  overlay.innerHTML = `<section class="home"><div class="titlelock"><div class="college">College basketball</div><h1>Playbook</h1>
-  ${act('campaign', 'Start', 'action', 'Start')}
-  ${act('season:exhibition', 'Quick game', 'quick', 'Quick game')}</div></section>`
+  overlay.innerHTML = `<section class="home"><div class="titlelock"><h1>Playbook</h1>
+  <nav aria-label="Main menu">
+    ${act('campaign', 'Start', 'action', 'Start')}
+    ${act('settings', 'Settings', 'action', 'Settings')}
+    ${act('exit', 'Exit', 'action', 'Exit')}
+  </nav></div></section>`
   cut()
 }
 function practice(player, shots) {
@@ -335,14 +338,14 @@ function boxScore() {
 }
 function draw() {
   revision = g.revision
-  const scheme = (id, k, c) =>
-    `<button data-do="scheme:${k}" class="scheme panel" style="--team:${c}">${icon(k)}<div><small class="micro">${k}</small><strong>${catalog.cards[id]?.name || 'Basic'}</strong></div></button>`
+  const scheme = (id, k) =>
+    `<button data-do="scheme:${k}" class="scheme panel">${icon(k)}<div><small class="micro">${k}</small><strong>${catalog.cards[id]?.name || 'Basic'}</strong></div></button>`
   const counter = (ic, n, c) =>
     `<div class="counter panel" aria-label="${ic === 'discard' ? 'Discards' : 'Play Calls'}" style="color:${c}">${icon(ic)}<strong>${n} / 3</strong></div>`
   const pile = (k, n) =>
     act(
       k,
-      icon(k) + '<strong>' + n + '</strong><small class="micro">' + k + '</small>',
+      icon(k) + '<strong>' + n + '</strong>',
       'pile panel',
       k === 'deck' ? 'Remaining deck' : 'Discard pile',
     )
@@ -352,7 +355,7 @@ function draw() {
  <button class="score" data-do="box" aria-label="Box score" aria-expanded="${modal === 'box'}">${brand(0)}<div class="timer"><strong id="clock"></strong><small>${g.q <= 4 ? 'Q' + g.q : 'OT' + (g.q - 4)} <b id="shot"></b></small></div>${brand(1)}</button>
  <div class="right toolbar">${act('timeout', icon('timeout') + '<b>' + (g.requested ? 'Called' : 'Timeout') + '</b><i>' + g.left + '/4</i>', 'icon', 'Timeout', !!g.stop || g.returning || g.requested || !g.left || g.final)}
  ${menuButton()}</div>
- <div class="left dock">${scheme(g.o, 'offense', teal)}${scheme(g.d, 'defense', orange)}${g.final || g.stop === 'Continue' ? act('start', g.final ? 'Rewards' : g.stop, 'action') : ''}</div>
+ <div class="left dock">${scheme(g.o, 'offense')}${scheme(g.d, 'defense')}${g.final || g.stop === 'Continue' ? act('start', g.final ? 'Rewards' : g.stop, 'action') : ''}</div>
  ${g.stop === 'Start Game' ? act('start', g.stop, 'tipoffStart', g.stop) : ''}
  <div class="hand">${g.hand.map((id, i) => card(id, i)).join('')}</div>
  <div class="right resources">${counter('discard', g.swaps, '#c5e0f0')}${counter('energy', g.energy, '#ffde7d')}<div class="piles">${pile('discard', g.discard.length)}${pile('deck', g.pile.length)}</div></div><div id="notice"></div>${huddle()}`,
@@ -426,10 +429,6 @@ function list(ids, items = catalog.cards) {
       .join('') || '<p>Nothing here yet.</p>'
   )
 }
-function face(i) {
-  const c = ['#f8b477', '#733822', '#bc673d', '#845038', '#e6ac7a'][i]
-  return `<svg class="portrait" viewBox="0 0 90 100" stroke="none" style="stroke:none"><rect width="90" height="100" rx="12" fill="#124854"/><path fill="#142132" d="M5 100L8 83 33 69H57L82 83 86 100Z"/><path fill="#fff5dc" d="M29 69L45 100 61 69Z"/><path fill="${c}" d="M23 26L37 12H59L68 32 62 61 52 73H37L26 60Z"/><path fill="#221d24" d="M22 45L19 22 28 10 49 ${i * 3} 68 14 70 36 62 45 59 28 30 31 28 43Z"/><path stroke="#18151a" stroke-width="4" d="M32 41H40M50 41H58M40 59H50"/></svg>`
-}
 function roster(n = 0) {
   tab = n
   const nav =
@@ -477,16 +476,29 @@ function roster(n = 0) {
     const c = catalog.coaches[g.coach]
     body =
       '<div class="row">' +
-      face(Object.keys(catalog.coaches).indexOf(g.coach)) +
+      coachPortrait(g.coach) +
       '<div><h2>' +
       c.name +
       '</h2><p>' +
       format(c) +
       '</p></div></div>'
-    body += '<h2>' + g.opponent + ' · ' + catalog.coaches[g.rival].name + '</h2>'
+    body +=
+      '<div class="row">' +
+      coachPortrait(g.rival) +
+      '<h2>' +
+      g.opponent +
+      ' · ' +
+      catalog.coaches[g.rival].name +
+      '</h2></div>'
     if (!campaign.current && g.stop === 'Start Game' && !g.tendencies.length)
       body += Object.entries(catalog.coaches)
-        .map(([id, c]) => act('coach:' + id, '<b>' + c.name + '</b><span>' + format(c) + '</span>', 'item'))
+        .map(([id, c]) =>
+          act(
+            'coach:' + id,
+            coachPortrait(id) + '<b>' + c.name + '</b><span>' + format(c) + '</span>',
+            'item',
+          ),
+        )
         .join('')
   }
   if (n === 2) body = list(g.tendencies, catalog.tendencies)
@@ -585,6 +597,8 @@ function command(key) {
   const [op, val] = key.split(':'),
     i = Number(val)
   if (op === 'menu') return options.show()
+  if (modal === 'home' && op === 'settings') return options.settings()
+  if (modal === 'home' && op === 'exit') return options.exit()
   if (op === 'campaign') return campaign.current ? campaign.hub() : campaign.menu()
   if (key === 'season:exit') return campaign.exit()
   if (op === 'season') return campaign.command(val)
@@ -735,6 +749,14 @@ addEventListener('keydown', (e) => {
   if (g && $('.cut')) return
   enable()
   if (modal === 'home') {
+    if (['ArrowUp', 'ArrowDown'].includes(e.key)) {
+      e.preventDefault()
+      const entries = [...document.querySelectorAll('.home nav button')]
+      const index = entries.indexOf(document.activeElement)
+      const next = e.key === 'ArrowDown' ? index + 1 : (index < 0 ? 0 : index) - 1
+      entries[(next + entries.length) % entries.length].focus()
+      return
+    }
     if (e.key === 'Enter' && !e.target.closest('button')) {
       e.preventDefault()
       campaign.menu()

@@ -1,6 +1,7 @@
 // Photograph the match rigs with the usual uniforms, floor, basket and ball.
 import * as T from 'three'
-import { arena, basketball, hoop, official, player } from './arena.js'
+import { arena, basketball, hoop, player } from './arena.js'
+import { coachFigure } from './coaches.js'
 import { identity } from './teams.js'
 const world = new T.Scene()
 const camera = new T.PerspectiveCamera(40, 1.5, 0.04, 85)
@@ -72,7 +73,8 @@ ball.scale.setScalar(1.19)
 ball.rotation.set(0.38, 1.3, -0.48)
 const group = new T.Group()
 world.add(group)
-const coach = official(group, 3, true, false)
+const coach = coachFigure('kyro_austin')
+group.add(coach.model)
 const rigs = Array.from({ length: 10 }, (_, i) => player(world, i, i >= 5, []))
 const kits = [identity(0, 0), identity(1, 6)]
 const nums = [3, 11, 21, 32, 44, 7, 23, 12, 15, 55]
@@ -172,7 +174,7 @@ function paintBoard() {
 paintBoard()
 function huddle() {
   group.visible = true
-  coach(0, 0, 0, 1, 0.4, 0.4, 0, 0, false, 'kyro_austin')
+  coach.pose(0.4, 1, 0, 0, kits[0].hex, false)
   for (const s of [-1, 1]) {
     actor(s < 0 ? 1 : 2, s * 0.71, 0.21, -s * 0.72, { body: [0.29, 0, 0], head: [0.35, 0, 0] })
     actor(s < 0 ? 4 : 3, s * 0.91, 1.04, -s * 1.96, { body: [0.42, 0, 0], head: [0.33, 0, 0] })

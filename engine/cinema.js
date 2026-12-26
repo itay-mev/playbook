@@ -2,6 +2,10 @@ let snapshot
 export function setPhotographer(fn) {
   snapshot = fn
 }
+export function coachPortrait(id) {
+  if (!snapshot) return ''
+  return `<img class="portrait" alt="" src="${snapshot(id)}">`
+}
 export function portrait(p, kit) {
   if (!snapshot) return ''
   return `<img class="headshot" alt="" src="${snapshot(p.look, kit)}">`
