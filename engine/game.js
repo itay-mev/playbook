@@ -307,7 +307,9 @@ export class Game {
       'id',
     ])
       [a[k], b[k]] = [b[k], a[k]]
-    for (const list of [this.orders, this.queue]) for (const o of list) if (o.targets.includes(a)) o.life = 0
+    // Swaps reuse court slots. A replacement must never inherit a targeted order.
+    this.orders = this.orders.filter((o) => !o.targets.includes(a))
+    this.queue = this.queue.filter((o) => !o.targets.includes(a))
     this.revision++
   }
   begin() {
@@ -342,6 +344,27 @@ export class Game {
   order(id) {
     return this.orders.find((o) => o.id === id)?.targets
   }
+  expireOrders() {
+    this.orders = this.orders.filter((o) => o.life > 0 && (o.id !== 'interim_point_guard' || o.q === this.q))
+  }
+  topScorer() {
+    return this.away.reduce((a, b) => (b.pts > a.pts ? b : a))
+  }
+  affectedPlayers({ id, targets }) {
+    const defending = this.side && !this.restart
+    if (id === 'paint_bullies') return this.home.slice(3)
+    if (id === 'the_box' || id === 'chauffeur') {
+      const opponent = defending
+        ? this.mark[this.home.indexOf(targets[0])]
+        : id === 'the_box' ? this.topScorer() : this.away[0]
+      return [targets[0], opponent]
+    }
+    if (id === 'shut_down' && defending) {
+      const i = this.mark.indexOf(targets[0])
+      return [this.home[i], this.home[(i + 1) % 5], targets[0]]
+    }
+    return targets
+  }
   set(stage) {
     if (stage === 'load') this.dunk = gather(this)
     this.stage = stage
@@ -362,7 +385,6 @@ export class Game {
     this.screen = false
     this.assisted = false
     for (const o of this.queue) {
-      if (!o.life) continue
       if (o.id === 'reset') this.orders = this.orders.filter((a) => catalog.cards[a.id].kind !== 'assignment')
       else {
         this.orders = this.orders.filter((a) => a.id !== o.id)
@@ -370,7 +392,7 @@ export class Game {
       }
     }
     this.queue = []
-    this.orders = this.orders.filter((o) => o.life > 0 && (o.id !== 'interim_point_guard' || o.q === this.q))
+    this.expireOrders()
     this.scheme = side ? this.rivalScheme : this.o || 'read_and_react'
     this.cover = side ? this.d : this.rivalCover
     this.pg = (!side && this.order('interim_point_guard')?.[0]) || this.attacking[0]
@@ -383,11 +405,7 @@ export class Game {
         if (i >= 0 && j >= 0) [this.mark[i], this.mark[j]] = [q, this.mark[i]]
       }
       const box = this.order('the_box')
-      if (box)
-        assign(
-          box[0],
-          this.away.reduce((a, b) => (b.pts > a.pts ? b : a)),
-        )
+      if (box) assign(box[0], this.topScorer())
       for (const id of ['chauffeur', 'three_and_d', 'switch_on']) {
         const t = this.order(id)
         if (!t) continue
@@ -465,6 +483,7 @@ export class Game {
       this.run = 0
       this.requested = false
       this.stop = 'Continue'
+      this.expireOrders()
       this.checkIn()
       this.restart = { side, owner }
       this.refill()

@@ -243,6 +243,75 @@ svg {
   gap: 0.47em;
   width: 16.1em;
 }
+.effects {
+  display: grid;
+  justify-items: start;
+  gap: 0.28em;
+  padding-left: 0.75em;
+}
+.effects:empty {
+  display: none;
+}
+.effect {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  padding: 0.19em 0.83em 0.19em 0.19em;
+  background: linear-gradient(100deg, var(--kind), #161413eb 78%);
+  border-radius: 0.48em;
+  box-shadow: 0 0.15em 0.4em #0005;
+}
+.effect svg {
+  width: 1.93em;
+  height: 1.93em;
+  padding: 0.29em;
+  background: var(--kind);
+  color: color-mix(in srgb, var(--kind) 20%, white);
+  border-radius: 0.35em;
+}
+.effect strong {
+  font-size: 1.14em;
+  letter-spacing: 0.035em;
+}
+.effect [role=tooltip] {
+  visibility: hidden;
+  pointer-events: none;
+  position: absolute;
+  z-index: 6;
+  left: calc(100% + 0.5em);
+  bottom: 0;
+  width: max-content;
+  padding: 0.38em 0.65em;
+  background: #191715fa;
+  border-radius: 0.45em;
+  border-left: 0.25em solid var(--kind);
+  box-shadow: 0 0.25em 0.85em #0006;
+  font-size: max(12px, 1em);
+}
+.effect:hover [role=tooltip] {
+  visibility: visible;
+  transition: visibility 0s 0.5s;
+}
+.effect [role=tooltip] div {
+  display: flex;
+  gap: 0.48em;
+  align-items: center;
+  padding-block: 0.14em;
+}
+.effect .headshot {
+  width: 1.7em;
+  height: 1.7em;
+  border-radius: 50%;
+  border-color: var(--team);
+}
+.effect b {
+  color: #96e5aa;
+  text-transform: capitalize;
+}
+.effect b.loss {
+  color: #ff9082;
+}
 .scheme {
   gap: 0.79em;
   height: 3.83em;

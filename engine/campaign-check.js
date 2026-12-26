@@ -33,6 +33,48 @@ const reload = () => {
   assert.equal(JSON.stringify(c.current), snapshot)
 }
 const seen = new Set()
+// Active orders follow the same players and possession boundaries as the court.
+{
+  const g = new Game()
+  const [pg, sg, sf, pf, center] = g.home
+  const [guard, scorer] = g.away
+  scorer.pts = 8
+  const play = (id, ...targets) => {
+    g.hand = [id]
+    assert(g.play(0, targets))
+  }
+  const affected = (id) => g.affectedPlayers(g.orders.find((o) => o.id === id))
+  play('the_box', sf)
+  assert.equal(g.orders.length, 0)
+  g.stop = ''
+  g.possession(1, guard)
+  assert.deepEqual(affected('the_box'), [sf, scorer])
+  play('paint_bullies')
+  play('chauffeur', sg)
+  g.possession(1, guard)
+  assert.deepEqual(affected('paint_bullies'), [pf, center])
+  assert.deepEqual(affected('chauffeur'), [sg, guard])
+  play('interim_point_guard', pg)
+  g.possession(1, guard)
+  assert(g.order('the_box'))
+  g.clock = 0
+  g.deadBall(0, pg)
+  assert.deepEqual(g.orders.map((o) => o.id), ['paint_bullies', 'chauffeur'])
+  g.begin()
+  g.resumeTrip()
+  play('weak_link', sf, scorer)
+  g.possession(0, pg)
+  assert.deepEqual(affected('weak_link'), [sf, scorer])
+  play('reset')
+  g.possession(1, guard)
+  assert(!g.order('weak_link'))
+  assert(g.order('chauffeur'))
+  play('switch_on', pg, sg)
+  g.swap(sg, g.reserves[0][0])
+  assert.equal(g.queue.length, 0)
+  assert(!g.order('chauffeur'))
+  assert(g.order('paint_bullies'))
+}
 function season(branch, loss = false) {
   c.start(0, true)
   go('mode-hardcore')

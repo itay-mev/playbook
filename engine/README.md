@@ -10,6 +10,7 @@ Build from the repository root with Playbook.cmd on Windows x64 with Node.js 22.
 
 - Start opens the three campaign slots and Quick Game. Settings opens directly from the title screen. Exit closes the desktop game. Use Up and Down to choose a menu option and Enter to select it. Enter defaults to Start and begins tipoff at pregame. The team winning the tip has the opening possession. The other team opens quarters two and three, and the winner starts the fourth. Halftime switches baskets.
 - Click a hand card to inspect it, then click outside to dismiss. Drag it to the court to play. Set schemes at setup and timeouts. Drag to Discard for a replacement. A targeted order waits for the final target. Number keys inspect, P plays and D discards.
+- Active Assignments appear in purple above the schemes, and Adjustments in green. Hover for half a second to see the affected players and any stat changes. Queued cards appear there when they take effect.
 - T requests one of four timeouts per half. The team finishes its trip, then both teams huddle on their sidelines. The opposing coach can also call a timeout to interrupt a run or set up a late possession. Each coach has a separate budget. Use Enter or Continue to return. The second half starts with four new timeouts. Overtime keeps the remaining second-half budget.
 - Play continues after baskets. Quarter breaks, halftime and overtime bring the teams to their benches. Change schemes, play an order, discard or substitute before choosing Continue. These breaks cost no timeout.
 - Players at least 1.93 m tall can finish with a two-handed dunk when they have room to gather and land. Both teams use the same approach and timing checks. A dunk can miss or draw a shooting foul.
@@ -31,7 +32,9 @@ Start opens the save slots. Select the trash icon next to an occupied slot and c
 
 See [campaign balance](campaign-balance.md) for simulation details.
 
-Each draft choice and between-game decision saves locally. Reloading during a match returns to pregame. The Windows profile lives under `%LOCALAPPDATA%\Playbook\Courtside`. Browser saves belong to that browser profile. Godot saves remain separate and cannot be imported.
+Map pauses the current campaign match. Select its game node to resume, even after checking Roster or Deck. Returning to Main Menu or closing the game clears the in-memory match. Reopening the slot starts that fixture at pregame.
+
+Each draft choice and between-game decision saves locally. The Windows profile lives under `%LOCALAPPDATA%\Playbook\Courtside`. Browser saves belong to that browser profile. Godot saves remain separate and cannot be imported.
 
 ## Engine
 

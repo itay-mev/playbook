@@ -31,6 +31,7 @@ const format = (c) =>
 const act = (key, content, cls = 'icon', label = '', disabled = false) =>
   `<button class="${cls}" data-do="${key}" aria-label="${label || key}" ${disabled ? 'disabled' : ''}>${content}</button>`
 let g,
+  pausedMatch,
   render,
   modal = '',
   revision = -1,
@@ -146,6 +147,7 @@ function leaveCourt() {
 }
 function home() {
   leaveCourt()
+  pausedMatch = null
   campaign.current = null
   modal = 'home'
   view = { time: 0 }
@@ -238,6 +240,7 @@ function seasonScreen(title, body) {
 }
 function fresh(coach, run, seed) {
   view = null
+  pausedMatch = null
   cut()
   g = new Game(coach, run, seed)
   g.sound = sound
@@ -336,6 +339,20 @@ function boxScore() {
   cancelDrag()
   overlay.innerHTML = '<section class="boxscore" role="dialog" aria-label="Box score">' + teams + '</section>'
 }
+function activeEffect(order) {
+  const { kind, name, values } = catalog.cards[order.id]
+  const stats = Object.entries(values)
+    .filter(([key, n]) => key !== 'possessions' && n)
+    .map(([key, n]) => `<b class="${n < 0 ? 'loss' : ''}">${n > 0 ? '+' : ''}${n} ${key}</b>`)
+    .join('')
+  const players = g.affectedPlayers(order).map((p) => {
+    const kit = g.kits[p.team]
+    return `<div style="--team:${kit.hex}">${portrait(p, kit)}${p.name}${p.team ? '' : stats}</div>`
+  })
+  return `<div class="effect" data-effect="${order.id}" style="--kind:${kinds[kind]}">
+    ${icon(kind)}<strong>${name}</strong>
+    <div role="tooltip">${players.join('')}</div></div>`
+}
 function draw() {
   revision = g.revision
   const scheme = (id, k) =>
@@ -351,11 +368,11 @@ function draw() {
     )
   updateView(
     hud,
-    `<div class="left toolbar">${act('roster', icon('roster') + '<b>Roster</b>' + (g.pendingSubs.size ? '<i>' + g.pendingSubs.size + ' queued</i>' : ''))}${g.stop === 'Start Game' || g.final ? act('campaign', campaign.current ? 'Map' : 'Campaign') : ''}</div>
+    `<div class="left toolbar">${act('roster', icon('roster') + '<b>Roster</b>' + (g.pendingSubs.size ? '<i>' + g.pendingSubs.size + ' queued</i>' : ''))}${campaign.current ? act('map', 'Map') : g.stop === 'Start Game' || g.final ? act('campaign', 'Campaign') : ''}</div>
  <button class="score" data-do="box" aria-label="Box score" aria-expanded="${modal === 'box'}">${brand(0)}<div class="timer"><strong id="clock"></strong><small>${g.q <= 4 ? 'Q' + g.q : 'OT' + (g.q - 4)} <b id="shot"></b></small></div>${brand(1)}</button>
  <div class="right toolbar">${act('timeout', icon('timeout') + '<b>' + (g.requested ? 'Called' : 'Timeout') + '</b><i>' + g.left + '/4</i>', 'icon', 'Timeout', !!g.stop || g.returning || g.requested || !g.left || g.final)}
  ${menuButton()}</div>
- <div class="left dock">${scheme(g.o, 'offense')}${scheme(g.d, 'defense')}${g.final || g.stop === 'Continue' ? act('start', g.final ? 'Rewards' : g.stop, 'action') : ''}</div>
+ <div class="left dock"><div class="effects">${g.orders.map(activeEffect).join('')}</div>${scheme(g.o, 'offense')}${scheme(g.d, 'defense')}${g.final || g.stop === 'Continue' ? act('start', g.final ? 'Rewards' : g.stop, 'action') : ''}</div>
  ${g.stop === 'Start Game' ? act('start', g.stop, 'tipoffStart', g.stop) : ''}
  <div class="hand">${g.hand.map((id, i) => card(id, i)).join('')}</div>
  <div class="right resources">${counter('discard', g.swaps, '#c5e0f0')}${counter('energy', g.energy, '#ffde7d')}<div class="piles">${pile('discard', g.discard.length)}${pile('deck', g.pile.length)}</div></div><div id="notice"></div>${huddle()}`,
@@ -599,7 +616,20 @@ function command(key) {
   if (op === 'menu') return options.show()
   if (modal === 'home' && op === 'settings') return options.settings()
   if (modal === 'home' && op === 'exit') return options.exit()
-  if (op === 'campaign') return campaign.current ? campaign.hub() : campaign.menu()
+  if (op === 'campaign') return campaign.menu()
+  if (op === 'map' && g && campaign.current && !g.final) {
+    // The season screens detach the court. Keep the live match out of the save slot.
+    pausedMatch = g
+    return campaign.hub()
+  }
+  if (key === 'season:play' && pausedMatch) {
+    document.querySelectorAll('.cut').forEach((wipe) => wipe.remove())
+    g = pausedMatch
+    pausedMatch = null
+    close()
+    draw()
+    return
+  }
   if (key === 'season:exit') return campaign.exit()
   if (op === 'season') return campaign.command(val)
   if (!g) return
@@ -812,7 +842,7 @@ async function boot() {
   function frame(now) {
     const dt = clamp((now - last) * 0.001, 0, 0.12)
     last = now
-    if (options.active) {
+    if (options.active || pausedMatch) {
       requestAnimationFrame(frame)
       return
     }
