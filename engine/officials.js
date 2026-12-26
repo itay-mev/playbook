@@ -14,6 +14,20 @@ const point = (a, b, t, arc = 0) => ({
   z: mix(a.z, b.z, t),
   y: mix(a.y, b.y, t) + arc * 4 * t * (1 - t),
 })
+export function resetTeamFouls(g) {
+  g.fouls = [0, 0]
+  g.lateFoul = [false, false]
+}
+// The beneficiary is in the bonus before the next common defensive foul.
+export function inBonus(g, team) {
+  const defense = 1 - team
+  return g.fouls[defense] >= (g.overtime ? 3 : 4) || g.lateFoul[defense]
+}
+function teamFoul(g, team) {
+  g.fouls[team]++
+  // Scale the NBA's last two minutes to 90-second quarters and 45-second overtimes.
+  if (g.clock <= (g.overtime ? 18 : 15)) g.lateFoul[team] = true
+}
 export function circle(g) {
   const start = [
     [-4.6, 0.4],
@@ -29,7 +43,7 @@ export function circle(g) {
   }
   g.ball = spot(0, -0.72, 1.32)
   g.holder = null
-  g.fouls = [0, 0]
+  resetTeamFouls(g)
   g.foulSignal = 0
   g.huddle = 0
 }
@@ -86,7 +100,7 @@ export function shootingContact(g, arc) {
   const p = contact(g, g.shooter)
   if (dist(p, g.shooter) > 1.68 || g.rng() > (arc ? 0.035 : 0.115)) return
   whistle(g, p, 'Shooting foul')
-  g.fouls[p.team]++
+  teamFoul(g, p.team)
   g.pendingShots = g.made ? 1 : arc ? 3 : 2
 }
 export function reachIn(g) {
@@ -99,8 +113,8 @@ export function reachIn(g) {
     startBreak(g, 1 - g.side, p, 0, true)
   } else {
     whistle(g, p, 'Reach-in')
-    g.fouls[p.team]++
-    const penalty = g.fouls[p.team] >= (g.q > 4 ? 4 : 5)
+    const penalty = inBonus(g, g.side)
+    teamFoul(g, p.team)
     startBreak(g, g.side, g.holder, penalty ? 2 : 0, false)
   }
   return true

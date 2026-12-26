@@ -4,6 +4,7 @@ import { interlude, portrait } from './cinema.js'
 import { createScene, teal, orange } from './arena.js'
 import { Campaign } from './campaign.js'
 import { Game, catalog, clamp } from './game.js'
+import { inBonus } from './officials.js'
 const $ = (selector) => document.querySelector(selector)
 const hud = $('#hud'),
   overlay = $('#overlay'),
@@ -20,8 +21,6 @@ const icons = {
   defense: 'M12 2L3 6v6q0 6 9 10 9-4 9-10V6zM12 7v10M8 9l4-2 4 2',
   assignment: 'M2 12h5m10 0h5M12 2v5m0 10v5M12 4a8 8 0 1 0 .01 0M12 10a2 2 0 1 0 .01 0',
   adjustment: 'M3 7h9m5 0h4M3 17h4m5 0h9M14 4a3 3 0 1 0 .1 0M10 14a3 3 0 1 0 .1 0',
-  volume: 'M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q7 7 0 14',
-  mute: 'M3 9h4l5-5v16l-5-5H3zM16 9l6 6m-6 0 6-6',
 }
 const icon = (name) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + icons[name] + '"/></svg>'
 const kinds = { offense: '#086576', defense: '#a33226', assignment: '#62387e', adjustment: '#226448' }
@@ -29,8 +28,8 @@ const format = (c) =>
   c.description
     .replace(/\{(\+?)(\w+)\}/g, (_, sign, k) => sign + (c.values[k] ?? c[k]))
     .replace(/\[([^\]]+)\]/g, '<em>$1</em>')
-const act = (key, content, cls = 'icon', title = '', disabled = false) =>
-  `<button class="${cls}" data-do="${key}" aria-label="${title || key}" title="${title}" ${disabled ? 'disabled' : ''}>${content}</button>`
+const act = (key, content, cls = 'icon', label = '', disabled = false) =>
+  `<button class="${cls}" data-do="${key}" aria-label="${label || key}" ${disabled ? 'disabled' : ''}>${content}</button>`
 let g,
   render,
   modal = '',
@@ -41,8 +40,7 @@ let g,
   choice = null,
   sub = -1,
   selected = -1
-let soundOn = true,
-  audio,
+let audio,
   prevScore = [0, 0],
   rewards = [],
   earned = ''
@@ -74,13 +72,11 @@ const campaign = new Campaign({
   list,
 })
 function enable() {
-  if (soundOn) {
-    audio ??= new AudioContext()
-    if (audio.state === 'suspended') audio.resume()
-  }
+  audio ??= new AudioContext()
+  if (audio.state === 'suspended') audio.resume()
 }
 function sound(id) {
-  if (!soundOn || !audio) return
+  if (!audio) return
   const ctx = audio,
     t = ctx.currentTime
   const tone = (f, end, d, v, type = 'sine', delay = 0) => {
@@ -135,6 +131,7 @@ function sound(id) {
 }
 let view
 function cut() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
   const wipe = document.createElement('div')
   wipe.className = 'cut'
   document.body.append(wipe)
@@ -160,7 +157,45 @@ function home() {
 function practice(player, shots) {
   view = { kit: homeTeam(campaign.current), player, shots, start: performance.now(), time: 0 }
 }
+// Keep existing controls, focus, scroll offsets and entrance animations on same-view updates.
+// These fragments contain display markup and buttons only. Settings owns its live inputs.
+function updateView(root, html) {
+  const template = document.createElement('template')
+  template.innerHTML = html
+  function sync(parent, next) {
+    const old = Array.from(parent.childNodes)
+    next.childNodes.forEach((node, i) => {
+      const current = old[i]
+      if (!current) return parent.append(node.cloneNode(true))
+      if (current.isEqualNode(node)) return
+      if (
+        current.nodeName !== node.nodeName ||
+        current.nodeType !== Node.ELEMENT_NODE ||
+        current.dataset.do !== node.dataset.do
+      ) {
+        current.replaceWith(node.cloneNode(true))
+        return
+      }
+      for (const attr of current.getAttributeNames())
+        if (!node.hasAttribute(attr)) current.removeAttribute(attr)
+      for (const attr of node.attributes)
+        if (current.getAttribute(attr.name) !== attr.value) current.setAttribute(attr.name, attr.value)
+      sync(current, node)
+    })
+    for (const child of old.slice(next.childNodes.length)) child.remove()
+  }
+  sync(root, template.content)
+}
 function seasonScreen(title, body) {
+  if (
+    modal === 'season' &&
+    ['identity', 'slots', 'event'].includes(campaign.page) &&
+    $('.page-' + campaign.page) &&
+    $('.sheet h1').textContent === title
+  ) {
+    updateView($('.sheet .season').parentElement, '<header><h1>' + title + '</h1></header>' + body)
+    return
+  }
   const transition = modal !== 'season' || ['film', 'map'].includes(campaign.page)
   leaveCourt()
   modal = 'season'
@@ -232,7 +267,8 @@ function brand(i) {
   const pop = g.score[i] > prevScore[i]
   prevScore[i] = g.score[i]
   const t = g.kits[i]
-  return `<div title="${i ? g.opponent : t.name}" style="--team:${t.hex}" class="brand ${i ? 'away' : ''}">${badge(t)}<div class="team"><strong>${t.name}</strong><small>${g.fouls[i] >= (g.q > 4 ? 4 : 5) ? 'PENALTY' : g.fouls[i] + ' FOUL' + (g.fouls[i] === 1 ? '' : 'S')}</small></div><span class="points ${pop ? 'pop' : ''}">${g.score[i]}</span></div>`
+  const bonus = !g.final && inBonus(g, i) ? '<small class="bonus">BONUS</small>' : ''
+  return `<div style="--team:${t.hex}" class="brand ${i ? 'away' : ''}">${badge(t)}<div class="team"><strong>${t.name}</strong>${bonus}</div><span class="points ${pop ? 'pop' : ''}">${g.score[i]}</span></div>`
 }
 function huddle() {
   if (g.stage !== 'timeout' || g.returning) return ''
@@ -292,7 +328,9 @@ function boxScore() {
  <tbody>${rows}</tbody><tfoot><tr><th>Total</th>${line(totals)}</tr></tfoot></table>`
     })
     .join('')
+  if (modal === 'box') return updateView($('.boxscore'), teams)
   modal = 'box'
+  cancelDrag()
   overlay.innerHTML = '<section class="boxscore" role="dialog" aria-label="Box score">' + teams + '</section>'
 }
 function draw() {
@@ -300,7 +338,7 @@ function draw() {
   const scheme = (id, k, c) =>
     `<button data-do="scheme:${k}" class="scheme panel" style="--team:${c}">${icon(k)}<div><small class="micro">${k}</small><strong>${catalog.cards[id]?.name || 'Basic'}</strong></div></button>`
   const counter = (ic, n, c) =>
-    `<div class="counter panel" title="${ic === 'discard' ? 'Discards' : 'Play Calls'}" style="color:${c}">${icon(ic)}<strong>${n} / 3</strong></div>`
+    `<div class="counter panel" aria-label="${ic === 'discard' ? 'Discards' : 'Play Calls'}" style="color:${c}">${icon(ic)}<strong>${n} / 3</strong></div>`
   const pile = (k, n) =>
     act(
       k,
@@ -308,13 +346,17 @@ function draw() {
       'pile panel',
       k === 'deck' ? 'Remaining deck' : 'Discard pile',
     )
-  hud.innerHTML = `<div class="left toolbar">${act('roster', icon('roster') + '<b>Roster</b>' + (g.pendingSubs.size ? '<i>' + g.pendingSubs.size + ' queued</i>' : ''))}${act('sound', icon(soundOn ? 'volume' : 'mute'), 'icon', 'Sound')}${g.stop === 'Start Game' || g.final ? act('campaign', campaign.current ? 'Map' : 'Campaign') : ''}${!campaign.current && g.stop === 'Start Game' && !g.tendencies.length ? act('tab:1', catalog.coaches[g.coach].name, 'icon', 'Choose coach') : ''}</div>
+  updateView(
+    hud,
+    `<div class="left toolbar">${act('roster', icon('roster') + '<b>Roster</b>' + (g.pendingSubs.size ? '<i>' + g.pendingSubs.size + ' queued</i>' : ''))}${g.stop === 'Start Game' || g.final ? act('campaign', campaign.current ? 'Map' : 'Campaign') : ''}</div>
  <button class="score" data-do="box" aria-label="Box score" aria-expanded="${modal === 'box'}">${brand(0)}<div class="timer"><strong id="clock"></strong><small>${g.q <= 4 ? 'Q' + g.q : 'OT' + (g.q - 4)} <b id="shot"></b></small></div>${brand(1)}</button>
  <div class="right toolbar">${act('timeout', icon('timeout') + '<b>' + (g.requested ? 'Called' : 'Timeout') + '</b><i>' + g.left + '/4</i>', 'icon', 'Timeout', !!g.stop || g.returning || g.requested || !g.left || g.final)}
  ${menuButton()}</div>
- <div class="left dock">${g.stop ? act('subs', 'Subs', 'icon', 'Substitutions') : ''}${scheme(g.o, 'offense', teal)}${scheme(g.d, 'defense', orange)}${g.final || g.stop ? act('start', g.final ? 'Rewards' : g.stop, 'action') : ''}</div>
+ <div class="left dock">${scheme(g.o, 'offense', teal)}${scheme(g.d, 'defense', orange)}${g.final || g.stop === 'Continue' ? act('start', g.final ? 'Rewards' : g.stop, 'action') : ''}</div>
+ ${g.stop === 'Start Game' ? act('start', g.stop, 'tipoffStart', g.stop) : ''}
  <div class="hand">${g.hand.map((id, i) => card(id, i)).join('')}</div>
- <div class="right resources">${counter('discard', g.swaps, '#c5e0f0')}${counter('energy', g.energy, '#ffde7d')}<div class="piles">${pile('discard', g.discard.length)}${pile('deck', g.pile.length)}</div></div><div id="notice"></div>${huddle()}`
+ <div class="right resources">${counter('discard', g.swaps, '#c5e0f0')}${counter('energy', g.energy, '#ffde7d')}<div class="piles">${pile('discard', g.discard.length)}${pile('deck', g.pile.length)}</div></div><div id="notice"></div>${huddle()}`,
+  )
   timer()
 }
 function timer() {
@@ -348,15 +390,21 @@ function close() {
   cancelDrag()
 }
 function panel(title, body, key) {
+  if (modal === key) {
+    $('.modal h1').textContent = title
+    updateView($('.panelbody'), body)
+    return
+  }
   modal = key
+  cancelDrag()
   overlay.innerHTML =
     '<section class="panel modal"><div class="row head"><h1>' +
     title +
     '</h1>' +
     act('close', icon('close'), 'icon', 'Close') +
-    '</div>' +
+    '</div><div class="panelbody">' +
     body +
-    '</section>'
+    '</div></section>'
 }
 function list(ids, items = catalog.cards) {
   const counts = new Map()
@@ -441,12 +489,13 @@ function roster(n = 0) {
   }
   if (n === 2) body = list(g.tendencies, catalog.tendencies)
   if (n === 3) body = list(g.deck)
-  panel('Roster', nav + body, 'roster')
+  panel('Roster', nav + '<div class="rosterpage" data-tab="' + n + '">' + body + '</div>', 'roster')
 }
 function inspect(i, id = g.hand[i]) {
   if (!id) return
   selected = i
   modal = 'card'
+  cancelDrag()
   overlay.innerHTML = card(id, i, true)
 }
 function play(i) {
@@ -543,19 +592,17 @@ function command(key) {
   }
   if (op === 'start') g.final ? summary() : g.begin()
   if (op === 'timeout') g.timeout()
-  if (op === 'roster' || op === 'subs') roster()
+  if (op === 'roster') roster()
   if (op === 'tab') {
+    const switching = modal === 'roster' && tab !== i
     sub = -1
     roster(i)
+    if (switching) $('.rosterpage').scrollTop = 0
   }
   if (op === 'close') modal === 'season' ? campaign.exit() : close()
   if (op === 'scheme') inspect(-1, g[val[0]])
   if (op === 'deck') panel('Remaining deck', list(g.pile), 'deck')
   if (op === 'discard') panel('Discard pile', list(g.discard), 'discard')
-  if (op === 'sound') {
-    soundOn = !soundOn
-    draw()
-  }
   if (op === 'sub') {
     const queued = [...g.pendingSubs].find(([out, enter]) => out.i === i || enter.i === i)
     if (queued) {
@@ -641,13 +688,13 @@ document.addEventListener('pointermove', (e) => {
 document.addEventListener('pointerup', (e) => {
   if (!dragging) return
   const { i, id, active } = dragging
+  const dest = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-do]')?.dataset.do
   cancelDrag()
   if (g.hand[i] !== id || modal) return
   if (!active) {
     inspect(i)
     return
   }
-  const dest = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-do]')?.dataset.do
   if (dest === 'discard') {
     if (g.exchange(i)) sound('card')
     else g.notify(g.stop ? 'No discards left' : 'Discard during a timeout')
@@ -673,7 +720,12 @@ addEventListener('keydown', (e) => {
     return
   }
   if (e.repeat) return
-  document.querySelector('.walkon')?.remove()
+  if ($('.walkon')) {
+    $('.walkon').remove()
+    e.preventDefault()
+    return
+  }
+  if (g && $('.cut')) return
   enable()
   if (modal === 'home') {
     if (e.key === 'Enter' && !e.target.closest('button')) {
@@ -761,7 +813,7 @@ async function boot() {
       if (g.messageTime <= 0) $('#notice').textContent = ''
     }
     if (revision !== g.revision) {
-      if (modal === 'roster') roster(tab)
+      if (modal === 'roster' && tab === 0) roster(tab)
       if (modal === 'box') boxScore()
       if (g.final && !rewards.length) summary()
       if (!g) {

@@ -40,7 +40,6 @@ try {
   const tap = async (key) =>
     page.evaluate((k) => document.querySelector('[data-do="' + k + '"]').click(), key)
   await shot('court')
-  await tap('sound')
   await tap('start')
   await frame(980)
   await shot('jump')

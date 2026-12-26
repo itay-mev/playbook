@@ -1,5 +1,5 @@
 import { visitor, homeTeam, palette, clubs } from './teams.js'
-import { afterShot } from './officials.js'
+import { afterShot, inBonus, reachIn, shootingContact } from './officials.js'
 let confirmAction
 import assert from 'node:assert/strict'
 import { Campaign } from './campaign.js'
@@ -215,6 +215,72 @@ function active() {
   g.possession(0, g.home[0])
   return g
 }
+function forceContact(g, side, stage = 'read') {
+  g.side = side
+  g.holder = g.attacking[0]
+  const { x, z } = g.holder
+  Object.assign(g.defending[0], { x, z })
+  g.rng = () => 0
+  g.set(stage)
+}
+for (const side of [0, 1]) {
+  for (const [q, limit, late] of [
+    [1, 4, 15],
+    [5, 3, 18],
+  ]) {
+    const g = active()
+    g.q = q
+    g.clock = late + 1
+    for (let n = 1; n <= limit + 1; n++) {
+      forceContact(g, side)
+      assert(reachIn(g))
+      assert.equal(g.interruption.count, n > limit ? 2 : 0)
+      assert.equal(inBonus(g, side), n >= limit)
+      assert.equal(inBonus(g, 1 - side), false)
+      if (n === limit) g.clock = late
+    }
+    g.interruption = null
+    g.clock = 0
+    g.deadBall(0, g.home[0])
+    assert.equal(g.q, q + 1)
+    assert.deepEqual(g.fouls, [0, 0])
+    assert(!inBonus(g, side))
+    g.clock = late + 0.01
+    forceContact(g, side)
+    assert(reachIn(g))
+    g.clock = late
+    assert(!inBonus(g, side))
+    forceContact(g, side)
+    assert(reachIn(g))
+    assert.equal(g.interruption.count, 0)
+    assert(inBonus(g, side))
+    forceContact(g, side)
+    assert(reachIn(g))
+    assert.equal(g.interruption.count, 2)
+    assert.equal(g.interruption.side, side)
+  }
+  const g = active()
+  g.clock = 10
+  forceContact(g, side, 'drive')
+  assert(reachIn(g))
+  assert.deepEqual(g.fouls, [0, 0])
+  assert.equal(g.interruption.count, 0)
+  assert.equal(g.interruption.side, 1 - side)
+  for (const [made, arc, shots] of [
+    [false, false, 2],
+    [true, true, 1],
+    [false, true, 3],
+  ]) {
+    forceContact(g, side)
+    g.shooter = g.holder
+    g.made = made
+    shootingContact(g, arc)
+    assert.equal(g.pendingShots, shots)
+    assert(inBonus(g, side))
+    assert(!inBonus(g, 1 - side))
+  }
+}
+console.log('Bonus thresholds, period resets, late fouls, shooting fouls and charges passed on both ends.')
 {
   const g = active()
   const reserve = g.reserves[0][0]

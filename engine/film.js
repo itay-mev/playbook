@@ -31,8 +31,6 @@ try {
     return t
   })
   await page.screenshot({ path: folder + '/Tipoff.png' })
-  const tap = async (selector) => page.evaluate((sel) => document.querySelector(sel).click(), selector)
-  await tap('[data-do="sound"]')
   for (const id of [1, 1]) {
     const [x, y] = await page.evaluate((n) => {
       const r = document.querySelector('[data-card="' + n + '"]').getBoundingClientRect()

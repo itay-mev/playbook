@@ -98,6 +98,6 @@ export function teamPicker(r, b) {
   return `<div class="picker" style="--kit:${t.hex}">
  <div class="crests">${clubs.map(([name], i) => b('logo-' + i, badge(identity(i, t.color)) + '<strong>' + name + '</strong>', 'crestpick ' + (i === t.logo ? 'picked' : ''))).join('')}</div>
  <div class="kitpreview">${badge(t)}<h2>${t.name}</h2>
- <div class="swatches">${palette.map(([name, hex], i) => `<button type="button" data-do="season:color-${i}" aria-label="${name}" aria-pressed="${i === t.color}" title="${name}" style="background:${hex};color:${t.ink}">${i === t.color ? '✓' : ''}</button>`).join('')}</div>
+ <div class="swatches">${palette.map(([name, hex], i) => `<button type="button" data-do="season:color-${i}" aria-label="${name}" aria-pressed="${i === t.color}" style="background:${hex};color:${t.ink}">${i === t.color ? '✓' : ''}</button>`).join('')}</div>
  ${b('committeam', 'Next', 'action')}</div></div>`
 }

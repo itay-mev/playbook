@@ -7,6 +7,7 @@ import {
   threePoint,
   tip as startTip,
   circle,
+  resetTeamFouls,
   officiate,
   shootingContact,
   afterShot,
@@ -449,7 +450,7 @@ export class Game {
       side = this.q === 4 ? this.tipWinner : 1 - this.tipWinner
       owner = (side ? this.away : this.home)[3]
       this.inbound = 'quarter'
-      this.fouls = [0, 0]
+      resetTeamFouls(this)
       this.clock = this.q > 4 ? 45 : 90
       this.run = 0
       if (this.q === 3) this.left = this.awayLeft = 4

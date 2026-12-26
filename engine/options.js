@@ -73,7 +73,7 @@ export function menu({ home, freeze, resume }) {
       Object.entries({ master: 'Master', court: 'Court', interface: 'Interface' })
         .map(
           ([key, title]) =>
-            `<label>${title}<input type="range" min="0" max="100" data-level="${key}" value="${levels[key]}"><output>${levels[key]}%</output></label>`,
+            `<label>${title}<input type="range" min="0" max="100" data-level="${key}" style="--level:${levels[key]}%" value="${levels[key]}"><output>${levels[key]}%</output></label>`,
         )
         .join('') +
         '<label>Fullscreen<input type="checkbox" data-full ' +
@@ -94,6 +94,7 @@ export function menu({ home, freeze, resume }) {
     const key = e.target.dataset.level
     if (!key) return
     levels[key] = e.target.valueAsNumber
+    e.target.style.setProperty('--level', levels[key] + '%')
     e.target.nextElementSibling.textContent = levels[key] + '%'
     update()
   }

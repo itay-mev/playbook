@@ -74,9 +74,9 @@ function hardwood(ctx, w, h, kit = defaultKit) {
   const rand = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
   c.translate(w / 2, h / 2)
   c.scale(w / 32, h / 18)
-  c.fillStyle = '#102031'
+  c.fillStyle = '#29292b'
   c.fillRect(-16, -9, 32, 18)
-  c.fillStyle = '#073239'
+  c.fillStyle = '#242426'
   c.fillRect(-15.15, -8.1, 30.3, 16.2)
   c.save()
   c.beginPath()
@@ -120,16 +120,16 @@ function hardwood(ctx, w, h, kit = defaultKit) {
     c.lineTo(14.25, court.corner)
     c.fillStyle = '#99401730'
     c.fill()
-    c.strokeStyle = '#142e39'
+    c.strokeStyle = '#252527'
     c.lineWidth = 0.08
     c.stroke()
     c.strokeStyle = '#fff8e8'
     c.lineWidth = court.stripe
-    c.fillStyle = '#103043'
+    c.fillStyle = '#19191a'
     arc(8.45, 0, 1.83, 0, pi * 2, true)
-    c.fillStyle = '#076468'
+    c.fillStyle = '#49494c'
     c.fillRect(8.45, -2.45, 5.8, 4.9)
-    c.fillStyle = '#1bc7ab'
+    c.fillStyle = '#828285'
     c.fillRect(8.45, -2.45, 5.8, 0.17)
     c.fillRect(8.45, 2.28, 5.8, 0.17)
     c.strokeRect(8.45, -2.45, 5.8, 4.9)
@@ -157,14 +157,14 @@ function hardwood(ctx, w, h, kit = defaultKit) {
   c.lineWidth = 0.075
   c.strokeRect(-14.2, -7.58, 28.4, 15.16)
   line(0, -7.6, 0, 7.6)
-  c.strokeStyle = '#183443'
+  c.strokeStyle = '#28282a'
   line(0, -7.57, 0, 7.57)
-  c.fillStyle = '#102a39'
+  c.fillStyle = '#19191b'
   arc(0, 0, 2.32, 0, 2 * pi, true)
-  c.strokeStyle = '#112331'
+  c.strokeStyle = '#29292b'
   c.lineWidth = 0.035
   arc(0, 0, 2.44)
-  c.strokeStyle = kit.hex
+  c.strokeStyle = '#a3a3a5'
   c.lineWidth = 0.045
   arc(0, 0, 2.21)
   c.save()
@@ -177,7 +177,7 @@ function hardwood(ctx, w, h, kit = defaultKit) {
   c.stroke(logo)
   c.fill(logo, 'evenodd')
   c.restore()
-  c.fillStyle = '#20333e'
+  c.fillStyle = '#2a2929'
   c.textAlign = 'center'
   c.font = 'italic 800 .43px barlow-condensed'
   for (const x of [-5, 5]) c.fillText(letters + '    /    B C', x, 6.98)
@@ -189,19 +189,19 @@ function hardwood(ctx, w, h, kit = defaultKit) {
   for (let i = 0; i < 2500; i++) {
     const x = rand() * 29 - 14.5,
       z = rand() * 3 - 7.6
-    c.fillStyle = 'rgba(117,255,246,' + rand() * 0.13 + ')'
+    c.fillStyle = 'rgba(255,255,255,' + rand() * 0.13 + ')'
     c.fillRect(x, z, rand() * 0.35, 0.012)
   }
   c.restore()
-  c.fillStyle = '#0c2332'
+  c.fillStyle = '#242426'
   c.fillRect(-16, 7.65, 32, 1.35)
-  c.fillStyle = kit.hex
+  c.fillStyle = '#929294'
   c.fillRect(-15, 7.72, 30, 0.055)
   c.textAlign = 'center'
   c.font = 'italic 800 .47px barlow-condensed'
   c.fillStyle = '#fffae9'
   c.fillText(letters + '     A R E N A', 0, 8.29)
-  c.strokeStyle = '#6fa7a6'
+  c.strokeStyle = '#929294'
   c.lineWidth = 0.06
   c.strokeRect(-14.95, -8.22, 29.9, 17.1)
 }
@@ -215,41 +215,50 @@ function arena(root) {
     0,
   )
   floor.rotation.x = -pi / 2
-  block(root, '#111c2b', 0, -0.26, 0, 60, 0.5, 40)
-  const boards = texture(4096, 128, (c, w, h) => {
-    c.fillStyle = '#092332'
-    c.fillRect(0, 0, w, h)
-    for (let i = 0; i < 8; i++) {
-      c.fillStyle = i % 2 ? teal : '#103d48'
-      c.fillRect(i * 512, 0, 512, 128)
-      c.fillStyle = i % 2 ? '#082734' : '#e6fffc'
-      c.textAlign = 'center'
-      c.font = 'italic 800 78px barlow-condensed'
-      c.fillText(i % 2 ? '///  HOOPS' : 'PLAYBOOK', i * 512 + 256, 92)
-    }
-    c.fillStyle = '#0003'
-    for (let j = 0; j < h; j += 4) c.fillRect(0, j, w, 1)
-  })
+  block(root, '#29292b', 0, -0.26, 0, 60, 0.5, 40)
+  const boards = (panels) =>
+    texture(panels * 512, 128, (c, w, h) => {
+      for (let i = 0; i < panels; i++) {
+        c.fillStyle = i % 2 ? '#98989a' : '#212123'
+        c.fillRect(i * 512, 0, 512, 128)
+        c.fillStyle = i % 2 ? '#181819' : '#dedede'
+        c.textAlign = 'center'
+        c.font = 'italic 800 78px barlow-condensed'
+        c.fillText(i % 2 ? '///  HOOPS' : 'PLAYBOOK', i * 512 + 256, 92)
+      }
+      c.fillStyle = '#0003'
+      for (let j = 0; j < h; j += 4) c.fillRect(0, j, w, 1)
+    })
+  const sidelineBoards = boards(8),
+    endBoards = boards(6)
+  const endX = 16.8,
+    sideZ = 11.8,
+    depth = 0.45,
+    faceOffset = depth / 2 + 0.015
   let seed = 7
   const rand = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
   for (const side of [0, 1, -1]) {
-    const stand = add(root, new T.Group(), side * 16.8, 0, side ? 0 : -11.8)
+    const stand = add(root, new T.Group(), side * endX, 0, side ? 0 : -sideZ)
     stand.rotation.y = (-side * pi) / 2
-    block(stand, '#152536', 0, 0.45, 0, 35, 0.95, 0.45)
-    face(stand, boards, 0, 0.48, 0.24, 34, 0.86)
-    for (const y of [0.02, 0.96]) block(stand, teal, 0, y, 0.235, 34, 0.04, 0.05, false)
+    // The end boards butt against the rear wall. Meet both display faces at the inner corner.
+    const wallLength = side ? 2 * sideZ - depth : 2 * endX + depth
+    const screenLength = 2 * ((side ? sideZ : endX) - faceOffset)
+    block(stand, '#222224', 0, 0.45, 0, wallLength, 0.95, depth)
+    face(stand, side ? endBoards : sidelineBoards, 0, 0.48, faceOffset, screenLength, 0.86)
+    for (const y of [0.025, 0.93]) block(stand, '#767679', 0, y, faceOffset, screenLength, 0.05, 0.03, false)
     const count = 10 * 62
     const torsos = add(stand, new T.InstancedMesh(box, mat('#ffffff'), count))
     const heads = add(stand, new T.InstancedMesh(sphere, mat('#ffffff'), count))
     const temp = new T.Object3D()
     let n = 0
     for (let j = 0; j < 10; j++) {
-      block(stand, '#132035', 0, j * 0.52, -j * 0.84 - 1.4, 36, 0.74, 1.25)
+      block(stand, '#232326', 0, j * 0.52, -j * 0.84 - 1.4, side ? 2 * sideZ : 36, 0.74, 1.25)
       for (let i = 0; i < 62; i++) {
         if (i % 14 === 0 || rand() < 0.05) continue
         const x = (i - 31) * 0.56 + rand() * 0.08,
           y = j * 0.52 + 0.78 + rand() * 0.22,
           z = -j * 0.84 - 1.37
+        if (side && Math.abs(x) > sideZ - 0.3) continue
         temp.position.set(x, y, z)
         temp.scale.set(0.42, 0.64, 0.37)
         temp.rotation.z = rand() * 0.28 - 0.14
@@ -258,7 +267,7 @@ function arena(root) {
         torsos.setColorAt(
           n,
           new T.Color(
-            ['#1e4754', '#367186', '#008679', '#0e2435', '#e57247', '#d4d5c4', '#152940', '#13485a'][
+            ['#444448', '#656574', '#62675a', '#202024', '#ad6653', '#d4d5d1', '#29292b', '#393941'][
               Math.floor(rand() * 8)
             ],
           ).multiplyScalar(0.67),
@@ -291,10 +300,10 @@ function arena(root) {
 function hoop(root, s) {
   const rim = add(root, new T.Group(), s * 12.65, 0, 0)
   rim.rotation.y = s === 1 ? 0 : pi
-  block(rim, '#0a2031', 2.72, 0.83, 0, 1.2, 1.69, 1.25)
-  block(rim, '#06b9b2', 2.1, 0.87, 0, 0.06, 1.24, 1.14)
-  block(rim, '#304355', 2.64, 1.98, 0, 0.33, 2.64, 0.47)
-  block(rim, '#273741', 1.57, 3.21, 0, 2.34, 0.19, 0.26)
+  block(rim, '#1b1b1d', 2.72, 0.83, 0, 1.2, 1.69, 1.25)
+  block(rim, '#636366', 2.1, 0.87, 0, 0.06, 1.24, 1.14)
+  block(rim, '#414143', 2.64, 1.98, 0, 0.33, 2.64, 0.47)
+  block(rim, '#343436', 1.57, 3.21, 0, 2.34, 0.19, 0.26)
   const glass = new T.MeshPhysicalMaterial({
     color: '#bce6f4',
     transparent: true,
@@ -772,14 +781,14 @@ function official(root, number, coach = false) {
 function staff(root) {
   const crew = [0, 1, 2].map((i) => official(root, i))
   const managers = [3, 4].map((i) => official(root, i, true))
-  block(root, '#132537', 0, 0.48, -9.9, 5.4, 0.96, 1.1)
+  block(root, '#2d2d2f', 0, 0.48, -9.9, 5.4, 0.96, 1.1)
   face(
     root,
     texture(768, 112, (c) => {
-      c.fillStyle = '#0c2432'
+      c.fillStyle = '#1f1f21'
       c.fillRect(0, 0, 768, 112)
       c.textAlign = 'center'
-      c.fillStyle = teal
+      c.fillStyle = '#d0d0d2'
       c.font = 'italic 800 72px barlow-condensed'
       c.fillText('PLAYBOOK     /     LIVE', 384, 82)
     }),
@@ -792,9 +801,9 @@ function staff(root) {
   for (const s of [-1, 1]) {
     for (let i = 0; i < 5; i++) {
       const x = s * (6.25 + i * 0.87)
-      block(root, '#233346', x, 0.459, -9.83, 0.744, 0.126, 0.68)
-      block(root, '#1b3147', x, 0.872, -10.12, 0.744, 0.758, 0.114)
-      block(root, s === -1 ? teal : orange, x, 1.19, -10.05, 0.73, 0.068, 0.03)
+      block(root, '#343436', x, 0.459, -9.83, 0.744, 0.126, 0.68)
+      block(root, '#2b2b2d', x, 0.872, -10.12, 0.744, 0.758, 0.114)
+      block(root, '#838386', x, 1.19, -10.05, 0.73, 0.068, 0.03)
       for (const k of [-1, 1]) block(root, '#78828b', x + k * 0.3, 0.231, -9.84, 0.048, 0.48, 0.51)
     }
     block(root, '#cb4224', s * 11, 0.4, -9.77, 0.9, 0.8, 0.72)
@@ -994,8 +1003,8 @@ export function createScene(canvas) {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   const world = new T.Scene()
-  world.background = new T.Color('#0e1b26')
-  world.fog = new T.FogExp2('#14273d', 0.009)
+  world.background = new T.Color('#161619')
+  world.fog = new T.FogExp2('#252528', 0.009)
   const camera = new T.PerspectiveCamera(38, 1, 0.3, 105)
   const key = add(world, new T.DirectionalLight('#ffe7cc', 2.32), -4, 17, 7)
   key.castShadow = true
@@ -1005,7 +1014,7 @@ export function createScene(canvas) {
   key.shadow.normalBias = 0.015
   key.shadow.radius = 3
   world.add(new T.HemisphereLight('#fffaff', '#d9ac97', 1.51))
-  add(world, new T.DirectionalLight('#b1edff', 1.64), 7, 6, -12)
+  add(world, new T.DirectionalLight('#e2e4e8', 1.64), 7, 6, -12)
   const portraitLight = add(world, new T.DirectionalLight('#ffeed8', 1.48), 2, 3, 6)
   const paintCourt = arena(world)
   const nets = [hoop(world, 1), hoop(world, -1)]

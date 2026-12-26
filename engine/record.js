@@ -31,7 +31,6 @@ try {
     return t
   })
   await page.screenshot({ path: folder + '/CenterCourt.png' })
-  await page.locator('[data-do=sound]').evaluate((el) => el.click())
   await page.keyboard.press('Enter')
   let resume = 0
   for (let n = 0; n < 540; n++) {
