@@ -205,7 +205,7 @@ function hardwood(ctx, w, h, kit = defaultKit) {
   c.lineWidth = 0.06
   c.strokeRect(-14.95, -8.22, 29.9, 17.1)
 }
-function arena(root) {
+export function arena(root) {
   const floor = shape(
     root,
     new T.PlaneGeometry(32, 18),
@@ -297,7 +297,7 @@ function arena(root) {
     map.needsUpdate = true
   }
 }
-function hoop(root, s) {
+export function hoop(root, s) {
   const rim = add(root, new T.Group(), s * 12.65, 0, 0)
   rim.rotation.y = s === 1 ? 0 : pi
   block(rim, '#1b1b1d', 2.72, 0.83, 0, 1.2, 1.69, 1.25)
@@ -397,7 +397,7 @@ function portraits(renderer, busts) {
     return src
   }
 }
-function player(root, i, team, busts) {
+export function player(root, i, team, busts) {
   const g = add(root, new T.Group())
   const shadow = face(root, shadowMap, 0, 0.021, 0, 1.7, 1.09)
   shadow.rotation.x = -pi / 2
@@ -501,7 +501,7 @@ function player(root, i, team, busts) {
   g.traverse((m) => {
     if (m.isMesh && !m.material.transparent) m.castShadow = true
   })
-  return (p, game) => {
+  return (p, game, pose = null) => {
     if (!p) {
       g.visible = shadow.visible = false
       return
@@ -554,6 +554,10 @@ function player(root, i, team, busts) {
     core.rotation.x = (defense ? 0.17 : 0.074) + run * 0.17 - p.raise * 0.23
     core.rotation.y = Math.sin(t) * run * 0.115
     core.rotation.z = -Math.cos(t) * run * 0.046
+    if (pose) {
+      head.rotation.set(...(pose.head || [0, 0, 0]))
+      if (pose.body) core.rotation.set(...pose.body)
+    }
     if (finish) {
       core.rotation.x = blend(core.rotation.x, 0.92 * finish.dip - 0.105 * p.jump, w)
       core.rotation.z *= 1 - w
@@ -616,6 +620,7 @@ function player(root, i, team, busts) {
       }
       hand.lerp(new V(s * 0.122, hip + 0.47, 0.717), p.reach)
       hand.lerp(new V(s * 0.102, hip + 1.265, 0.34), p.raise)
+      if (pose?.hands?.[j]) hand.set(...pose.hands[j])
       if (finish) {
         const t = finish.t,
           grab = smooth((t - 0.62) / 0.12)
@@ -643,6 +648,7 @@ function player(root, i, team, busts) {
       elbow.x += s * 0.083
       elbow.z += -0.154 * (1 - p.raise) + 0.186 * p.raise
       elbow.y -= 0.093 * (1 - p.raise)
+      if (pose?.elbows?.[j]) elbow.set(...pose.elbows[j])
       if (finish) {
         const length = shoulder.distanceTo(hand)
         const extension = Math.sqrt(Math.max(0, 0.415 ** 2 - (length * 0.5) ** 2))
@@ -665,7 +671,7 @@ const smooth = (t) => {
   t = clamp(t, 0, 1)
   return t * t * (3 - 2 * t)
 }
-function official(root, number, coach = false) {
+export function official(root, number, coach = false, clipboard = coach) {
   const g = add(root, new T.Group())
   const cloth = coach ? '#222d40' : '#131721',
     shirt = coach ? cloth : '#bbbfc5'
@@ -710,6 +716,7 @@ function official(root, number, coach = false) {
     block(g, '#f6ede4', 0, 1.34, 0.182, 0.15, 0.27, 0.03)
     block(g, number === 3 ? teal : orange, 0, 1.28, 0.206, 0.045, 0.39, 0.023)
     board = add(g, new T.Group(), -0.19, 1.15, 0.468)
+    board.visible = clipboard
     block(board, '#d4af6f', 0, 0, 0, 0.48, 0.034, 0.32)
     block(board, '#fbf7ee', 0, 0.021, 0, 0.43, 0.012, 0.29)
     for (const z of [-0.08, 0, 0.08]) block(board, '#1f3441', 0, 0.032, z, 0.26, 0.008, 0.01)
@@ -998,6 +1005,13 @@ function practicePose(view, time) {
   }
 }
 
+export function basketball(world) {
+  const ball = add(world, new T.Group())
+  oval(ball, '#ff6611', 0, 0, 0, 0.139, 0.139, 0.139).castShadow = true
+  for (let i = 0; i < 3; i++) ring(ball, '#271419', 0, 0, 0, 0.139, 0.006, 0).rotation.y = (pi * i) / 3
+  ring(ball, '#341d13', 0, 0, 0, 0.14, 0.006)
+  return ball
+}
 export function createScene(canvas) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   renderer.shadowMap.enabled = true
@@ -1025,10 +1039,7 @@ export function createScene(canvas) {
     player(world, i, (i >= 15 && i < 20) || (i >= 5 && i < 10), busts),
   )
   setPhotographer(portraits(renderer, busts))
-  const ball = add(world, new T.Group())
-  oval(ball, '#ff6611', 0, 0, 0, 0.139, 0.139, 0.139).castShadow = true
-  for (let i = 0; i < 3; i++) ring(ball, '#271419', 0, 0, 0, 0.139, 0.006, 0).rotation.y = (pi * i) / 3
-  ring(ball, '#341d13', 0, 0, 0, 0.14, 0.006)
+  const ball = basketball(world)
   const shadow = face(world, shadowMap, 0, 0.017, 0, 0.57, 0.4)
   shadow.rotation.x = -pi / 2
   const focus = ring(world, teal, 0, 0.027, 0, 0.57, 0.024)

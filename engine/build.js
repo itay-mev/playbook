@@ -1,6 +1,7 @@
 import { build } from 'esbuild'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { spawn } from 'node:child_process'
+import { catalog } from './game.js'
 const bundle = await build({
   entryPoints: ['main.js'],
   bundle: true,
@@ -9,6 +10,10 @@ const bundle = await build({
   legalComments: 'inline',
 })
 let css = readFileSync('style.css', 'utf8')
+for (const id of Object.keys(catalog.cards)) {
+  const picture = readFileSync('cards/' + id + '.webp').toString('base64')
+  css += '[data-art="' + id + '"]{background-image:url(data:image/webp;base64,' + picture + ')}'
+}
 for (const [family, w] of [
   ['barlow-condensed', 600],
   ['barlow-condensed', 800],

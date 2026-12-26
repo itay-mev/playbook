@@ -1,6 +1,6 @@
 import { homeTeam, visitor, badge, teamPicker, clubs as mascots, palette } from './teams.js'
 import { maps, leg, visit, choices, stops, fixture, startRound, resolveStop, trial } from './journey.js'
-import { draft, confetti, flyJersey, portrait } from './cinema.js'
+import { draft, confetti, flyJersey, portrait, thumbnail } from './cinema.js'
 import { atlas } from './atlas.js'
 import { catalog } from './game.js'
 const names = [
@@ -522,7 +522,8 @@ export class Campaign {
           .map((k, i) =>
             b(
               replacing ? 'install-' + k : id === 'film' ? 'take-' + i : 'edit-' + i,
-              '<div><b>' +
+              thumbnail(k) +
+                '<div><b>' +
                 catalog.cards[k].name +
                 '</b><br>' +
                 catalog.cards[k].kind +
@@ -606,7 +607,12 @@ export class Campaign {
         .map((id, i) =>
           b(
             'reward-' + i,
-            '<b>' + catalog.cards[id].name + '</b><span>' + this.ui.format(catalog.cards[id]) + '</span>',
+            thumbnail(id) +
+              '<b>' +
+              catalog.cards[id].name +
+              '</b><span>' +
+              this.ui.format(catalog.cards[id]) +
+              '</span>',
             'item',
           ),
         )
@@ -802,7 +808,7 @@ export class Campaign {
         this.newCard = r.reward.offers[i]
         return this.show(
           'Replace a card',
-          r.deck.map((id, j) => b('swap-' + j, catalog.cards[id].name, 'item')).join(''),
+          r.deck.map((id, j) => b('swap-' + j, thumbnail(id) + catalog.cards[id].name, 'item')).join(''),
           'subpage',
         )
       }

@@ -1,6 +1,6 @@
 import { menu, output } from './options.js'
 import { badge, homeTeam } from './teams.js'
-import { interlude, portrait } from './cinema.js'
+import { interlude, portrait, thumbnail } from './cinema.js'
 import { createScene, teal, orange } from './arena.js'
 import { Campaign } from './campaign.js'
 import { Game, catalog, clamp } from './game.js'
@@ -260,8 +260,8 @@ function card(id, i, big = false) {
     x = n * Math.min(10.55, 52 / Math.max(1, w - 1)),
     y = x * x * 0.0024
   return `<div class="${big ? 'big' : 'card' + (g.can(i) ? '' : ' lock')}" data-card="${i}" style="--x:${x}em;--y:${y}em;--r:${x * 0.28}deg;--kind:${kinds[c.kind]}">
- <div class="type"><b>${g.cost(id)}</b>${c.kind}${big && ['offense', 'defense'].includes(c.kind) ? ' scheme' : ''}</div><div class="art">${icon(c.kind)}</div>
- ${big ? '<h2>' + c.name + '</h2><p>' + format(c) + '</p>' : '<strong>' + c.name + '</strong><small>' + (g.can(i) ? (i + 1) % 10 : 'locked') + '</small>'}</div>`
+ <div class="type"><b>${g.cost(id)}</b>${c.kind}${big && ['offense', 'defense'].includes(c.kind) ? ' scheme' : ''}</div>${thumbnail(id)}
+ ${big ? '<h2>' + c.name + '</h2><p>' + format(c) + '</p>' : '<strong class="' + (c.name.length > 12 ? 'long' : '') + '">' + c.name + '</strong><small>' + (g.can(i) ? (i + 1) % 10 : 'locked') + '</small>'}</div>`
 }
 function brand(i) {
   const pop = g.score[i] > prevScore[i]
@@ -414,7 +414,9 @@ function list(ids, items = catalog.cards) {
       .sort(([a], [b]) => items[a].name.localeCompare(items[b].name))
       .map(
         ([id, n]) =>
-          '<div class="item"><b>' +
+          '<div class="item">' +
+          (items === catalog.cards ? thumbnail(id) : '') +
+          '<b>' +
           items[id].name +
           (n > 1 ? ' ×' + n : '') +
           '</b><span>' +
@@ -562,7 +564,12 @@ function summary() {
         .map((id) =>
           act(
             'reward:' + id,
-            '<b>' + catalog.cards[id].name + '</b><span>' + format(catalog.cards[id]) + '</span>',
+            thumbnail(id) +
+              '<b>' +
+              catalog.cards[id].name +
+              '</b><span>' +
+              format(catalog.cards[id]) +
+              '</span>',
             'item',
           ),
         )

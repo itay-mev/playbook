@@ -500,8 +500,17 @@ export class Game {
   pass(p) {
     if (!p || p === this.holder) return
     this.passes++
-    const t = clamp(distance(this.holder, p) / 15, 0.26, 1.45)
-    this.fly('pass', { x: p.x, y: 1.32, z: p.z }, t, 0.21 + t * 0.35, p)
+    // Lead a moving receiver. A stationary wing steps out to meet the pass.
+    const backcourt = this.dir * p.x < 3
+    const speed = Math.hypot(p.vx, p.vz)
+    const gap = Math.max(1, distance(this.holder, p))
+    const vx = backcourt ? this.dir * 4.6 : speed > 1.2 ? p.vx * 0.72 : ((this.holder.x - p.x) * 1.6) / gap
+    const vz = backcourt ? -p.z * 0.5 : speed > 1.2 ? p.vz * 0.72 : ((this.holder.z - p.z) * 1.6) / gap
+    const lead = clamp(gap / 15, 0.24, 0.8)
+    const end = { x: clamp(p.x + vx * lead, -12.9, 12.9), y: 1.32, z: clamp(p.z + vz * lead, -6.9, 6.9) }
+    const t = clamp(distance(this.holder, end) / 15, 0.24, 1.45)
+    this.fly('pass', end, t, 0.21 + t * 0.35, p)
+    this.flight.lead = { ...end, vx, vz }
     this.sound?.('pass')
   }
   gap(p) {
@@ -564,13 +573,13 @@ export class Game {
       this.biting = null
       return
     }
-    if (this.age < 0.47) return
+    if (this.age < 0.34) return
     const q = this.cutter,
       c = this.attacking[4]
     // If help leaves the block, feed the big. Otherwise hit the cutter in stride.
     if (this.gap(c) > 1.55 && distance(c, this.hoop) < 2.7) this.pass(c)
     else if (this.gap(q) > 1.12 && this.dir * q.x > 7) this.pass(q)
-    else if (this.age > 0.84) {
+    else if (this.age > 0.7) {
       this.cutter = null
       this.decision()
     }
@@ -670,8 +679,10 @@ export class Game {
       t = clamp(this.age / f.t, 0, 1),
       b = this.ball
     if (f.who) {
-      f.end.x = f.who.x + 0.32 * Math.sin(f.who.angle)
-      f.end.z = f.who.z + 0.32 * Math.cos(f.who.angle)
+      const catchX = f.who.x + 0.32 * Math.sin(f.who.angle)
+      const catchZ = f.who.z + 0.32 * Math.cos(f.who.angle)
+      f.end.x = f.lead ? mix(f.lead.x, catchX, t * t) : catchX
+      f.end.z = f.lead ? mix(f.lead.z, catchZ, t * t) : catchZ
     }
     for (const k of ['x', 'y', 'z']) b[k] = mix(f.start[k], f.end[k], t)
     b.y += 4 * t * (1 - t) * f.arc
@@ -694,7 +705,10 @@ export class Game {
       this.holder = f.who
       this.assisted = true
       this.passer = this.thrower
-      this.set(f.who === this.cutter && distance(f.who, this.hoop) > 2 ? 'drive' : 'read')
+      if (f.who.x * this.dir < 3) {
+        this.passes = 0
+        this.set('advance')
+      } else this.set(f.who === this.cutter && distance(f.who, this.hoop) > 2 ? 'drive' : 'read')
       if (this.stage === 'drive') this.assisted = false
       this.cutter = null
     } else if (f.kind === 'shot') {
@@ -789,7 +803,7 @@ export class Game {
     if (this.scheme === 'princeton') spot[4] = [8.4, 0]
     if (this.screen)
       spot[4] =
-        this.stage === 'screen' && this.age < 0.69
+        this.stage === 'screen' && this.age < 0.59
           ? [6.1, k * 1.5]
           : this.scheme === 'pick_and_pop'
             ? [5.4, -k * 3.4]
@@ -822,16 +836,25 @@ export class Game {
           x = 5.05
           z = k * 1.1
         } else if (this.stage === 'screen') {
-          x = 6.25
-          z = k * 2.8
+          const turn = clamp((this.age - 0.29) / 0.69, 0, 1)
+          x = 5.5 + turn * 1.65
+          z = k * (2.5 + 0.55 * Math.sin(turn * Math.PI))
+        } else if (this.stage === 'read' || this.stage === 'outlet' || this.stage === 'slash') {
+          // Continue through the catch, then probe across the defense while reading the cut.
+          const glide = this.stage === 'slash' ? 0.06 : 0.18
+          x = s * (p.x + p.vx * glide) + (this.stage === 'outlet' ? 0.68 : 0.13)
+          z = p.z + p.vz * glide + (this.stage === 'slash' ? -k * 0.49 : 0)
         } else {
           x = s * p.x
           z = p.z
         }
       }
-      if (this.flight?.kind === 'pass' && this.flight.who === p && p !== this.cutter) {
-        x = s * p.x
-        z = p.z
+      if (this.flight?.lead && this.flight.who === p && p !== this.cutter) {
+        const { lead, t } = this.flight
+        // Aim through the catch point instead of braking to a stop on it.
+        const ahead = 1 / (1 + 4.2 * (t - this.age))
+        x = s * (lead.x + lead.vx * ahead * 0.23)
+        z = lead.z + lead.vz * ahead * 0.23
       }
       set(p, x, z)
     }
@@ -960,11 +983,13 @@ export class Game {
       p.jump = Math.max(y, p.jump - dt * 2.95)
       p.raise = mix(
         p.raise,
-        fake
-          ? Math.sin(Math.PI * clamp(this.age / 0.43, 0, 1))
-          : fooled || (shoot && this.age < 0.25) || board || contest
-            ? 1
-            : 0,
+        load
+          ? clamp((this.age - 0.03) / 0.21, 0, 1)
+          : fake
+            ? Math.sin(Math.PI * clamp(this.age / 0.43, 0, 1))
+            : fooled || (shoot && this.age < 0.25) || board || contest
+              ? 1
+              : 0,
         dt * 14,
       )
       p.reach = mix(
@@ -1037,12 +1062,12 @@ export class Game {
       return
     }
     if (this.stage === 'fake' || this.stage === 'slash') return this.paceStep()
-    if (this.stage === 'outlet' && this.age > 0.44) this.pass(this.pg)
+    if (this.stage === 'outlet' && this.age > 0.23) this.pass(this.pg)
     else if (this.stage === 'advance' && (this.holder.x * this.dir > 4.25 || this.age > 4)) {
       this.screen = this.scheme.startsWith('pick_')
       this.set(this.screen ? 'screen' : 'read')
-    } else if (this.stage === 'screen' && this.age > 1.31) this.decision()
-    else if (this.stage === 'read' && this.age > 0.53) {
+    } else if (this.stage === 'screen' && this.age > 0.99) this.decision()
+    else if (this.stage === 'read' && this.age > (this.assisted ? 0.12 : 0.18)) {
       if (this.holder.x * this.dir < 3) {
         this.set('advance')
         this.passes = 0

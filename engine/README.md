@@ -37,6 +37,7 @@ Each draft choice and between-game decision saves locally. Reloading during a ma
 
 - `game.js` advances the basketball simulation at 120 fixed steps per second. `officials.js` owns the jump, foul and inbound sequences plus shared three-point geometry. A shot on the stripe counts as two.
 - `arena.js` builds and animates players, coaches, officials, hardwood, benches, baskets and the camera in Three.js. X runs from basket to basket, Y is height and Z crosses the sidelines. Distances are meters.
+- `card-studio.js` stages the match models for the card illustrations. From this directory, run `node render-cards.js` with local Edge to photograph all playable cards or append card IDs for individual shots. Commit the resulting 600 × 400 WebP files in `cards/`. The normal build embeds these stills and needs no extra renderer at runtime.
 - `campaign.js` manages seeded teams, brackets, rewards and autosaves. Edit routes and event rules in `journey.js`. Map nodes and connections live in `atlas.js`. Jerseys, introductions and trial film live in `cinema.js`. `teams.js` defines identities and colors. `ratings.js` supplies draft and simulation ratings. `main.js` connects UI, audio and the game clock. `options.js` handles the pause menu, confirmations and settings. Edit [coaching.json](../resources/coaching.json) and rebuild for new card copy.
 - `desktop/` packages the Windows game. `node record.js take01` renders the jump and timeout sequence with local Edge into a new folder under build/sprint. Use a fresh name for each capture.
 

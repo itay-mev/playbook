@@ -401,7 +401,7 @@ assert(breaks >= 18 && timeouts > 0)
 
 // Follow real drives through the rim, including misses and contact.
 const finishes = new Set()
-for (const seed of [16, 21, 23]) {
+for (const seed of [1, 5, 16, 21, 23]) {
   const g = new Game(undefined, {}, seed)
   g.o = seed % 2 ? 'space_and_pace' : 'pick_and_roll'
   for (let i = 0; i < 108000 && !g.final; i++) {

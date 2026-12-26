@@ -84,6 +84,9 @@ export function flyJersey(origin, slot) {
 }
 
 // Short interstitials never own game state. Any input can cut straight to the next screen.
+export function thumbnail(id) {
+  return '<div class="art" data-art="' + id + '" aria-hidden="true"></div>'
+}
 export function interlude(heading, subtitle, team, opponent = '', kit = identity()) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
   document.querySelector('.walkon')?.remove()
