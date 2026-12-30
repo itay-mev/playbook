@@ -31,7 +31,7 @@ function simulate(i, route) {
   if (route === 'trial')
     run.roster[0].skill += trial(run, run.roster[0]).shots.filter(Boolean).length >= 3 ? 4 : 1
   if (route === 'clinic') run.roster[0].skill += 3
-  if (route === 'film') run.prep = { pin }
+  if (route === 'conditioning') run.conditioning = 1
   if (route === 'workout') run.prep = { boost: 5 }
   if (route === 'draw') run.prep = { extra: 2 }
   const g = new Game(run.coach, run, run.seed + (run.act * 6 + run.round) * 271)
@@ -66,7 +66,7 @@ if (!isMainThread) {
   parentPort.postMessage(Array.from({ length: count }, (_, j) => simulate(start + j, route)))
 } else if (process.argv[1]?.endsWith('balance.js')) {
   const n = Number(process.argv[2] || 36)
-  const routes = ['baseline', 'clinic', 'workout', 'film', 'draw', 'trial']
+  const routes = ['baseline', 'clinic', 'workout', 'conditioning', 'draw', 'trial']
   console.log(
     'route, n, wins, mean margin, both schemes available %, FGA home/away, FGM home/away, second chances home/away',
   )

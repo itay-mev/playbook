@@ -1,0 +1,125 @@
+.seasonmap .stopname {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: 8.25em;
+  font-size: 1.24em;
+  line-height: 1.07;
+  color: #4b5350;
+}
+.seasonmap .west .stopname {
+  right: calc(100% + 1em);
+  text-align: right;
+}
+.seasonmap .east .stopname {
+  left: calc(100% + 1em);
+  text-align: left;
+}
+.seasonmap .pin.live .stopname,
+.seasonmap .pin.live .fixture {
+  color: #8e3112;
+  text-decoration: underline 0.15em #e75f2a;
+  text-underline-offset: 0.14em;
+}
+.seasonmap .pin.live:focus-visible {
+  outline: 0.18em solid #56230d;
+  outline-offset: 0.3em;
+}
+.seasonmap .pin.done .stopname,
+.seasonmap .pin.done .fixture {
+  color: #194f42;
+}
+.seasonmap .pin.done:after {
+  content: '';
+  position: absolute;
+  right: -0.34em;
+  bottom: -0.24em;
+  width: 1.38em;
+  height: 1.38em;
+  border-radius: 50%;
+  border: 0.15em solid #255c50;
+  background: #bff3d4 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23143f35' stroke-width='4' d='m4 12 5 5 11-11'/%3E%3C/svg%3E") center/88% no-repeat;
+}
+.seasonmap .bypassed {
+  stroke: #adb1ac;
+  stroke-width: 0.24;
+  stroke-dasharray: 0.3 1;
+}
+.seasonmap .pin.skipped {
+  color: #898e88;
+  box-shadow: none;
+  border-style: dashed;
+  background: #edeee6;
+}
+.seasonmap .skipped .stopname {
+  color: #727873;
+}
+.seasonmap .pennant {
+  display: flex;
+  justify-content: space-between;
+}
+.seasonmap .pennant span {
+  color: #dedad2;
+  letter-spacing: 0.025em;
+}
+.seasonmap .actprogress {
+  display: flex;
+  gap: 0.35em;
+  margin: 0.68em 0 1.45em;
+  transform: skewX(-16deg);
+}
+.seasonmap .actprogress i {
+  flex: 1;
+  height: 0.38em;
+  background: #55534d;
+}
+.seasonmap .actprogress .played {
+  background: #77d7af;
+}
+.seasonmap .actprogress .upnext {
+  background: #ffa449;
+}
+.seasonmap .teamstrip h1 {
+  font-size: 3.65em;
+  margin-bottom: 0.48em;
+}
+.seasonmap .actboost {
+  color: #97e1bf;
+  margin-top: 0.7em;
+  font-size: 1.16em;
+}
+.seasonmap .prepnote {
+  padding: 0.95em 1em;
+  line-height: 1.31;
+  background: #fff8e80d;
+  border-left: 0.25em solid #79dbae;
+}
+.seasonmap .prepnote strong {
+  color: #97e1bf;
+  display: flex;
+  align-items: center;
+  gap: 0.48em;
+  margin-bottom: 0.5em;
+  font-size: 1.38em;
+}
+.seasonmap .prepnote svg {
+  flex-shrink: 0;
+}
+.seasonmap .tendencynote {
+  margin-top: 0.5em;
+  color: #fff7e6;
+}
+.seasonmap .prepnote.revealed {
+  border-color: #ffb65d;
+  background: #ffaf4212;
+}
+.seasonmap .revealed strong,
+.seasonmap .retry {
+  color: #ffbd70;
+}
+.seasonmap .retry {
+  display: block;
+  font-size: 1.4em;
+  margin-top: 0.8em;
+}

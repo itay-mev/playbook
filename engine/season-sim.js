@@ -65,14 +65,14 @@ if (isMainThread) {
         const pair = choices(r)
         const id =
           path === 'mixed' || path === 'tour'
-            ? ['film', 'workout', 'draw', 'clinic', 'trial', 'workshop'].find((k) => pair.includes(k))
+            ? ['conditioning', 'workout', 'draw', 'clinic', 'trial', 'spotlight', 'stripe', 'bench', 'workshop'].find((k) => pair.includes(k))
             : pair[Number(path === 'bottom')]
         go('stop-' + id)
         if (id === 'workshop') {
           const from = ['isolation', 'space_and_pace', 'pick_and_roll'].find((k) => r.deck.includes(k))
           go('edit-' + r.deck.indexOf(from))
           go('install-' + (from === 'pick_and_roll' ? 'isolation' : 'pick_and_roll'))
-        } else go('take-' + (id === 'film' ? r.deck.indexOf(pin) : 0))
+        } else if (c.page === 'decision') go('take-0')
         if (c.page === 'film') go('continue')
       }
       go('play')

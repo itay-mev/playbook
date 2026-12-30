@@ -6,6 +6,7 @@ import { clamp } from './game.js'
 import { add, block, box, limb, mat, oval, shape, span, sphere } from './geometry.js'
 import { coachFigure } from './coaches.js'
 import { court } from './officials.js'
+import { conditioning, shootingTrial } from './practice.js'
 export const teal = '#13f0d2',
   orange = '#ff5429'
 const V = T.Vector3,
@@ -527,7 +528,7 @@ export function player(root, i, team, busts) {
     const cradle = game.interruption?.player === p ? game.interruption.playerHands || 0 : pickup
     const crouch = pickup ? pickup * smooth((1.26 - game.ball.y) / 0.75) : 0
     const w = finish?.blend || 0
-    const hip =
+    const hip = pose?.hip ?? (
       0.925 -
       seat * 0.32 +
       idle -
@@ -536,7 +537,7 @@ export function player(root, i, team, busts) {
       0.064 * (defense ? 1 : 0) +
       p.jump -
       0.094 * (game.stage === 'load' && holding && !game.dunk ? 1 : 0) -
-      (finish?.dip || 0) / scale
+      (finish?.dip || 0) / scale)
     g.position.set(p.x, 0, p.z)
     g.rotation.y = p.angle
     g.scale.setScalar(scale)
@@ -566,6 +567,7 @@ export function player(root, i, team, busts) {
         0.094 + Math.max(0, Math.sin(phase)) * run * 0.28 + p.jump * (j ? 0.95 : 1.17),
         stride * 0.439 + s * 0.095 * (1 - run) - p.jump * 0.24,
       )
+      if (pose?.feet) foot.set(...pose.feet[j])
       if (finish) {
         const swing = smooth((finish.t - 0.48) / 0.48)
         const tuck = Math.sin(Math.PI * clamp((finish.t - 0.22) / 0.88, 0, 1))
@@ -643,13 +645,14 @@ export function player(root, i, team, busts) {
       elbow.z += -0.154 * (1 - p.raise) + 0.186 * p.raise
       elbow.y -= 0.093 * (1 - p.raise)
       if (pose?.elbows?.[j]) elbow.set(...pose.elbows[j])
-      if (finish) {
+      if (finish || pose?.articulate) {
+        if (pose?.articulate) hand.sub(shoulder).clampLength(0, 0.83).add(shoulder)
         const length = shoulder.distanceTo(hand)
         const extension = Math.sqrt(Math.max(0, 0.415 ** 2 - (length * 0.5) ** 2))
         const axis = hand.clone().sub(shoulder).normalize()
         const bend = new V(s * 0.62, -axis.z, axis.y)
         bend.addScaledVector(axis, -bend.dot(axis)).normalize()
-        elbow.lerp(shoulder.clone().lerp(hand, 0.5).addScaledVector(bend, extension), w)
+        elbow.lerp(shoulder.clone().lerp(hand, 0.5).addScaledVector(bend, extension), pose?.articulate ? 1 : w)
       }
       arm.shoulder.position.copy(shoulder)
       arm.hand.position.copy(hand)
@@ -918,62 +921,6 @@ function staff(root) {
   }
 }
 
-// Practice uses the arena's player rigs, hardwood, hoop, net and ball.
-function practicePose(view, time) {
-  const index = Math.min(4, Math.floor(time / 2.1))
-  const t = Math.min(2.1, time - 2.1 * index)
-  const hit = view.shots[index]
-  const gather = smooth((t - 0.17) / 0.35)
-  const raise = gather * (1 - smooth((t - 0.72) / 0.35))
-  const jump = 0.27 * Math.sin(pi * clamp((t - 0.24) / 0.63, 0, 1))
-  const p = {
-    ...view.player,
-    i: 0,
-    team: 0,
-    x: 7.2,
-    z: 0,
-    vx: 0,
-    vz: 0,
-    step: 0,
-    angle: pi / 2,
-    raise,
-    jump,
-    reach: 0,
-  }
-  const release = (p.height / 2.03) * (2.19 + 0.264) + 0.09
-  const b = {
-    x: p.x + 0.36,
-    z: -0.37 * (1 - gather),
-    y: blend(1.06 - 0.89 * Math.sin(pi * clamp(t / 0.24, 0, 1)), release, gather),
-  }
-  if (t >= 0.52) {
-    const u = clamp((t - 0.52) / 0.85, 0, 1)
-    b.x = blend(p.x + 0.36, hit ? 12.65 : 12.41, u)
-    b.y = blend(release, 3.05, u) + 4 * 1.31 * u * (1 - u)
-    if (t > 1.37) {
-      const v = (t - 1.37) / 0.73
-      const bounce = hit ? 0.52 : 0.66
-      b.x = blend(b.x, p.x + 0.36, hit ? clamp((v - 0.19) / 0.81, 0, 1) : v)
-      b.z = -0.37 * v
-      b.y =
-        v < bounce
-          ? blend(3.05, 0.15, v / bounce) + (hit ? 0.23 : 1.17) * Math.sin((pi * v) / bounce)
-          : blend(0.15, 1.06, (v - bounce) / (1 - bounce)) +
-            0.41 * Math.sin((pi * (v - bounce)) / (1 - bounce))
-    }
-  }
-  return {
-    player: p,
-    holder: t < 0.52 ? p : null,
-    side: 0,
-    stage: t > 0.1 && t < 0.26 ? 'load' : 'shot',
-    time,
-    ball: b,
-    opponent: '',
-    flash: hit && t >= 1.37 ? Math.max(0, 1.87 - t) : 0,
-  }
-}
-
 export function basketball(world) {
   const ball = add(world, new T.Group())
   oval(ball, '#ff6611', 0, 0, 0, 0.139, 0.139, 0.139).castShadow = true
@@ -1028,7 +975,7 @@ export function createScene(canvas) {
   resize()
   return (g, dt, view = null) => {
     paintCourt(g?.kits[0] || view?.kit)
-    portraitLight.visible = !!view?.pair
+    portraitLight.visible = !!(view?.pair || view?.player || view?.conditioning)
     staffGroup.visible = !view
     if (view) {
       x = z = zoom = 0
@@ -1036,6 +983,11 @@ export function createScene(canvas) {
       for (const rig of rigs) rig(null)
       focus.visible = false
       ball.visible = shadow.visible = !!view.player
+      for (const net of nets) {
+        net.scale.y = 1
+        net.rotation.z = 0
+        net.parent.position.y = 0
+      }
       if (view.pair) {
         const depth = 6.55
         const dx = depth * Math.tan((19 * pi) / 180) * camera.aspect * 0.39
@@ -1060,26 +1012,20 @@ export function createScene(canvas) {
         })
         camera.position.set(0, 1.23, depth)
         camera.lookAt(0, 0.62, 0)
+      } else if (view.conditioning) {
+        conditioning(view, rigs, camera)
       } else if (view.player) {
-        const pose = practicePose(view, time)
-        const b = pose.ball
-        rigs[pose.player.look](pose.player, { ...pose, kits: [view.kit] })
+        const { ball: b, spin, swish } = shootingTrial(view, rigs, camera)
         ball.position.set(b.x, b.y, b.z)
         ball.scale.setScalar(1.07)
-        ball.rotation.set(0, 0, time * 10)
+        ball.rotation.set(0, 0.4, spin)
         shadow.position.set(b.x, 0.016, b.z)
         shadow.material.opacity = clamp(1 - b.y * 0.15, 0.22, 1)
-        nets[0].scale.y = 1 + pose.flash * Math.sin(pose.flash * 24) * 0.48
-        camera.position.set(
-          5.6 + 0.34 * Math.sin(time * 0.47),
-          2.24,
-          7.45 + Math.max(0, 1.6 - camera.aspect) * 3.4,
-        )
-        camera.lookAt(9.36, 2.03, 0)
+        nets[0].scale.y += swish * 0.3
+        nets[0].rotation.z = swish * 0.14
       } else {
         camera.position.set(9.77 + Math.sin(time * 0.28) * 0.26, 1.98, 2.04)
         camera.lookAt(11.75, 3.03, -0.88)
-        nets[0].scale.y = 1
       }
       renderer.render(world, camera)
       return

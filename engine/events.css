@@ -1,0 +1,149 @@
+.drillbrief, .trainingbonuses {
+  color: #ffbf76;
+  display: flex;
+  align-items: center;
+  gap: 0.62em;
+  font: 800 1.27em barlow;
+  margin: 0 0 1.15em;
+}
+.trainingbonuses {
+  font-size: 1.06em;
+  margin: 0.5em 0;
+}
+.drillbrief svg {
+  width: 1.6em;
+  height: 1.6em;
+}
+.trainees {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65em 1.1em;
+}
+.trainee {
+  display: flex;
+  align-items: center;
+  gap: 1.2em;
+  padding: 0.8em 1em;
+  border-left: 0.28em solid var(--kit);
+  background: linear-gradient(104deg, color-mix(in srgb, var(--kit) 17%, #1d1814), #171412 53%);
+  text-align: left;
+}
+.trainee .headshot {
+  width: 4.15em;
+  height: 4.15em;
+  background: #161311;
+}
+.trainee strong {
+  font-size: 1.54em;
+}
+.trainee small, .filmhead small {
+  display: block;
+  font: 800 1.04em barlow-condensed;
+  text-transform: uppercase;
+  letter-spacing: 0.065em;
+  margin-top: 0.24em;
+  color: #d3c7b7;
+}
+.trainee .gain {
+  margin-left: auto;
+  text-align: right;
+}
+.gain b {
+  font: 800 1.62em/1 barlow-condensed;
+  color: #ffba6f;
+}
+.trainee:enabled:is(:hover, :focus-visible) {
+  border-left-color: var(--a);
+  outline: 0.1em solid var(--a);
+  filter: none;
+  transform: translateX(0.2em);
+}
+.action.teamdrill {
+  margin: 1em auto 0;
+}
+.filmhead, .filmfoot {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  left: 4%;
+  background: #151310e8;
+  box-shadow: 0 0.5em 2em #0005;
+}
+.filmhead {
+  top: 5%;
+  padding: 0.75em 2em 0.75em 0.9em;
+  border-left: 0.3em solid var(--a);
+}
+.filmhead .headshot, .filmhead .crest {
+  width: 4.2em;
+  height: 4.2em;
+}
+.filmhead small {
+  color: var(--a);
+  margin: 0 0 0.23em;
+  font-size: 1.14em;
+}
+.filmhead strong {
+  font-size: 2.05em;
+}
+.filmfoot {
+  bottom: 4.5%;
+  right: 4%;
+  padding: 0.75em 1.4em 0.98em;
+  min-height: 5.2em;
+}
+.filmfoot .action {
+  margin-left: auto;
+  font-size: 1.65em;
+  padding: 0.42em 0.8em;
+}
+.filmfoot .verdict, .exercise {
+  font-size: 1.8em;
+}
+.filmfoot .verdict {
+  color: #ffba6f;
+  margin-left: 0.8em;
+  animation: reveal 0.23s both;
+}
+.drillmeter {
+  height: 0.26em;
+  position: absolute;
+  inset: auto 0 0;
+  background: #fff2;
+}
+.drillmeter::before {
+  content: '';
+  display: block;
+  height: 100%;
+  background: var(--a);
+  transform-origin: left;
+  transform: scaleX(var(--progress, 0));
+}
+.tally {
+  display: flex;
+  gap: 0.6em;
+}
+.tally span {
+  display: grid;
+  place-items: center;
+  width: 1.95em;
+  height: 1.95em;
+  font-size: 1.45em;
+  border-radius: 50%;
+  border: 0.13em solid #fff4;
+  background: #0b0908;
+}
+.tally .hit, .tally .miss {
+  animation: stamp 0.2s both;
+  background: #b74429;
+}
+.tally .hit {
+  background: #227854;
+}
+@media (prefers-reduced-motion: reduce) {
+  .filmfoot *, .trainee {
+    transition: none;
+    animation: none;
+  }
+}

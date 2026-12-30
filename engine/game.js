@@ -70,7 +70,8 @@ export class Game {
     this.exchangeLimit = run.modifiers?.includes('exchanges') ? 1 : 3
     this.timeoutLimit = run.modifiers?.includes('timeouts') ? 2 : 4
     this.tendencies = run.tendencies?.slice() || []
-    this.freeThrowBonus = this.tendencies.reduce((n, id) => n + (catalog.tendencies[id]?.values.free_throw || 0), 0) / 100
+    this.stripe = run.stripe ?? 0
+    this.freeThrowBonus = this.tendencies.reduce((n, id) => n + (catalog.tendencies[id]?.values.free_throw || 0), this.stripe) / 100
     this.pile = this.deck.slice()
     this.discard = []
     this.hand = []
@@ -190,6 +191,10 @@ export class Game {
       this.seed = saved
     }
     if (prep?.boost) for (const p of this.players) if (!p.team) p.skill = Math.min(99, p.skill + prep.boost)
+    if (prep?.spotlight) {
+      const p = this.players.find((p) => !p.team && p.id === prep.spotlight)
+      if (p) p.skill = Math.min(99, p.skill + 10)
+    }
     if (prep?.injury) {
       const p = this.players.find((p) => !p.team && p.id === prep.injury)
       if (p) p.skill -= 6

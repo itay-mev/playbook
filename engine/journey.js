@@ -1,50 +1,53 @@
 import { catalog } from './game.js'
 import { cardAvailable } from './cards.js'
 
-// Each column is one fork before the next fixture. Always rejoin at the arena.
 export const maps = [
-  {
-    name: 'Island Invitational',
-    start: 3,
-    forks: [
-      ['trial', 'film'],
-      ['clinic', 'mystery'],
-      ['workshop', 'workout'],
-      ['locker', 'trial'],
-      ['film', 'workout'],
-      ['draw', 'workout'],
-    ],
-  },
-  {
-    name: 'Conference Championship',
-    start: 2,
-    forks: [
-      ['workshop', 'trial'],
-      ['film', 'clinic'],
-      ['locker', 'draw'],
-      ['mystery', 'workout'],
-      ['workshop', 'clinic'],
-      ['film', 'draw'],
-    ],
-  },
-  {
-    name: 'National Championship',
-    start: 0,
-    forks: [
-      ['trial', 'workout'],
-      ['clinic', 'locker'],
-      ['draw', 'mystery'],
-      ['workout', 'film'],
-      ['clinic', 'draw'],
-      ['workshop', 'workout'],
-    ],
-  },
+  { name: 'Island Invitational', start: 3 },
+  { name: 'Conference Championship', start: 2 },
+  { name: 'National Championship', start: 0 },
 ]
+
+// Keep the route independent of bracket draws, game results and menu previews.
+export function eventRoute(seed, act) {
+  let state = Math.imul(seed ^ (act + 1) * 7919, 0x9e3779b1) >>> 0
+  const roll = (n) => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    return Math.floor(state / 4294967296 * n)
+  }
+  function shuffle(items) {
+    for (let i = items.length - 1; i > 0; i--) {
+      const j = roll(i + 1)
+      const temp = items[i]
+      items[i] = items[j]
+      items[j] = temp
+    }
+    return items
+  }
+  const events = shuffle(['workshop', 'locker', 'mystery', 'trial', 'clinic'])
+  events.splice(roll(3), 0, 'conditioning')
+  const specials = shuffle(['stripe', 'bench', 'spotlight']).slice(0, 2)
+  // Spread the two special events across the act, leaving time to use a training bonus.
+  const others = specials.flatMap((id) => {
+    const pair = shuffle(['draw', 'workout'])
+    pair.splice(roll(2), 0, id)
+    return pair
+  })
+  return events.map((id, i) => roll(2) ? [id, others[i]] : [others[i], id])
+}
 export const stops = {
   mystery: ['Mystery event', 'Choose this stop to reveal what happens.', 'M8 8a4 4 0 1 1 6 3.5Q12 13 12 15M12 19v1'],
   locker: ['Team dinner', 'Gain a random permanent Tendency, good or bad. Draw one extra card next game.',
     'M3 3v5q0 3 3 3t3-3V3M6 3v18M20 3q-6 2-6 10h6M20 3v18'],
   clinic: ['Skills clinic', '+3 OVR for one player this season.', 'M5 4h14v16H5zM8 8h8m-4 3v6m-3-3h6'],
+  conditioning: ['Conditioning', 'Team +1 Stamina for the rest of this act.',
+    'M9 3h6m-3 0v3M5 8 3 6m16 2 2-2M12 6a8 8 0 1 1-.01 0M12 14l4-4'],
+  stripe: ['Free throw clinic', 'Team +6 Free Throw for the rest of this act.',
+    'M3 4h18v9h-4M7 13H3V4M6 10h12m-11 0 2 9h6l2-9m-9 4h8M12 10v9'],
+  bench: ['Second unit', 'All current reserves gain 3 OVR this season.',
+    'M4 5h16v6H4zM2 14h20v3H2zM6 17v3m12-3v3M7 11v3m10-3v3'],
+  spotlight: ['Spotlight', 'One player gains 10 OVR next game.',
+    'M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z'],
+  // A partially resolved Film room can still be completed on an older save.
   film: ['Film room', 'Choose one opening card.', 'M3 5h18v14H3zM10 9l5 3-5 3z'],
   trial: [
     'Shooting trial',
@@ -62,11 +65,11 @@ export const stops = {
 export const leg = (r) => 6 * r.act + r.round
 export const visit = (r) => r.journal?.[leg(r)]
 export function choices(r, round = r.round) {
-  const pair = maps[r.act].forks[round]
+  const pair = (r.route || eventRoute(r.seed, r.act))[round]
   // Preserve an older save's committed branch when the fork has changed.
   const committed = r.journal?.[6 * r.act + round]?.id || (round === r.round && r.pending)
   return committed && !pair.includes(committed)
-    ? pair.map((k) => k === 'locker' || k === 'mystery' ? committed : k)
+    ? [committed, pair[1]]
     : pair
 }
 const titleRewards = ['steady_nerves', 'glue', 'game_time', 'winning_culture']
@@ -156,8 +159,24 @@ export function resolveStop(r, id, index, replacement, profile) {
       record.replay = true
     }
     amount = Math.min(99 - p.skill, amount)
+    record.gain = amount
     p.skill += amount
     record.note = p.name + ' · +' + amount + ' OVR this season'
+  } else if (id === 'conditioning') {
+    r.conditioning = 1
+    record.note = 'Team +1 Stamina this act'
+    record.replay = true
+  } else if (id === 'stripe') {
+    r.stripe = 6
+    record.note = 'Team +6 Free Throw this act'
+  } else if (id === 'bench') {
+    for (const p of r.roster.slice(5)) p.skill = Math.min(99, p.skill + 3)
+    record.note = 'Reserves +3 OVR this season'
+  } else if (id === 'spotlight') {
+    const p = r.roster[index]
+    if (!p) return false
+    prep = { spotlight: p.id }
+    record.note = p.name + ' +' + Math.min(10, 99 - p.skill) + ' OVR next game'
   } else if (id === 'workshop') {
     const from = r.deck[index],
       to = catalog.cards[replacement]

@@ -3,6 +3,7 @@ import { badge, homeTeam } from './teams.js'
 import { interlude, portrait, coachPortrait, thumbnail } from './cinema.js'
 import { createScene } from './arena.js'
 import { Campaign, cardOffers } from './campaign.js'
+import { practiceOverlay, trainingBonuses } from './events.js'
 import { cardTypes, cardAvailable } from './cards.js'
 import { rewardCard } from './compendium.js'
 import { coachGrid, starter, mastered, padlock } from './profiles.js'
@@ -177,8 +178,11 @@ function home() {
     campaign.presentUnlocks()
   }
 }
-function practice(player, shots) {
-  view = { kit: homeTeam(campaign.current), player, shots, start: performance.now(), time: 0 }
+function practice(player, shots, team) {
+  const r = campaign.current
+  const drill = team ? { conditioning: r.roster } :
+    { player, shots, rebounder: r.roster.find((p) => p.look !== player.look) }
+  view = { kit: homeTeam(r), ...drill, start: performance.now(), time: 0 }
 }
 // Keep existing controls, focus, scroll offsets and entrance animations on same-view updates.
 // These fragments contain display markup and buttons only. Settings owns its live inputs.
@@ -528,7 +532,7 @@ function roster(n = 0) {
       )
     }
     body =
-      '<div class="rotation"><div><h2>On court</h2>' +
+      trainingBonuses(g) + '<div class="rotation"><div><h2>On court</h2>' +
       g.home.map(row).join('') +
       '</div><div><h2>Bench</h2>' +
       g.reserves[0].map(row).join('') +
@@ -742,9 +746,6 @@ function cancelDrag() {
   drag.innerHTML = ''
   document.querySelectorAll('.hot').forEach((b) => b.classList.remove('hot'))
 }
-document.addEventListener('animationstart', (e) => {
-  if (e.target.matches('.tally span')) sound(e.target.classList.contains('hit') ? 'net' : 'rim')
-})
 document.addEventListener('click', (e) => {
   if (options.active || preview.contains(e.target)) return
   const inspect = e.target.closest('[data-inspect]')
@@ -901,7 +902,8 @@ async function boot() {
       acc = 0
       if (view) {
         view.time = view.start ? Math.max(0, (now - view.start) * 0.001) : view.time + dt
-        if (matchMedia('(prefers-reduced-motion: reduce)').matches) view.time = view.player ? 10.5 : 1
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) view.time = view.player ? 10.5 : view.conditioning ? 7 : 1
+        if ((view.player || view.conditioning) && !view.finished) practiceOverlay(view, sound)
         render(null, dt, view)
       }
       requestAnimationFrame(frame)

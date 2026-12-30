@@ -9,7 +9,7 @@ const bundle = await build({
   write: false,
   legalComments: 'inline',
 })
-let css = readFileSync('style.css', 'utf8')
+let css = ['style.css', 'atlas.css', 'events.css'].map((file) => readFileSync(file, 'utf8')).join('\n')
 for (const id of Object.keys(catalog.cards)) {
   const picture = readFileSync('cards/' + id + '.webp').toString('base64')
   css += '[data-art="' + id + '"]{background-image:url(data:image/webp;base64,' + picture + ')}'

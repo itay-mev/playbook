@@ -93,6 +93,19 @@ Queue one called action per upcoming offense. Players still read coverage and pa
 
 ## Campaign rewards
 
+Each act saves six pairs of events. Conditioning appears once before one of the first three games. Each act also offers two different stops from Free throw clinic, Second unit and Spotlight. Reloading or retrying keeps the same choices and results. Older saves can finish a Film room choice they already made.
+
+| Training stop | Effect | Duration |
+| --- | --- | --- |
+| Conditioning | Everyone gains 1 Stamina, including reserves and later recruits. Each point adds 0.1 m/s to top speed. | Rest of the act |
+| Free throw clinic | Everyone gains 6 percentage points on free throws. | Rest of the act |
+| Second unit | Current reserves gain 3 OVR. | Rest of the season |
+| Spotlight | Choose one player to gain 10 OVR. | Next game, including retries |
+| Shooting trial | Make at least three of five shots for 4 OVR. Otherwise gain 1 OVR. | Rest of the season |
+| Skills clinic | Choose one player to gain 3 OVR. | Rest of the season |
+| Team workout | Everyone gains 5 OVR. | Next game, including retries |
+| Extra reps | Draw two extra opening cards. | Next game, including retries |
+
 After each nonfinal win, select a scheme, an Assignment or Adjustment, or a Play or Coaching Action. The previous menu sits out. Each group prioritizes unowned cards, then the least recently offered cards. Add up to 20 cards, replace a card at any deck size or skip. The Playbook lab exchanges cards of the same type. Both systems respect profile unlocks.
 
 The first two act titles award an unowned beneficial Tendency from Glue, Game Time, Steady Nerves and Winning Culture. Optional Team dinner draws blind from all unowned Tendencies and gives one extra opening card. The question mark is a separate optional stop. Its outcome stays hidden until commitment. Normal retries keep the same outcome. Season boosts cap at 99 OVR.

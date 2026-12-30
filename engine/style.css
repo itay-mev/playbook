@@ -1651,45 +1651,6 @@ body:has(.home) #arena {
 .practice:before {
   display: none;
 }
-.filmhead,
-.filmfoot {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 1.4em;
-  left: 4%;
-  right: 4%;
-  top: 5%;
-}
-.filmhead strong {
-  font-size: 2.45em;
-}
-.filmfoot {
-  bottom: 5%;
-  top: auto;
-}
-.filmfoot .action {
-  margin-left: auto;
-  min-width: 7em;
-}
-.filmfoot .verdict {
-  color: var(--cream);
-  font-size: 1.72em;
-  animation: reveal 0.3s 9.95s both;
-}
-.tally span {
-  display: grid;
-  place-items: center;
-  width: 2.1em;
-  height: 2.1em;
-  font-size: 1.45em;
-  border-radius: 50%;
-  background: #a5351d;
-  animation: reveal 0.18s var(--delay) both;
-}
-.tally .hit {
-  background: #27744a;
-}
 .walkon {
   background: linear-gradient(112deg, #2a211b 48%, #161413 48%);
 }

@@ -25,7 +25,7 @@ The center occupies the weak-side block. A wing reads help before cutting. The b
 
 ## Earlier campaign baseline
 
-The following results describe the previous three 16-team brackets. Running the same scripts today uses the college schedule and revised offense.
+The following results describe the previous three 16-team brackets. Running the same scripts today uses the college schedule, shuffled routes and revised offense. Conditioning has replaced Film room. The current mixed route prioritizes Conditioning, Team workout, Extra reps, Skills clinic, Shooting trial, Spotlight, Free throw clinic, Second unit and Playbook lab, in that order.
 
 ## Matched fixtures
 
@@ -44,7 +44,7 @@ Film room moved the most wins in this policy. Extra reps supplied both types mos
 
 ## Whole seasons
 
-Run `node season-sim.js 60` for the same 60 seeds on each Knockout route. The mixed route prioritizes Film room, Team workout, Extra reps, Skills clinic, Shooting trial and Playbook lab in that order. The lab favors Pick and Roll. The coach uses opening discards to find missing schemes, takes team drills, skips card and personnel offers, and makes no live calls.
+Run `node season-sim.js 60` for the same 60 seeds on each Hardcore route. The mixed route in the table prioritized Film room. The lab favors Pick and Roll. The coach uses opening discards to find missing schemes, takes team drills, skips card and personnel offers, and makes no live calls.
 
 | Route | Games | Reached Summit Pass | Reached Midnight City | Champions |
 | --- | ---: | ---: | ---: | ---: |

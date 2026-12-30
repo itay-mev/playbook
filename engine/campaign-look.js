@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
+import { eventRoute } from './journey.js'
 const browser = await chromium.launch({
   channel: 'msedge',
   ignoreDefaultArgs: ['--hide-scrollbars'],
@@ -171,7 +172,17 @@ try {
     await reopen()
     await tap('season:resume')
   }
-  await stageRun({ ...initial, round: 1 })
+  const practiceRun = (act, round, id) => {
+    const seed = 2
+    const route = eventRoute(seed, act)
+    const index = route.findIndex((pair) => pair.includes(id))
+    assert(index >= 0)
+    const original = route[round]
+    route[round] = route[index]
+    route[index] = original
+    return { ...initial, act, round, seed, route }
+  }
+  await stageRun(practiceRun(0, 1, 'mystery'))
   const mystery = page.locator('[data-do="season:stop-mystery"]')
   await mystery.hover()
   assert.equal(await mystery.getAttribute('aria-label'), 'Mystery event')
@@ -221,26 +232,24 @@ try {
   await page.locator('.skip').click()
   assert.equal(await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).act, slot), 1)
   for (const act of [1, 2]) {
-    await page.evaluate(([k, r]) => localStorage.setItem(k, JSON.stringify(r)), [slot, { ...initial, act }])
-    await reopen()
-    await tap('season:resume')
+    await stageRun(practiceRun(act, 0, 'trial'))
     await shot('map' + act)
   }
   await page.locator('[data-do="season:stop-trial"]').click()
   await shot('choose')
   await tap('season:take-0')
-  await page.evaluate(() => window.advance(performance.now() + 510))
+  const drillStart = await page.evaluate(() => performance.now())
+  await page.evaluate((t) => window.advance(t + 510), drillStart)
   await shot('trial')
-  await page.evaluate(() => window.advance(performance.now() + 120))
+  await page.evaluate((t) => window.advance(t + 950), drillStart)
   await shot('arc')
-  await page.waitForTimeout(8500)
-  await page.evaluate(() => window.advance(performance.now()))
+  await page.evaluate((t) => window.advance(t + 10600), drillStart)
+  assert.equal(await page.locator('.tally .hit, .tally .miss').count(), 5)
+  assert(await page.locator('.verdict').isVisible())
   await shot('result')
   await tap('season:continue')
   await shot('next')
-  await page.evaluate(([k, r]) => localStorage.setItem(k, JSON.stringify(r)), [slot, { ...initial, act: 2, round: 1 }])
-  await reopen()
-  await tap('season:resume')
+  await stageRun(practiceRun(2, 1, 'locker'))
   await page.locator('[data-do="season:stop-locker"]').click()
   const dinner = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)), slot)
   assert.equal(dinner.tendencies.length, 1)
@@ -255,13 +264,22 @@ try {
   assert.equal(await page.locator('.hand .card').count(), 6)
   await page.waitForTimeout(2100)
   await page.setViewportSize({ width: 1280, height: 720 })
-  await page.evaluate(([k, r]) => localStorage.setItem(k, JSON.stringify(r)), [slot, initial])
-  await reopen()
-  await tap('season:resume')
-  await tap('season:stop-film')
-  await shot('film')
+  await stageRun(practiceRun(0, 0, 'workshop'))
+  await tap('season:stop-workshop')
   await inspectCard(page.locator('.candidates .item .art').first())
-  await tap('season:take-' + initial.deck.indexOf('weak_link'))
+  await stageRun(practiceRun(0, 0, 'conditioning'))
+  await tap('season:stop-conditioning')
+  const workout = await page.evaluate(() => performance.now())
+  await page.evaluate((t) => window.advance(t + 750), workout)
+  await shot('conditioning')
+  await page.evaluate((t) => window.advance(t + 3940), workout)
+  await shot('jumps')
+  await page.evaluate((t) => window.advance(t + 7200), workout)
+  assert.equal(await page.locator('.verdict').textContent(), '+1 Stamina this act')
+  assert(await page.locator('.verdict').isVisible())
+  await shot('conditioned')
+  await tap('season:continue')
+  assert.equal(await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).conditioning, slot), 1)
   await shot('route')
   for (const key of ['team', 'deck']) {
     await tap('season:' + key)
@@ -384,9 +402,13 @@ try {
   await shot('settings')
   for (const control of ['[data-level=master]', '[data-full]']) {
     const input = page.locator(control)
-    const still = await input.screenshot()
+    const appearance = () => input.evaluate((el) => {
+      const style = getComputedStyle(el)
+      return [el.getBoundingClientRect().toJSON(), style.background, style.border, style.filter, el.value]
+    })
+    const still = await appearance()
     await input.hover()
-    assert(still.equals(await input.screenshot()), 'Settings control changed on hover')
+    assert.deepEqual(await appearance(), still, 'Settings control changed on hover')
   }
   await frame(2400)
   assert.equal(await page.locator('#clock').textContent(), clock)
@@ -406,8 +428,8 @@ try {
   await frame(100)
   const tooltip = effect.getByRole('tooltip', { includeHidden: true })
   await effect.hover()
-  await page.waitForTimeout(290)
-  assert.equal(await tooltip.isVisible(), false)
+  assert.equal(await tooltip.evaluate((el) => getComputedStyle(el).transitionDelay), '0.5s')
+  await tooltip.waitFor({ state: 'visible' })
   await shot('effect')
   assert(await tooltip.isVisible())
   assert.equal(await tooltip.locator('.headshot').count(), 2)
@@ -509,6 +531,12 @@ try {
   assert(await page.evaluate(() => window.exitRequested))
   if (errors.length) throw Error(errors.join('\\n'))
   console.log('Campaign UI passed')
+} catch (error) {
+  if (process.env.GITHUB_ACTIONS) {
+    const message = String(error.stack).slice(0, 1800).replaceAll('%', '%25').replaceAll('\n', '%0A').replaceAll('\r', '%0D')
+    console.error('::error::' + message)
+  }
+  throw error
 } finally {
   await browser.close()
 }

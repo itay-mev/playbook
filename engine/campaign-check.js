@@ -1,14 +1,13 @@
 import { visitor, homeTeam, palette, clubs } from './teams.js'
 import { afterShot, inBonus, reachIn, shootingContact } from './officials.js'
-let confirmAction
 import assert from 'node:assert/strict'
 import { Campaign, candidate, cardOffers } from './campaign.js'
 import { Game, catalog } from './game.js'
 import { cardAvailable, cardChallenges, rewardGroups, starterDeck } from './cards.js'
 import { playerChallenges } from './profiles.js'
-import { choices, visit, resolveStop, trial, gainTendency } from './journey.js'
+import { eventRoute, choices, visit, resolveStop, trial, gainTendency } from './journey.js'
 
-let game
+let game, confirmAction
 const slots = new Map()
 globalThis.localStorage = {
   removeItem: (k) => slots.delete(k),
@@ -36,6 +35,11 @@ const reload = () => {
   go('resume')
   assert.equal(JSON.stringify(c.current), snapshot)
 }
+function stageStop(id) {
+  const r = c.current
+  r.route[r.round] = [id, 'draw']
+  go('stop-' + id)
+}
 const seen = new Set()
 {
   const decks = new Set()
@@ -54,7 +58,7 @@ const seen = new Set()
   for (const id of Object.keys(cardChallenges)) {
     const from = catalog.base_deck.concat('green_light', 'switch_on')
       .find((k) => catalog.cards[k].kind === catalog.cards[id].kind)
-    const r = { act: 0, round: 2, deck: [from] }
+    const r = { act: 0, round: 0, route: [['workshop', 'trial']], deck: [from] }
     assert(!resolveStop(r, 'workshop', 0, id, c.profile))
     assert(resolveStop(r, 'workshop', 0, id, { cards: [id] }))
     assert.deepEqual(r.deck, [id])
@@ -135,7 +139,8 @@ function season(branch, loss = false) {
   c.start(0, true)
   go('mode-hardcore')
   go('committeam')
-  c.current.seed = 81725 + branch
+  c.current.seed = 81725
+  c.current.route = eventRoute(c.current.seed, 0)
   go('coach-ike_joel')
   go('draft-1')
   go('fill')
@@ -173,15 +178,18 @@ function season(branch, loss = false) {
       )
       go('continue')
     }
+    if (id === 'conditioning') {
+      assert.equal(visit(r).replay, true)
+      go('continue')
+    }
     go('play')
     assert.equal(new Set(game.players.map((p) => p.look)).size, game.players.length)
     assert.equal(r.bracket.length, 2 ** (6 - Math.max(r.round, [3, 2, 0][r.act])))
     assert.equal(game.hand.length, id === 'draw' ? 7 : id === 'locker' ? 6 : 5)
     if (id === 'locker') assert(r.tendencies.includes(visit(r).earned))
     assert.deepEqual([...game.pile, ...game.hand].sort(), r.deck.slice().sort())
-    if (id === 'film') assert(game.hand.includes(r.deck[0]))
     const before = r.roster[0].skill
-    assert.equal(game.home[0].skill, Math.min(99, before + (id === 'workout' ? 5 : 0)) -
+    assert.equal(game.home[0].skill, Math.min(99, before + (id === 'workout' ? 5 : id === 'spotlight' ? 10 : 0)) -
       (r.prep?.injury === game.home[0].id ? 6 : 0))
     game.score = loss ? [40, 41] : [41, 40]
     c.finish(game)
@@ -257,7 +265,7 @@ season(0)
 }
 season(1)
 season(1, true)
-assert.equal(seen.size, 8)
+assert.equal(seen.size, 11)
 c.start(0, true)
 go('modifier-exchanges')
 go('modifier-timeouts')
@@ -268,8 +276,9 @@ go('coach-ike_joel')
 assert.deepEqual(c.current.deck, starterDeck('ike_joel', true))
 go('fill')
 reload()
-go('stop-film')
-go('take-0')
+c.current.seed = 2
+stageStop('conditioning')
+go('continue')
 go('play')
 assert.equal(game.swaps, 1)
 assert.equal(game.left, 2)
@@ -307,8 +316,9 @@ assert.equal(c.page, 'identity')
 go('committeam')
 go('coach-ike_joel')
 go('fill')
-go('stop-film')
-go('take-0')
+c.current.seed = 2
+stageStop('conditioning')
+go('continue')
 go('play')
 const kits = game.kits
 assert.equal(kits[0].name, 'Aces')
@@ -321,7 +331,7 @@ assert(!c.current.outcome)
 go('play')
 assert.deepEqual(game.kits, kits)
 c.current.round = 5
-go('stop-workout')
+stageStop('workout')
 const fixed = structuredClone(c.current)
 let lastSeed
 for (let attempt = 0; attempt < 3; attempt++) {
@@ -363,16 +373,16 @@ assert.equal(c.preview, 'ike_joel')
 assert(!c.current.coach)
 go('coach-ike_joel')
 go('fill')
-go('stop-film')
-go('take-0')
+c.current.seed = 2
+stageStop('conditioning')
+go('continue')
 go('play')
 game.home[0].boards = 10
 game.home[0].pts = 21
 game.maxDeficit = 12
 Object.assign(game.home[0].stats, { three: 5, steals: 2, assists: 8 })
 game.reserves[0][0].stats.steals = 1
-const pinned = game.hand.indexOf(c.current.deck[0])
-assert(game.play(pinned))
+assert(game.play(game.hand.indexOf('zone_3_2')))
 game.d = 'zone_3_2'
 game.score = [32, 28]
 c.finish(game)
@@ -411,7 +421,7 @@ beforeSwap[2] = addition
 assert.deepEqual(c.current.deck, beforeSwap)
 assert.equal(c.current.round, 1)
 go('drill')
-go('stop-mystery')
+stageStop('mystery')
 const surprise = structuredClone(visit(c.current))
 reload()
 assert.deepEqual(visit(c.current), surprise)
@@ -443,8 +453,9 @@ go('mode-hardcore')
 go('committeam')
 go('coach-ike_joel')
 go('fill')
-go('stop-film')
-go('take-0')
+c.current.seed = 2
+stageStop('conditioning')
+go('continue')
 go('play')
 game.d = 'zone_3_2'
 Object.assign(game.home[0].stats, { three: 5, steals: 3, assists: 8 })
@@ -456,7 +467,7 @@ assert.deepEqual(c.profile.archetypes, [])
 assert(!c.profile.pendingUnlocks)
 go('skip')
 go('drill')
-go('stop-mystery')
+stageStop('mystery')
 go('play')
 game.score = [27, 30]
 c.finish(game)
@@ -472,7 +483,7 @@ assert(c.profile.coaches.includes('kyro_austin'))
 assert.equal(slots.get('playbook.season.v1.0'), slotZero)
 const events = new Set()
 for (let seed = 1; seed <= 100; seed++) {
-  const r = { seed, act: 0, round: 1, roster: [{ id: 'pg', name: 'Sam', skill: 70 }], tendencies: [] }
+  const r = { seed, act: 0, round: 1, route: [[], ['mystery', 'trial']], roster: [{ id: 'pg', name: 'Sam', skill: 70 }], tendencies: [] }
   assert(resolveStop(r, 'mystery'))
   const event = visit(r)
   events.add(event.event)

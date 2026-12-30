@@ -28,7 +28,9 @@ Choose Normal to retry any loss with the same event and opponent, or Hardcore to
 
 Draft five starters and two reserves. Three conference games lead into the eight-team Island Invitational. Two more conference games precede the 16-team Conference Championship. The National Championship starts with 64 teams. Existing saves finish their current bracket at its original size.
 
-Scroll up the whiteboard to preview upcoming games and events. Hover any node for details. Choose a highlighted event, then select the basketball node to play. Selecting an event commits that choice immediately. The shooting trial uses the match arena and the recruit's player model. Its result saves before playback. Next skips the film. Between-act tryouts do not award training.
+Scroll up the whiteboard to preview upcoming games and events. Hover any node for details. Choose a highlighted event, then select the basketball node to play. Each act shuffles the choices and saves the route. Choosing a stop commits the branch immediately. The solid line marks the path you took.
+
+Conditioning gives the whole team +1 Stamina for the rest of the act. Watch the team perform high knees and squat jumps, or choose Next to skip. In the shooting trial, choose a player for five shots with a teammate collecting rebounds and returning the ball. Training results save before playback. Between-act tryouts use the same drill without awarding training. The whiteboard and roster show active team bonuses.
 
 Use the profile icon at the top left of the title screen to switch between three independent profiles. Each has one resumable campaign. Hover or focus a locked coach in Compendium or coach selection to see the challenge. Quick Game shares the selected profile's unlocks.
 
@@ -38,7 +40,7 @@ Every coach starts with six shared cards and four signature cards. Click a card 
 
 Each nonfinal win offers a scheme, an Assignment or Adjustment, and a Play or Coaching Action. Cards sit out the next menu. The remaining choices favor missing and least recently offered cards. Click a reward to select it. Click it again for a full-size preview. Add it up to a limit of 20 or replace any card immediately. Skip is centered beneath the cards.
 
-Click a card in the Compendium, an archived deck, your roster, a draw or discard pile, or the active effects list to expand it. In Film room, Playbook lab and replacement lists, click the artwork to inspect the card or the rest of the row to choose it. Close the preview with a click or Escape.
+Click a card in the Compendium, an archived deck, your roster, a draw or discard pile, or the active effects list to expand it. In Playbook lab and replacement lists, click the artwork to inspect the card or the rest of the row to choose it. Close the preview with a click or Escape.
 
 The first two tournament titles grant a beneficial Tendency. Team dinner appears once per act and gives a blind Tendency plus a sixth opening card for the next fixture. A question mark hides a [mystery event](../docs/coaching-rules.md#campaign-rewards) until you choose the stop. Normal retries keep the result.
 
@@ -70,7 +72,7 @@ Replaying a card replaces the existing copy. Reset clears Assignments. Substitut
 - `game.js` advances the basketball simulation at 120 fixed steps per second. `officials.js` owns the jump, foul and inbound sequences plus shared three-point geometry. A shot on the stripe counts as two.
 - `arena.js` builds the Three.js arena and animates players, officials and the camera. `coaches.js` defines each coach's figure and gestures by coach ID. Portraits and sideline figures use the same models. `geometry.js` provides shared mesh and limb helpers. X runs from basket to basket, Y is height and Z crosses the sidelines. Distances are meters.
 - `card-studio.js` stages the match models for the card illustrations. From this directory, run `node render-cards.js` with local Edge to photograph all playable cards or append card IDs for individual shots. Commit the resulting 600 × 400 WebP files in `cards/`. The normal build embeds these stills and needs no extra renderer at runtime.
-- `campaign.js` manages seeded teams, brackets, rewards and autosaves. Edit routes and event rules in `journey.js`. Map nodes and connections live in `atlas.js`. Jerseys, introductions and trial film live in `cinema.js`. `teams.js` defines identities and colors. `ratings.js` supplies draft and simulation ratings. `main.js` connects UI, audio and the game clock. `options.js` handles the pause menu, confirmations and settings. Edit [coaching.json](../resources/coaching.json) and rebuild for new card copy.
+- `campaign.js` manages seeded teams, brackets, rewards and autosaves. Edit routes and event rules in `journey.js`. Map nodes and connections live in `atlas.js`. `events.js` draws training menus and progress, and `practice.js` animates the drills. Jerseys and introductions live in `cinema.js`. `teams.js` defines identities and colors. `ratings.js` supplies draft and simulation ratings. `main.js` connects UI, audio and the game clock. `options.js` handles the pause menu, confirmations and settings. Edit [coaching.json](../resources/coaching.json) and rebuild for new card copy.
 - `desktop/` packages the Windows game. `node record.js take01` renders the jump and timeout sequence with local Edge into a new folder under build/sprint. Use a fresh name for each capture.
 
 This campaign adapts the earlier progression. Player specialties, trades, injuries and fatigue do not have full legacy parity. The officiating is simplified. It does not cover every violation, review, NBA clock exception or exhausted-bench ruling. Contact and rebounds use positions and probability. Several tactical variants share movement patterns.

@@ -1,5 +1,6 @@
 import { homeTeam, visitor, badge, teamPicker, clubs as mascots, palette } from './teams.js'
-import { maps, leg, visit, choices, stops, fixture, startRound, resolveStop, trial, gainTendency } from './journey.js'
+import { practiceScreen, playerChoices, trainingBonuses } from './events.js'
+import { maps, eventRoute, leg, visit, choices, stops, fixture, startRound, resolveStop, trial, gainTendency } from './journey.js'
 import { draft, confetti, flyJersey, portrait, thumbnail } from './cinema.js'
 import { atlas } from './atlas.js'
 import { catalog } from './game.js'
@@ -222,6 +223,9 @@ export function opponent(r) {
 }
 export function schedule(r) {
   const rng = random(r.seed + r.act * 149)
+  r.route = eventRoute(r.seed, r.act)
+  r.conditioning = 0
+  r.stripe = 0
   r.bracketStart = maps[r.act].start
   r.friendlies = draw(league, rng, r.bracketStart)
   const field = r.act === 1 ? league : r.act === 0 ? national.slice(15) : national
@@ -446,45 +450,16 @@ export class Campaign {
       .join('')
   }
   screening(prospect) {
-    const r = this.current,
-      record = visit(r),
-      p = prospect || record.player
-    const shots = prospect ? trial(r, p).shots : record.shots
-    const b = this.button.bind(this)
-    const marks = shots
-      .map(
-        (hit, i) =>
-          '<span class="' +
-          (hit ? 'hit' : 'miss') +
-          '" style="--delay:' +
-          (i * 2.1 + 1.37) +
-          's">' +
-          (hit ? '✓' : '×') +
-          '</span>',
-      )
-      .join('')
-    this.show(
-      prospect ? 'Tryouts' : 'Shooting trial',
-      '<div class="filmhead"><strong>#' +
-        p.n +
-        ' ' +
-        p.name +
-        '</strong></div><div class="filmfoot"><div class="row tally">' +
-        marks +
-        '</div><strong class="verdict">' +
-        (prospect ? shots.filter(Boolean).length + ' / 5' : record.note) +
-        '</strong>' +
-        b(prospect ? 'hub' : 'continue', 'Next', 'action') +
-        '</div>',
-      'film',
-    )
-    this.ui.practice?.(
-      {
-        ...p,
-        look: p.look ?? r.roster.find((q) => q.id === p.id)?.look ?? lookFor(r, p) ?? r.roster[5].look,
-      },
-      shots,
-    )
+    const r = this.current
+    const record = visit(r)
+    const team = !prospect && record.id === 'conditioning'
+    const player = team ? null : { ...(prospect || record.player) }
+    if (player) player.look ??= r.roster.find((p) => p.id === player.id)?.look ?? lookFor(r, player) ?? r.roster[5].look
+    const shots = prospect ? trial(r, player).shots : record.shots
+    const title = team ? stops.conditioning[0] : prospect ? 'Tryouts' : stops.trial[0]
+    const drill = { title, player, shots, team, prospect: !!prospect, record }
+    this.show(title, practiceScreen(r, drill, this.button.bind(this)), 'film')
+    this.ui.practice?.(player, shots, team)
   }
   stop(id, index) {
     const r = this.current,
@@ -494,34 +469,12 @@ export class Campaign {
     r.pending = id
     this.save()
     this.stopId = id
-    if (['draw', 'workout', 'locker', 'mystery'].includes(id)) return this.command('take')
+    if (['draw', 'workout', 'locker', 'mystery', 'conditioning', 'stripe', 'bench'].includes(id)) return this.command('take')
     this.cardSlot = index
-    const [title, copy] = stops[id]
-    let html = id === 'trial' ? '<div class="micro">' + copy + '</div>' : ''
-    if (id === 'clinic' || id === 'trial') {
-      html +=
-        '<div class="candidates">' +
-        r.roster
-          .map((p, i) =>
-            b(
-              'take-' + i,
-              portrait(p, homeTeam(this.current)) +
-                '<div><b>' +
-                p.name +
-                '</b><br>' +
-                p.role +
-                ' · ' +
-                p.specialty +
-                ' · ' +
-                p.skill +
-                ' OVR' +
-                (id === 'trial' ? '<br>Shot chance ' + (trial(r, p).chance * 100).toFixed(1) + '%' : '') +
-                '</div>',
-              'item',
-            ),
-          )
-          .join('') +
-        '</div>'
+    const [title] = stops[id]
+    let html = ''
+    if (['clinic', 'trial', 'spotlight'].includes(id)) {
+      html = playerChoices(r, id, b)
     } else if (id === 'film' || id === 'workshop') {
       const replacing = Number.isInteger(index)
       const from = r.deck[index]
@@ -663,16 +616,7 @@ export class Campaign {
     const r = this.current,
       b = this.button.bind(this),
       offers = this.offers()
-    if (r.event === 'camp')
-      return this.show(
-        'Training camp',
-        r.roster
-          .map((p, i) =>
-            b('train-' + i, portrait(p, homeTeam(r)) + p.name + ' · ' + p.skill + ' OVR · +4', 'item'),
-          )
-          .join('') + b('drill', 'Team drill · +1 each'),
-        'event',
-      )
+    if (r.event === 'camp') return this.show('Training camp', playerChoices(r, 'camp', b), 'event')
     const trade = r.event === 'trade',
       sign = r.event === 'sign'
     let html = offers
@@ -839,7 +783,7 @@ export class Campaign {
           '<h2>' +
           catalog.coaches[r.coach].name +
           '</h2></div>' +
-          r.roster.map((p) => this.line(p)).join('') +
+          trainingBonuses(r) + r.roster.map((p) => this.line(p)).join('') +
           '<h2>Tendencies</h2>' +
           this.ui.list(r.tendencies, catalog.tendencies),
         'subpage',
