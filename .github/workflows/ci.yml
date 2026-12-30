@@ -1,4 +1,4 @@
-name: Godot CI
+name: Playbook CI
 
 on:
   push:
@@ -10,63 +10,51 @@ permissions:
 
 defaults:
   run:
-    shell: bash
+    working-directory: engine
 
 jobs:
-  test:
-    name: GUT tests
+  simulation:
+    name: Basketball and campaign rules
     runs-on: ubuntu-latest
-    container: barichello/godot-ci:4.5.1
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: apt-get update && apt-get install -y --no-install-recommends libfontconfig1 python3
-      - name: Check sprite exports and imports
-        run: python3 ci/sprite_exports.py check
-      - run: bash ci/run-tests.sh test
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - uses: actions/setup-node@v4
         with:
-          name: gut-test-results
-          path: build/ci/
+          node-version: 24
+          cache: npm
+          cache-dependency-path: engine/package-lock.json
+      - run: npm ci
+      - run: npm test
 
-  lint:
-    name: GDScript lint
-    runs-on: ubuntu-latest
-    container: barichello/godot-ci:4.5.1
+  windows:
+    name: Offline game, Edge and Windows desktop
+    runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: apt-get update && apt-get install -y --no-install-recommends libfontconfig1 python3
-      - run: bash ci/run-tests.sh smoke
-      - run: bash ci/lint.sh
-
-  smoke:
-    name: Headless smoke
-    runs-on: ubuntu-latest
-    container: barichello/godot-ci:4.5.1
-    steps:
-      - uses: actions/checkout@v4
-      - run: apt-get update && apt-get install -y --no-install-recommends libfontconfig1
-      - run: bash ci/run-tests.sh smoke
-
-  export:
-    name: Windows export
-    runs-on: ubuntu-latest
-    container: barichello/godot-ci:4.5.1
-    steps:
-      - uses: actions/checkout@v4
-      - run: apt-get update && apt-get install -y --no-install-recommends libfontconfig1
-      - run: bash ci/run-tests.sh smoke
-      - name: Export the release build
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: engine/package-lock.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - run: npm ci
+      - name: Build the standalone game and exercise the UI in Edge
+        run: npm run test:ui
+      - name: Publish and check the Windows executable
         run: |
-          templates="${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates/4.5.1.stable"
-          mkdir -p "$templates" build/windows
-          if [[ ! -f "$templates/windows_release_x86_64.exe" ]]; then
-            cp /root/.local/share/godot/export_templates/4.5.1.stable/windows_release_x86_64.exe "$templates/"
-          fi
-          godot --headless --path . --export-release "Windows Desktop" build/windows/basketball-playbook.exe
-          test -s build/windows/basketball-playbook.exe
-      - uses: actions/upload-artifact@v4
+          dotnet publish desktop/Playbook.csproj -c Release -o ../build/sprint/desktop
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exe = Get-Item ../build/sprint/desktop/Playbook.exe -ErrorAction Stop
+          if ($exe.Length -eq 0) { throw 'Empty Windows executable' }
+      - name: Save UI screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
         with:
-          name: basketball-playbook-windows
-          path: build/windows/
-          if-no-files-found: error
+          name: edge-screenshots
+          path: build/sprint/check-*.png
+          if-no-files-found: ignore
+          retention-days: 7

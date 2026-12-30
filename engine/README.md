@@ -8,10 +8,11 @@ Build from the repository root with Playbook.cmd on Windows x64 with Node.js 22.
 
 ## Coaching
 
-- Start opens the three campaign slots and Quick Game. Settings opens directly from the title screen. Exit closes the desktop game. Use Up and Down to choose a menu option and Enter to select it. Enter defaults to Start and begins tipoff at pregame. The team winning the tip has the opening possession. The other team opens quarters two and three, and the winner starts the fourth. Halftime switches baskets.
+- Start opens the current profile's campaign and Quick Game. Compendium shows Coaches, Cards, Players and Career. Settings opens directly from the title screen. Exit closes the desktop game. Use Up and Down to choose a menu option and Enter to select it. Enter defaults to Start and begins tipoff at pregame. The team winning the tip has the opening possession. The other team opens quarters two and three, and the winner starts the fourth. Halftime switches baskets.
 - Click a hand card to inspect it, then click outside to dismiss. Drag it to the court to play. Set schemes at setup and timeouts. Drag to Discard for a replacement. A targeted order waits for the final target. Number keys inspect, P plays and D discards.
-- Active Assignments appear in purple above the schemes, and Adjustments in green. Hover for half a second to see the affected players and any stat changes. Queued cards appear there when they take effect.
-- T requests one of four timeouts per half. The team finishes its trip, then both teams huddle on their sidelines. The opposing coach can also call a timeout to interrupt a run or set up a late possession. Each coach has a separate budget. Use Enter or Continue to return. The second half starts with four new timeouts. Overtime keeps the remaining second-half budget.
+- Active Assignments appear in purple above the schemes, Adjustments in green and Plays in orange. Hover for half a second to see affected players and stat changes. Coaching Actions draw cards immediately. Reset also clears Assignments at the next possession.
+- Watch the huddle for opponent adjustments. A team can pressure shooters, protect the paint, double a scorer, attack the glass or trap in the backcourt. The coach tab shows the current response and what prompted it.
+- T requests one of four timeouts per half. An offensive rebound keeps the request queued. On a defensive rebound the clock stops at the catch and the rebounder lands before the huddle. The opposing coach can also call a timeout to interrupt a run or set up a late possession. Each coach has a separate budget. Use Enter or Continue to return. The second half starts with four new timeouts. Overtime keeps the remaining second-half budget.
 - Play continues after baskets. Quarter breaks, halftime and overtime bring the teams to their benches. Change schemes, play an order, discard or substitute before choosing Continue. These breaks cost no timeout.
 - After a basket, the inbounder collects the bouncing ball and carries it behind the baseline. Between free throws the lead official retrieves the ball and bounce-passes it to the shooter. A final miss is a live rebound.
 - Players at least 1.93 m tall can finish with a two-handed dunk when they have room to gather and land. Both teams use the same approach and timing checks. A dunk can miss or draw a shooting foul.
@@ -29,13 +30,21 @@ Draft five starters and two reserves. Three conference games lead into the eight
 
 Scroll up the whiteboard to preview upcoming games and events. Hover any node for details. Choose a highlighted event, then select the basketball node to play. Selecting an event commits that choice immediately. The shooting trial uses the match arena and the recruit's player model. Its result saves before playback. Next skips the film. Between-act tryouts do not award training.
 
-Start opens the save slots. Select the trash icon next to an occupied slot and confirm to delete that season. The bottom-right arrow returns to the previous screen. Older Rematches saves use Normal rules. Older Knockout saves use Hardcore rules.
+Use the profile icon at the top left of the title screen to switch between three independent profiles. Each has one resumable campaign. Hover or focus a locked coach in Compendium or coach selection to see the challenge. Quick Game shares the selected profile's unlocks.
 
-Each nonfinal win offers one Assignment, one Adjustment and one scheme. Each slot favors cards missing from your deck, showing the least recently offered first. The first two tournament titles grant a permanent Tendency. Team dinner appears once per act and gives a blind Tendency plus a sixth opening card for the next fixture. The result is saved before the reveal. Normal retries keep it. A full Tendency collection still gets the extra card.
+Campaign wins can qualify for new coaches, cards and player archetypes. These become available after a national title or Hardcore elimination. A single popup on the title screen shows the new unlocks. Normal losses, retries and visits to the main menu leave your run in progress. Starting over before finishing discards pending coach and player challenges. Career records and previously granted unlocks stay on the profile.
+
+Every coach starts with six shared cards and four signature cards. Click a card in the deck strip to inspect it, then choose Select to start drafting. Each tournament win adds a trophy to the coach in Compendium. Win the National Championship with a coach to unlock their alternate deck. Your first national title also unlocks optional limits of one exchange per stoppage and two timeouts per half. Career saves championship rosters, decks and Tendencies. See [profile challenges](../docs/coaching-rules.md#profile-challenges) for card and player unlocks. Hover or focus a closed padlock's tile to see its challenge.
+
+Each nonfinal win offers a scheme, an Assignment or Adjustment, and a Play or Coaching Action. Cards sit out the next menu. The remaining choices favor missing and least recently offered cards. Click a reward to select it. Click it again for a full-size preview. Add it up to a limit of 20 or replace any card immediately. Skip is centered beneath the cards.
+
+Click a card in the Compendium, an archived deck, your roster, a draw or discard pile, or the active effects list to expand it. In Film room, Playbook lab and replacement lists, click the artwork to inspect the card or the rest of the row to choose it. Close the preview with a click or Escape.
+
+The first two tournament titles grant a beneficial Tendency. Team dinner appears once per act and gives a blind Tendency plus a sixth opening card for the next fixture. A question mark hides a [mystery event](../docs/coaching-rules.md#campaign-rewards) until you choose the stop. Normal retries keep the result.
 
 See [campaign balance](campaign-balance.md) for simulation details.
 
-Map pauses the current campaign match. Select its game node to resume, even after checking Roster or Deck. Returning to Main Menu or closing the game clears the in-memory match. Reopening the slot starts that fixture at pregame.
+Map pauses the current campaign match. Select its game node to resume, even after checking Roster or Deck. Returning to Main Menu or closing the game clears the in-memory match. Continuing the campaign starts that fixture at pregame.
 
 Each draft choice and between-game decision saves locally. The Windows profile lives under `%LOCALAPPDATA%\Playbook\Courtside`. Browser saves belong to that browser profile. Godot saves remain separate and cannot be imported.
 
@@ -64,4 +73,4 @@ Replaying a card replaces the existing copy. Reset clears Assignments. Substitut
 - `campaign.js` manages seeded teams, brackets, rewards and autosaves. Edit routes and event rules in `journey.js`. Map nodes and connections live in `atlas.js`. Jerseys, introductions and trial film live in `cinema.js`. `teams.js` defines identities and colors. `ratings.js` supplies draft and simulation ratings. `main.js` connects UI, audio and the game clock. `options.js` handles the pause menu, confirmations and settings. Edit [coaching.json](../resources/coaching.json) and rebuild for new card copy.
 - `desktop/` packages the Windows game. `node record.js take01` renders the jump and timeout sequence with local Edge into a new folder under build/sprint. Use a fresh name for each capture.
 
-This campaign adapts the earlier progression. Player specialties, trades, injuries and fatigue do not have full legacy parity. The officiating is simplified. It does not cover every violation, review, NBA clock exception or exhausted-bench ruling. Contact and rebounds use positions and probability. Several tactical variants share movement patterns. The current opponents do not adapt mid-game.
+This campaign adapts the earlier progression. Player specialties, trades, injuries and fatigue do not have full legacy parity. The officiating is simplified. It does not cover every violation, review, NBA clock exception or exhausted-bench ruling. Contact and rebounds use positions and probability. Several tactical variants share movement patterns.

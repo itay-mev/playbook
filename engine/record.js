@@ -24,7 +24,7 @@ try {
   await page.goto(pathToFileURL(folder + '/Playbook.html').href)
   await page.waitForTimeout(800)
   await page.locator('.home [data-do=campaign]').click()
-  await page.locator('.page-slots .quick').click()
+  await page.locator('.page-launch .quick').click()
   await page.waitForTimeout(350)
   const start = await page.evaluate(() => {
     const t = performance.now()

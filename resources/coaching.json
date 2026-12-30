@@ -2,15 +2,11 @@
   "version": 1,
   "base_deck": [
     "zone_3_2",
-    "pressure_man",
     "pressure_man_press",
     "pick_and_roll",
     "isolation",
-    "space_and_pace",
     "reset",
-    "weak_link",
-    "switch_on",
-    "three_and_d"
+    "weak_link"
   ],
   "cards": {
     "the_box": {
@@ -21,7 +17,7 @@
       "targets": [
         "ally"
       ],
-      "tags": [],
+      "tags": ["defense", "matchup"],
       "description": "Guard their top scorer. Your defender gets {+defense} [Defense] for {duration} defensive possessions.",
       "values": {
         "defense": 5,
@@ -37,7 +33,7 @@
         "ally",
         "opponent"
       ],
-      "tags": [],
+      "tags": ["matchup", "drive"],
       "description": "Seek a switch onto the chosen defender. While matched, gain {+driving} [Driving] and {+strength} [Strength].",
       "values": {
         "driving": 5,
@@ -47,10 +43,10 @@
     "reset": {
       "name": "Reset",
       "duration": { "type": "instant" },
-      "kind": "assignment",
+      "kind": "action",
       "cost": 2,
       "targets": [],
-      "tags": [],
+      "tags": ["draw"],
       "description": "Clear your [Assignments]. Draw {draw} cards. Costs {stoppage_discount} less at a [Stoppage].",
       "values": {},
       "stoppage_discount": 1,
@@ -64,7 +60,7 @@
       "targets": [
         "opponent"
       ],
-      "tags": [],
+      "tags": ["defense", "double"],
       "description": "Double-team this opponent whenever they have the ball. Costs {stoppage_discount} less at a [Stoppage].",
       "values": {},
       "stoppage_discount": 1
@@ -77,7 +73,7 @@
       "targets": [
         "ally"
       ],
-      "tags": [],
+      "tags": ["passing"],
       "description": "Bring the ball up and gain {+passing} [Passing] for the rest of this quarter.",
       "values": {
         "passing": 3
@@ -86,12 +82,12 @@
     "chauffeur": {
       "name": "Chauffeur",
       "duration": { "type": "game" },
-      "kind": "adjustment",
+      "kind": "assignment",
       "cost": 1,
       "targets": [
         "ally"
       ],
-      "tags": [],
+      "tags": ["defense", "matchup"],
       "description": "Always guard the opponent bringing the ball up.",
       "values": {}
     },
@@ -101,20 +97,20 @@
       "kind": "adjustment",
       "cost": 1,
       "targets": [],
-      "tags": [],
+      "tags": ["rebounding", "interior"],
       "description": "Your power forward and center crowd the paint on every [Rebound].",
       "values": {}
     },
     "three_and_d": {
       "name": "3&D",
       "duration": { "type": "game" },
-      "kind": "adjustment",
+      "kind": "assignment",
       "cost": 1,
       "targets": [
         "ally",
         "opponent"
       ],
-      "tags": [],
+      "tags": ["perimeter", "matchup"],
       "description": "Move to the open-side wing on offense. Guard the chosen opponent on defense.",
       "values": {}
     },
@@ -127,19 +123,19 @@
         "ally",
         "ally"
       ],
-      "tags": [],
+      "tags": ["defense", "matchup"],
       "description": "Swap two teammates’ defensive matchups. Costs {stoppage_discount} less at a [Stoppage].",
       "values": {},
       "stoppage_discount": 1
     },
     "green_light": {
       "name": "Green Light",
-      "kind": "assignment",
+      "kind": "play",
       "cost": 2,
       "targets": ["ally"],
-      "tags": [],
-      "duration": { "type": "offensive_possessions", "amount": 3 },
-      "description": "Spot up beyond the arc. Take open threes with {+three_point} [Three-Point] for {duration} offensive possessions.",
+      "tags": ["shooting", "perimeter"],
+      "duration": { "type": "game" },
+      "description": "Spot up beyond the arc. Get {+three_point} [Three-Point] on your next open three, even across quarters.",
       "values": { "three_point": 8 }
     },
     "box_out": {
@@ -147,19 +143,19 @@
       "kind": "assignment",
       "cost": 1,
       "targets": ["ally", "opponent"],
-      "tags": [],
+      "tags": ["rebounding", "defense"],
       "duration": { "type": "defensive_possessions", "amount": 4 },
       "description": "Keep the chosen opponent off the glass for {duration} defensive possessions. Gain {+rebound} [Rebound] while within 2 m of them.",
       "values": { "rebound": 6 }
     },
     "backdoor": {
       "name": "Backdoor",
-      "kind": "adjustment",
+      "kind": "play",
       "cost": 1,
       "targets": ["ally"],
-      "tags": ["cut"],
-      "duration": { "type": "offensive_possessions", "amount": 2 },
-      "description": "Cut to the rim on the first read for {duration} offensive possessions. Get the pass if open. Requires an off-ball player.",
+      "tags": ["cut", "finishing"],
+      "duration": { "type": "offensive_possessions", "amount": 1 },
+      "description": "Cut to the rim on the next offensive possession. Get the pass if open. Choose an off-ball player.",
       "values": {}
     },
     "safe_hands": {
@@ -167,10 +163,71 @@
       "kind": "adjustment",
       "cost": 1,
       "targets": ["ally"],
-      "tags": [],
+      "tags": ["passing"],
       "duration": { "type": "until_stoppage" },
       "description": "Gain {+passing} [Passing] until the next timeout or quarter break.",
       "values": { "passing": 8 }
+    },
+    "give_and_go": {
+      "name": "Give and Go",
+      "kind": "play",
+      "cost": 1,
+      "targets": ["ally"],
+      "tags": ["cut", "passing"],
+      "duration": { "type": "offensive_possessions", "amount": 1 },
+      "description": "Next possession, pass to the selected teammate. The passer cuts for a return pass if open.",
+      "values": {}
+    },
+    "post_up": {
+      "name": "Post Up",
+      "kind": "play",
+      "cost": 1,
+      "targets": ["ally"],
+      "tags": ["interior", "finishing"],
+      "duration": { "type": "offensive_possessions", "amount": 1 },
+      "description": "Establish position on the low block and look for an entry pass on the next offensive possession.",
+      "values": {}
+    },
+    "alley_oop": {
+      "name": "Alley-Oop",
+      "kind": "play",
+      "cost": 2,
+      "targets": ["ally"],
+      "tags": ["cut", "finishing"],
+      "duration": { "type": "offensive_possessions", "amount": 1 },
+      "description": "Send a teammate to the rim for a lob on the next offensive possession. Defenders can intercept.",
+      "values": {}
+    },
+    "crash_the_glass": {
+      "name": "Crash the Glass",
+      "kind": "adjustment",
+      "cost": 1,
+      "targets": [],
+      "tags": ["rebounding", "transition"],
+      "duration": { "type": "game" },
+      "description": "Commit more players to offensive rebounds, leaving fewer defenders back. Replaces Get Back.",
+      "values": {}
+    },
+    "get_back": {
+      "name": "Get Back",
+      "kind": "adjustment",
+      "cost": 1,
+      "targets": [],
+      "tags": ["transition", "defense"],
+      "duration": { "type": "game" },
+      "description": "Retreat early to stop fast breaks at the cost of offensive rebounds. Replaces Crash the Glass.",
+      "values": {}
+    },
+    "draw_it_up": {
+      "name": "Draw It Up",
+      "kind": "action",
+      "cost": 1,
+      "targets": [],
+      "tags": ["draw"],
+      "duration": { "type": "instant" },
+      "draw": 2,
+      "description": "Draw {draw} cards immediately. Keep your Assignments.",
+      "values": {}
     },
     "zone_3_2": {
       "name": "3-2 Zone",
@@ -299,7 +356,7 @@
       "cost": 1,
       "targets": [],
       "tags": [
-        "screen"
+        "screen", "roll"
       ],
       "description": "Set a [Screen], then roll toward the basket.",
       "values": {}
@@ -310,7 +367,7 @@
       "cost": 1,
       "targets": [],
       "tags": [
-        "screen"
+        "screen", "perimeter"
       ],
       "description": "Set a [Screen], then pop out to the arc.",
       "values": {}
@@ -385,9 +442,9 @@
   "coaches": {
     "jozef_seweryn": {
       "name": "Józef Seweryn",
-      "grants": [
-        "paint_bullies"
-      ],
+      "style": "Own the Paint",
+      "grants": ["motion", "sagging_man", "paint_bullies", "post_up"],
+      "alternate": { "name": "Second Chances", "grants": ["princeton", "zone_2_3", "crash_the_glass", "alley_oop"] },
       "description": "On defense, active players get {+stamina} [Stamina] and {+strength} [Strength]. Each consecutive [Rebound] adds {per_rebound} to both until the opponent rebounds.",
       "values": {
         "stamina": 1,
@@ -397,7 +454,9 @@
     },
     "ike_joel": {
       "name": "Ike Joel",
-      "grants": [],
+      "style": "Perimeter Shooting",
+      "grants": ["space_and_pace", "pressure_man", "switch_on", "green_light"],
+      "alternate": { "name": "Run and Gun", "grants": ["motion", "press_2_2_1", "crash_the_glass", "green_light"] },
       "description": "Open threes get {+three_point} [Three-Point]. Multiply this bonus by {multiplier} if your team missed its last three.",
       "values": {
         "three_point": 3,
@@ -406,7 +465,9 @@
     },
     "terance_caelan": {
       "name": "Terance Caelan",
-      "grants": [],
+      "style": "Zone Defense",
+      "grants": ["princeton", "zone_2_3", "get_back", "backdoor"],
+      "alternate": { "name": "Protect the Paint", "grants": ["motion", "zone_1_3_1", "switch_on", "give_and_go"] },
       "description": "In a [Zone], active guards get {+steal} [Steal], forwards get {+defense} [Defense] and centers get {+block} [Block].",
       "values": {
         "steal": 2,
@@ -416,7 +477,9 @@
     },
     "harley_ramsey": {
       "name": "Harley Ramsey",
-      "grants": [],
+      "style": "Full-Court Pressure",
+      "grants": ["dribble_drive", "press_2_2_1", "get_back", "backdoor"],
+      "alternate": { "name": "Fast Break", "grants": ["space_and_pace", "press_1_2_1_1", "crash_the_glass", "alley_oop"] },
       "description": "In a [Press], all players get {+stamina} [Stamina] and {+defense} [Defense].",
       "values": {
         "stamina": 5,
@@ -425,10 +488,9 @@
     },
     "kyro_austin": {
       "name": "Kyro Austin",
-      "grants": [
-        "pick_and_roll",
-        "pick_and_pop"
-      ],
+      "style": "Screen Game",
+      "grants": ["pick_and_pop", "pressure_man", "safe_hands", "give_and_go"],
+      "alternate": { "name": "Lob City", "grants": ["pick_and_pop", "zone_2_3", "get_back", "alley_oop"] },
       "description": "Set a [Screen] to give the handler {+speed_with_ball} [Speed with Ball] and {+three_point} [Three-Point]. The screener gets {+strength} [Strength] during the screen.",
       "values": {
         "speed_with_ball": 3,

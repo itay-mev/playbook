@@ -2,9 +2,11 @@ import { visitor, homeTeam, palette, clubs } from './teams.js'
 import { afterShot, inBonus, reachIn, shootingContact } from './officials.js'
 let confirmAction
 import assert from 'node:assert/strict'
-import { Campaign, cardOffers } from './campaign.js'
+import { Campaign, candidate, cardOffers } from './campaign.js'
 import { Game, catalog } from './game.js'
-import { choices, visit, resolveStop, trial } from './journey.js'
+import { cardAvailable, cardChallenges, rewardGroups, starterDeck } from './cards.js'
+import { playerChallenges } from './profiles.js'
+import { choices, visit, resolveStop, trial, gainTendency } from './journey.js'
 
 let game
 const slots = new Map()
@@ -15,7 +17,9 @@ globalThis.localStorage = {
 }
 globalThis.document = { querySelector: () => ({}) }
 const ui = {
-  confirm: (_, ok) => {
+  home() {},
+  confirm: (title, ok) => {
+    assert.equal(title, 'Are you sure you want to start over?')
     confirmAction = ok
   },
   fresh: (...args) => (game = new Game(...args)),
@@ -29,10 +33,37 @@ const c = new Campaign(ui)
 const go = (command) => c.command(command)
 const reload = () => {
   const snapshot = JSON.stringify(c.current)
-  go('slot-0')
+  go('resume')
   assert.equal(JSON.stringify(c.current), snapshot)
 }
 const seen = new Set()
+{
+  const decks = new Set()
+  for (const coach of Object.keys(catalog.coaches)) {
+    for (const alternate of [false, true]) {
+      const deck = starterDeck(coach, alternate)
+      assert.equal(new Set(deck).size, 10)
+      assert.deepEqual(deck.slice(0, 6), catalog.base_deck)
+      assert.deepEqual(deck.slice(6).map((k) => catalog.cards[k].kind), ['offense', 'defense', 'adjustment', 'play'])
+      if (!alternate) assert(deck.every((id) => cardAvailable(id, c.profile)))
+      assert.deepEqual(new Game(coach, { alternate }).deck, deck)
+      decks.add(deck.slice().sort().join(','))
+    }
+  }
+  assert.equal(decks.size, 10)
+  for (const id of Object.keys(cardChallenges)) {
+    const from = catalog.base_deck.concat('green_light', 'switch_on')
+      .find((k) => catalog.cards[k].kind === catalog.cards[id].kind)
+    const r = { act: 0, round: 2, deck: [from] }
+    assert(!resolveStop(r, 'workshop', 0, id, c.profile))
+    assert(resolveStop(r, 'workshop', 0, id, { cards: [id] }))
+    assert.deepEqual(r.deck, [id])
+    const menu = { act: 0, round: 2, deck: Object.keys(catalog.cards).filter((k) => k !== id) }
+    assert(!cardOffers(menu, () => 0, c.profile).includes(id))
+    menu.round++
+    assert(cardOffers(menu, () => 0, { cards: [id] }).includes(id))
+  }
+}
 {
   const r = { deck: catalog.base_deck.slice(), act: 0 }
   const offered = [new Set(), new Set(), new Set()]
@@ -43,11 +74,20 @@ const seen = new Set()
       offered[slot].add(id)
     })
   }
-  const eligible = Object.entries(catalog.cards).filter(([id]) => !r.deck.includes(id))
-  const counts = ['assignment', 'adjustment', 'scheme'].map((slot) =>
-    eligible.filter(([, card]) => (['offense', 'defense'].includes(card.kind) ? 'scheme' : card.kind) === slot).length,
+  const eligible = Object.entries(catalog.cards).filter(([id]) => !r.deck.includes(id) && cardAvailable(id))
+  const counts = rewardGroups.map((group) =>
+    eligible.filter(([, card]) => group.includes(card.kind)).length,
   )
   assert.deepEqual(offered.map((ids) => ids.size), counts.map((n) => Math.min(n, 6)))
+  const last = { act: 0, round: 5, deck: Object.keys(catalog.cards).filter((k) => k !== 'safe_hands') }
+  const before = cardOffers(last, () => 0)
+  assert.equal(before[1], 'safe_hands')
+  last.act++
+  last.round = 0
+  const after = cardOffers(last, () => 0)
+  assert(after.every((id, i) => id !== before[i]))
+  last.round++
+  assert.equal(cardOffers(last, () => 0)[1], 'safe_hands')
 }
 // Active orders follow the same players and possession boundaries as the court.
 {
@@ -84,7 +124,7 @@ const seen = new Set()
   play('reset')
   g.possession(1, guard)
   assert(!g.order('weak_link'))
-  assert(g.order('chauffeur'))
+  assert(!g.order('chauffeur'))
   play('switch_on', pg, sg)
   g.swap(sg, g.reserves[0][0])
   assert.equal(g.queue.length, 0)
@@ -96,7 +136,7 @@ function season(branch, loss = false) {
   go('mode-hardcore')
   go('committeam')
   c.current.seed = 81725 + branch
-  go('coach-kyro_austin')
+  go('coach-ike_joel')
   go('draft-1')
   go('fill')
   reload()
@@ -141,7 +181,8 @@ function season(branch, loss = false) {
     assert.deepEqual([...game.pile, ...game.hand].sort(), r.deck.slice().sort())
     if (id === 'film') assert(game.hand.includes(r.deck[0]))
     const before = r.roster[0].skill
-    assert.equal(game.home[0].skill, Math.min(99, before + (id === 'workout' ? 5 : 0)))
+    assert.equal(game.home[0].skill, Math.min(99, before + (id === 'workout' ? 5 : 0)) -
+      (r.prep?.injury === game.home[0].id ? 6 : 0))
     game.score = loss ? [40, 41] : [41, 40]
     c.finish(game)
     c.finish(game)
@@ -154,10 +195,17 @@ function season(branch, loss = false) {
       return
     }
     if (c.current.reward) {
+      if (!branch) {
+        const active = new Campaign(ui).profile
+        assert.deepEqual(active.cards, [])
+        assert.deepEqual(active.coaches, ['ike_joel'])
+        assert(!active.pendingUnlocks)
+        assert(c.current.reward.offers.every((id) => cardAvailable(id, active)))
+      }
       const kinds = c.current.reward.offers.map((id) => catalog.cards[id].kind)
-      assert.deepEqual(kinds.slice(0, 2), ['assignment', 'adjustment'])
-      assert(['offense', 'defense'].includes(kinds[2]))
+      assert(kinds.every((kind, i) => rewardGroups[i].includes(kind)))
       assert.equal(!!c.current.reward.earned, n % 6 === 5)
+      if (c.current.reward.earned) assert(!['stage_fright', 'locker_room_issues'].includes(c.current.reward.earned))
       go('reward-1')
       if (c.current.reward) go('swap-3')
     }
@@ -180,11 +228,53 @@ function season(branch, loss = false) {
   assert.equal(c.current.outcome, 'Champions')
   assert.equal(c.current.deck.length, 20)
   assert.equal(c.current.roster.length, 10)
+  assert.equal(c.profile.career.coaches.ike_joel.trophies, (branch + 1) * 3)
+  assert.equal(c.profile.career.coaches.ike_joel.titles, branch + 1)
+  assert.equal(c.profile.career.champions.length, branch + 1)
+  assert.deepEqual(c.profile.career.champions.at(-1).deck, c.current.deck)
+  assert.equal(c.profile.cards.length, 3)
 }
 season(0)
+{
+  const postGame = new Campaign(ui)
+  let acknowledge
+  ui.unlocks = (items, done) => {
+    assert(items.includes('Coach · Kyro Austin'))
+    assert(items.includes('Deck · Run and Gun'))
+    assert(items.includes('Card · Draw It Up'))
+    assert(items.includes('Challenge modifiers'))
+    assert.equal(items.length, new Set(items).size)
+    acknowledge = done
+  }
+  postGame.menu()
+  assert(!acknowledge)
+  postGame.presentUnlocks()
+  assert(acknowledge)
+  acknowledge()
+  assert(!new Campaign(ui).profile.pendingUnlocks)
+  delete ui.unlocks
+  delete c.profile.pendingUnlocks
+}
 season(1)
 season(1, true)
-assert.equal(seen.size, 7)
+assert.equal(seen.size, 8)
+c.start(0, true)
+go('modifier-exchanges')
+go('modifier-timeouts')
+go('mode-normal')
+go('committeam')
+go('loadout-alternate')
+go('coach-ike_joel')
+assert.deepEqual(c.current.deck, starterDeck('ike_joel', true))
+go('fill')
+reload()
+go('stop-film')
+go('take-0')
+go('play')
+assert.equal(game.swaps, 1)
+assert.equal(game.left, 2)
+assert(game.exchange(0))
+assert(!game.exchange(0))
 for (const side of [0, 1]) {
   for (const turnover of [false, true]) {
     const g = new Game()
@@ -256,13 +346,150 @@ assert.equal(c.current.act, 1)
 assert(!c.current.prep)
 console.log('Normal rematches preserve opponent, event and rewards through three losses and a win.')
 const slotZero = slots.get('playbook.season.v1.0')
-c.start(1, true)
-c.menu()
-go('delete-1')
-assert(slots.has('playbook.season.v1.1'))
+assert(c.profile.coaches.includes('kyro_austin'))
+c.profiles()
+go('profile-1')
+assert.deepEqual(new Campaign(ui).profile.coaches, ['ike_joel'])
+go('new')
+go('modifier-timeouts')
+assert.deepEqual(c.current.modifiers, [])
+go('mode-normal')
+go('committeam')
+go('loadout-alternate')
+assert.equal(c.alternate, false)
+go('preview-kyro_austin')
+go('coach-kyro_austin')
+assert.equal(c.preview, 'ike_joel')
+assert(!c.current.coach)
+go('coach-ike_joel')
+go('fill')
+go('stop-film')
+go('take-0')
+go('play')
+game.home[0].boards = 10
+game.home[0].pts = 21
+game.maxDeficit = 12
+Object.assign(game.home[0].stats, { three: 5, steals: 2, assists: 8 })
+game.reserves[0][0].stats.steals = 1
+const pinned = game.hand.indexOf(c.current.deck[0])
+assert(game.play(pinned))
+game.d = 'zone_3_2'
+game.score = [32, 28]
+c.finish(game)
+const savedProfile = new Campaign(ui).profile
+assert.equal(savedProfile.career.comeback, 12)
+assert(!savedProfile.pendingUnlocks)
+assert.deepEqual(savedProfile.career.scorer, { name: game.home[0].name, points: 21 })
+assert.equal(savedProfile.career.calls.zone_3_2, 1)
+assert.deepEqual(savedProfile.archetypes, [])
+assert.deepEqual(c.current.qualified.archetypes, Object.keys(playerChallenges))
+assert.deepEqual(savedProfile.coaches, ['ike_joel'])
+reload()
+assert.deepEqual(c.current.qualified.coaches, ['jozef_seweryn', 'terance_caelan'])
+const hybrids = new Set()
+for (let seed = 1; seed <= 100; seed++) {
+  for (let i = 0; i < 14; i++) {
+    assert(!playerChallenges[candidate(seed, i).specialty])
+    const p = candidate(seed, i, 0, Object.keys(playerChallenges))
+    if (playerChallenges[p.specialty]) {
+      assert(playerChallenges[p.specialty][3].includes(p.role))
+      hybrids.add(p.specialty)
+    }
+  }
+}
+assert.equal(hybrids.size, 3)
+console.log('Ten decks, challenge limits, gated rewards, lab, draft archetypes and career records passed.')
+assert.deepEqual(c.profile.coaches, ['ike_joel'])
+const beforeSwap = c.current.deck.slice()
+const addition = c.current.reward.offers[0]
+go('replacecard-0')
+c.exit()
+assert.deepEqual(c.current.deck, beforeSwap)
+go('replacecard-0')
+go('swap-2')
+beforeSwap[2] = addition
+assert.deepEqual(c.current.deck, beforeSwap)
+assert.equal(c.current.round, 1)
+go('drill')
+go('stop-mystery')
+const surprise = structuredClone(visit(c.current))
+reload()
+assert.deepEqual(visit(c.current), surprise)
+go('play')
+game.d = 'pressure_man_press'
+game.score = [29, 30]
+c.finish(game)
+assert(!c.profile.coaches.includes('harley_ramsey'))
+go('play')
+assert.deepEqual(visit(c.current), surprise)
+game.d = 'pressure_man_press'
+game.score = [30, 29]
+c.finish(game)
+assert(c.current.qualified.coaches.includes('harley_ramsey'))
+assert(!c.profile.coaches.includes('harley_ramsey'))
+go('new')
+assert(c.current.reward)
 confirmAction()
-assert(!slots.has('playbook.season.v1.1'))
+assert.deepEqual(new Campaign(ui).profile.coaches, ['ike_joel'])
+assert.deepEqual(c.current.archetypes, [])
+assert(!c.profile.pendingUnlocks)
+c.profiles()
+go('profile-2')
+assert.deepEqual(c.profile.coaches, ['ike_joel'])
+assert.deepEqual(c.profile.archetypes, [])
+assert.equal(c.profile.career.wins, 0)
+c.start(2, true)
+go('mode-hardcore')
+go('committeam')
+go('coach-ike_joel')
+go('fill')
+go('stop-film')
+go('take-0')
+go('play')
+game.d = 'zone_3_2'
+Object.assign(game.home[0].stats, { three: 5, steals: 3, assists: 8 })
+game.score = [31, 28]
+c.finish(game)
+reload()
+assert.deepEqual(c.profile.coaches, ['ike_joel'])
+assert.deepEqual(c.profile.archetypes, [])
+assert(!c.profile.pendingUnlocks)
+go('skip')
+go('drill')
+go('stop-mystery')
+go('play')
+game.score = [27, 30]
+c.finish(game)
+assert.equal(c.current.outcome, 'Eliminated')
+const completed = new Campaign(ui).profile
+assert.deepEqual(completed.coaches, ['ike_joel', 'terance_caelan'])
+assert.deepEqual(completed.archetypes, Object.keys(playerChallenges))
+assert.deepEqual(completed.pendingUnlocks, ['Coach · Terance Caelan', ...completed.archetypes.map((s) => 'Player · ' + s)])
+console.log('Unlocks stay out of active runs, survive reloads and are awarded after championship or elimination.')
+c.profiles()
+go('profile-0')
+assert(c.profile.coaches.includes('kyro_austin'))
 assert.equal(slots.get('playbook.season.v1.0'), slotZero)
+const events = new Set()
+for (let seed = 1; seed <= 100; seed++) {
+  const r = { seed, act: 0, round: 1, roster: [{ id: 'pg', name: 'Sam', skill: 70 }], tendencies: [] }
+  assert(resolveStop(r, 'mystery'))
+  const event = visit(r)
+  events.add(event.event)
+  assert(!resolveStop(r, 'mystery'))
+  if (event.earned) assert(r.tendencies.includes(event.earned))
+  if (r.prep?.injury) {
+    assert.equal(new Game(undefined, r).home[0].skill, 64)
+    assert.equal(r.roster[0].skill, 70)
+  }
+  for (const act of [0, 1]) {
+    r.act = act
+    r.round = 5
+    assert(['glue', 'game_time', 'steady_nerves', 'winning_culture'].includes(gainTendency(r, true)))
+  }
+}
+assert.equal(events.size, 6)
+console.log('Profile isolation, unlocks, early card replacement, mysteries and positive titles passed.')
 for (let logo = 0; logo < clubs.length; logo++)
   for (let color = 0; color < palette.length; color++) {
     const r = { seed: 810, brand: { logo, color } }
@@ -278,6 +505,26 @@ function active() {
   g.possession(0, g.home[0])
   return g
 }
+for (const roll of [0, 0.99]) {
+  const g = active()
+  const shooter = g.home[1]
+  g.hand = ['green_light']
+  assert(g.play(0, [shooter]))
+  for (let i = 0; i < 5; i++) g.possession(0, shooter)
+  g.q = 2
+  g.expireOrders(true)
+  assert(g.order('green_light'))
+  g.rng = () => roll
+  for (const [player, range, gap] of [[shooter, 2, 3], [g.home[2], 7.5, 3], [shooter, 7.5, 1], [shooter, 7.5, 3]]) {
+    g.possession(0, player)
+    Object.assign(player, { x: g.hoop.x - range, z: 0 })
+    g.gap = () => gap
+    assert(g.order('green_light'))
+    g.shoot()
+  }
+  assert(!g.order('green_light'))
+  assert(!new Game().order('green_light'))
+}
 {
   const g = active()
   const [guard, wing, big] = g.home
@@ -287,7 +534,7 @@ function active() {
   assert(g.play(0, [guard]))
   assert(!g.orders.length)
   g.possession(1, g.away[0])
-  assert.equal(g.orders.find((o) => o.id === 'backdoor').life, 2)
+  assert.equal(g.orders.find((o) => o.id === 'backdoor').life, 1)
   assert.equal(g.orders.find((o) => o.id === 'box_out').life, 3)
   g.possession(0, guard)
   g.rng = () => 0.99
@@ -300,7 +547,7 @@ function active() {
   g.begin()
   g.resumeTrip()
   g.possession(0, guard)
-  assert(g.order('backdoor'))
+  assert(!g.order('backdoor'))
   g.possession(1, g.away[0])
   assert(!g.order('backdoor'))
   assert(g.order('box_out'))
@@ -330,6 +577,43 @@ for (const duration of [
   g.possession(1, g.away[0])
   assert(!g.order(id))
 }
+// A defensive board can trigger a timeout, but the huddle waits for the catch and landing.
+for (const caller of ['home', 'away']) {
+  for (const offensive of [false, true]) {
+    const g = active()
+    if (caller === 'home') assert(g.timeout())
+    else g.points(0, 6)
+    const p = (offensive ? g.home : g.away)[4]
+    Object.assign(p, { x: 12, z: 2 })
+    g.fly('rebound', { x: 12, z: 2, y: 2.42 }, 0.6, 0.58)
+    for (let tick = 0; tick < 80 && g.stage === 'rebound'; tick++) g.step(1 / 120)
+    assert.equal(g.holder, p)
+    assert.equal(p.boards, 1)
+    assert(!g.stop && p.jump > 0)
+    if (offensive) {
+      assert.equal(g.stage, 'read')
+      assert.equal(g.shotClock, 14)
+      assert.equal(!!g.requested, caller === 'home')
+      continue
+    }
+    assert.equal(g.stage, 'landing')
+    assert(!g.timeout())
+    const clock = g.clock
+    for (let tick = 0; tick < 48 && !g.stop; tick++) g.step(1 / 120)
+    assert.equal(g.stage, 'timeout')
+    assert.equal(g.clock, clock)
+    assert.equal(p.jump, 0)
+    assert.equal(g.awayLeft, caller === 'home' ? 4 : 3)
+    assert.equal(g.left, caller === 'home' ? 3 : 4)
+    assert.equal(g.restart.owner, p)
+    g.begin()
+    g.step(1 / 120)
+    assert.equal(g.side, 1)
+    assert.equal(g.trip, 2)
+    assert.equal(p.boards, 1)
+  }
+}
+console.log('Rebound landings, both timeout callers and offensive continuations passed.')
 // The same three-shot sequence on both ends. Only a missed last shot goes live.
 for (const side of [0, 1]) {
   for (const finalMake of [false, true]) {

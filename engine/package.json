@@ -3,6 +3,8 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "test": "node --test campaign-check.js play-check.js opponent-check.js motion-check.js",
+    "test:ui": "npm run build && node campaign-look.js check-",
     "build": "node build.js",
     "start": "node build.js --play"
   },

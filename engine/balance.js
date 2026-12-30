@@ -1,4 +1,5 @@
 import { Game, catalog } from './game.js'
+import { starterDeck } from './cards.js'
 import { candidate, schedule, opponent } from './campaign.js'
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads'
 import { trial } from './journey.js'
@@ -7,7 +8,7 @@ import assert from 'node:assert/strict'
 export function sample(i) {
   const seed = 129 + i * 7951
   const coach = Object.keys(catalog.coaches)[i % 5]
-  const r = { seed, act: i % 3, coach, deck: [...catalog.base_deck, ...catalog.coaches[coach].grants] }
+  const r = { seed, act: i % 3, coach, deck: starterDeck(coach) }
   schedule(r)
   r.round = Math.floor(i / 3) % 6
   // For later rounds advance a seeded survivor into the opponent slot.

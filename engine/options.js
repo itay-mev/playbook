@@ -29,6 +29,7 @@ export function menu({ home, freeze, resume }) {
   document.body.append(box)
   let entered,
     confirm,
+    acknowledge,
     returnToMenu = false,
     full = false
   function open(title, content) {
@@ -47,6 +48,8 @@ export function menu({ home, freeze, resume }) {
     box.replaceChildren()
     confirm = null
     resume(performance.now() - entered)
+    acknowledge?.()
+    acknowledge = null
   }
   function fullscreen() {
     if (host) return host.postMessage('fullscreen')
@@ -141,6 +144,22 @@ export function menu({ home, freeze, resume }) {
     },
     fullscreen,
     back,
+    unlocks(items, done) {
+      acknowledge = done
+      open('New unlocks', '<div class="unlocks"></div>' + button('back', 'Continue'))
+      const list = box.querySelector('.unlocks')
+      for (const item of items) {
+        const [type, name] = item.split(' · ')
+        const row = document.createElement('div')
+        if (name) {
+          const label = document.createElement('small')
+          label.textContent = type
+          row.append(label)
+        }
+        row.append(name || type)
+        list.append(row)
+      }
+    },
     confirm(title, ok, label = 'Delete') {
       confirm = ok
       open(title, button('yes', label) + button('back', 'Cancel'))

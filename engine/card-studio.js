@@ -467,7 +467,123 @@ function defense(type) {
   else if (press) lens([-0.81, 4.74, 4.36], [0.41, 0.7, -1.11], 44, -0.11)
   else lens([8.58, 0.81, 2.29], [9.44, 1.11, 0], 47, -0.07)
 }
+function giveAndGo() {
+  actor(1, 6.61, -0.62, 1.02, {
+    reach: 1,
+    vx: 2.4,
+    step: 3.61,
+    body: [0.17, 0.12, 0],
+    head: [-0.17, -0.1, 0],
+  })
+  guard(8, 8.36, -1.45, -0.65)
+  actor(0, 8.69, 0.38, 0.12, {
+    step: 3.35,
+    vx: 5,
+    body: [0.18, -0.59, -0.1],
+    head: [-0.14, -0.73, 0],
+    hands: [[-0.92, 1.37, 0.23], [0.37, 1.24, -0.31]],
+    elbows: [[-0.58, 1.28, 0.19], [0.36, 1.13, -0.05]],
+  })
+  rock(7.65, 1.34, 0.55)
+  lens([7.55, 1.02, 3.67], [7.86, 1.12, 0], 37, -0.105)
+}
+function postUp() {
+  actor(9, 11.92, -1.59, -1.53, {
+    head: [-0.28, 0.32, 0],
+    hands: [[-0.44, 1.42, 0.44], [0.55, 2.01, 0.21]],
+  })
+  actor(4, 11.25, -1.77, -1.48, {
+    body: [-0.11, 0.5, -0.08],
+    step: 3.62,
+    vx: 2.44,
+    head: [0.06, 0.54, 0],
+    hands: [[-0.43, 1.15, 0.56], [-0.18, 1.27, 0.53]],
+    elbows: [[-0.53, 1.08, 0.27], [0.29, 1.18, 0.34]],
+  })
+  rock(10.63, 1.3, -2.04)
+  lens([10.04, 1.24, 0.69], [11.28, 1.54, -1.78], 40, -0.05)
+}
+function alleyOop() {
+  actor(3, 11.97, 0.1, 0.92, {
+    jump: 1.02,
+    step: 0.56,
+    vx: 2.4,
+    body: [-0.09, -0.26, -0.12],
+    head: [-0.29, 0.18, 0],
+    hands: [[-0.94, 2.51, -0.08], [0.45, 3.19, 0.28]],
+    elbows: [[-0.59, 2.45, -0.14], [0.46, 2.84, 0.01]],
+  })
+  actor(8, 11.06, -0.87, 1.05, {
+    jump: 0.49,
+    hands: [[-0.49, 1.99, 0.24], [0.22, 2.48, 0.48]],
+    head: [-0.49, 0.12, 0],
+  })
+  rock(12.46, 3.37, -0.1)
+  lens([11.24, 1.87, 3.64], [11.96, 2.57, 0], 33, 0.105)
+}
+function crashGlass() {
+  actor(4, 11.31, -0.18, 1.57, {
+    jump: 0.75, raise: 1, head: [-0.63, 0, 0],
+    hands: [[-0.29, 2.8, 0.55], [0, 2.76, 0.49]],
+  })
+  actor(2, 11.02, 1.23, 2.23, {
+    jump: 0.41,
+    head: [-0.57, 0.21, 0],
+    hands: [[-0.62, 1.56, -0.09], [0.51, 2.51, 0.36]],
+  })
+  actor(3, 11.58, -1.13, 0.56, {
+    jump: 0.56,
+    head: [-0.75, 0, 0],
+    hands: [[-0.46, 2.63, 0.41], [0.49, 2.11, 0.06]],
+  })
+  actor(9, 12, 0.61, -2.17, { jump: 0.44, raise: 1, head: [-0.36, 0, 0] })
+  rock(11.93, 3.29, 0.02)
+  lens([12.46, 5.87, 0.07], [11.81, 2.24, 0], 44, -0.1)
+}
+function getBack() {
+  dribble(7, 0.87, -1.21, -1.29, -1)
+  run(6, 0.24, -3.9, -1.21, 2.9)
+  run(2, -3.33, -2.59, -1.29, 3.2)
+  actor(0, -1.84, 0.12, -1.21, {
+    step: 2.62,
+    vx: 5.41,
+    body: [0.37, 0.48, 0.05],
+    head: [-0.27, 1.03, 0],
+    hands: [[-0.32, 0.99, -0.15], [0.23, 1.44, 0.72]],
+    elbows: [[-0.26, 1.14, -0.28], [0.38, 1.15, 0.28]],
+  })
+  lens([-2.21, 1.57, 4.45], [-1.21, 1, -0.78], 36, -0.12)
+}
+function drawItUp() {
+  huddle()
+  // The marker runs from the coach's hand to the cut on the whiteboard.
+  const marker = new T.Group()
+  const tip = new T.Vector3(0, 1.095, 0.627)
+  const axis = new T.Vector3(0.196, 1.23, 0.502).sub(tip)
+  for (const [lo, hi, radius, color] of [
+    [0, 0.027, 0.009, '#213764'],
+    [0.027, 0.333, 0.02, '#e7e6d9'],
+    [0.333, 0.37, 0.023, '#1648a4'],
+  ]) {
+    const segment = new T.Mesh(
+      new T.CylinderGeometry(radius, radius, hi - lo, 12),
+      new T.MeshStandardMaterial({ color }),
+    )
+    segment.position.y = (hi + lo) / 2
+    marker.add(segment)
+  }
+  marker.position.copy(tip)
+  marker.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), axis.normalize())
+  plan.add(marker)
+  lens([0.34, 2.08, 0.206], [0, 1.09, 0.623], 36, 0.29)
+}
 const shots = {
+  give_and_go: giveAndGo,
+  post_up: postUp,
+  alley_oop: alleyOop,
+  crash_the_glass: crashGlass,
+  get_back: getBack,
+  draw_it_up: drawItUp,
   green_light: () => {
     actor(1, 5, 0, 1.22, { jump: 0.54, raise: 1, head: [-0.27, 0, 0] })
     rock(5.6, 2.89, 0.21)

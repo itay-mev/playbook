@@ -2,7 +2,10 @@ import { menu, output } from './options.js'
 import { badge, homeTeam } from './teams.js'
 import { interlude, portrait, coachPortrait, thumbnail } from './cinema.js'
 import { createScene } from './arena.js'
-import { Campaign } from './campaign.js'
+import { Campaign, cardOffers } from './campaign.js'
+import { cardTypes, cardAvailable } from './cards.js'
+import { rewardCard } from './compendium.js'
+import { coachGrid, starter, mastered, padlock } from './profiles.js'
 import { Game, catalog, clamp } from './game.js'
 import { inBonus } from './officials.js'
 const $ = (selector) => document.querySelector(selector)
@@ -10,6 +13,7 @@ const hud = $('#hud'),
   overlay = $('#overlay'),
   drag = $('#drag')
 const icons = {
+  profile: 'M12 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8M4 21v-2a8 6 0 0 1 16 0v2Z',
   roster: 'M3 21v-2a6 6 0 0 1 12 0v2 M13 4a4 4 0 0 1 0 7 M17 13q5 0 5 7 M5 7a4 4 0 1 1 8 0a4 4 0 1 1-8 0',
   timeout: 'M5 7V3h14v4M12 3v18M9 21h6',
   back: 'M9 3L3 9l6 6M3 9h12a6 6 0 0 1 0 12H9',
@@ -20,10 +24,12 @@ const icons = {
   offense: 'M4 17a2 2 0 1 0 .1 0M6 14q.5-7 11-7M14 3l5 4-5 4M15 15l6 6m-6 0 6-6',
   defense: 'M12 2L3 6v6q0 6 9 10 9-4 9-10V6zM12 7v10M8 9l4-2 4 2',
   assignment: 'M2 12h5m10 0h5M12 2v5m0 10v5M12 4a8 8 0 1 0 .01 0M12 10a2 2 0 1 0 .01 0',
+  play: 'M4 19Q2 6 17 6m-4-4 5 4-5 4M16 14l6 6m0-6-6 6M6 19a2 2 0 1 0-4 0 2 2 0 1 0 4 0',
+  action: 'M8 5H4v17h16V5h-4M8 3h8v4H8zM8 12h8M8 16h6',
   adjustment: 'M3 7h9m5 0h4M3 17h4m5 0h9M14 4a3 3 0 1 0 .1 0M10 14a3 3 0 1 0 .1 0',
 }
 const icon = (name) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + icons[name] + '"/></svg>'
-const kinds = { offense: '#086576', defense: '#a33226', assignment: '#62387e', adjustment: '#226448' }
+const kinds = Object.fromEntries(Object.entries(cardTypes).map(([id, type]) => [id, type[2]]))
 const format = (c) =>
   c.description
     .replace(/\{(\+?)(\w+)\}/g, (_, sign, k) => {
@@ -47,6 +53,7 @@ let g,
 let audio,
   prevScore = [0, 0],
   rewards = [],
+  quickOffers,
   earned = ''
 const options = menu({
   home,
@@ -61,6 +68,7 @@ const options = menu({
 const menuButton = () => act('menu', 'Menu', 'icon menubutton', 'Menu')
 const campaign = new Campaign({
   confirm: options.confirm,
+  unlocks: options.unlocks,
   interlude,
   sound,
   panel: seasonScreen,
@@ -154,13 +162,20 @@ function home() {
   campaign.current = null
   modal = 'home'
   view = { time: 0 }
-  overlay.innerHTML = `<section class="home"><div class="titlelock"><h1>Playbook</h1>
+  overlay.innerHTML = `<section class="home">
+  ${act('profiles', icon('profile') + ' Profile ' + (campaign.profile.id + 1), 'icon profilebutton', 'Profiles')}
+  <div class="titlelock"><h1>Playbook</h1>
   <nav aria-label="Main menu">
     ${act('campaign', 'Start', 'action', 'Start')}
+    ${act('compendium', 'Compendium', 'action', 'Compendium')}
     ${act('settings', 'Settings', 'action', 'Settings')}
     ${act('exit', 'Exit', 'action', 'Exit')}
   </nav></div></section>`
   cut()
+  if (campaign.profile.pendingUnlocks?.length) {
+    render(null, 0, view)
+    campaign.presentUnlocks()
+  }
 }
 function practice(player, shots) {
   view = { kit: homeTeam(campaign.current), player, shots, start: performance.now(), time: 0 }
@@ -197,7 +212,7 @@ function updateView(root, html) {
 function seasonScreen(title, body) {
   if (
     modal === 'season' &&
-    ['identity', 'slots', 'event'].includes(campaign.page) &&
+    ['identity', 'coaches', 'compendium', 'event', 'reward', 'difficulty'].includes(campaign.page) &&
     $('.page-' + campaign.page) &&
     $('.sheet h1').textContent === title
   ) {
@@ -218,7 +233,7 @@ function seasonScreen(title, body) {
     (map || film
       ? body
       : '<div class="sheet"><header><h1>' + title + '</h1>' + '</header>' + body + '</div>') +
-    (campaign.page === 'slots' ? '' : menuButton()) +
+    (['launch', 'profiles', 'compendium', 'archive'].includes(campaign.page) ? '' : menuButton()) +
     (back ? act('season:exit', icon('back'), 'icon backarrow', 'Back') : '') +
     '</section>'
   if (map) {
@@ -241,7 +256,7 @@ function seasonScreen(title, body) {
   }
   if (transition) cut()
 }
-function fresh(coach, run, seed) {
+function fresh(coach = starter, run, seed, offerHistory) {
   view = null
   pausedMatch = null
   cut()
@@ -250,6 +265,7 @@ function fresh(coach, run, seed) {
   revision = -1
   prevScore = [0, 0]
   rewards = []
+  quickOffers = offerHistory || { act: 0, round: 0 }
   earned = ''
   close()
   draw()
@@ -262,15 +278,36 @@ function fresh(coach, run, seed) {
       g.kits[0],
     )
 }
-function card(id, i, big = false) {
+function card(id, i) {
   const c = catalog.cards[id],
     w = g.hand.length
   const n = i - (w - 1) * 0.5,
     x = n * Math.min(10.55, 52 / Math.max(1, w - 1)),
     y = x * x * 0.0024
-  return `<div class="${big ? 'big' : 'card' + (g.can(i) ? '' : ' lock')}" data-card="${i}" style="--x:${x}em;--y:${y}em;--r:${x * 0.28}deg;--kind:${kinds[c.kind]}">
- <div class="type"><b>${g.cost(id)}</b>${c.kind}${big && ['offense', 'defense'].includes(c.kind) ? ' scheme' : ''}</div>${thumbnail(id)}
- ${big ? '<h2>' + c.name + '</h2><p>' + format(c) + '</p>' : '<strong class="' + (c.name.length > 12 ? 'long' : '') + '">' + c.name + '</strong><small>' + (g.can(i) ? (i + 1) % 10 : 'locked') + '</small>'}</div>`
+  const playable = g.can(i)
+  return `<div class="card${playable ? '' : ' lock'}" data-card="${i}" style="--x:${x}em;--y:${y}em;--r:${x * 0.28}deg;--kind:${kinds[c.kind]}">
+ <div class="type"><b>${g.cost(id)}</b>${c.kind}</div>${thumbnail(id)}
+ <strong class="${c.name.length > 12 ? 'long' : ''}">${c.name}</strong><small>${playable ? (i + 1) % 10 : padlock}</small></div>`
+}
+function expandedCard(id, cost = catalog.cards[id].cost) {
+  const c = catalog.cards[id]
+  return `<div class="big" style="--kind:${kinds[c.kind]}">
+    <div class="type"><b>${cost}</b>${icon(c.kind)}${cardTypes[c.kind][0]}</div>${thumbnail(id)}
+    <h2>${c.name}</h2><p>${format(c)}</p></div>`
+}
+// Inspect without replacing the underlying menu, scroll position or selected reward.
+const preview = document.createElement('dialog')
+preview.className = 'cardpreview'
+document.body.append(preview)
+function previewCard(id) {
+  if (!catalog.cards[id]) return
+  preview.setAttribute('aria-label', catalog.cards[id].name)
+  preview.innerHTML = expandedCard(id) + '<button aria-label="Close">' + icon('close') + '</button>'
+  preview.showModal()
+}
+preview.onclick = () => preview.close()
+preview.onclose = () => {
+  if (!preview.open) preview.replaceChildren()
 }
 function brand(i) {
   const pop = g.score[i] > prevScore[i]
@@ -281,18 +318,21 @@ function brand(i) {
 }
 function huddle() {
   if (g.stage !== 'timeout' || g.returning) return ''
+  const adjustment = g.rivalAdjustment
+  const report = adjustment ? '<div class="rivalchange"><small>' + g.opponent + ' adjusts</small><strong>' +
+    adjustment.title + '</strong>' + adjustment.reason + '</div>' : ''
   if (!g.breakTitle)
     return (
       '<div class="huddle"><small class="micro">Timeout &nbsp; / &nbsp; ' +
       g.kits[g.awayTimeout ? 1 : 0].name +
       '</small><strong>' +
       catalog.coaches[g.awayTimeout ? g.rival : g.coach].name +
-      '</strong></div>'
+      '</strong>' + report + '</div>'
     )
   const periods = g.periodScores
   return `<div class="huddle intermission"><strong>${g.breakTitle}</strong>
  <table><thead><tr><th></th>${periods.map((_, i) => '<th>' + (i < 4 ? 'Q' + (i + 1) : 'OT' + (i - 3)) + '</th>').join('')}</tr></thead>
- <tbody>${g.kits.map((kit, i) => '<tr><th>' + badge(kit) + kit.name + '</th>' + periods.map((s) => '<td>' + s[i] + '</td>').join('') + '</tr>').join('')}</tbody></table></div>`
+ <tbody>${g.kits.map((kit, i) => '<tr><th>' + badge(kit) + kit.name + '</th>' + periods.map((s) => '<td>' + s[i] + '</td>').join('') + '</tr>').join('')}</tbody></table>${report}</div>`
 }
 function boxScore() {
   const statKeys = [
@@ -353,16 +393,16 @@ function activeEffect(order) {
     return `<div style="--team:${kit.hex}">${portrait(p, kit)}${p.name}${p.team ? '' : stats}</div>`
   })
   const left = Number.isFinite(order.life) ? `<strong>${order.life + Number(order.counting)}</strong>` : ''
-  return `<div class="effect" data-effect="${order.id}" style="--kind:${kinds[kind]}">
+  return `<button class="effect" data-effect="${order.id}" data-inspect="${order.id}" style="--kind:${kinds[kind]}">
     ${icon(kind)}<strong>${name}</strong>${left}
-    <div role="tooltip">${players.join('')}</div></div>`
+    <div role="tooltip">${players.join('')}</div></button>`
 }
 function draw() {
   revision = g.revision
   const scheme = (id, k) =>
     `<button data-do="scheme:${k}" class="scheme panel">${icon(k)}<div><small class="micro">${k}</small><strong>${catalog.cards[id]?.name || 'Basic'}</strong></div></button>`
   const counter = (ic, n, c) =>
-    `<div class="counter panel" aria-label="${ic === 'discard' ? 'Discards' : 'Play Calls'}" style="color:${c}">${icon(ic)}<strong>${n} / 3</strong></div>`
+    `<div class="counter panel" aria-label="${ic === 'discard' ? 'Discards' : 'Play Calls'}" style="color:${c}">${icon(ic)}<strong>${n} / ${ic === 'discard' ? g.exchangeLimit : 3}</strong></div>`
   const pile = (k, n) =>
     act(
       k,
@@ -374,7 +414,7 @@ function draw() {
     hud,
     `<div class="left toolbar">${act('roster', icon('roster') + '<b>Roster</b>' + (g.pendingSubs.size ? '<i>' + g.pendingSubs.size + ' queued</i>' : ''))}${campaign.current ? act('map', 'Map') : g.stop === 'Start Game' || g.final ? act('campaign', 'Campaign') : ''}</div>
  <button class="score" data-do="box" aria-label="Box score" aria-expanded="${modal === 'box'}">${brand(0)}<div class="timer"><strong id="clock"></strong><small>${g.q <= 4 ? 'Q' + g.q : 'OT' + (g.q - 4)} <b id="shot"></b></small></div>${brand(1)}</button>
- <div class="right toolbar">${act('timeout', icon('timeout') + '<b>' + (g.requested ? 'Called' : 'Timeout') + '</b><i>' + g.left + '/4</i>', 'icon', 'Timeout', !!g.stop || g.returning || g.requested || !g.left || g.final)}
+ <div class="right toolbar">${act('timeout', icon('timeout') + '<b>' + (g.requested ? 'Called' : 'Timeout') + '</b><i>' + g.left + '/' + g.timeoutLimit + '</i>', 'icon', 'Timeout', !g.canTimeout)}
  ${menuButton()}</div>
  <div class="left dock"><div class="effects">${g.orders.map(activeEffect).join('')}</div>${scheme(g.o, 'offense')}${scheme(g.d, 'defense')}${g.final || g.stop === 'Continue' ? act('start', g.final ? 'Rewards' : g.stop, 'action') : ''}</div>
  ${g.stop === 'Start Game' ? act('start', g.stop, 'tipoffStart', g.stop) : ''}
@@ -432,20 +472,21 @@ function panel(title, body, key) {
 }
 function list(ids, items = catalog.cards) {
   const counts = new Map()
+  const cards = items === catalog.cards
   for (const id of ids) counts.set(id, (counts.get(id) || 0) + 1)
   return (
     [...counts]
       .sort(([a], [b]) => items[a].name.localeCompare(items[b].name))
       .map(
         ([id, n]) =>
-          '<div class="item">' +
-          (items === catalog.cards ? thumbnail(id) : '') +
+          (cards ? '<button class="item" data-inspect="' + id + '" aria-haspopup="dialog">' + thumbnail(id)
+            : '<div class="item">') +
           '<b>' +
           items[id].name +
           (n > 1 ? ' ×' + n : '') +
           '</b><span>' +
           format(items[id]) +
-          '</span></div>',
+          (cards ? '</span></button>' : '</span></div>'),
       )
       .join('') || '<p>Nothing here yet.</p>'
   )
@@ -511,17 +552,13 @@ function roster(n = 0) {
       ' · ' +
       catalog.coaches[g.rival].name +
       '</h2></div>'
-    if (!campaign.current && g.stop === 'Start Game' && !g.tendencies.length)
-      body += Object.entries(catalog.coaches)
-        .map(([id, c]) =>
-          act(
-            'coach:' + id,
-            coachPortrait(id) + '<b>' + c.name + '</b><span>' + format(c) + '</span>',
-            'item',
-          ),
-        )
-        .join('')
+    body += '<p>' + catalog.cards[g.rivalCover].name + (g.rivalPlan ? ' · ' + g.rivalPlan.title + ' · ' + g.rivalPlan.reason : '') + '</p>'
+    if (!campaign.current && g.stop === 'Start Game' && !g.tendencies.length) {
+      body += coachGrid(campaign.profile, g.coach, coachPortrait, 'coach:')
+      if (mastered(campaign.profile, g.coach)) body += act('alternate', c.alternate.name, 'action')
+    }
   }
+
   if (n === 2) body = list(g.tendencies, catalog.tendencies)
   if (n === 3) body = list(g.deck)
   panel('Roster', nav + '<div class="rosterpage" data-tab="' + n + '">' + body + '</div>', 'roster')
@@ -531,7 +568,7 @@ function inspect(i, id = g.hand[i]) {
   selected = i
   modal = 'card'
   cancelDrag()
-  overlay.innerHTML = card(id, i, true)
+  overlay.innerHTML = expandedCard(id, g.cost(id))
 }
 function play(i) {
   if (!g.can(i)) {
@@ -548,6 +585,10 @@ function play(i) {
   }
   choice = { i, id: g.hand[i] }
   const own = c.targets[targets.length] === 'ally'
+  const hint = (p) => {
+    const old = own && g.replacing(choice.id, p)
+    return old ? 'Replaces ' + catalog.cards[old].name : p.role
+  }
   panel(
     c.name,
     '<p>' +
@@ -565,7 +606,7 @@ function play(i) {
               '</strong>' +
               p.name +
               '<small>' +
-              p.role +
+              hint(p) +
               '</small>',
             'panel',
             '',
@@ -577,40 +618,30 @@ function play(i) {
     'target',
   )
 }
-function summary() {
+function summary(pick = '') {
+  if (preview.open) preview.close()
   if (campaign.current) {
     rewards = ['campaign']
     campaign.finish(g)
     return
   }
   if (!rewards.length) {
-    const pool = Object.keys(catalog.cards)
-    for (let i = 0; i < 3; i++) rewards.push(pool.splice(Math.floor(g.rng() * pool.length), 1)[0])
+    quickOffers.deck = g.deck
+    rewards = cardOffers(quickOffers, (n) => Math.floor(g.rng() * n), campaign.profile)
+    quickOffers.round++
+
     const rest = Object.keys(catalog.tendencies).filter((id) => !g.tendencies.includes(id))
     earned = rest[Math.floor(g.rng() * rest.length)]
   }
   panel(
     g.kits[0].name + ' ' + g.score[0] + ' • ' + g.score[1] + ' ' + g.opponent,
-    (earned ? '<h2>New tendency</h2>' + list([earned], catalog.tendencies) : '') +
-      '<h2>Add a card</h2>' +
-      rewards
-        .map((id) =>
-          act(
-            'reward:' + id,
-            thumbnail(id) +
-              '<b>' +
-              catalog.cards[id].name +
-              '</b><span>' +
-              format(catalog.cards[id]) +
-              '</span>',
-            'item',
-          ),
-        )
-        .join('') +
-      '<div class="row">' +
-      act('reward:', 'Skip and play', 'action') +
-      act('reset', 'New run') +
-      '</div>',
+    '<div class="quickreward">' +
+      (earned ? '<p class="perk"><b>New tendency · ' + catalog.tendencies[earned].name + '</b> ' +
+        format(catalog.tendencies[earned]) + '</p>' : '') +
+      '<h2>Add a card</h2><div class="rewardcards">' +
+      rewards.map((id) => rewardCard(id, 'pick:' + id, format, g.deck.includes(id), pick === id)).join('') +
+      '</div><div class="rewardactions">' + (pick ? act('reward:' + pick, 'Add', 'action') : '') +
+      '</div>' + act('reset', 'New run') + act('reward:', 'Skip', 'action skip') + '</div>',
     'final',
   )
 }
@@ -618,6 +649,8 @@ function command(key) {
   const [op, val] = key.split(':'),
     i = Number(val)
   if (op === 'menu') return options.show()
+  if (modal === 'home' && op === 'profiles') return campaign.profiles()
+  if (modal === 'home' && op === 'compendium') return campaign.coachScreen(true)
   if (modal === 'home' && op === 'settings') return options.settings()
   if (modal === 'home' && op === 'exit') return options.exit()
   if (op === 'campaign') return campaign.menu()
@@ -655,6 +688,8 @@ function command(key) {
     if (switching) $('.rosterpage').scrollTop = 0
   }
   if (op === 'close') modal === 'season' ? campaign.exit() : close()
+  if (op === 'alternate' && !campaign.current && !g.trip && !g.tendencies.length && mastered(campaign.profile, g.coach))
+    fresh(g.coach, { alternate: true })
   if (op === 'scheme') inspect(-1, g[val[0]])
   if (op === 'deck') panel('Remaining deck', list(g.pile), 'deck')
   if (op === 'discard') panel('Discard pile', list(g.discard), 'discard')
@@ -673,6 +708,7 @@ function command(key) {
   }
   if (
     op === 'coach' &&
+    campaign.profile.coaches.includes(val) &&
     !campaign.current &&
     !g.trip &&
     g.deck.length === catalog.base_deck.length + catalog.coaches[g.coach].grants.length &&
@@ -687,7 +723,8 @@ function command(key) {
     targets.push(g.ten[i])
     play(choice.i)
   }
-  if (op === 'reward')
+  if (op === 'pick' && modal === 'final' && rewards.includes(val)) return summary(val)
+  if (op === 'reward' && modal === 'final' && !campaign.current && (!val || (rewards.includes(val) && cardAvailable(val, campaign.profile))))
     fresh(
       g.coach,
       {
@@ -695,6 +732,7 @@ function command(key) {
         tendencies: earned ? [...g.tendencies, earned] : g.tendencies,
       },
       g.seed,
+      quickOffers,
     )
   if (op === 'reset') fresh()
   if (revision !== g.revision) draw()
@@ -708,8 +746,14 @@ document.addEventListener('animationstart', (e) => {
   if (e.target.matches('.tally span')) sound(e.target.classList.contains('hit') ? 'net' : 'rim')
 })
 document.addEventListener('click', (e) => {
+  if (options.active || preview.contains(e.target)) return
+  const inspect = e.target.closest('[data-inspect]')
+  if (inspect) return previewCard(inspect.dataset.inspect)
+  const art = e.target.closest('.candidates .item .art') ||
+    e.target.closest('.rewardcard[aria-pressed=true]')?.querySelector('.art')
+  if (art) return previewCard(art.dataset.art)
   const key = e.target.closest('[data-do]')?.dataset.do
-  if (key && !options.active) command(key)
+  if (key) command(key)
   else if (e.target === overlay && g) close()
 })
 document.addEventListener('pointerdown', (e) => {
@@ -719,7 +763,7 @@ document.addEventListener('pointerdown', (e) => {
     return
   }
   enable()
-  if (options.active || modal || e.button !== 0) return
+  if (options.active || preview.open || modal || e.button !== 0) return
   const card = e.target.closest('.card')
   if (card) {
     const i = +card.dataset.card
@@ -767,6 +811,7 @@ addEventListener('keydown', (e) => {
     if (!e.repeat) options.fullscreen()
     return
   }
+  if (preview.open) return
   if (options.active) {
     if (e.key === 'Escape') {
       e.preventDefault()
@@ -799,7 +844,8 @@ addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape') {
     e.preventDefault()
-    if (modal && modal !== 'season') close()
+    if (modal === 'season' && ['profiles', 'compendium', 'archive', 'launch'].includes(campaign.page)) campaign.exit()
+    else if (modal && modal !== 'season') close()
     else options.show()
     return
   }

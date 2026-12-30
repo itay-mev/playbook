@@ -3,6 +3,12 @@ import { maps, leg, visit, choices, stops, fixture, startRound, resolveStop, tri
 import { draft, confetti, flyJersey, portrait, thumbnail } from './cinema.js'
 import { atlas } from './atlas.js'
 import { catalog } from './game.js'
+import {
+  starter, profileIds, profileKey, selectedKey, selectedProfile, loadProfile, recordGame, finishProgression,
+  recruitType, mastered, modifiers,
+} from './profiles.js'
+import { cardAvailable, cardTypes, rewardGroups, starterDeck } from './cards.js'
+import { compendium, coachView, archiveView, sections, rewardCard } from './compendium.js'
 const names = [
   'Jordan',
   'Casey',
@@ -157,12 +163,15 @@ function draw(arr, rng, count) {
   while (options.length && out.length < count) out.push(options.splice(rng(options.length), 1)[0])
   return out
 }
-export function cardOffers(r, rng) {
+export function cardOffers(r, rng, profile) {
   const history = r.lastOffered ??= {}
-  return [['assignment'], ['adjustment'], ['offense', 'defense']].map((kinds) => {
-    const pool = Object.keys(catalog.cards).filter((id) => kinds.includes(catalog.cards[id].kind))
-    const fresh = pool.filter((id) => !r.deck.includes(id))
-    const group = fresh.length ? fresh : pool
+  return rewardGroups.map((kinds) => {
+    const pool = Object.keys(catalog.cards).filter((id) => kinds.includes(catalog.cards[id].kind) && cardAvailable(id, profile))
+    // Sit out one menu even when the declined card is the last missing one.
+    const rotated = pool.filter((id) => history[id] !== leg(r))
+    const eligible = rotated.length ? rotated : pool
+    const fresh = eligible.filter((id) => !r.deck.includes(id))
+    const group = fresh.length ? fresh : eligible
     // Rotate even skipped cards. Only break ties with the fixture seed.
     const oldest = Math.min(...group.map((id) => history[id] || 0))
     const due = group.filter((id) => (history[id] || 0) === oldest)
@@ -171,7 +180,7 @@ export function cardOffers(r, rng) {
     return choice
   })
 }
-export function candidate(seed, i, level = 0) {
+export function candidate(seed, i, level = 0, available) {
   const rnd = random(seed + i * 971)
   const role = i < 10 ? Math.floor(i / 2) : rnd(5)
   return {
@@ -181,12 +190,12 @@ export function candidate(seed, i, level = 0) {
     role: roles[role],
     skill: 65 + rnd(7) + level,
     height: [1.85, 1.91, 1.97, 2.05, 2.13][role] + (rnd(7) - 3) * 0.01,
-    specialty: skills[(rnd(5) + i) % 5],
+    specialty: recruitType(roles[role], skills[(rnd(5) + i) % 5], available, rnd(10000) / 10000),
   }
 }
 function draftPair(r) {
   const offset = r.roster.length * 2
-  const pair = [candidate(r.seed, offset), candidate(r.seed, offset + 1)]
+  const pair = [offset, offset + 1].map((i) => candidate(r.seed, i, 0, r.archetypes))
   pair[0].look = lookFor(r, pair[0])
   pair[1].look = lookFor({ roster: [...r.roster, pair[0]] }, pair[1])
   return pair
@@ -230,12 +239,19 @@ function read(i) {
 export class Campaign {
   constructor(ui) {
     this.ui = ui
+    const id = selectedProfile()
+    this.profile = loadProfile(id, read(id))
+    this.preview = starter
+    this.alternate = false
+    this.section = 'Coaches'
+    this.filter = 'play'
     this.current = null
     this.page = ''
     this.warn = ''
   }
   save() {
     try {
+      localStorage.setItem(profileKey(this.profile.id), JSON.stringify(this.profile))
       localStorage.setItem(slotKey(this.current.slot), JSON.stringify(this.current))
       this.warn = ''
     } catch {
@@ -258,56 +274,50 @@ export class Campaign {
       'season',
     )
   }
+  profiles() {
+    const entries = profileIds.map((id) => {
+      const r = read(id)
+      return this.button('profile-' + id,
+        '<strong>Profile ' + (id + 1) + '</strong><span>' + (r?.coach ? homeTeam(r).name : '') + '</span>' +
+        (id === this.profile.id ? '<em>Active</em>' : ''), 'item')
+    })
+    this.show('Profiles', entries.join(''), 'profiles')
+  }
   menu() {
+    const r = read(this.profile.id)
     const b = this.button.bind(this)
-    let html = ''
-    for (let i = 0; i < 3; i++) {
-      const r = read(i),
-        complete = r?.outcome
-      const team = homeTeam(r)
-      const info = !r
-        ? ''
-        : r.chooseMode
-          ? 'New season'
-          : (r.tour ? 'Normal' : 'Hardcore') +
-            ' · ' +
-            (complete ||
-              (r.choosing
-                ? 'Team selection'
-                : !r.coach
-                  ? 'Coach selection'
-                  : r.roster.length < 7
-                    ? 'Draft ' + r.roster.length + '/7'
-                    : 'Act ' + (r.act + 1) + ' · ' + fixture(r)))
-      html +=
-        '<div class="slotrow">' +
-        b(
-          'slot-' + i,
-          '<strong>0' +
-            (i + 1) +
-            '</strong>' +
-            (r && !r.choosing && !r.chooseMode ? badge(team) + '<b>' + team.name + '</b>' : '') +
-            '<span>' +
-            info +
-            '</span><em>' +
-            (r ? (complete ? 'Review' : 'Resume') : 'New') +
-            '</em>',
-          'item',
-        ) +
-        (r
-          ? this.ui.act(
-              'season:delete-' + i,
-              '<svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>',
-              'icon trash',
-              'Delete slot ' + (i + 1),
-            )
-          : '') +
-        '</div>'
-    }
-    this.show('Campaign', html + b('exhibition', 'Quick Game', 'action quick'), 'slots')
+    const team = r && !r.choosing && !r.chooseMode ? homeTeam(r) : null
+    const stage = !r || r.chooseMode ? '' : r.outcome || (r.choosing ? 'Team selection' :
+      !r.coach ? 'Coach selection' : r.roster.length < 7 ? 'Draft ' + r.roster.length + '/7' :
+        'Act ' + (r.act + 1) + ' · ' + fixture(r))
+    const resume = r ? b('resume',
+      (team ? badge(team) + '<b>' + team.name + '</b>' : '') +
+      '<span>' + (stage ? (r.tour ? 'Normal' : 'Hardcore') + ' · ' + stage : 'Choose a mode') +
+      '</span><strong>' + (r.outcome ? 'Review' : 'Continue') + '</strong>', 'item') : ''
+    this.show('Campaign', resume +
+      '<div class="row">' + b('new', 'New campaign', 'action') +
+      b('exhibition', 'Quick Game', 'action quick') + '</div>', 'launch')
+  }
+  presentUnlocks() {
+    const profile = this.profile
+    if (this.current || !profile.pendingUnlocks?.length) return
+    this.ui.unlocks?.(profile.pendingUnlocks, () => {
+      delete profile.pendingUnlocks
+      try {
+        localStorage.setItem(profileKey(profile.id), JSON.stringify(profile))
+      } catch {
+        this.warn = 'Saving is unavailable. This session can still continue.'
+      }
+    })
+  }
+  coachScreen(book = false) {
+    if (book) return this.show('Compendium', compendium(this), 'compendium')
+    this.show('Choose a coach', coachView(this, false), 'coaches')
   }
   exit() {
-    if (this.page === 'slots') return this.ui.home()
+    if (this.page === 'hub' && this.current?.outcome) return this.ui.home()
+    if (this.page === 'archive') return this.coachScreen(true)
+    if (['launch', 'profiles', 'compendium'].includes(this.page)) return this.ui.home()
     if (this.page === 'identity') {
       this.current.chooseMode = true
       this.save()
@@ -323,6 +333,9 @@ export class Campaign {
     return this.menu()
   }
   start(slot, chooseMode = false) {
+    if (this.profile.id !== slot) this.profile = loadProfile(slot, read(slot))
+    this.preview = starter
+    this.alternate = false
     const r = (this.current = {
       version: 1,
       chooseMode,
@@ -335,6 +348,8 @@ export class Campaign {
       roster: [],
       deck: [],
       tendencies: [],
+      modifiers: [],
+      archetypes: this.profile.archetypes.slice(),
       results: [],
     })
     schedule(r)
@@ -351,30 +366,14 @@ export class Campaign {
         '<div class="choices">' +
           b('mode-normal', '<strong>Normal</strong>Retry losses', 'panel') +
           b('mode-hardcore', '<strong>Hardcore</strong>One loss ends the season', 'panel') +
-          '</div>',
+          '</div>' + (this.profile.career.champions.length ?
+            '<h2>Optional challenges</h2><div class="row">' + Object.entries(modifiers).map(([id, name]) =>
+              b('modifier-' + id, (r.modifiers?.includes(id) ? '✓ ' : '') + name,
+                r.modifiers?.includes(id) ? 'icon chosen' : 'icon')).join('') + '</div>' : ''),
         'difficulty',
       )
     if (r.choosing) return this.show('Choose your team', teamPicker(r, b), 'identity')
-    if (!r.coach) {
-      return this.show(
-        'Choose a coach',
-        ids
-          .map((id) =>
-            b(
-              'coach-' + id,
-              this.ui.face(id) +
-                '<b>' +
-                catalog.coaches[id].name +
-                '</b><span>' +
-                this.ui.format(catalog.coaches[id]) +
-                '</span>',
-              'item',
-            ),
-          )
-          .join(''),
-        'coaches',
-      )
-    }
+    if (!r.coach) return this.coachScreen()
     if (r.roster.length < 7) {
       const i = r.roster.length
       const pair = draftPair(r)
@@ -408,7 +407,8 @@ export class Campaign {
         '</h2>' +
         b('team', 'Roster') +
         b('deck', 'Deck') +
-        b('replace', 'Start over') +
+        b('exit', 'Main Menu', 'action') +
+        (this.profile.pendingUnlocks?.length ? '' : b('replace', 'Start over')) +
         '</div>' +
         this.history(),
     )
@@ -494,7 +494,7 @@ export class Campaign {
     r.pending = id
     this.save()
     this.stopId = id
-    if (id === 'draw' || id === 'workout' || id === 'locker') return this.command('take')
+    if (['draw', 'workout', 'locker', 'mystery'].includes(id)) return this.command('take')
     this.cardSlot = index
     const [title, copy] = stops[id]
     let html = id === 'trial' ? '<div class="micro">' + copy + '</div>' : ''
@@ -526,22 +526,20 @@ export class Campaign {
       const replacing = Number.isInteger(index)
       const from = r.deck[index]
       if (replacing) html += '<h2>Replace ' + catalog.cards[from].name + ' with</h2>'
-      const options = replacing
-        ? Object.keys(catalog.cards).filter(
-            (k) => k !== from && catalog.cards[k].kind === catalog.cards[from].kind,
-          )
-        : r.deck
+      const replacements = (card) => Object.keys(catalog.cards).filter(
+        (k) => k !== card && catalog.cards[k].kind === catalog.cards[card].kind && cardAvailable(k, this.profile))
+      const options = replacing ? replacements(from) : r.deck
       html +=
         '<div class="candidates">' +
         options
           .map((k, i) =>
-            b(
+            id === 'workshop' && !replacing && !replacements(k).length ? '' : b(
               replacing ? 'install-' + k : id === 'film' ? 'take-' + i : 'edit-' + i,
               thumbnail(k) +
                 '<div><b>' +
                 catalog.cards[k].name +
                 '</b><br>' +
-                catalog.cards[k].kind +
+                cardTypes[catalog.cards[k].kind][0] +
                 ' · ' +
                 catalog.cards[k].cost +
                 ' energy' +
@@ -555,10 +553,10 @@ export class Campaign {
     }
     this.show(title, html, Number.isInteger(index) ? 'workshop' : 'decision')
   }
-  line(p) {
+  line(p, kit = homeTeam(this.current)) {
     return (
       '<div class="item">' +
-      portrait(p, homeTeam(this.current)) +
+      portrait(p, kit) +
       '<b>#' +
       p.n +
       ' &nbsp; ' +
@@ -587,6 +585,7 @@ export class Campaign {
     }
     r.results.push(result)
     r.roster = [...g.home, ...g.reserves[0]].map((p) => r.roster.find((q) => q.id === p.id))
+    recordGame(this.profile, g, r, result)
     if (home < away && r.tour) {
       r.rematches = (r.rematches || 0) + 1
       this.save()
@@ -598,38 +597,33 @@ export class Campaign {
     if (home < away) r.outcome = 'Eliminated'
     else if (r.round === 5 && r.act === 2) r.outcome = 'Champions'
     else if (home > away) {
-      const earned = r.round === 5 ? gainTendency(r) : undefined
-      r.reward = { earned, offers: cardOffers(r, rng) }
+      const earned = r.round === 5 ? gainTendency(r, true) : undefined
+      r.reward = { earned, offers: cardOffers(r, rng, this.profile) }
     } else this.advance()
+    if (r.outcome) finishProgression(this.profile, r)
     this.save()
     this.hub()
   }
-  reward() {
+  reward(selected = -1) {
     const r = this.current,
       b = this.button.bind(this),
       m = r.results.at(-1)
     let html =
       '<div class="micro">' + homeTeam(r).name + ' ' + m.home + ' – ' + m.away + ' ' + m.opponent + '</div>'
-    if (r.reward.earned) html += '<h2>New tendency</h2>' + this.ui.list([r.reward.earned], catalog.tendencies)
+    if (r.reward.earned) {
+      const perk = catalog.tendencies[r.reward.earned]
+      html += '<p class="perk"><b>New tendency · ' + perk.name + '</b> ' + this.ui.format(perk) + '</p>'
+    }
     html +=
-      '<h2>Draft a card</h2>' +
-      r.reward.offers
-        .map((id, i) =>
-          b(
-            'reward-' + i,
-            thumbnail(id) +
-              '<b>' +
-              catalog.cards[id].name +
-              '</b><span>' +
-              this.ui.format(catalog.cards[id]) +
-              '</span>',
-            'item',
-          ),
-        )
-        .join('')
+      '<h2>Deck · ' + r.deck.length + '/20</h2><div class="rewardcards">' +
+      r.reward.offers.map((id, i) => rewardCard(id, 'season:select-' + i, this.ui.format,
+        r.deck.includes(id), selected === i)).join('') + '</div><div class="rewardactions">' +
+      (selected < 0 ? '' : (r.deck.length < 20 ? b('reward-' + selected, 'Add', 'action') : '') +
+        b('replacecard-' + selected, 'Replace', 'action')) + '</div>'
+
     this.show(
       m.round === 5 ? maps[m.act].name + ' champions' : 'Victory',
-      (m.round === 5 ? confetti() : '') + html + b('skip', 'Skip card'),
+      (m.round === 5 ? confetti() : '') + html + b('skip', 'Skip', 'icon skip'),
       'reward',
     )
   }
@@ -658,7 +652,7 @@ export class Campaign {
     const seed = r.seed + r.act * 121 + (r.event === 'trade' ? 33 : r.event === 'tryouts' ? 68 : 17)
     const offers = []
     for (let i = 0; i < (r.event === 'sign' ? 1 : 3); i++) {
-      const p = numberFor(r, candidate(seed, 10 + i, 2 + r.act))
+      const p = numberFor(r, candidate(seed, 10 + i, 2 + r.act, this.profile.archetypes))
       const picked = r.roster.find((q) => q.id === p.id)
       p.look = picked?.look ?? lookFor({ roster: [...r.roster, ...offers] }, p)
       offers.push(p)
@@ -714,38 +708,71 @@ export class Campaign {
   command(key) {
     const [op, v] = key.split('-'),
       i = Number(v),
-      b = this.button.bind(this)
-    let r = this.current
+      b = this.button.bind(this),
+      r = this.current
+    if (op === 'profile' && this.page === 'profiles' && profileIds.includes(i)) {
+      this.current = null
+      this.profile = loadProfile(i, read(i))
+      this.preview = starter
+      this.alternate = false
+      this.section = 'Coaches'
+      try {
+        localStorage.setItem(selectedKey, String(i))
+        this.warn = ''
+      } catch {
+        this.warn = 'Profile selection could not be saved.'
+      }
+      return this.ui.home()
+    }
+    if (this.page === 'compendium') {
+      if (op === 'section' && sections.includes(v)) {
+        this.section = v
+        return this.coachScreen(true)
+      }
+      if (op === 'filter' && Object.hasOwn(cardTypes, v)) {
+        this.filter = v
+        return this.coachScreen(true)
+      }
+      if (op === 'archive' && this.profile.career.champions[i]) {
+        return this.show('Championship team', archiveView(this, this.profile.career.champions[i]), 'archive')
+      }
+    }
+    if (op === 'loadout' && ['coaches', 'compendium'].includes(this.page)) {
+      if (v === 'alternate' && !mastered(this.profile, this.preview)) return
+      this.alternate = v === 'alternate'
+      return this.coachScreen(this.page === 'compendium')
+    }
+    if (op === 'preview' && ['coaches', 'compendium'].includes(this.page)) {
+      if (!this.profile.coaches.includes(v)) return
+      this.preview = v
+      this.alternate = false
+      return this.coachScreen(this.page === 'compendium')
+    }
     if (op === 'exhibition') {
       this.current = null
-      return this.ui.fresh()
+      return this.ui.fresh(starter)
     }
-    if (op === 'slots') return this.menu()
-    if (op === 'delete' && this.page === 'slots' && read(i)) {
-      this.ui.confirm('Delete slot ' + (i + 1) + '?', () => {
-        try {
-          localStorage.removeItem(slotKey(i))
-          if (this.current?.slot === i) this.current = null
-          this.warn = ''
-        } catch {
-          this.warn = 'Could not delete this save.'
-        }
-        this.menu()
-      })
-      return
+    if (op === 'new' || op === 'replace') {
+      const id = this.profile.id
+      const previous = read(id)
+      const begin = () => this.start(id, true)
+      if (!previous || previous.outcome) return begin()
+      return this.ui.confirm('Are you sure you want to start over?', begin, 'Start over')
     }
-    if (op === 'slot') {
-      const saved = read(i)
-      if (!saved) return this.start(i, true)
+    if (op === 'resume') {
+      const saved = read(this.profile.id)
+      if (!saved) return this.menu()
       saved.roster.forEach((p, i) => {
         p.look ??= i < 5 ? i : i + 5
       })
       this.current = saved
       return this.hub()
     }
-    if (!r) return this.menu()
-    if (op === 'replace')
-      return this.ui.confirm('Replace slot ' + (r.slot + 1) + '?', () => this.start(r.slot, true), 'Replace')
+    if (!r) return
+    if (op === 'modifier' && r.chooseMode && this.profile.career.champions.length && Object.hasOwn(modifiers, v)) {
+      r.modifiers ??= []
+      r.modifiers = r.modifiers.includes(v) ? r.modifiers.filter((k) => k !== v) : [...r.modifiers, v]
+    }
     if (op === 'mode' && r.chooseMode && ['normal', 'hardcore'].includes(v)) {
       r.tour = v === 'normal'
       r.chooseMode = false
@@ -761,10 +788,13 @@ export class Campaign {
       }
     }
     if (op === 'coach') {
+      if (this.page !== 'coaches' || r.coach || !this.profile.coaches.includes(v)) return
       r.coach = v
-      r.deck = [...catalog.base_deck, ...catalog.coaches[v].grants]
+      r.alternate = this.preview === v && this.alternate && mastered(this.profile, v)
+      r.deck = starterDeck(v, r.alternate)
     }
     if (op === 'draft' || op === 'fill') {
+      if (!r.coach || r.roster.length >= 7) return
       const origin =
         op === 'draft'
           ? document.querySelector('[data-do="season:draft-' + i + '"] .jersey')?.getBoundingClientRect?.()
@@ -785,7 +815,7 @@ export class Campaign {
     if (op === 'stop') return this.stop(v)
     if (op === 'edit') return this.stop('workshop', i)
     if (op === 'take' || op === 'install') {
-      if (!resolveStop(r, this.stopId, op === 'install' ? this.cardSlot : i, v)) return this.hub()
+      if (!resolveStop(r, this.stopId, op === 'install' ? this.cardSlot : i, v, this.profile)) return this.hub()
       this.save()
       this.ui.sound?.('card')
       return this.hub()
@@ -815,12 +845,16 @@ export class Campaign {
         'subpage',
       )
     if (op === 'deck') return this.show('Deck', this.ui.list(r.deck), 'subpage')
-    if (op === 'reward') {
-      if (r.deck.length >= 20) {
+    if (op === 'select' && this.page === 'reward' && r.reward?.offers[i]) return this.reward(i)
+    if (op === 'reward' || op === 'replacecard') {
+      if (!r.reward?.offers[i]) return
+      if (op === 'replacecard' || r.deck.length >= 20) {
         this.newCard = r.reward.offers[i]
         return this.show(
-          'Replace a card',
-          r.deck.map((id, j) => b('swap-' + j, thumbnail(id) + catalog.cards[id].name, 'item')).join(''),
+          'Replace with ' + catalog.cards[this.newCard].name,
+          '<div class="candidates">' +
+          r.deck.map((id, j) => b('swap-' + j, thumbnail(id) + catalog.cards[id].name, 'item')).join('') +
+          '</div>',
           'subpage',
         )
       }
@@ -828,10 +862,12 @@ export class Campaign {
       this.advance()
     }
     if (op === 'swap') {
+      if (this.page !== 'subpage' || !r.reward?.offers.includes(this.newCard) || !r.deck[i]) return
       r.deck[i] = this.newCard
+      this.newCard = null
       this.advance()
     }
-    if (op === 'skip') this.advance()
+    if (op === 'skip' && r.reward) this.advance()
     if (op === 'train' || op === 'drill') {
       for (const [j, p] of r.roster.entries())
         p.skill = Math.min(99, p.skill + (op === 'drill' ? 1 : j === i ? 4 : 0))

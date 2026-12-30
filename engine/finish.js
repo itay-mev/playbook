@@ -2,8 +2,7 @@
 const unit = (t) => Math.max(0, Math.min(1, t))
 const ease = (t) => unit(t) ** 2 * (3 - 2 * unit(t))
 const lerp = (a, b, t) => a + (b - a) * t
-export function gather(g) {
-  const p = g.holder
+export function gather(g, p = g.holder) {
   if (!p || g.clock < 0.91 || g.shotClock < 0.91 || p.height < 1.93 || g.gap(p) < 0.84) return
   const rim = g.hoop.x,
     dist = Math.hypot(rim - p.x, p.z)

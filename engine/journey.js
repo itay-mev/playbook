@@ -1,4 +1,5 @@
 import { catalog } from './game.js'
+import { cardAvailable } from './cards.js'
 
 // Each column is one fork before the next fixture. Always rejoin at the arena.
 export const maps = [
@@ -7,7 +8,7 @@ export const maps = [
     start: 3,
     forks: [
       ['trial', 'film'],
-      ['clinic', 'draw'],
+      ['clinic', 'mystery'],
       ['workshop', 'workout'],
       ['locker', 'trial'],
       ['film', 'workout'],
@@ -21,7 +22,7 @@ export const maps = [
       ['workshop', 'trial'],
       ['film', 'clinic'],
       ['locker', 'draw'],
-      ['trial', 'workout'],
+      ['mystery', 'workout'],
       ['workshop', 'clinic'],
       ['film', 'draw'],
     ],
@@ -32,7 +33,7 @@ export const maps = [
     forks: [
       ['trial', 'workout'],
       ['clinic', 'locker'],
-      ['draw', 'trial'],
+      ['draw', 'mystery'],
       ['workout', 'film'],
       ['clinic', 'draw'],
       ['workshop', 'workout'],
@@ -40,6 +41,7 @@ export const maps = [
   },
 ]
 export const stops = {
+  mystery: ['Mystery event', 'Choose this stop to reveal what happens.', 'M8 8a4 4 0 1 1 6 3.5Q12 13 12 15M12 19v1'],
   locker: ['Team dinner', 'Gain a random permanent Tendency, good or bad. Draw one extra card next game.',
     'M3 3v5q0 3 3 3t3-3V3M6 3v18M20 3q-6 2-6 10h6M20 3v18'],
   clinic: ['Skills clinic', '+3 OVR for one player this season.', 'M5 4h14v16H5zM8 8h8m-4 3v6m-3-3h6'],
@@ -63,10 +65,13 @@ export function choices(r, round = r.round) {
   const pair = maps[r.act].forks[round]
   // Preserve an older save's committed branch when the fork has changed.
   const committed = r.journal?.[6 * r.act + round]?.id || (round === r.round && r.pending)
-  return committed && !pair.includes(committed) ? pair.map((k) => k === 'locker' ? committed : k) : pair
+  return committed && !pair.includes(committed)
+    ? pair.map((k) => k === 'locker' || k === 'mystery' ? committed : k)
+    : pair
 }
-export function gainTendency(r) {
-  const available = Object.keys(catalog.tendencies).filter((id) => !r.tendencies.includes(id))
+const titleRewards = ['steady_nerves', 'glue', 'game_time', 'winning_culture']
+export function gainTendency(r, title = false) {
+  const available = (title ? titleRewards : Object.keys(catalog.tendencies)).filter((id) => !r.tendencies.includes(id))
   if (!available.length) return
   const roll = Math.imul(r.seed ^ Math.imul(leg(r) + 1, 7919), 0x9e3779b1) >>> 0
   const id = available[Math.floor((roll / 4294967296) * available.length)]
@@ -74,6 +79,48 @@ export function gainTendency(r) {
   return id
 }
 export const icon = (id) => '<svg viewBox="0 0 24 24"><path d="' + stops[id][2] + '"/></svg>'
+
+const surprises = [
+  { name: 'Rolled ankle', injury: true },
+  { name: 'Argument at practice', tendency: 'locker_room_issues' },
+  { name: 'Breakout practice', skill: 4 },
+  { name: 'Alumni clinic', team: true },
+  { name: 'National spotlight', skill: 6, tendency: 'stage_fright' },
+  { name: 'Extra minutes for the star', skill: 6, tendency: 'locker_room_issues' },
+]
+function mystery(r, record) {
+  const previous = Object.values(r.journal || {}).map((stop) => stop.event)
+  const starters = r.roster.slice(0, 5)
+  const improving = starters.filter((p) => p.skill < 99)
+  const choices = surprises.filter((e) => (!e.skill || improving.length) && !r.tendencies.includes(e.tendency))
+  const options = choices.filter((e) => !previous.includes(e.name))
+  const roll = Math.imul(r.seed ^ Math.imul(leg(r) + 1, 4933), 0x9e3779b1) >>> 0
+  const event = options[Math.floor(roll / 4294967296 * options.length)] ?? choices[roll % choices.length]
+  const pool = event.skill ? improving : starters
+  const player = pool[roll % pool.length]
+  record.event = event.name
+  const notes = [event.name]
+  if (event.injury) {
+    record.note = event.name + ' · ' + player.name + ' −6 OVR next game'
+    return { injury: player.id }
+  }
+  if (event.team) {
+    for (const p of r.roster) p.skill = Math.min(99, p.skill + 1)
+    notes.push('Team +1 OVR this season')
+  }
+  if (event.skill) {
+    const amount = Math.min(99 - player.skill, event.skill)
+    player.skill += amount
+    notes.push(player.name + ' +' + amount + ' OVR this season')
+  }
+  if (event.tendency) {
+    record.earned = event.tendency
+    r.tendencies.push(event.tendency)
+    notes.push(catalog.tendencies[event.tendency].name)
+  }
+  record.note = notes.join(' · ')
+  return null
+}
 
 export function trial(r, p) {
   // Fixed per prospect and fixture. Previewing another stop cannot reroll a trial.
@@ -86,7 +133,7 @@ export function trial(r, p) {
   })
   return { shots, chance }
 }
-export function resolveStop(r, id, index, replacement) {
+export function resolveStop(r, id, index, replacement, profile) {
   if (
     (r.pending && r.pending !== id) ||
     r.reward ||
@@ -114,13 +161,15 @@ export function resolveStop(r, id, index, replacement) {
   } else if (id === 'workshop') {
     const from = r.deck[index],
       to = catalog.cards[replacement]
-    if (!from || !to || replacement === from || catalog.cards[from].kind !== to.kind) return false
+    if (!from || !to || replacement === from || catalog.cards[from].kind !== to.kind || !cardAvailable(replacement, profile)) return false
     r.deck[index] = replacement
     record.note = catalog.cards[from].name + ' → ' + to.name + ' · Full deck'
   } else if (id === 'film') {
     if (!r.deck[index]) return false
     prep = { pin: r.deck[index] }
     record.note = catalog.cards[prep.pin].name + ' · Opening hand'
+  } else if (id === 'mystery') {
+    prep = mystery(r, record)
   } else if (id === 'locker') {
     record.earned = gainTendency(r)
     prep = { extra: 1 }

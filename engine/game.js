@@ -1,6 +1,8 @@
 import { gather, finishStep } from './finish.js'
 import { identity, homeTeam } from './teams.js'
-import { baseShot, contest, passProtection, rebound } from './ratings.js'
+import { starterDeck } from './cards.js'
+import { adjustOpponent, rivalHelper, scout } from './opponents.js'
+import { baseShot, contest, passProtection, rebound, runningSpeed } from './ratings.js'
 import catalog from '../resources/coaching.json' with { type: 'json' }
 import {
   court,
@@ -23,6 +25,15 @@ export const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
 const mix = (a, b, t) => a + (b - a) * t
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 const isPress = (id) => id.startsWith('press_') || id.endsWith('_press')
+const calledPlay = (card) => card.kind === 'play' && card.duration?.type === 'offensive_possessions'
+const transition = (id) => id === 'crash_the_glass' || id === 'get_back'
+const matchup = (id) => ['the_box', 'chauffeur', 'three_and_d'].includes(id)
+function applyOrder(orders, next) {
+  if (next.id === 'reset') return orders.filter((o) => catalog.cards[o.id].kind !== 'assignment')
+  return orders.filter((o) => o.id !== next.id &&
+    !(transition(o.id) && transition(next.id)) &&
+    !(matchup(o.id) && matchup(next.id) && o.targets[0] === next.targets[0])).concat(next)
+}
 const basket = court.rim
 const roles = ['PG', 'SG', 'SF', 'PF', 'C']
 const names = [
@@ -53,7 +64,11 @@ export class Game {
     this.seed = seed
     this.rng = () => (this.seed = (Math.imul(1664525, this.seed) + 1013904223) >>> 0) / 4294967296
     this.coach = coach
-    this.deck = run.deck?.slice() || [...catalog.base_deck, ...catalog.coaches[coach].grants]
+    this.deck = run.deck?.slice() || starterDeck(coach, run.alternate)
+    this.calls = {}
+    this.maxDeficit = 0
+    this.exchangeLimit = run.modifiers?.includes('exchanges') ? 1 : 3
+    this.timeoutLimit = run.modifiers?.includes('timeouts') ? 2 : 4
     this.tendencies = run.tendencies?.slice() || []
     this.freeThrowBonus = this.tendencies.reduce((n, id) => n + (catalog.tendencies[id]?.values.free_throw || 0), 0) / 100
     this.pile = this.deck.slice()
@@ -65,7 +80,7 @@ export class Game {
     this.queue = []
     this.score = [0, 0]
     this.q = 1
-    this.left = 4
+    this.left = this.timeoutLimit
     this.awayLeft = 4
     this.run = 0
     this.lastTimeout = -10
@@ -115,9 +130,13 @@ export class Game {
     this.rival = run.rival || 'ike_joel'
     this.rivalScheme = run.offense || 'motion'
     this.rivalCover = run.defense || 'pressure_man'
+    this.rivalReads = []
+    this.rivalPlan = this.rivalAdjustment = null
     this.reserves = [[], []]
+    this.conditioning = run.conditioning ?? 0
     const fill = (p, data) =>
       Object.assign(p, data, {
+        stamina: p.team ? 0 : this.conditioning,
         pts: 0,
         fouls: 0,
         boards: 0,
@@ -171,6 +190,10 @@ export class Game {
       this.seed = saved
     }
     if (prep?.boost) for (const p of this.players) if (!p.team) p.skill = Math.min(99, p.skill + prep.boost)
+    if (prep?.injury) {
+      const p = this.players.find((p) => !p.team && p.id === prep.injury)
+      if (p) p.skill -= 6
+    }
     circle(this)
   }
   get active() {
@@ -209,7 +232,7 @@ export class Game {
   }
   refill() {
     this.energy = 3
-    this.swaps = 3
+    this.swaps = this.exchangeLimit
     this.used = false
     this.draw(5 - this.hand.length)
     this.revision++
@@ -232,6 +255,10 @@ export class Game {
     const id = this.hand[i],
       c = catalog.cards[id]
     if (!c || this.final || this.energy < this.cost(id)) return false
+    // A live play can be followed by a call for the next offense. Don't silently
+    // spend a second card on an offense that hasn't started yet.
+    if (calledPlay(c) && (this.queue.some((o) => calledPlay(catalog.cards[o.id])) ||
+      this.orders.some((o) => o.life > 0 && calledPlay(catalog.cards[o.id])))) return false
     return ['offense', 'defense'].includes(c.kind) ? !!this.stop : !this.stop || !this.used
   }
   play(i, targets = []) {
@@ -245,6 +272,7 @@ export class Game {
     )
       return false
     this.energy -= this.cost(id)
+    this.calls[id] = (this.calls[id] || 0) + 1
     this.hand.splice(i, 1)
     if (['offense', 'defense'].includes(c.kind)) {
       const slot = c.kind[0]
@@ -255,6 +283,11 @@ export class Game {
       this.used = true
       this.draw(c.draw || 0)
       this.discard.push(id)
+      if (c.kind === 'action' && id !== 'reset') {
+        this.notify(c.name)
+        return true
+      }
+      if (id === 'reset') this.queue = this.queue.filter((o) => catalog.cards[o.id].kind !== 'assignment')
       const duration = c.duration || { type: 'game' }
       this.queue.push({ id, targets, q: this.q, duration, life: duration.amount ?? Infinity })
       this.notify(c.name + ' queued')
@@ -316,11 +349,13 @@ export class Game {
     // Swaps reuse court slots. A replacement must never inherit a targeted order.
     this.orders = this.orders.filter((o) => !o.targets.includes(a))
     this.queue = this.queue.filter((o) => !o.targets.includes(a))
+    if (this.call?.targets.includes(a)) this.call = null
     this.revision++
   }
   begin() {
     if (!this.stop || this.final) return
     const tip = this.stop === 'Start Game'
+    this.rivalAdjustment = null
     this.stop = ''
     this.paused = false
     this.swaps = 0
@@ -341,14 +376,22 @@ export class Game {
     this.revision++
   }
   timeout() {
-    if (this.stop || this.returning || this.final || !this.left || this.requested) return false
+    if (!this.canTimeout) return false
     this.left--
     this.requested = true
     this.notify('Timeout at next possession')
     return true
   }
+  get canTimeout() {
+    return !this.stop && !this.returning && !this.final && this.left > 0 && !this.requested && this.stage !== 'landing'
+  }
   order(id) {
     return this.orders.find((o) => o.id === id)?.targets
+  }
+  replacing(id, player) {
+    if (!matchup(id)) return
+    const pending = this.queue.reduce(applyOrder, this.orders.filter((o) => o.life > 0))
+    return pending.find((o) => o.id !== id && matchup(o.id) && o.targets[0] === player)?.id
   }
   expireOrders(stoppage = false) {
     this.orders = this.orders.filter((o) => {
@@ -371,6 +414,8 @@ export class Game {
   affectedPlayers({ id, targets }) {
     const defending = this.side && !this.restart
     if (id === 'paint_bullies') return this.home.slice(3)
+    if (id === 'crash_the_glass') return this.home.slice(1)
+    if (id === 'get_back') return this.home.slice(0, 3)
     if (id === 'the_box' || id === 'chauffeur') {
       const opponent = defending
         ? this.mark[this.home.indexOf(targets[0])]
@@ -384,7 +429,11 @@ export class Game {
     return targets
   }
   set(stage) {
-    if (stage === 'load') this.dunk = gather(this)
+    if (stage === 'load') {
+      this.call = null
+      // A lob receiver already started the jump while the ball was in flight.
+      this.dunk ??= gather(this)
+    }
     this.stage = stage
     this.age = 0
   }
@@ -403,15 +452,11 @@ export class Game {
     this.screen = false
     this.assisted = false
     for (const o of this.queue) {
-      if (o.id === 'reset') this.orders = this.orders.filter((a) => catalog.cards[a.id].kind !== 'assignment')
-      else {
-        this.orders = this.orders.filter((a) => a.id !== o.id)
-        if (o.duration?.type === 'conditional') {
-          const key = o.duration.condition
-          o.startPoints = key === 'until_target_scores' ? o.targets[0]?.pts : this.score[+(key === 'until_opponent_scores')]
-        }
-        this.orders.push(o)
+      if (o.duration?.type === 'conditional') {
+        const key = o.duration.condition
+        o.startPoints = key === 'until_target_scores' ? o.targets[0]?.pts : this.score[+(key === 'until_opponent_scores')]
       }
+      this.orders = applyOrder(this.orders, o)
     }
     this.queue = []
     this.expireOrders()
@@ -423,6 +468,9 @@ export class Game {
     this.scheme = side ? this.rivalScheme : this.o || 'read_and_react'
     this.cover = side ? this.d : this.rivalCover
     this.pg = (!side && this.order('interim_point_guard')?.[0]) || this.attacking[0]
+    this.call = side ? null : this.orders.find((o) => calledPlay(catalog.cards[o.id]))
+    // Free the selected receiver to run the play, including a call for the point guard.
+    if (this.call?.targets[0] === this.pg) this.pg = this.pg === this.home[0] ? this.home[2] : this.home[0]
     this.lane = this.rng() < 0.5 ? -1 : 1
     this.mark = this.attacking.slice()
     if (side) {
@@ -454,6 +502,7 @@ export class Game {
   }
   points(side, n) {
     this.score[side] += n
+    this.maxDeficit = Math.max(this.maxDeficit, this.score[1] - this.score[0])
     this.run = side ? 0 : this.run + n
   }
   wantsTimeout(side) {
@@ -496,9 +545,17 @@ export class Game {
       resetTeamFouls(this)
       this.clock = this.q > 4 ? 45 : 90
       this.run = 0
-      if (this.q === 3) this.left = this.awayLeft = 4
+      if (this.q === 3) {
+        this.left = this.timeoutLimit
+        this.awayLeft = 4
+      }
     }
     this.awayTimeout = !this.breakTitle && !this.requested && this.wantsTimeout(side)
+    // Possession is settled. Finish the catch before the huddle or any substitutions.
+    if (this.stage === 'rebound' && !this.breakTitle && (this.requested || this.awayTimeout)) {
+      this.set('landing')
+      return
+    }
     if (this.requested || this.breakTitle || this.awayTimeout) {
       if (this.awayTimeout) {
         this.awayLeft--
@@ -512,6 +569,7 @@ export class Game {
       for (const order of this.orders) order.counting = false
       this.checkIn()
       this.restart = { side, owner }
+      adjustOpponent(this)
       this.refill()
       this.set('timeout')
       if (!this.breakTitle) this.sound?.('whistle')
@@ -560,6 +618,41 @@ export class Game {
   }
   gap(p) {
     return Math.min(...this.defending.map((a) => distance(p, a)))
+  }
+  // The first read takes priority over the installed scheme. Let the receiver
+  // get to the wing or block, but don't hold the ball forever against a denial.
+  entryStep() {
+    const call = this.call
+    if (!call) return this.set('read')
+    const [receiver] = call.targets
+    const lob = call.id === 'alley_oop'
+    const give = call.id === 'give_and_go'
+    const ready = give ? this.dir * receiver.x > 4 : distance(receiver, this.hoop) < (lob ? 2.1 : 3)
+    if (!ready && this.age < 1.65) return
+    this.call = null
+    if (!ready) return this.decision()
+    if (give) {
+      this.cutter = this.holder
+      this.cutUsed = true
+      this.lane = -(Math.sign(receiver.z) || this.lane)
+    }
+    // The lob meets a jumping receiver just outside the cylinder. When the
+    // takeoff lane is crowded, throw a contestable high pass to the block.
+    const jump = lob && gather(this, receiver)
+    if (jump) {
+      this.dunk = jump
+      this.passes++
+      this.fly('pass', { x: jump.rim - jump.x * 0.47, z: -jump.z * 0.47, y: 3.19 }, 0.5, 0.83, receiver)
+      this.flight.lob = true
+      this.sound?.('pass')
+    } else {
+      this.pass(receiver)
+      if (lob) {
+        this.flight.arc = 1.15
+        this.flight.end.y = receiver.height
+      }
+    }
+    this.flight.play = call.id
   }
   paceRead(p, close, open) {
     const center = this.attacking[4]
@@ -622,8 +715,8 @@ export class Game {
     const q = this.cutter,
       c = this.attacking[4]
     // If help leaves the block, feed the big. Otherwise hit the cutter in stride.
-    if (!this.side && this.order('backdoor')?.[0] === q && this.gap(q) > 1.12 && this.dir * q.x > 7) this.pass(q)
-    else if (this.gap(c) > 1.55 && distance(c, this.hoop) < 2.7) this.pass(c)
+    const called = !this.side && (this.order('backdoor') || this.order('give_and_go'))
+    if (!called && this.gap(c) > 1.55 && distance(c, this.hoop) < 2.7) this.pass(c)
     else if (this.gap(q) > 1.12 && this.dir * q.x > 7) this.pass(q)
     else if (this.age > 0.7) {
       this.cutter = null
@@ -631,7 +724,10 @@ export class Game {
     }
   }
   decision() {
-    if (this.clock > 1 && reachIn(this)) return
+    if (this.clock > 1 && reachIn(this)) {
+      this.call = null
+      return
+    }
     const p = this.holder,
       close = distance(p, this.hoop),
       open = this.gap(p)
@@ -640,12 +736,15 @@ export class Game {
       return
     }
     if (!this.side) {
-      const cut = this.order('backdoor')?.[0]
       const shooter = this.order('green_light')?.[0]
-      if (cut && cut !== p && !this.cutUsed && !this.passes) {
+      if (this.call) {
+        const [receiver] = this.call.targets
+        if (receiver === p) return this.pass(this.pg)
+        this.lane = Math.sign(receiver.z) || 1
+        if (this.call.id !== 'backdoor') return this.set('entry')
+        this.call = null
         this.cutUsed = true
-        this.cutter = cut
-        this.lane = Math.sign(cut.z) || 1
+        this.cutter = receiver
         this.set('slash')
         return
       }
@@ -706,8 +805,11 @@ export class Game {
       if (this.tendencies.includes('off_the_dribble') && !this.assisted) bonus += 0.015
       if (this.tendencies.includes('game_time') && this.q === 4 && this.clock < 18 && arc) bonus += 0.1
       if (this.order('weak_link')?.[0] === p && d < 3) bonus += 0.07
-      if (arc && open > 1.5 && this.order('green_light')?.[0] === p)
+      if (arc && open > 1.5 && this.order('green_light')?.[0] === p) {
         bonus += catalog.cards.green_light.values.three_point / 100
+        this.orders = this.orders.filter((o) => o.id !== 'green_light')
+        this.revision++
+      }
     } else {
       if (this.order('the_box') && p === this.mark[this.home.indexOf(this.order('the_box')[0])]) bonus -= 0.06
       if (this.coach === 'terance_caelan' && this.cover.startsWith('zone')) bonus -= 0.04
@@ -724,6 +826,8 @@ export class Game {
       0.93,
     )
     this.made = this.rng() < chance
+    if (!this.side)
+      scout(this, { shooter: p.stats, made: this.made, inside: d < 3, openThree: arc && open > 1.5 })
     if (!this.side && arc) this.lastMiss = !this.made
     const a = this.rng() * Math.PI * 2,
       r = this.made ? 0.045 : 0.23
@@ -750,7 +854,7 @@ export class Game {
     }
     const t = clamp(this.age / f.t, 0, 1),
       b = this.ball
-    if (f.who) {
+    if (f.who && !f.lob) {
       const catchX = f.who.x + 0.32 * Math.sin(f.who.angle)
       const catchZ = f.who.z + 0.32 * Math.cos(f.who.angle)
       f.end.x = f.lead ? mix(f.lead.x, catchX, t * t) : catchX
@@ -768,9 +872,12 @@ export class Game {
           (this.order('interim_point_guard')?.[0] === this.thrower ? 0.03 : 0) +
           (this.order('safe_hands')?.[0] === this.thrower ? catalog.cards.safe_hands.values.passing / 100 : 0) -
           (this.tendencies.includes('locker_room_issues') ? 0.01 : 0)
-      if (distance(defender, b) < 1 && this.rng() < 0.16 - safe - passProtection(this.thrower)) {
+      const lob = f.play === 'alley_oop'
+      if (!f.lob && distance(defender, b) < (lob ? 1.55 : 1) &&
+        this.rng() < (lob ? 0.32 : 0.16) - safe - passProtection(this.thrower)) {
         this.holder = defender
         defender.stats.steals++
+        if (!this.side && isPress(this.cover)) scout(this, { pressSteal: true })
         this.notify(defender.name + ' steals')
         this.deadBall(1 - this.side, defender)
         return
@@ -778,6 +885,9 @@ export class Game {
       this.holder = f.who
       this.assisted = true
       this.passer = this.thrower
+      if (f.play === 'give_and_go') return this.set('slash')
+      if (f.play === 'post_up') return this.set('post')
+      if (lob) return this.set('load')
       if (f.who.x * this.dir < 3) {
         this.passes = 0
         this.set('advance')
@@ -829,6 +939,7 @@ export class Game {
         }
       }
       this.holder.boards++
+      scout(this, { rebound: this.holder.team })
       this.revision++
       this.streak = this.holder.team ? 0 : this.streak + 1
       if (this.holder.team === this.side && this.clock > 0) {
@@ -910,12 +1021,26 @@ export class Game {
         x = 8.45
         z = (Math.sign(p.z) || k) * 6.38
       }
+      if (this.call && !advancing) {
+        if (this.call.targets[0] === p) {
+          if (this.call.id === 'give_and_go') {
+            x = 7.1
+            z = k * 4.4
+          } else if (this.call.id !== 'backdoor') {
+            x = 10.9
+            z = k * (this.call.id === 'post_up' ? 1.65 : 0.7)
+          }
+        } else if (x > 9 && Math.abs(z) < 3) z = -k * 4.8
+      }
       if (p === this.cutter && (this.stage === 'slash' || this.flight?.kind === 'pass')) {
         x = 11.65
         z = k * 1.02
       }
       if (p === this.holder) {
-        if (this.stage === 'drive') {
+        if (this.stage === 'post') {
+          x = 11.45
+          z = k * 0.96
+        } else if (this.stage === 'drive') {
           x = 12.1
           z = k * 0.55
         } else if (this.stage === 'advance') {
@@ -947,6 +1072,8 @@ export class Game {
     const zone = this.cover.startsWith('zone')
     const rows = zone ? this.cover.slice(5).split('_').map(Number) : []
     const press = isPress(this.cover)
+    const helper = rivalHelper(this)
+    const perimeter = !this.side && this.rivalPlan?.kind === 'perimeter'
     const hug = this.cover === 'sagging_man' ? 2.4 : press ? 0.62 : 1.18
     for (let i = 0; i < 5; i++) {
       const p = d[i],
@@ -954,7 +1081,7 @@ export class Game {
       let x = s * q.x,
         z = q.z
       const len = Math.max(0.1, distance(q, this.hoop))
-      const gap = Math.min(len * 0.68, hug + (q === this.holder ? 0 : 0.6))
+      const gap = Math.min(len * 0.68, perimeter && len > 6.4 ? 0.97 : hug + (q === this.holder ? 0 : 0.6))
       x += ((basket - x) * gap) / len
       z -= (z * gap) / len
       if (advancing && !press && s * b.x < 1) x = Math.max(x, Math.min(7, s * b.x + 5 + i * 0.8))
@@ -977,6 +1104,10 @@ export class Game {
         x = s * b.x + 0.42
         z = b.z + 1
       }
+      if (i === helper) {
+        x = s * this.holder.x + 0.4
+        z = this.holder.z + (this.holder.z > 0 ? -1 : 1)
+      }
       if (this.screen && q === this.pg && distance(a[4], p) < 1.35) {
         x = s * p.x
         z = p.z
@@ -986,9 +1117,17 @@ export class Game {
     if (reb) {
       const target = this.flight.kind === 'rebound' ? this.flight.end : this.hoop
       const box = this.side && this.order('box_out')
+      const retreat = !this.side && this.order('get_back')
+      const attackBoards = !this.side && this.order('crash_the_glass')
       for (const p of this.ten) {
-        const crash = !p.team && this.order('paint_bullies') && p.i % 5 >= 3
         if (p === this.shooter && this.age < 0.3) continue
+        if (retreat && p.i < 3) {
+          set(p, -2, [0, -4, 4][p.i])
+          continue
+        }
+        const crash = p.team
+          ? this.rivalPlan?.kind === 'crash' && p.i % 5 >= 2
+          : (attackBoards && p.i > 0) || (this.order('paint_bullies') && p.i >= 3)
         if (distance(p, target) < 4.4 || crash || this.flight.who === p) {
           const r = crash || this.stage === 'rebound' ? 0.28 : 1.25
           set(p, s * target.x + Math.sin(p.i * 4) * r, target.z + Math.cos(p.i * 4) * r)
@@ -1003,6 +1142,8 @@ export class Game {
   }
   move(dt) {
     this.targets()
+    const comeback = this.score[0] < this.score[1] && this.tendencies.includes('winning_culture')
+      ? catalog.tendencies.winning_culture.values.stamina : 0
     for (const p of this.ten) {
       if (this.dunk?.p === p) continue
       if (this.dunk) {
@@ -1022,9 +1163,7 @@ export class Game {
         dx = dz = 0
       }
       const norm = Math.hypot(dx, dz)
-      const pace =
-        (this.scheme === 'space_and_pace' ? 7.8 : 6.65) +
-        (p.team ? 0 : this.tendencies.includes('winning_culture') && this.score[0] < this.score[1] ? 0.2 : 0)
+      const pace = runningSpeed(p, this.scheme, comeback)
       const v = Math.min(pace, norm * 4.2) / Math.max(norm, 0.01)
       dx *= v
       dz *= v
@@ -1107,6 +1246,18 @@ export class Game {
     this.time += dt
     this.age += dt
     this.flash = Math.max(0, this.flash - dt)
+    if (this.stage === 'landing') {
+      // The clocks stay at the instant of control. Bring the ball down with the rebounder.
+      for (const p of this.ten) {
+        p.jump = Math.max(0, p.jump - dt * (1 + 15 * this.age))
+        p.raise = mix(p.raise, p === this.holder ? 0.55 : 0, Math.min(1, dt * 10))
+        p.vx *= Math.exp(-12 * dt)
+        p.vz *= Math.exp(-12 * dt)
+      }
+      this.grip(dt)
+      if (this.age >= 0.33) this.deadBall(this.holder.team, this.holder)
+      return
+    }
     if (this.dunk && this.interruption) {
       finishStep(this, dt)
     }
@@ -1150,9 +1301,11 @@ export class Game {
       return
     }
     if (this.stage === 'fake' || this.stage === 'slash') return this.paceStep()
+    if (this.stage === 'entry') return this.entryStep()
+    if (this.stage === 'post' && this.age >= 0.48) return this.set('load')
     if (this.stage === 'outlet' && this.age > 0.23) this.pass(this.pg)
     else if (this.stage === 'advance' && (this.holder.x * this.dir > 4.25 || this.age > 4)) {
-      this.screen = this.scheme.startsWith('pick_')
+      this.screen = !this.call && this.scheme.startsWith('pick_')
       this.set(this.screen ? 'screen' : 'read')
     } else if (this.stage === 'screen' && this.age > 0.99) this.decision()
     else if (this.stage === 'read' && this.age > (this.assisted ? 0.12 : 0.18)) {

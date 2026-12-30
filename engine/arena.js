@@ -323,13 +323,14 @@ const shadowMap = texture(128, 128, (c) =>
     [1, '#130d1c00'],
   ]),
 )
-function portraits(renderer, busts) {
+function portraits(renderer, busts, full = false) {
   const cache = new Map(),
-    size = 96
+    size = full ? 640 : 96
   const scene = new T.Scene()
   scene.background = new T.Color('#282726')
-  const camera = new T.OrthographicCamera(-0.31, 0.31, 0.31, -0.31, 0.1, 4)
-  camera.position.set(0, 0.835, 2)
+  const extent = full ? 1.16 : 0.31
+  const camera = new T.OrthographicCamera(-extent, extent, extent, -extent, 0.1, 4)
+  camera.position.set(0, full ? 1.08 : 0.835, 2)
   scene.add(new T.HemisphereLight('#fffaf4', '#ffe4cc', 1.8))
   add(scene, new T.DirectionalLight('#fff2e2', 2.05), 2, 4, 5)
   add(scene, new T.DirectionalLight('#cceeff', 2.8), -3, 2, -2)
@@ -340,7 +341,12 @@ function portraits(renderer, busts) {
   cv.width = cv.height = size
   const ctx = cv.getContext('2d'),
     data = ctx.createImageData(size, size)
-  return (look, team) => {
+  let figures
+  return (look, team, showFigure) => {
+    if (showFigure) {
+      figures ??= portraits(renderer, busts, true)
+      return figures(look)
+    }
     const coach = typeof look === 'string'
     const key = coach ? 'coach:' + look : look + team.hex
     if (cache.has(key)) return cache.get(key)
@@ -349,15 +355,17 @@ function portraits(renderer, busts) {
       const figure = coachFigure(look)
       figure.pose(0, 0, 0, 0)
       model = figure.model
-      model.scale.setScalar(0.85)
-      model.position.y = 0.835 - 1.66 * 0.85
+      if (!full) {
+        model.scale.setScalar(0.85)
+        model.position.y = 0.835 - 1.66 * 0.85
+      }
     } else {
       const bust = busts[look]
       bust.shirt.color.set(team.hex)
       bust.accent.color.set(team.ink)
       model = bust.model
     }
-    model.rotation.y = 0.15
+    model.rotation.y = full ? -0.3 : 0.15
     scene.add(model)
     renderer.setRenderTarget(target)
     renderer.render(scene, camera)
@@ -627,6 +635,7 @@ export function player(root, i, team, busts) {
           blend(forward - 0.04, rimGrip, grab),
         ).multiplyScalar(1 / scale)
         aim.lerp(new V(s * 0.48, hip + 0.21, 0.34), release)
+        if (game.flight?.lob) aim.sub(shoulder).clampLength(0, 0.83).add(shoulder)
         hand.lerp(aim, smooth(t / 0.18) * w)
       }
       const elbow = shoulder.clone().lerp(hand, 0.496)

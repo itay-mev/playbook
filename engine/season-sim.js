@@ -42,6 +42,7 @@ if (isMainThread) {
     panel: () => {},
   })
   const go = (key) => c.command(key)
+  c.profile.coaches = Object.keys(catalog.coaches)
   const results = []
   for (let j = i; j < n; j += 4) {
     c.start(0)
