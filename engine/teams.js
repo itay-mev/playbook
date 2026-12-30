@@ -79,6 +79,21 @@ const rgb = (hex) =>
     .match(/../g)
     .map((n) => parseInt(n, 16))
 export const homeTeam = (r) => identity(r?.brand?.logo, r?.brand?.color)
+const firstNames = ['Andre', 'Marcus', 'Luis', 'Dante', 'Micah', 'Leon', 'Owen', 'Keon', 'Eli', 'Hector', 'Sam', 'Russell', 'Glen', 'Jamal', 'Victor', 'Drew']
+const lastNames = ['Wade', 'Vega', 'Salazar', 'Bishop', 'Okafor', 'Long', 'Walsh', 'Hunt', 'Brooks', 'Nash', 'Price', 'Diaz', 'Porter', 'Chan', 'Cross', 'Owens']
+const styles = ['spacing', 'screens', 'zone', 'press', 'balanced']
+
+// A school keeps its staff for the season, including rematches in a later bracket.
+export function visitingCoach(seed, school) {
+  let hash = seed ^ 0x51f15e
+  for (const letter of school) hash = Math.imul(hash ^ letter.charCodeAt(0), 16777619)
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b) >>> 0
+  return {
+    id: 'visitor_' + (hash % 10),
+    name: firstNames[(hash >>> 12) % firstNames.length] + ' ' + lastNames[(hash >>> 20) % lastNames.length],
+    style: styles[(hash >>> 6) % styles.length],
+  }
+}
 export function visitor(r, school) {
   const own = homeTeam(r)
   let seed = r.seed

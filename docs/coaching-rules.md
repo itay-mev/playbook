@@ -106,12 +106,13 @@ Each act saves six pairs of events. Conditioning appears once before one of the 
 | Team workout | Everyone gains 5 OVR. | Next game, including retries |
 | Extra reps | Draw two extra opening cards. | Next game, including retries |
 
-After each nonfinal win, select a scheme, an Assignment or Adjustment, or a Play or Coaching Action. The previous menu sits out. Each group prioritizes unowned cards, then the least recently offered cards. Add up to 20 cards, replace a card at any deck size or skip. The Playbook lab exchanges cards of the same type. Both systems respect profile unlocks.
+The Draft or Tryouts node leads to the first fork. After each nonfinal win, open the reward node for a card and any extra bonus. Select a scheme, an Assignment or Adjustment, or a Play or Coaching Action. The previous menu sits out. Each group prioritizes unowned cards, then the least recently offered cards. Click once to add a card or skip. There is no deck size limit. Trim the playbook appears once per new act and can also appear as a mystery event. The Playbook lab exchanges cards of the same type. Rewards and exchanges respect profile unlocks.
 
 The first two act titles award an unowned beneficial Tendency from Glue, Game Time, Steady Nerves and Winning Culture. Optional Team dinner draws blind from all unowned Tendencies and gives one extra opening card. The question mark is a separate optional stop. Its outcome stays hidden until commitment. Normal retries keep the same outcome. Season boosts cap at 99 OVR.
 
 | Mystery event | Result |
 | --- | --- |
+| Trim the playbook | Select and confirm one copy to remove, or skip. |
 | Rolled ankle | A starter loses 6 OVR for this fixture. |
 | Argument at practice | The team gains Locker Room Issues. |
 | Breakout practice | A starter gains 4 OVR this season. |

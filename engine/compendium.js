@@ -5,11 +5,12 @@ import { cardAvailable, cardChallenges, cardTypes, starterDeck } from './cards.j
 import { coaches, coachGrid, mastered, modifiers, padlock, playerChallenges, specialties } from './profiles.js'
 
 export const sections = ['Coaches', 'Cards', 'Players', 'Career']
-export function rewardCard(id, key, format, owned, selected = false) {
+export function rewardCard(id, key, format, owned) {
   const card = catalog.cards[id]
   const [kind, , color] = cardTypes[card.kind]
-  return '<button class="rewardcard" data-do="' + key + '" aria-pressed="' + selected +
-    '" style="--kind:' + color + '"><div class="type"><b>' + card.cost + '</b>' + kind +
+  const action = key ? 'data-do="' + key + '"' : 'data-inspect="' + id + '" aria-haspopup="dialog"'
+  return '<button class="rewardcard" ' + action +
+    ' style="--kind:' + color + '"><div class="type"><b>' + card.cost + '</b>' + kind +
     '</div>' + thumbnail(id) + '<strong>' + card.name + '</strong><p>' + format(card) +
     '</p><small>' + (owned ? 'Extra copy · ' : '') + card.tags.join(' · ') + '</small></button>'
 }
@@ -21,19 +22,26 @@ function toggle(key, text, active, locked = '', help = '') {
     (locked ? padlock : '') + text + (locked || help ? tip(locked || help) : '') + '</button>'
 }
 
+export function deckTiles(deck, format, starter = false, remove = false) {
+  if (!deck.length) return '<p>Empty</p>'
+  return '<div class="deckstrip' + (starter ? '' : ' cardgrid') + '">' + deck.map((id, i) => {
+    const card = catalog.cards[id]
+    const signature = starter && i >= catalog.base_deck.length
+    const action = remove ? 'data-do="season:cut-' + i + '"' : 'data-inspect="' + id + '" aria-haspopup="dialog"'
+    return '<button ' + action + ' aria-label="' + card.name + '" class="deckthumb' +
+      (signature ? ' signature' : '') + '" style="--kind:' + cardTypes[card.kind][2] + '">' + thumbnail(id) +
+      (starter ? tip('<b>' + card.name + ' · ' + card.cost + '</b><br>' + format(card)) :
+        '<strong>' + card.name + '</strong>') + '</button>'
+  }).join('') + '</div>'
+}
+
 export function coachView(c, book) {
   const { profile, preview: id, alternate } = c
   const coach = catalog.coaches[id]
   const mastery = mastered(profile, id)
   const deck = starterDeck(id, alternate)
   const record = profile.career.coaches[id]
-  const tiles = deck.map((key, i) => {
-    const card = catalog.cards[key]
-    return '<button data-inspect="' + key + '" aria-haspopup="dialog" aria-label="' + card.name +
-      '" class="deckthumb ' + (i >= catalog.base_deck.length ? 'signature' : '') +
-      '" style="--kind:' + cardTypes[card.kind][2] + '">' + thumbnail(key) +
-      tip('<b>' + card.name + ' · ' + card.cost + '</b><br>' + c.ui.format(card)) + '</button>'
-  }).join('')
+  const tiles = deckTiles(deck, c.ui.format, true)
   const footer = book
     ? note((record?.wins || 0) + ' wins · ' + (record?.losses || 0) + ' losses · ' + (record?.titles || 0) + ' national titles')
     : c.button('coach-' + id, 'Select', 'action')
@@ -41,7 +49,7 @@ export function coachView(c, book) {
     coachGrid(profile, id, c.ui.face, 'season:preview-', book) +
     '<div class="deckpick">' + toggle('loadout-standard', coach.style, !alternate) +
     toggle('loadout-alternate', coach.alternate.name, alternate, mastery ? '' : 'Win a national title with ' + coach.name + '.') +
-    '</div><div class="deckstrip">' + tiles + '</div></div>' +
+    '</div>' + tiles + '</div>' +
     '<aside class="coachpreview">' + c.ui.face(id, true) + '<h2>' + coach.name + '</h2><p>' +
     coaches[id].effect + '</p>' + footer + '</aside></div>'
 }

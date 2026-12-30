@@ -39,6 +39,8 @@ function stageStop(id) {
   const r = c.current
   r.route[r.round] = [id, 'draw']
   go('stop-' + id)
+  if (c.page === 'notice') go('continue')
+  if (c.page === 'removal') go('leavecard')
 }
 const seen = new Set()
 {
@@ -155,7 +157,16 @@ function season(branch, loss = false) {
       go('stop-' + choices(r)[1 - branch])
       assert.equal(r.pending, id)
     }
-    if (id === 'workshop') {
+    if (c.page === 'removal') {
+      const before = r.deck.slice()
+      go('cut-1')
+      go('cancelcut')
+      assert.deepEqual(r.deck, before)
+      go('cut-1')
+      go('remove')
+      before.splice(1, 1)
+      assert.deepEqual(r.deck, before)
+    } else if (id === 'workshop') {
       const prev = r.deck[0]
       go('edit-0')
       assert.equal(resolveStop(r, id, 0, 'reset'), false)
@@ -169,6 +180,10 @@ function season(branch, loss = false) {
     assert(!resolveStop(r, id, 0))
     reload()
     r = c.current
+    if (visit(r).notice) {
+      assert.equal(c.page, 'notice')
+      go('continue')
+    }
     if (id === 'trial') {
       const rec = visit(r)
       assert.deepEqual(rec.shots, trial(r, rec.player).shots)
@@ -214,8 +229,15 @@ function season(branch, loss = false) {
       assert(kinds.every((kind, i) => rewardGroups[i].includes(kind)))
       assert.equal(!!c.current.reward.earned, n % 6 === 5)
       if (c.current.reward.earned) assert(!['stage_fright', 'locker_room_issues'].includes(c.current.reward.earned))
+      assert.equal(c.page, 'map')
+      const before = c.current.deck.slice()
+      const card = c.current.reward.offers[1]
       go('reward-1')
-      if (c.current.reward) go('swap-3')
+      assert.deepEqual(c.current.deck, before)
+      go('spoils')
+      assert.equal(c.page, 'reward')
+      go('reward-1')
+      assert.deepEqual(c.current.deck, [...before, card])
     }
     while (c.current.event) {
       if (c.current.event === 'camp') go('drill')
@@ -230,11 +252,11 @@ function season(branch, loss = false) {
       }
       reload()
     }
-    assert(c.current.roster.length <= 10 && c.current.deck.length <= 20)
+    assert(c.current.roster.length <= 10 && c.current.deck.length <= 27)
     assert.equal(new Set(c.current.roster.map((p) => p.id)).size, c.current.roster.length)
   }
   assert.equal(c.current.outcome, 'Champions')
-  assert.equal(c.current.deck.length, 20)
+  assert.equal(c.current.deck.length, 27 - Object.values(c.current.journal).filter((rec) => rec.removed).length)
   assert.equal(c.current.roster.length, 10)
   assert.equal(c.profile.career.coaches.ike_joel.trophies, (branch + 1) * 3)
   assert.equal(c.profile.career.coaches.ike_joel.titles, branch + 1)
@@ -265,7 +287,7 @@ season(0)
 }
 season(1)
 season(1, true)
-assert.equal(seen.size, 11)
+assert.equal(seen.size, 12)
 c.start(0, true)
 go('modifier-exchanges')
 go('modifier-timeouts')
@@ -305,7 +327,7 @@ for (const side of [0, 1]) {
   }
 }
 console.log(
-  'Both routes across all 18 fixtures, trials, reloads, rewards, roster and deck caps, elimination and both ends of rebounds passed. Match scores staged.',
+  'Both routes across 18 fixtures, trials, reloads, rewards, roster limits, card removal, elimination and rebounds passed. Match scores staged.',
 )
 c.start(0, true)
 go('mode-normal')
@@ -351,6 +373,7 @@ game.score = [35, 29]
 c.finish(game)
 assert.equal(c.current.rematches, 0)
 assert.equal(c.current.tendencies.length, 1)
+go('spoils')
 go('skip')
 assert.equal(c.current.act, 1)
 assert(!c.current.prep)
@@ -410,15 +433,15 @@ for (let seed = 1; seed <= 100; seed++) {
 assert.equal(hybrids.size, 3)
 console.log('Ten decks, challenge limits, gated rewards, lab, draft archetypes and career records passed.')
 assert.deepEqual(c.profile.coaches, ['ike_joel'])
-const beforeSwap = c.current.deck.slice()
+const beforeAdd = c.current.deck.slice()
 const addition = c.current.reward.offers[0]
-go('replacecard-0')
+go('spoils')
 c.exit()
-assert.deepEqual(c.current.deck, beforeSwap)
-go('replacecard-0')
-go('swap-2')
-beforeSwap[2] = addition
-assert.deepEqual(c.current.deck, beforeSwap)
+assert.equal(c.page, 'map')
+assert.deepEqual(c.current.deck, beforeAdd)
+go('spoils')
+go('reward-0')
+assert.deepEqual(c.current.deck, [...beforeAdd, addition])
 assert.equal(c.current.round, 1)
 go('drill')
 stageStop('mystery')
@@ -465,6 +488,7 @@ reload()
 assert.deepEqual(c.profile.coaches, ['ike_joel'])
 assert.deepEqual(c.profile.archetypes, [])
 assert(!c.profile.pendingUnlocks)
+go('spoils')
 go('skip')
 go('drill')
 stageStop('mystery')
@@ -500,7 +524,7 @@ for (let seed = 1; seed <= 100; seed++) {
   }
 }
 assert.equal(events.size, 6)
-console.log('Profile isolation, unlocks, early card replacement, mysteries and positive titles passed.')
+console.log('Profile isolation, unlocks, direct card additions, mysteries and positive titles passed.')
 for (let logo = 0; logo < clubs.length; logo++)
   for (let color = 0; color < palette.length; color++) {
     const r = { seed: 810, brand: { logo, color } }

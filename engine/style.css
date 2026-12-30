@@ -243,6 +243,9 @@ svg {
   gap: 0.47em;
   width: 16.1em;
 }
+.dock:has(.effect:hover) {
+  z-index: 10;
+}
 .effects {
   display: grid;
   justify-items: start;
@@ -806,6 +809,20 @@ button.item span {
   border-left: 0.24em solid var(--a);
   display: grid;
   gap: 0.35em;
+}
+.huddle.timeout {
+  border-left: 0.38em solid var(--team);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--team) 28%, #100f10), #181616f5);
+}
+.timeout > strong {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  color: color-mix(in srgb, var(--team) 48%, white);
+}
+.timeout .crest {
+  width: 1.65em;
+  height: 1.65em;
 }
 .huddle strong {
   font-size: 1.65em;
@@ -1459,7 +1476,7 @@ body:has(.home) #arena {
 }
 .chart {
   width: 64%;
-  height: 140em;
+  height: 200em;
   position: relative;
   margin-left: 31%;
   isolation: isolate;
@@ -1714,6 +1731,7 @@ body:has(.home) #arena {
   margin-right: 0.5em;
 }
 .rewardcards {
+  margin-block: 1.3em 0.7em;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1.6em;
@@ -1764,36 +1782,10 @@ body:has(.home) #arena {
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-.rewardcard[aria-pressed=false]:enabled:is(:hover, :focus-visible) {
+.rewardcard:enabled:is(:hover, :focus-visible) {
   filter: none;
   transform: translateY(-0.45em);
   outline: 0.16em solid #ffe7c4;
-}
-.rewardcard[aria-pressed=true]:enabled {
-  filter: none;
-  transform: translateY(-0.4em) scale(1.045);
-  border-color: #ffae54;
-  box-shadow: 0 0 0 0.18em #ffae54, 0 0.9em 2em #0009;
-}
-.rewardcard[aria-pressed=true]::after {
-  content: '✓';
-  position: absolute;
-  right: 0.64em;
-  top: 0.56em;
-  font-size: 1.5em;
-  color: white;
-}
-.rewardactions {
-  height: 3.5em;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3em;
-  margin-top: 0.55em;
-}
-.rewardactions .action {
-  color: #ffbd66;
-  font-size: 1.55em;
 }
 button.skip {
   display: block;
@@ -1855,6 +1847,26 @@ button.skip {
   grid-template-columns: repeat(10, minmax(0, 1fr));
   margin: 1em 0 0.55em;
 }
+.deckstrip.cardgrid {
+  grid-template-columns: repeat(auto-fill, minmax(8em, 1fr));
+  align-items: stretch;
+  gap: 1em;
+  margin: 0.8em;
+}
+.cardgrid .deckthumb {
+  background: var(--cream);
+  color: #17191d;
+  padding: 0.3em;
+  border-radius: 0.45em;
+  border-bottom-width: 0.35em;
+  display: flex;
+  flex-direction: column;
+}
+.cardgrid .deckthumb strong {
+  font-size: 1.1em;
+  padding: 0.4em 0;
+  margin: auto;
+}
 .deckthumb {
   position: relative;
   border-bottom: 0.22em solid var(--kind);
@@ -1863,6 +1875,7 @@ button.skip {
   border-bottom-color: var(--a);
 }
 .deckthumb .art {
+  width: 100%;
   margin: 0;
   aspect-ratio: 0.82;
 }
@@ -1926,7 +1939,6 @@ button.skip {
   margin: 0;
 }
 [data-inspect],
-.rewardcard[aria-pressed=true],
 .candidates .item .art {
   cursor: zoom-in;
 }

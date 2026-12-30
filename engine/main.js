@@ -1,11 +1,11 @@
 import { menu, output } from './options.js'
 import { badge, homeTeam } from './teams.js'
-import { interlude, portrait, coachPortrait, thumbnail } from './cinema.js'
+import { timeoutBanner, victory, interlude, portrait, coachPortrait, thumbnail } from './cinema.js'
 import { createScene } from './arena.js'
 import { Campaign, cardOffers } from './campaign.js'
 import { practiceOverlay, trainingBonuses } from './events.js'
 import { cardTypes, cardAvailable } from './cards.js'
-import { rewardCard } from './compendium.js'
+import { rewardCard, deckTiles } from './compendium.js'
 import { coachGrid, starter, mastered, padlock } from './profiles.js'
 import { Game, catalog, clamp } from './game.js'
 import { inBonus } from './officials.js'
@@ -71,6 +71,7 @@ const campaign = new Campaign({
   confirm: options.confirm,
   unlocks: options.unlocks,
   interlude,
+  victory,
   sound,
   panel: seasonScreen,
   home,
@@ -229,7 +230,7 @@ function seasonScreen(title, body) {
   const map = campaign.page === 'map',
     film = campaign.page === 'film',
     drafting = campaign.page === 'draft'
-  const back = !map && (!film || campaign.current?.event)
+  const back = !['notice', 'removal'].includes(campaign.page) && !map && (!film || campaign.current?.event)
   overlay.innerHTML =
     '<section class="campus ' +
     (map ? 'campusmap' : film ? 'practice' : drafting ? 'draftfloor' : '') +
@@ -264,7 +265,7 @@ function fresh(coach = starter, run, seed, offerHistory) {
   view = null
   pausedMatch = null
   cut()
-  g = new Game(coach, run, seed)
+  g = new Game(coach, { seed: Math.floor(Math.random() * 0x100000000), ...run }, seed)
   g.sound = sound
   revision = -1
   prevScore = [0, 0]
@@ -325,14 +326,7 @@ function huddle() {
   const adjustment = g.rivalAdjustment
   const report = adjustment ? '<div class="rivalchange"><small>' + g.opponent + ' adjusts</small><strong>' +
     adjustment.title + '</strong>' + adjustment.reason + '</div>' : ''
-  if (!g.breakTitle)
-    return (
-      '<div class="huddle"><small class="micro">Timeout &nbsp; / &nbsp; ' +
-      g.kits[g.awayTimeout ? 1 : 0].name +
-      '</small><strong>' +
-      catalog.coaches[g.awayTimeout ? g.rival : g.coach].name +
-      '</strong>' + report + '</div>'
-    )
+  if (!g.breakTitle) return timeoutBanner(g, report)
   const periods = g.periodScores
   return `<div class="huddle intermission"><strong>${g.breakTitle}</strong>
  <table><thead><tr><th></th>${periods.map((_, i) => '<th>' + (i < 4 ? 'Q' + (i + 1) : 'OT' + (i - 3)) + '</th>').join('')}</tr></thead>
@@ -475,25 +469,9 @@ function panel(title, body, key) {
     '</div></section>'
 }
 function list(ids, items = catalog.cards) {
-  const counts = new Map()
-  const cards = items === catalog.cards
-  for (const id of ids) counts.set(id, (counts.get(id) || 0) + 1)
-  return (
-    [...counts]
-      .sort(([a], [b]) => items[a].name.localeCompare(items[b].name))
-      .map(
-        ([id, n]) =>
-          (cards ? '<button class="item" data-inspect="' + id + '" aria-haspopup="dialog">' + thumbnail(id)
-            : '<div class="item">') +
-          '<b>' +
-          items[id].name +
-          (n > 1 ? ' ×' + n : '') +
-          '</b><span>' +
-          format(items[id]) +
-          (cards ? '</span></button>' : '</span></div>'),
-      )
-      .join('') || '<p>Nothing here yet.</p>'
-  )
+  if (items === catalog.cards) return deckTiles(ids, format)
+  return ids.map((id) => '<div class="item"><b>' + items[id].name + '</b><span>' +
+    format(items[id]) + '</span></div>').join('') || '<p>Nothing here yet.</p>'
 }
 function roster(n = 0) {
   tab = n
@@ -548,15 +526,6 @@ function roster(n = 0) {
       '</h2><p>' +
       format(c) +
       '</p></div></div>'
-    body +=
-      '<div class="row">' +
-      coachPortrait(g.rival) +
-      '<h2>' +
-      g.opponent +
-      ' · ' +
-      catalog.coaches[g.rival].name +
-      '</h2></div>'
-    body += '<p>' + catalog.cards[g.rivalCover].name + (g.rivalPlan ? ' · ' + g.rivalPlan.title + ' · ' + g.rivalPlan.reason : '') + '</p>'
     if (!campaign.current && g.stop === 'Start Game' && !g.tendencies.length) {
       body += coachGrid(campaign.profile, g.coach, coachPortrait, 'coach:')
       if (mastered(campaign.profile, g.coach)) body += act('alternate', c.alternate.name, 'action')
@@ -622,7 +591,7 @@ function play(i) {
     'target',
   )
 }
-function summary(pick = '') {
+function summary() {
   if (preview.open) preview.close()
   if (campaign.current) {
     rewards = ['campaign']
@@ -630,6 +599,7 @@ function summary(pick = '') {
     return
   }
   if (!rewards.length) {
+    if (g.score[0] > g.score[1]) victory(g)
     quickOffers.deck = g.deck
     rewards = cardOffers(quickOffers, (n) => Math.floor(g.rng() * n), campaign.profile)
     quickOffers.round++
@@ -643,8 +613,7 @@ function summary(pick = '') {
       (earned ? '<p class="perk"><b>New tendency · ' + catalog.tendencies[earned].name + '</b> ' +
         format(catalog.tendencies[earned]) + '</p>' : '') +
       '<h2>Add a card</h2><div class="rewardcards">' +
-      rewards.map((id) => rewardCard(id, 'pick:' + id, format, g.deck.includes(id), pick === id)).join('') +
-      '</div><div class="rewardactions">' + (pick ? act('reward:' + pick, 'Add', 'action') : '') +
+      rewards.map((id) => rewardCard(id, 'reward:' + id, format, g.deck.includes(id))).join('') +
       '</div>' + act('reset', 'New run') + act('reward:', 'Skip', 'action skip') + '</div>',
     'final',
   )
@@ -727,7 +696,6 @@ function command(key) {
     targets.push(g.ten[i])
     play(choice.i)
   }
-  if (op === 'pick' && modal === 'final' && rewards.includes(val)) return summary(val)
   if (op === 'reward' && modal === 'final' && !campaign.current && (!val || (rewards.includes(val) && cardAvailable(val, campaign.profile))))
     fresh(
       g.coach,
@@ -750,8 +718,7 @@ document.addEventListener('click', (e) => {
   if (options.active || preview.contains(e.target)) return
   const inspect = e.target.closest('[data-inspect]')
   if (inspect) return previewCard(inspect.dataset.inspect)
-  const art = e.target.closest('.candidates .item .art') ||
-    e.target.closest('.rewardcard[aria-pressed=true]')?.querySelector('.art')
+  const art = e.target.closest('.candidates .item .art')
   if (art) return previewCard(art.dataset.art)
   const key = e.target.closest('[data-do]')?.dataset.do
   if (key) command(key)
@@ -853,7 +820,7 @@ addEventListener('keydown', (e) => {
   if (modal) {
     if (modal === 'box' && e.target.closest('button.score')) return
     if (modal === 'season' && e.key === 'Enter' && !e.target.closest('button'))
-      $('.pin.live.gamepin, .filmfoot button')?.click()
+      $('.pin.live.gamepin, .pin.live.rewardpin, .filmfoot button, .eventresult .action')?.click()
     if (modal === 'card' && selected >= 0) {
       if (e.key.toLowerCase() === 'd') {
         g.exchange(selected)

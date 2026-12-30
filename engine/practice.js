@@ -1,3 +1,6 @@
+import * as T from 'three'
+import { add, block, oval, limb, span, shape } from './geometry.js'
+
 // Sample the drill clock directly so skipping or pausing never changes a trial result.
 const pi = Math.PI
 const mix = (a, b, u) => a + (b - a) * u
@@ -15,49 +18,90 @@ function pose(view, rigs, player, i, x, z, angle, motion) {
   rigs[p.look](p, { side: 0, kits: [view.kit], time: view.time }, { ...motion, articulate: true })
 }
 
-export function conditioning(view, rigs, camera) {
+// The crank and the ankles use the same local pedal frame, scaled to each rider.
+const crankY = 0.368, crankZ = 0.175, radius = 0.17
+const grips = sides.map((s) => [s * 0.314, 1.272, 0.73])
+function bike(root) {
+  const frame = add(root, new T.Group())
+  const iron = '#1e2630', metal = '#9faebb', orange = '#ff6024'
+  const bar = (a, b, width, color = iron) =>
+    span(limb(frame, color), new T.Vector3(...a), new T.Vector3(...b), width)
+  for (const z of [-0.36, 0.77]) {
+    block(frame, iron, 0, 0.064, z, 0.76, 0.083, 0.108)
+    for (const s of sides) block(frame, '#111419', s * 0.33, 0.043, z, 0.108, 0.082, 0.15)
+  }
+  block(frame, iron, 0, 0.096, 0.2, 0.116, 0.084, 1.16)
+  bar([0, 0.09, -0.34], [0, crankY, crankZ], 0.063)
+  bar([0, crankY, crankZ], [0, 0.99, -0.023], 0.04, metal)
+  bar([0, crankY, crankZ], [0, 0.741, 0.05], 0.062)
+  bar([0, 0.545, 0.12], [0, 0.864, 0.62], 0.067, orange)
+  bar([0, 0.42, 0.54], [0, 1.233, 0.71], 0.049)
+  bar([0, 0.943, 0.647], [0, 1.24, 0.71], 0.035, metal)
+  bar([-0.37, 1.254, 0.73], [0.37, 1.254, 0.73], 0.036)
+  oval(frame, iron, 0, 0.98, -0.02, 0.174, 0.061, 0.23)
+  const dash = block(frame, iron, 0, 1.315, 0.777, 0.225, 0.14, 0.055)
+  dash.rotation.x = 0.5
+  const wheel = add(frame, new T.Group(), 0, 0.439, 0.618)
+  const disc = (rad, width, color) => {
+    const rim = shape(wheel, new T.CylinderGeometry(rad, rad, width, 32), color, 0, 0, 0)
+    rim.rotation.z = pi / 2
+  }
+  disc(0.303, 0.112, iron)
+  disc(0.265, 0.12, orange)
+  disc(0.228, 0.128, '#374150')
+  disc(0.078, 0.175, metal)
+  const pedals = sides.map((s) => {
+    bar([s * 0.089, 0.09, 0.777], [s * 0.089, 0.84, 0.613], 0.033)
+    block(wheel, '#fff2cd', s * 0.066, s * 0.155, 0, 0.014, 0.114, 0.03)
+    bar([s * 0.314, 1.25, 0.73], [s * 0.314, 1.389, 0.814], 0.034)
+    const hub = new T.Vector3(s * 0.113, crankY, crankZ)
+    const arm = limb(frame, metal)
+    const pedal = block(frame, iron, 0, 0, 0, 0.19, 0.047, 0.173)
+    return (y, z) => {
+      pedal.position.set(s * 0.199, y, z)
+      span(arm, hub, new T.Vector3(hub.x, y, z), 0.022)
+    }
+  })
+  return { frame, wheel, pedals }
+}
+
+export function conditioning(view, rigs, camera, equipment, bikes) {
   const { time, conditioning: players } = view
   const front = Math.floor(players.length / 2)
+  const count = Math.ceil(players.length / 2)
+  for (const [i, { frame }] of bikes.entries()) frame.visible = i < players.length
   players.forEach((player, i) => {
     const back = i >= front
-    const count = back ? players.length - front : front
-    const stagger = players.length % 2 ? 0 : back ? 0.25 : -0.25
-    const x = ((back ? i - front : i) - (count - 1) / 2 + stagger) * (back ? 2.58 : 2.06)
-    // Stagger the squad slightly, while keeping the same cadence.
-    const t = Math.max(0, time - (i * 0.053) % 0.165)
-    const run = smooth(t / 0.3) * (1 - smooth((t - 2.86) / 0.38))
-    const cycle = 2 * pi * t / 0.58
-    const lift = Math.sin(cycle)
-    const drill = Math.max(0, t - 3.24)
-    const rep = drill < 3.36 ? drill % 1.12 : 0
-    const dip = smooth(rep / 0.26) - smooth((rep - 0.26) / 0.16)
-    const fly = unit((rep - 0.42) / 0.47)
-    const land = smooth((rep - 0.89) / 0.09) - smooth((rep - 0.98) / 0.14)
-    const reach = smooth((rep - 0.25) / 0.29) - smooth((rep - 0.72) / 0.33)
-    const jump = 1.08 * fly * (1 - fly) + run * 0.043 * lift * lift
-    const hip = 0.92 + jump - dip * 0.28 - land * 0.16 - run * 0.067
-    const lean = 0.06 + 0.47 * dip + 0.23 * land + Math.sin(t * 4.5 + i) * 0.023
-    const feet = sides.map((s) => {
-      const up = run * Math.max(0, lift * s)
-      return [s * (0.26 - 0.11 * run), 0.103 + jump + 0.33 * up, up * 0.43 - 0.11 * jump]
+    const row = back ? i - front : i
+    const stagger = players.length % 2 ? 0 : back ? 0.23 : -0.23
+    const x = (row - ((back ? count : front) - 1) / 2 + stagger) * (back ? 2.47 : 1.97) - 0.24
+    const z = back ? -1.62 : 0.84
+    const angle = 0.85
+    const { frame, wheel, pedals } = bikes[i] ??= bike(equipment)
+    frame.position.set(x, 0, z)
+    frame.rotation.y = angle
+    frame.scale.setScalar(player.height / 2.03)
+    const effort = smooth((time - 1.5) / 1.5) - smooth((time - 5.3) / 1.5)
+    const phase = 2 * pi * (time * (1.05 + 0.02 * (i % 4)) + 0.57 *
+      (Math.max(0, time - 2.25) - Math.max(0, time - 6.05))) + 2.4 * i
+    wheel.rotation.x = phase * 2
+    const feet = sides.map((s, j) => {
+      const y = crankY + s * radius * Math.cos(phase)
+      const z = crankZ + s * radius * Math.sin(phase)
+      pedals[j](y, z)
+      return [s * 0.205, y + 0.111, z - 0.061]
     })
-    const hands = sides.map((s) => {
-      const rest = [s * 0.37, hip + 0.09, 0.2 - dip * 0.31]
-      const pumping = [s * 0.32, hip + 0.46 - s * lift * 0.27, 0.32 - s * lift * 0.2]
-      const hand = between(between(rest, pumping, run), [s * 0.43, hip + 1.29, 0.17], reach)
-      hand[2] += 0.57 * Math.sin(pi * reach)
-      return hand
-    })
-    pose(view, rigs, player, i, x, back ? -1.36 : 1.08, 0, {
-      hip, jump, feet, hands,
-      body: [lean, 0.14 * run * lift, 0],
-      head: [-0.8 * lean - 0.18 * reach, 0, 0],
+    const lean = 0.39 + 0.18 * effort + 0.033 * Math.sin(phase * 2)
+    pose(view, rigs, player, i, x, z, angle, {
+      hip: 1.082 + 0.012 * Math.cos(phase * 2), jump: 0, feet, hands: grips,
+      body: [lean, 0.044 * Math.sin(phase), 0.062 * Math.cos(phase)],
+      head: [-lean * 0.78 + 0.06 * effort, 0, 0],
     })
   })
   const move = smooth(time / 7)
-  const distance = (8.62 + Math.max(0, players.length - 7) * 0.88 - move * 0.43) * depth(camera)
-  camera.position.set(mix(-1.12, 0.82, move), mix(4.05, 2.87, move), distance)
-  camera.lookAt(0, 1.07, 0)
+  const distance = (8.65 + (count - 4) * 2.18 - move * 0.35) * depth(camera)
+  camera.position.set(mix(-1.48, 0.65, move), mix(4.38, 3.33, move), distance)
+  camera.lookAt(0, 1.02, 0)
 }
 
 // The passer and shooter share the same catch and release points in local rig units.

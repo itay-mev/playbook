@@ -1,5 +1,5 @@
 import { gather, finishStep } from './finish.js'
-import { identity, homeTeam } from './teams.js'
+import { identity, homeTeam, visitingCoach } from './teams.js'
 import { starterDeck } from './cards.js'
 import { adjustOpponent, rivalHelper, scout } from './opponents.js'
 import { baseShot, contest, passProtection, rebound, runningSpeed } from './ratings.js'
@@ -128,7 +128,7 @@ export class Game {
     this.kits = [homeTeam(run), run.awayKit || identity(1, 7)]
     this.periodScores = []
     this.opponent = run.opponent || 'Flare'
-    this.rival = run.rival || 'ike_joel'
+    this.rival = visitingCoach(run.seed ?? seed, this.opponent)
     this.rivalScheme = run.offense || 'motion'
     this.rivalCover = run.defense || 'pressure_man'
     this.rivalReads = []
@@ -797,11 +797,11 @@ export class Game {
     this.value = arc ? 3 : 2
     let bonus = -Math.max(...this.defending.map((q) => (distance(q, p) < 1.52 ? contest(q) : 0)))
     if (this.side) {
-      if (this.rival === 'ike_joel' && arc && open > 1.5) bonus += 0.04
-      if (this.rival === 'kyro_austin' && this.screen) bonus += 0.03
+      if (this.rival.style === 'spacing' && arc && open > 1.5) bonus += 0.04
+      if (this.rival.style === 'screens' && this.screen) bonus += 0.03
     } else if (
-      (this.rival === 'terance_caelan' && this.cover.startsWith('zone')) ||
-      (this.rival === 'harley_ramsey' && isPress(this.cover))
+      (this.rival.style === 'zone' && this.cover.startsWith('zone')) ||
+      (this.rival.style === 'press' && isPress(this.cover))
     )
       bonus -= 0.04
     if (!this.side) {

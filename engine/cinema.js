@@ -10,7 +10,7 @@ export function portrait(p, kit) {
   if (!snapshot) return ''
   return `<img class="headshot" alt="" src="${snapshot(p.look, kit)}">`
 }
-import { identity, homeTeam } from './teams.js'
+import { identity, homeTeam, badge } from './teams.js'
 import { freeThrow, passProtection, contest, baseShot, rebound } from './ratings.js'
 
 function report(p, i) {
@@ -122,6 +122,25 @@ export function interlude(heading, subtitle, team, opponent = '', kit = identity
   document.body.append(intro)
   intro.onanimationend = (e) => {
     if (e.target === intro) intro.remove()
+  }
+}
+export function timeoutBanner(g, report = '') {
+  const caller = g.kits[g.awayTimeout ? 1 : 0]
+  return '<div class="huddle timeout" style="--team:' + caller.hex + '">' +
+    '<strong>' + badge(caller) + 'Timeout ' + caller.name + '</strong>' + report + '</div>'
+}
+export function victory(g) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const [home, away] = g.kits
+  document.querySelector('.walkon')?.remove()
+  const banner = document.createElement('div')
+  banner.className = 'walkon victory'
+  banner.style.setProperty('--home', home.hex)
+  banner.innerHTML = confetti() + '<div><strong>Victory</strong><div class="finalscore">' +
+    badge(home) + home.name + '<b>' + g.score.join(' – ') + '</b>' + away.name + badge(away) + '</div></div>'
+  document.body.append(banner)
+  banner.onanimationend = (e) => {
+    if (e.target === banner) banner.remove()
   }
 }
 export function confetti() {

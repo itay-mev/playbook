@@ -1,14 +1,26 @@
 import assert from 'node:assert/strict'
-import { candidate, schedule } from './campaign.js'
-import { Game } from './game.js'
+import { candidate, opponent, schedule } from './campaign.js'
+import { Game, catalog } from './game.js'
+import { timeoutBanner } from './cinema.js'
+import { coachFigure } from './coaches.js'
+import { eventResult } from './events.js'
 import { choices, eventRoute, resolveStop, stops, visit } from './journey.js'
 
 const layouts = new Set()
 const ids = new Set()
+const coaches = new Set()
+const names = new Set()
 for (let seed = 1; seed <= 100; seed++) {
   for (let act = 0; act < 3; act++) {
     const r = { seed, act }
     schedule(r)
+    const match = opponent(r)
+    const coach = match.rival
+    assert.deepEqual(opponent({ ...r, rematches: 1 }).rival, coach)
+    assert(!catalog.coaches[coach.id])
+    assert(!Object.values(catalog.coaches).some((c) => c.name === coach.name))
+    coaches.add(coach.id)
+    names.add(coach.name)
     const layout = eventRoute(seed, act)
     assert.deepEqual(r.route, layout)
     layouts.add(JSON.stringify(layout))
@@ -19,7 +31,7 @@ for (let seed = 1; seed <= 100; seed++) {
       assert(pair.every((id) => stops[id] && id !== 'film'))
       for (const id of pair) ids.add(id)
     }
-    for (const key of ['conditioning', 'locker', 'mystery', 'trial', 'workshop']) {
+    for (const key of ['conditioning', 'locker', 'mystery', 'trial', 'workshop', 'remove']) {
       assert.equal(layout.flat().filter((id) => id === key).length, 1)
     }
     assert(layout.findIndex((pair) => pair.includes('conditioning')) < 3)
@@ -27,7 +39,23 @@ for (let seed = 1; seed <= 100; seed++) {
   }
 }
 assert(layouts.size > 250)
-assert.equal(ids.size, 11)
+assert.equal(ids.size, 12)
+assert.equal(coaches.size, 10)
+assert(names.size > 50)
+for (const id of coaches) {
+  const figure = coachFigure(id)
+  figure.pose(1, 1, 0, 0)
+  assert(figure.model.children.length > 1)
+}
+const timeout = new Game('ike_joel', { rival: 'ike_joel' })
+assert(!catalog.coaches[timeout.rival.id])
+for (const side of [0, 1]) {
+  timeout.awayTimeout = !!side
+  const html = timeoutBanner(timeout)
+  assert(html.includes('--team:' + timeout.kits[side].hex))
+  assert(html.includes('Timeout ' + timeout.kits[side].name + '</strong>'))
+  assert(!html.includes(timeout.rival.name) && !html.includes('Ike Joel'))
+}
 
 function sample(id) {
   const roster = Array.from({ length: 7 }, (_, i) => candidate(10, i * 2))
@@ -74,4 +102,22 @@ assert(resolveStop(legacy, 'film', 0))
 const old = new Game('kyro_austin', legacy)
 assert(old.hand.includes(legacy.deck[0]))
 assert.deepEqual([...old.hand, ...old.pile].sort(), legacy.deck.slice().sort())
+const mysteries = new Map()
+for (let seed = 1; seed <= 100; seed++) {
+  const r = sample('mystery')
+  r.seed = seed
+  r.deck = ['motion', 'box_out', 'motion']
+  assert(resolveStop(r, 'mystery', 2))
+  const record = visit(r)
+  if (record.removed) {
+    assert.deepEqual(r.deck, ['motion', 'box_out'])
+    assert.equal(record.removed, 'motion')
+  } else {
+    assert(record.notice)
+    const html = eventResult(r, record, (perk) => perk.description, () => '')
+    if (record.earned) assert(html.includes(catalog.tendencies[record.earned].name))
+    mysteries.set(record.event, html.match(/<path d="([^"]+)"/)[1])
+  }
+}
+assert.equal(new Set(mysteries.values()).size, 6)
 console.log(layouts.size, 'distinct maps across 300 seeded acts, event effects, retries and existing saves passed.')

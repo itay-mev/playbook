@@ -49,6 +49,33 @@ const looks = {
     waist: 0.225,
   },
 }
+// Visiting coaches share the moving rig, with distinct outlines and no playable likenesses.
+for (const [i, [width, height, waist, cut]] of [
+  [1.13, 1.02, .27, 'bald'], [.96, 1.09, .22, 'bun'], [1.06, .96, .25, 'cap'],
+  [1, 1.01, .23, 'round'], [1.19, .94, .3, 'beard'], [.91, 1.06, .21, 'crest'],
+  [1.08, 1.08, .26, 'flat'], [.99, .95, .24, 'waves'], [1.14, 1.03, .28, 'visor'],
+  [.94, .99, .22, 'long'],
+].entries()) {
+  looks['visitor_' + i] = { width, height, waist, cut, skin: '#333742', hair: '#191b23', coat: '#212632', pants: '#141720' }
+}
+function silhouette(head, { skin, hair, cut }) {
+  oval(head, skin, 0, 0, 0, .175, .224, .181)
+  oval(head, skin, 0, -.035, .173, .033, .04, .035)
+  if (cut === 'bald') return
+  if (cut === 'beard') return oval(head, hair, 0, -.15, .059, .164, .163, .153)
+  if (cut === 'cap' || cut === 'visor') {
+    oval(head, hair, 0, .106, .166, .184, .021, .182)
+    if (cut === 'visor') return oval(head, hair, 0, .106, 0, .19, .045, .19)
+  }
+  oval(head, hair, 0, .135, -.032, .186, .119, .187)
+  if (cut === 'bun') oval(head, hair, 0, .247, -.14, .101, .11, .11)
+  if (cut === 'round') oval(head, hair, 0, .16, -.048, .236, .193, .238)
+  if (cut === 'crest') oval(head, hair, 0, .204, 0, .07, .12, .179)
+  if (cut === 'flat') block(head, hair, 0, .21, -.013, .329, .149, .309)
+  if (cut === 'long') oval(head, hair, 0, -.054, -.133, .199, .32, .125)
+  if (cut === 'waves') for (const s of [-1, 0, 1])
+    oval(head, hair, .115 * s, .19 - s * .027, .054, .092, .094, .11)
+}
 const V = T.Vector3
 const dark = '#211b20',
   white = '#fff5df'
@@ -138,14 +165,17 @@ export function coachFigure(id) {
     rolled = id === 'kyro_austin'
   const body = add(model, new T.Group(), 0, 0.93, 0)
   const head = add(body, new T.Group(), 0, 0.75, 0.016)
-  face(head, id, look)
+  if (look.cut) silhouette(head, look)
+  else face(head, id, look)
   oval(body, skin, 0, 0.551, 0, 0.107, 0.13, 0.106)
   shape(body, new T.CylinderGeometry(0.292, waist, 0.571, 16), coat, 0, 0.26, 0, 1, 1, 0.73)
   oval(body, coat, 0, 0.508, 0, 0.293, 0.079, 0.207)
   oval(body, pants, 0, -0.013, 0, waist, 0.101, 0.174)
   const patch = new T.MeshStandardMaterial({ color: '#2acdbf' })
   block(body, patch, 0.168, 0.399, 0.165, 0.075, 0.053, 0.021).rotation.y = 0.51
-  if (track) {
+  if (look.cut) {
+    block(body, patch, 0, .34, .209, .028, .414, .02)
+  } else if (track) {
     oval(body, '#a32d1b', 0, 0.553, 0, 0.146, 0.074, 0.129)
     block(body, white, 0, 0.305, 0.205, 0.025, 0.49, 0.016)
     for (const s of [-1, 1])

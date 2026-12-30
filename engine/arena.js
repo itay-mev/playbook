@@ -857,7 +857,7 @@ function staff(root) {
     for (let team = 0; team < 2; team++) {
       const s = team ? 1 : -1
       managers[team](
-        team ? g.rival : g.coach,
+        team ? g.rival.id : g.coach,
         g.kits[team],
         s * (5.05 + 0.55 * Math.sin(t * 0.72) * (1 - h) + 2.8 * h),
         -8.59,
@@ -948,6 +948,8 @@ export function createScene(canvas) {
   const portraitLight = add(world, new T.DirectionalLight('#ffeed8', 1.48), 2, 3, 6)
   const paintCourt = arena(world)
   const nets = [hoop(world, 1), hoop(world, -1)]
+  const equipment = add(world, new T.Group())
+  const bikes = []
   const staffGroup = add(world, new T.Group())
   const sideline = staff(staffGroup)
   const busts = []
@@ -977,6 +979,7 @@ export function createScene(canvas) {
     paintCourt(g?.kits[0] || view?.kit)
     portraitLight.visible = !!(view?.pair || view?.player || view?.conditioning)
     staffGroup.visible = !view
+    equipment.visible = !!view?.conditioning
     if (view) {
       x = z = zoom = 0
       const time = view.time
@@ -1013,7 +1016,7 @@ export function createScene(canvas) {
         camera.position.set(0, 1.23, depth)
         camera.lookAt(0, 0.62, 0)
       } else if (view.conditioning) {
-        conditioning(view, rigs, camera)
+        conditioning(view, rigs, camera, equipment, bikes)
       } else if (view.player) {
         const { ball: b, spin, swish } = shootingTrial(view, rigs, camera)
         ball.position.set(b.x, b.y, b.z)
@@ -1040,13 +1043,14 @@ export function createScene(canvas) {
     const desired = g.stop === 'Start Game' ? 0 : tip ? 1.85 : 1
     zoom += (desired - zoom) * (1 - Math.exp(-dt * 2.4))
     const distance = 1.15 - 0.17 * zoom + Math.max(0, 1.58 - camera.aspect) * 0.52
+    const bench = g.awayTimeout ? 1 : -1
     camera.position.set(
-      blend(x * 0.6 * (1 - h), -6.25, close),
+      blend(x * 0.6 * (1 - h), bench * 6.25, close),
       blend(16.1 * distance, 5.5, close),
       blend(20.25 * distance + z, 0.1, close),
     )
     camera.lookAt(
-      blend(x * (1 - h), -7.85, close),
+      blend(x * (1 - h), bench * 7.85, close),
       blend(1.04 + g.flash * 0.125, 0.72, close),
       blend(z + 3.42 * distance, -7.44, h * 0.24 + close * 0.76),
     )

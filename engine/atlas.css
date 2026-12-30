@@ -1,3 +1,19 @@
+.pin.rewardpin:not(.live, .done) {
+  border-color: #936828;
+  color: #79521a;
+  background: #f7e6bd;
+}
+.pin.rewardpin .fixture, .pin.draftpin .fixture {
+  font-size: 1.28em;
+}
+.pin .details .portrait {
+  width: 3em;
+  height: 3em;
+  vertical-align: middle;
+  margin-right: 0.6em;
+  background: #e5dcc8;
+  border-radius: 50%;
+}
 .seasonmap .stopname {
   position: absolute;
   top: 50%;

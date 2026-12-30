@@ -32,15 +32,19 @@ export function eventRoute(seed, act) {
     pair.splice(roll(2), 0, id)
     return pair
   })
+  // One standalone chance to trim the deck, keeping at least one of each core stop.
+  const slot = roll(2) ? 'draw' : 'workout'
+  others[roll(2) ? others.indexOf(slot) : others.lastIndexOf(slot)] = 'remove'
   return events.map((id, i) => roll(2) ? [id, others[i]] : [others[i], id])
 }
 export const stops = {
+  remove: ['Trim the playbook', 'Remove one card from your deck.', 'M5 3h14v18H5zM9 12h6'],
   mystery: ['Mystery event', 'Choose this stop to reveal what happens.', 'M8 8a4 4 0 1 1 6 3.5Q12 13 12 15M12 19v1'],
   locker: ['Team dinner', 'Gain a random permanent Tendency, good or bad. Draw one extra card next game.',
     'M3 3v5q0 3 3 3t3-3V3M6 3v18M20 3q-6 2-6 10h6M20 3v18'],
   clinic: ['Skills clinic', '+3 OVR for one player this season.', 'M5 4h14v16H5zM8 8h8m-4 3v6m-3-3h6'],
   conditioning: ['Conditioning', 'Team +1 Stamina for the rest of this act.',
-    'M9 3h6m-3 0v3M5 8 3 6m16 2 2-2M12 6a8 8 0 1 1-.01 0M12 14l4-4'],
+    'M2 16a4 4 0 1 1 8 0 4 4 0 1 1-8 0m12 0a4 4 0 1 1 8 0 4 4 0 1 1-8 0M6 16l4-8h6l-5 8H6m12 0-3-12h3M7 5h4'],
   stripe: ['Free throw clinic', 'Team +6 Free Throw for the rest of this act.',
     'M3 4h18v9h-4M7 13H3V4M6 10h12m-11 0 2 9h6l2-9m-9 4h8M12 10v9'],
   bench: ['Second unit', 'All current reserves gain 3 OVR this season.',
@@ -84,6 +88,7 @@ export function gainTendency(r, title = false) {
 export const icon = (id) => '<svg viewBox="0 0 24 24"><path d="' + stops[id][2] + '"/></svg>'
 
 const surprises = [
+  { name: 'Trim the playbook', remove: true },
   { name: 'Rolled ankle', injury: true },
   { name: 'Argument at practice', tendency: 'locker_room_issues' },
   { name: 'Breakout practice', skill: 4 },
@@ -91,16 +96,24 @@ const surprises = [
   { name: 'National spotlight', skill: 6, tendency: 'stage_fright' },
   { name: 'Extra minutes for the star', skill: 6, tendency: 'locker_room_issues' },
 ]
-function mystery(r, record) {
+function surprise(r) {
   const previous = Object.values(r.journal || {}).map((stop) => stop.event)
   const starters = r.roster.slice(0, 5)
   const improving = starters.filter((p) => p.skill < 99)
-  const choices = surprises.filter((e) => (!e.skill || improving.length) && !r.tendencies.includes(e.tendency))
+  const choices = surprises.filter((e) => (!e.remove || r.deck?.length > 1) && (!e.skill || improving.length) && !r.tendencies.includes(e.tendency))
   const options = choices.filter((e) => !previous.includes(e.name))
   const roll = Math.imul(r.seed ^ Math.imul(leg(r) + 1, 4933), 0x9e3779b1) >>> 0
   const event = options[Math.floor(roll / 4294967296 * options.length)] ?? choices[roll % choices.length]
   const pool = event.skill ? improving : starters
   const player = pool[roll % pool.length]
+  return { event, player }
+}
+export function removalStop(r, id) {
+  return id === 'remove' || (id === 'mystery' && !!surprise(r).event.remove)
+}
+function mystery(r, record) {
+  const { event, player } = surprise(r)
+  if (event.skill || event.injury) record.subject = player.id
   record.event = event.name
   const notes = [event.name]
   if (event.injury) {
@@ -147,10 +160,12 @@ export function resolveStop(r, id, index, replacement, profile) {
   )
     return false
   const record = { id }
+  const removal = removalStop(r, id)
   let prep = null
   if (id === 'clinic' || id === 'trial') {
     const p = r.roster[index]
     if (!p) return false
+    record.subject = p.id
     let amount = 3
     if (id === 'trial') {
       record.shots = trial(r, p).shots
@@ -175,8 +190,17 @@ export function resolveStop(r, id, index, replacement, profile) {
   } else if (id === 'spotlight') {
     const p = r.roster[index]
     if (!p) return false
+    record.subject = p.id
     prep = { spotlight: p.id }
     record.note = p.name + ' +' + Math.min(10, 99 - p.skill) + ' OVR next game'
+  } else if (removal) {
+    if (index !== -1 && (!Number.isInteger(index) || !r.deck[index] || r.deck.length < 2)) return false
+    if (id === 'mystery') record.event = stops.remove[0]
+    if (index === -1) record.note = 'Deck unchanged'
+    else {
+      record.removed = r.deck.splice(index, 1)[0]
+      record.note = catalog.cards[record.removed].name + ' removed'
+    }
   } else if (id === 'workshop') {
     const from = r.deck[index],
       to = catalog.cards[replacement]
@@ -200,6 +224,7 @@ export function resolveStop(r, id, index, replacement, profile) {
     prep = { boost: 5 }
     record.note = 'Team +5 OVR · Next game'
   } else return false
+  if (!record.replay && !removal) record.notice = true
   delete r.pending
   r.prep = prep
   r.journal ??= {}

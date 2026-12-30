@@ -65,7 +65,7 @@ if (isMainThread) {
         const pair = choices(r)
         const id =
           path === 'mixed' || path === 'tour'
-            ? ['conditioning', 'workout', 'draw', 'clinic', 'trial', 'spotlight', 'stripe', 'bench', 'workshop'].find((k) => pair.includes(k))
+            ? ['conditioning', 'workout', 'draw', 'clinic', 'trial', 'spotlight', 'stripe', 'bench', 'remove', 'workshop'].find((k) => pair.includes(k))
             : pair[Number(path === 'bottom')]
         go('stop-' + id)
         if (id === 'workshop') {
@@ -73,7 +73,8 @@ if (isMainThread) {
           go('edit-' + r.deck.indexOf(from))
           go('install-' + (from === 'pick_and_roll' ? 'isolation' : 'pick_and_roll'))
         } else if (c.page === 'decision') go('take-0')
-        if (c.page === 'film') go('continue')
+        if (c.page === 'removal') go('leavecard')
+        if (c.page === 'film' || c.page === 'notice') go('continue')
       }
       go('play')
       assert(!g.final)
@@ -93,7 +94,10 @@ if (isMainThread) {
       }
       assert(g.final)
       c.finish(g)
-      if (r.reward) go('skip')
+      if (r.reward) {
+        go('spoils')
+        go('skip')
+      }
       if (r.event === 'camp') go('drill')
       while (r.event) go('pass')
     }

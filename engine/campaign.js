@@ -1,6 +1,6 @@
-import { homeTeam, visitor, badge, teamPicker, clubs as mascots, palette } from './teams.js'
-import { practiceScreen, playerChoices, trainingBonuses } from './events.js'
-import { maps, eventRoute, leg, visit, choices, stops, fixture, startRound, resolveStop, trial, gainTendency } from './journey.js'
+import { homeTeam, visitor, visitingCoach, badge, teamPicker, clubs as mascots, palette } from './teams.js'
+import { eventResult, practiceScreen, playerChoices, trainingBonuses } from './events.js'
+import { maps, eventRoute, leg, visit, choices, stops, fixture, startRound, removalStop, resolveStop, trial, gainTendency } from './journey.js'
 import { draft, confetti, flyJersey, portrait, thumbnail } from './cinema.js'
 import { atlas } from './atlas.js'
 import { catalog } from './game.js'
@@ -9,7 +9,7 @@ import {
   recruitType, mastered, modifiers,
 } from './profiles.js'
 import { cardAvailable, cardTypes, rewardGroups, starterDeck } from './cards.js'
-import { compendium, coachView, archiveView, sections, rewardCard } from './compendium.js'
+import { compendium, coachView, archiveView, sections, deckTiles, rewardCard } from './compendium.js'
 const names = [
   'Jordan',
   'Casey',
@@ -147,7 +147,6 @@ function lookFor(r, p) {
 }
 const roles = ['PG', 'SG', 'SF', 'PF', 'C']
 const skills = ['Shooter', 'Playmaker', 'Stopper', 'Rebounder', 'Slasher']
-const ids = Object.keys(catalog.coaches)
 const offense = Object.keys(catalog.cards).filter((id) => catalog.cards[id].kind === 'offense')
 const defense = Object.keys(catalog.cards).filter((id) => catalog.cards[id].kind === 'defense')
 const slotKey = (i) => 'playbook.season.v1.' + i
@@ -215,7 +214,7 @@ export function opponent(r) {
   return {
     opponent: name,
     awayKit: visitor(r, name),
-    rival: ids[i % ids.length],
+    rival: visitingCoach(r.seed, name),
     offense: offense[i % offense.length],
     defense: defense[i % defense.length],
     visitors,
@@ -332,6 +331,8 @@ export class Campaign {
       this.save()
       return this.hub()
     }
+    if (this.page === 'reward') return this.hub()
+    if (this.page === 'cut') return this.stop(this.stopId)
     if (this.page === 'workshop') return this.stop('workshop')
     if (this.page === 'subpage' || (this.page === 'film' && this.current?.event)) return this.hub()
     return this.menu()
@@ -396,7 +397,11 @@ export class Campaign {
       )
       return this.ui.recruits?.(pair)
     }
-    if (r.reward) return this.reward()
+    const record = visit(r)
+    if (record?.notice && !r.reward) {
+      const title = record.event || stops[record.id][0]
+      return this.show(title, eventResult(r, record, this.ui.format, b), 'notice')
+    }
     if (r.event) return this.event()
     if (visit(r)?.replay) return this.screening()
     if (r.pending) return this.stop(r.pending)
@@ -464,11 +469,15 @@ export class Campaign {
   stop(id, index) {
     const r = this.current,
       b = this.button.bind(this)
-    if (visit(r) || !choices(r).includes(id)) return this.hub()
+    if (r.reward || r.event || r.outcome || visit(r) || !choices(r).includes(id)) return this.hub()
     if (r.pending && r.pending !== id) return this.hub()
     r.pending = id
     this.save()
     this.stopId = id
+    if (removalStop(r, id)) {
+      return this.show(stops.remove[0], deckTiles(r.deck, this.ui.format, false, true) +
+        b('leavecard', 'Skip', 'icon skip'), 'removal')
+    }
     if (['draw', 'workout', 'locker', 'mystery', 'conditioning', 'stripe', 'bench'].includes(id)) return this.command('take')
     this.cardSlot = index
     const [title] = stops[id]
@@ -556,8 +565,9 @@ export class Campaign {
     if (r.outcome) finishProgression(this.profile, r)
     this.save()
     this.hub()
+    if (home > away) this.ui.victory?.(g)
   }
-  reward(selected = -1) {
+  reward() {
     const r = this.current,
       b = this.button.bind(this),
       m = r.results.at(-1)
@@ -567,15 +577,11 @@ export class Campaign {
       const perk = catalog.tendencies[r.reward.earned]
       html += '<p class="perk"><b>New tendency · ' + perk.name + '</b> ' + this.ui.format(perk) + '</p>'
     }
-    html +=
-      '<h2>Deck · ' + r.deck.length + '/20</h2><div class="rewardcards">' +
-      r.reward.offers.map((id, i) => rewardCard(id, 'season:select-' + i, this.ui.format,
-        r.deck.includes(id), selected === i)).join('') + '</div><div class="rewardactions">' +
-      (selected < 0 ? '' : (r.deck.length < 20 ? b('reward-' + selected, 'Add', 'action') : '') +
-        b('replacecard-' + selected, 'Replace', 'action')) + '</div>'
-
+    html += '<div class="rewardcards">' +
+      r.reward.offers.map((id, i) => rewardCard(id, 'season:reward-' + i, this.ui.format,
+        r.deck.includes(id))).join('') + '</div>'
     this.show(
-      m.round === 5 ? maps[m.act].name + ' champions' : 'Victory',
+      m.round === 5 ? maps[m.act].name + ' champions' : 'Add a card',
       (m.round === 5 ? confetti() : '') + html + b('skip', 'Skip', 'icon skip'),
       'reward',
     )
@@ -756,7 +762,23 @@ export class Campaign {
         flyJersey(origin, document.querySelector('.filled:nth-child(' + r.roster.length + ') .jersey'))
       return
     }
+    if (op === 'spoils' && r.reward && this.page === 'map') return this.reward()
     if (op === 'stop') return this.stop(v)
+    if (op === 'cut' && this.page === 'removal' && r.deck[i]) {
+      this.cardSlot = i
+      const id = r.deck[i]
+      return this.show('Remove card?',
+        '<div class="cutchoice">' + rewardCard(id, null, this.ui.format, false) +
+        '<div class="row">' + b('cancelcut', 'Back') + b('remove', 'Remove', 'action') + '</div></div>', 'cut')
+    }
+    if (op === 'cancelcut' && this.page === 'cut') return this.stop(this.stopId)
+    if ((op === 'remove' && this.page === 'cut') || (op === 'leavecard' && this.page === 'removal')) {
+      if (resolveStop(r, this.stopId, op === 'remove' ? this.cardSlot : -1)) {
+        this.save()
+        this.ui.sound?.('card')
+      }
+      return this.hub()
+    }
     if (op === 'edit') return this.stop('workshop', i)
     if (op === 'take' || op === 'install') {
       if (!resolveStop(r, this.stopId, op === 'install' ? this.cardSlot : i, v, this.profile)) return this.hub()
@@ -764,14 +786,15 @@ export class Campaign {
       this.ui.sound?.('card')
       return this.hub()
     }
-    if (op === 'continue' && visit(r)?.replay) {
-      visit(r).replay = false
+    if (op === 'continue' && (visit(r)?.replay || visit(r)?.notice)) {
+      delete visit(r).notice
+      if (visit(r).replay) visit(r).replay = false
       this.save()
       return this.hub()
     }
     if (op === 'film' && r.event === 'tryouts') return this.screening(this.offers()[i])
     if (op === 'play') {
-      if (r.outcome || r.event || r.reward || !visit(r) || visit(r).replay) return this.hub()
+      if (r.outcome || r.event || r.reward || !visit(r) || visit(r).replay || visit(r).notice) return this.hub()
       const next = opponent(r)
       return this.ui.fresh(r.coach, { ...r, ...next }, r.seed + leg(r) * 271 + (r.rematches || 0) * 104729)
     }
@@ -789,29 +812,15 @@ export class Campaign {
         'subpage',
       )
     if (op === 'deck') return this.show('Deck', this.ui.list(r.deck), 'subpage')
-    if (op === 'select' && this.page === 'reward' && r.reward?.offers[i]) return this.reward(i)
-    if (op === 'reward' || op === 'replacecard') {
-      if (!r.reward?.offers[i]) return
-      if (op === 'replacecard' || r.deck.length >= 20) {
-        this.newCard = r.reward.offers[i]
-        return this.show(
-          'Replace with ' + catalog.cards[this.newCard].name,
-          '<div class="candidates">' +
-          r.deck.map((id, j) => b('swap-' + j, thumbnail(id) + catalog.cards[id].name, 'item')).join('') +
-          '</div>',
-          'subpage',
-        )
+    if (op === 'reward' || op === 'skip') {
+      if (this.page !== 'reward' || !r.reward) return
+      if (op === 'reward') {
+        if (!r.reward.offers[i]) return
+        r.deck.push(r.reward.offers[i])
+        this.ui.sound?.('card')
       }
-      r.deck.push(r.reward.offers[i])
       this.advance()
     }
-    if (op === 'swap') {
-      if (this.page !== 'subpage' || !r.reward?.offers.includes(this.newCard) || !r.deck[i]) return
-      r.deck[i] = this.newCard
-      this.newCard = null
-      this.advance()
-    }
-    if (op === 'skip' && r.reward) this.advance()
     if (op === 'train' || op === 'drill') {
       for (const [j, p] of r.roster.entries())
         p.skill = Math.min(99, p.skill + (op === 'drill' ? 1 : j === i ? 4 : 0))

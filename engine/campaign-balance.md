@@ -25,7 +25,7 @@ The center occupies the weak-side block. A wing reads help before cutting. The b
 
 ## Earlier campaign baseline
 
-The following results describe the previous three 16-team brackets. Running the same scripts today uses the college schedule, shuffled routes and revised offense. Conditioning has replaced Film room. The current mixed route prioritizes Conditioning, Team workout, Extra reps, Skills clinic, Shooting trial, Spotlight, Free throw clinic, Second unit and Playbook lab, in that order.
+The following results describe the previous three 16-team brackets. Running the same scripts today uses the college schedule, shuffled routes and revised offense. Conditioning has replaced Film room. The current mixed route prioritizes Conditioning, Team workout, Extra reps, Skills clinic, Shooting trial, Spotlight, Free throw clinic, Second unit, Trim the playbook and Playbook lab, in that order. The simulated coach skips optional removals.
 
 ## Matched fixtures
 

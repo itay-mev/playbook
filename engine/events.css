@@ -1,3 +1,93 @@
+.sheet:has(.page-notice, .page-cut) {
+  text-align: center;
+  width: min(50em, 86%);
+}
+.sheet:has(.page-notice, .page-cut) header {
+  justify-content: center;
+  border: none;
+  padding-bottom: 0;
+}
+.eventresult, .cutchoice {
+  display: grid;
+  justify-items: center;
+  gap: 1em;
+}
+.eventmark {
+  display: flex;
+  align-items: center;
+  animation: stamp 0.43s both;
+}
+.eventmark > svg, .eventmark .headshot {
+  width: 8.5em;
+  height: 8.5em;
+  border-radius: 50%;
+  background: #1b1917;
+  border: 0.28em solid var(--accent);
+}
+.eventmark > svg {
+  padding: 1.65em;
+  color: var(--accent);
+  transform: rotate(-8deg);
+}
+.eventmark .headshot {
+  margin-left: -1.1em;
+  z-index: 1;
+}
+.eventresult > strong, .eventresult .impact {
+  animation: reveal 0.4s 0.16s both;
+}
+.eventresult strong {
+  font-size: 2em;
+  color: var(--accent);
+}
+.eventresult .impact {
+  background: #1b1917ed;
+  border-left: 0.27em solid var(--accent);
+  padding: 1.25em 2em;
+}
+.eventresult p {
+  margin: 0.6em 0 0;
+  font-size: 1.24em;
+}
+.cutchoice .rewardcard {
+  width: 17em;
+}
+.cutchoice .rewardcard p {
+  color: #17191d;
+}
+.walkon.victory {
+  text-align: center;
+  background: linear-gradient(109deg, color-mix(in srgb, var(--home) 38%, #151413) 45%, #171513 45%);
+  animation-duration: 2.35s;
+}
+.victory strong {
+  display: block;
+  font-size: 9em;
+  letter-spacing: -0.03em;
+}
+.victory .confetti i {
+  font-size: 1em;
+  margin: 0;
+}
+.victory > :last-child {
+  position: relative;
+}
+.finalscore {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 800 2em barlow-condensed;
+  text-transform: uppercase;
+  gap: 0.6em;
+  animation: reveal 0.33s 0.23s both;
+}
+.finalscore b {
+  background: #fff3da;
+  color: #181614;
+  padding: 0.08em 0.5em;
+  font-size: 1.6em;
+  transform: skew(-6deg);
+}
 .drillbrief, .trainingbonuses {
   color: #ffbf76;
   display: flex;
