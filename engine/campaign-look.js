@@ -558,16 +558,18 @@ try {
   await tap('season:new')
   await tap('season:mode-hardcore')
   await tap('season:committeam')
-  await page.waitForTimeout(450)
-  const coachLayout = () => page.evaluate(() =>
-    ['.sheet h1', '.coachpreview .figure', '.coachpreview h2', '.coachpreview .action'].map((selector) => {
+  const coachLayout = () => page.evaluate(async () => {
+    const sheet = document.querySelector('.sheet')
+    await Promise.all(sheet.getAnimations().map((animation) => animation.finished))
+    await sheet.querySelector('.coachpreview .figure').decode()
+    return ['.sheet h1', '.coachpreview .figure', '.coachpreview h2', '.coachpreview .action'].map((selector) => {
       const { y, height } = document.querySelector(selector).getBoundingClientRect()
       return [y, height]
-    }))
+    })
+  })
   const baseline = await coachLayout()
   for (const id of ['jozef_seweryn', 'harley_ramsey', 'kyro_austin', 'ike_joel', 'terance_caelan']) {
     await tap('season:preview-' + id)
-    await page.locator('.coachpreview .figure').evaluate((el) => el.decode())
     assert.deepEqual(await coachLayout(), baseline, id)
   }
   await tap('season:preview-terance_caelan')
