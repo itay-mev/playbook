@@ -54,6 +54,7 @@ try {
       dt -= step
     }
   }
+  const waitForIntro = () => page.locator('.walkon, .cut').first().waitFor({ state: 'detached' })
   const shot = async (tag) => {
     await page.waitForTimeout(680)
     await page.screenshot({ path: folder + '/' + (process.argv[2] || 'check-') + tag + '.png' })
@@ -173,7 +174,7 @@ try {
   await page.mouse.move(10, 10)
   await tap('season:fill')
   await shot('lineup')
-  await page.waitForTimeout(1390)
+  await waitForIntro()
   await shot('hub')
   assert.equal(await cursor(page.locator('.pin.live').first()), point)
   assert.equal(await cursor(page.locator('.draftpin')), arrow)
@@ -298,8 +299,9 @@ try {
   assert.deepEqual(await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).tendencies, slot), dinner.tendencies)
   await tap('season:play')
   assert.equal(await page.locator('.hand .card').count(), 6)
-  await page.waitForTimeout(2100)
+  await waitForIntro()
   await page.keyboard.press('1')
+  assert.equal(await page.locator('#overlay .big').count(), 1)
   await page.keyboard.press('d')
   await tap('discard')
   assert.equal(await page.locator('.panelbody .deckthumb').count(), 1)
@@ -350,7 +352,7 @@ try {
   await noCardHover()
   await shot('intro')
   await page.mouse.move(10, 10)
-  await page.waitForTimeout(760)
+  await waitForIntro()
   await shot('ready')
   assert.deepEqual(
     await page.locator('.pile').allTextContents(),
