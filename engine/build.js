@@ -10,6 +10,10 @@ const bundle = await build({
   legalComments: 'inline',
 })
 let css = ['style.css', 'atlas.css', 'events.css'].map((file) => readFileSync(file, 'utf8')).join('\n')
+for (const [name, x] of [['arrow', 3], ['point', 12]]) {
+  const image = readFileSync('cursors/' + name + '.svg').toString('base64')
+  css += `:root{--${name}:url("data:image/svg+xml;base64,${image}") ${x} 2}`
+}
 for (const id of Object.keys(catalog.cards)) {
   const picture = readFileSync('cards/' + id + '.webp').toString('base64')
   css += '[data-art="' + id + '"]{background-image:url(data:image/webp;base64,' + picture + ')}'

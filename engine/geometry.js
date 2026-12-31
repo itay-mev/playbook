@@ -3,6 +3,16 @@ const V = T.Vector3
 const box = new T.BoxGeometry(),
   sphere = new T.SphereGeometry(1, 12, 9)
 const mats = new Map()
+export function texture(w, h, paint) {
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  paint(canvas.getContext('2d'), w, h)
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 8
+  return map
+}
 function mat(color, lit = true) {
   if (color.isMaterial) return color
   const key = color + lit

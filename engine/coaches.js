@@ -49,23 +49,28 @@ const looks = {
     waist: 0.225,
   },
 }
-// Visiting coaches share the moving rig, with distinct outlines and no playable likenesses.
-for (const [i, [width, height, waist, cut]] of [
-  [1.13, 1.02, .27, 'bald'], [.96, 1.09, .22, 'bun'], [1.06, .96, .25, 'cap'],
-  [1, 1.01, .23, 'round'], [1.19, .94, .3, 'beard'], [.91, 1.06, .21, 'crest'],
-  [1.08, 1.08, .26, 'flat'], [.99, .95, .24, 'waves'], [1.14, 1.03, .28, 'visor'],
-  [.94, .99, .22, 'long'],
+// Visiting staff use plain quarter-zips with a small school patch.
+for (const [i, [width, height, waist, cut, skin, hair, coat]] of [
+  [1.13, 1.02, .27, 'bald', '#995235', '#372a24', '#4c5664'],
+  [.96, 1.09, .22, 'bun', '#ce8658', '#38231d', '#344456'],
+  [1.06, .96, .25, 'cap', '#e8a775', '#63422f', '#655e54'],
+  [1, 1.01, .23, 'round', '#74462e', '#2b201e', '#495a57'],
+  [1.19, .94, .3, 'beard', '#e5a575', '#704432', '#414d5d'],
+  [.91, 1.06, .21, 'crest', '#b06b40', '#2c2221', '#616774'],
+  [1.08, 1.08, .26, 'flat', '#87492e', '#24201f', '#384256'],
+  [.99, .95, .24, 'waves', '#ecb58c', '#938376', '#4d545c'],
+  [1.14, 1.03, .28, 'visor', '#c68152', '#49352a', '#484856'],
+  [.94, .99, .22, 'long', '#b87249', '#342723', '#3c505b'],
 ].entries()) {
-  looks['visitor_' + i] = { width, height, waist, cut, skin: '#333742', hair: '#191b23', coat: '#212632', pants: '#141720' }
+  looks['visitor_' + i] = { width, height, waist, cut, skin, hair, coat, pants: '#272b33' }
 }
-function silhouette(head, { skin, hair, cut }) {
-  oval(head, skin, 0, 0, 0, .175, .224, .181)
-  oval(head, skin, 0, -.035, .173, .033, .04, .035)
+function visitorHair(head, { hair, cut, coat }) {
   if (cut === 'bald') return
-  if (cut === 'beard') return oval(head, hair, 0, -.15, .059, .164, .163, .153)
+  if (cut === 'beard') oval(head, hair, 0, -.15, .059, .155, .122, .145)
   if (cut === 'cap' || cut === 'visor') {
-    oval(head, hair, 0, .106, .166, .184, .021, .182)
-    if (cut === 'visor') return oval(head, hair, 0, .106, 0, .19, .045, .19)
+    oval(head, coat, 0, .12, .153, .184, .017, .162)
+    oval(head, coat, 0, .13, 0, .19, .038, .19)
+    if (cut === 'cap') return oval(head, coat, 0, .15, -.018, .185, .114, .186)
   }
   oval(head, hair, 0, .135, -.032, .186, .119, .187)
   if (cut === 'bun') oval(head, hair, 0, .247, -.14, .101, .11, .11)
@@ -74,7 +79,7 @@ function silhouette(head, { skin, hair, cut }) {
   if (cut === 'flat') block(head, hair, 0, .21, -.013, .329, .149, .309)
   if (cut === 'long') oval(head, hair, 0, -.054, -.133, .199, .32, .125)
   if (cut === 'waves') for (const s of [-1, 0, 1])
-    oval(head, hair, .115 * s, .19 - s * .027, .054, .092, .094, .11)
+    oval(head, hair, .115 * s, .196 - s * .02, .054, .092, .081, .11)
 }
 const V = T.Vector3
 const dark = '#211b20',
@@ -95,7 +100,8 @@ function glasses(head, round) {
   block(head, frame, 0, 0.017, 0.19, 0.044, 0.012, 0.014)
 }
 
-function face(head, id, { skin, hair }) {
+function face(head, id, look) {
+  const { skin, hair } = look
   oval(head, skin, 0, 0, 0, 0.17, 0.222, 0.177)
   for (const s of [-1, 1]) {
     oval(head, skin, s * 0.166, -0.016, 0, 0.032, 0.052, 0.036)
@@ -112,6 +118,7 @@ function face(head, id, { skin, hair }) {
     ).rotation.z = s * 0.15
   }
   oval(head, skin, 0, -0.041, 0.169, 0.031, 0.039, 0.033)
+  if (look.cut) return visitorHair(head, look)
   if (id === 'jozef_seweryn' || id === 'terance_caelan') {
     oval(head, hair, 0, -0.136, 0.039, 0.154, 0.123, 0.143)
     for (const s of [-1, 1]) {
@@ -165,8 +172,7 @@ export function coachFigure(id) {
     rolled = id === 'kyro_austin'
   const body = add(model, new T.Group(), 0, 0.93, 0)
   const head = add(body, new T.Group(), 0, 0.75, 0.016)
-  if (look.cut) silhouette(head, look)
-  else face(head, id, look)
+  face(head, id, look)
   oval(body, skin, 0, 0.551, 0, 0.107, 0.13, 0.106)
   shape(body, new T.CylinderGeometry(0.292, waist, 0.571, 16), coat, 0, 0.26, 0, 1, 1, 0.73)
   oval(body, coat, 0, 0.508, 0, 0.293, 0.079, 0.207)
@@ -174,7 +180,9 @@ export function coachFigure(id) {
   const patch = new T.MeshStandardMaterial({ color: '#2acdbf' })
   block(body, patch, 0.168, 0.399, 0.165, 0.075, 0.053, 0.021).rotation.y = 0.51
   if (look.cut) {
-    block(body, patch, 0, .34, .209, .028, .414, .02)
+    oval(body, coat, 0, .552, 0, .14, .056, .135)
+    block(body, '#20242a', 0, .44, .208, .018, .21, .019)
+    block(body, '#a9aaac', 0, .515, .222, .024, .048, .012)
   } else if (track) {
     oval(body, '#a32d1b', 0, 0.553, 0, 0.146, 0.074, 0.129)
     block(body, white, 0, 0.305, 0.205, 0.025, 0.49, 0.016)

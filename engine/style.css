@@ -1,6 +1,14 @@
 * {
   box-sizing: border-box;
 }
+html, button:disabled, [aria-disabled=true], .options::backdrop, #overlay > .big {
+  cursor: var(--arrow), default;
+}
+button:enabled:not([aria-disabled=true]), [data-inspect], .walkon,
+.options :is(label, input), .card, .cardpreview, .cardpreview::backdrop,
+#overlay:has(> .big), body:has(#drag:not(:empty)) {
+  cursor: var(--point), pointer;
+}
 body {
   margin: 0;
   overflow: hidden;
@@ -17,7 +25,6 @@ button {
 button {
   font: inherit;
   color: inherit;
-  cursor: pointer;
   padding: 0;
   border: none;
   background: transparent;
@@ -31,7 +38,6 @@ button:enabled:hover {
 }
 button:disabled {
   opacity: 0.57;
-  cursor: default;
 }
 button:focus-visible {
   outline: 2px solid white;
@@ -408,7 +414,6 @@ svg {
   align-items: stretch;
   transform: translate(var(--x), var(--y)) rotate(var(--r));
   transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
-  cursor: grab;
 }
 .card:hover {
   transform: translate(var(--x), -1.25em) rotate(0) scale(1.08);
@@ -1035,7 +1040,6 @@ button.item span {
   background: linear-gradient(110deg, #0c5d5df5 48%, #111e29f7 48%);
   animation: wipe 1.86s both;
   pointer-events: auto;
-  cursor: pointer;
   font-size: min(1.2vw, 2.1vh);
 }
 .walkon strong {
@@ -1286,7 +1290,6 @@ body:has(.home) #arena {
   color: var(--a);
 }
 .coachtile[aria-disabled] {
-  cursor: help;
   color: #c4bfb9;
 }
 .coachtile[aria-disabled] img {
@@ -1560,7 +1563,6 @@ body:has(.home) #arena {
   border: 0.18em solid currentColor;
   display: grid;
   place-items: center;
-  cursor: default;
   box-shadow: 0 0.2em 0.16em #1112;
 }
 .pin.gamepin {
@@ -1577,7 +1579,6 @@ body:has(.home) #arena {
   stroke-width: 1.65;
 }
 .pin.live {
-  cursor: pointer;
   background: linear-gradient(155deg, #ffad50, #fc7136);
   color: #271810;
   border-color: #672c13;
@@ -1821,7 +1822,6 @@ button.skip {
 }
 .bookchoice[aria-disabled=true] {
   color: #b2aba7;
-  cursor: help;
 }
 .bookchoice .padlock {
   margin: -0.16em 0.32em 0 0;
@@ -1938,10 +1938,6 @@ button.skip {
   width: 7em;
   margin: 0;
 }
-[data-inspect],
-.candidates .item .art {
-  cursor: zoom-in;
-}
 .deckthumb:is(:hover, :focus-visible) {
   z-index: 2;
   outline: 2px solid var(--cream);
@@ -1961,7 +1957,6 @@ button.skip {
 .cardpreview .big {
   position: relative;
   font-size: 1em;
-  cursor: zoom-out;
 }
 .cardpreview button {
   color: white;
@@ -1992,7 +1987,6 @@ button.skip {
 }
 .entry[aria-disabled=true] {
   border-color: #8f8c87;
-  cursor: help;
 }
 .entry[aria-disabled=true] :is(.art, img, strong, small) {
   filter: grayscale(1) brightness(0.75);
@@ -2207,7 +2201,6 @@ button.skip {
 }
 .options input {
   appearance: none;
-  cursor: pointer;
   border: none;
   filter: none;
   padding: 0;

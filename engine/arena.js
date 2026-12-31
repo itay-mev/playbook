@@ -3,7 +3,8 @@ import { identity } from './teams.js'
 const defaultKit = identity()
 import * as T from 'three'
 import { clamp } from './game.js'
-import { add, block, box, limb, mat, oval, shape, span, sphere } from './geometry.js'
+import { add, block, box, limb, mat, oval, shape, span, sphere, texture } from './geometry.js'
+import { practiceRooms } from './facilities.js'
 import { coachFigure } from './coaches.js'
 import { court } from './officials.js'
 import { conditioning, shootingTrial } from './practice.js'
@@ -15,16 +16,6 @@ function ring(r, c, x, y, z, radius, tube, angle = pi / 2) {
   const m = shape(r, new T.TorusGeometry(radius, tube, 7, 40), c, x, y, z)
   m.rotation.x = angle
   return m
-}
-function texture(w, h, fn) {
-  const cv = document.createElement('canvas')
-  cv.width = w
-  cv.height = h
-  fn(cv.getContext('2d'), w, h)
-  const map = new T.CanvasTexture(cv)
-  map.colorSpace = T.SRGBColorSpace
-  map.anisotropy = 8
-  return map
 }
 function face(root, map, x, y, z, w, h, angle = 0) {
   const m = shape(
@@ -183,7 +174,7 @@ function hardwood(ctx, w, h, kit = defaultKit) {
   c.lineWidth = 0.06
   c.strokeRect(-14.95, -8.22, 29.9, 17.1)
 }
-export function arena(root) {
+export function arena(root, stands = root) {
   const floor = shape(
     root,
     new T.PlaneGeometry(32, 18),
@@ -216,7 +207,7 @@ export function arena(root) {
   let seed = 7
   const rand = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
   for (const side of [0, 1, -1]) {
-    const stand = add(root, new T.Group(), side * endX, 0, side ? 0 : -sideZ)
+    const stand = add(stands, new T.Group(), side * endX, 0, side ? 0 : -sideZ)
     stand.rotation.y = (-side * pi) / 2
     // The end boards butt against the rear wall. Meet both display faces at the inner corner.
     const wallLength = side ? 2 * sideZ - depth : 2 * endX + depth
@@ -946,8 +937,11 @@ export function createScene(canvas) {
   world.add(new T.HemisphereLight('#fffaff', '#d9ac97', 1.51))
   add(world, new T.DirectionalLight('#e2e4e8', 1.64), 7, 6, -12)
   const portraitLight = add(world, new T.DirectionalLight('#ffeed8', 1.48), 2, 3, 6)
-  const paintCourt = arena(world)
-  const nets = [hoop(world, 1), hoop(world, -1)]
+  const courtGroup = add(world, new T.Group())
+  const stands = add(courtGroup, new T.Group())
+  const paintCourt = arena(courtGroup, stands)
+  const nets = [hoop(courtGroup, 1), hoop(courtGroup, -1)]
+  const rooms = practiceRooms(world, basketball)
   const equipment = add(world, new T.Group())
   const bikes = []
   const staffGroup = add(world, new T.Group())
@@ -976,7 +970,10 @@ export function createScene(canvas) {
   addEventListener('resize', resize)
   resize()
   return (g, dt, view = null) => {
-    paintCourt(g?.kits[0] || view?.kit)
+    courtGroup.visible = !view?.conditioning
+    stands.visible = !view?.player
+    rooms(view)
+    if (courtGroup.visible) paintCourt(g?.kits[0] || view?.kit)
     portraitLight.visible = !!(view?.pair || view?.player || view?.conditioning)
     staffGroup.visible = !view
     equipment.visible = !!view?.conditioning

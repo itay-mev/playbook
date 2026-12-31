@@ -29,6 +29,19 @@ try {
   })
   await page.goto(pathToFileURL(folder + '/Playbook.html').href)
   await page.locator('.home [data-do=campaign]').waitFor()
+  const cursor = (locator) => locator.evaluate((el) => getComputedStyle(el).cursor)
+  const arrow = await cursor(page.locator('.home'))
+  const point = await cursor(page.locator('.home [data-do=campaign]'))
+  for (const [value, x] of [[arrow, 3], [point, 12]]) {
+    assert(value.startsWith('url("data:image/svg+xml;base64,'))
+    assert(value.includes(') ' + x + ' 2,'))
+    await page.evaluate(async (value) => {
+      const img = new Image()
+      img.src = value.split('"')[1]
+      await img.decode()
+      if (img.naturalWidth !== 32 || img.naturalHeight !== 32) throw Error('Invalid cursor size')
+    }, value)
+  }
   let t = await page.evaluate(() => {
     const t = performance.now()
     window.advance(t)
@@ -46,9 +59,11 @@ try {
     await page.screenshot({ path: folder + '/' + (process.argv[2] || 'check-') + tag + '.png' })
   }
   const inspectCard = async (element, tag) => {
+    assert.equal(await cursor(element), point)
     const id = await element.evaluate((el) => el.dataset.art || el.querySelector('[data-art]').dataset.art)
     await element.click()
     const expanded = page.locator('dialog.cardpreview[open]')
+    assert.equal(await cursor(expanded.locator('.art')), point)
     assert.equal(await expanded.locator('.art').getAttribute('data-art'), id)
     assert((await expanded.locator('h2').textContent()).length > 0)
     assert((await expanded.locator('p').textContent()).length > 0)
@@ -77,6 +92,7 @@ try {
   assert.match(await page.locator('.profilebutton').innerText(), /3/)
   await tap('compendium')
   assert.equal(await page.locator('.coachtile[aria-disabled=true]').count(), 4)
+  assert.equal(await cursor(page.locator('.coachtile[aria-disabled=true]').first()), arrow)
   assert.equal(await page.locator('.coachtile .padlock').count(), 4)
   assert.equal(await page.locator('.deckpick .padlock').count(), 1)
   assert.doesNotMatch(await page.locator('.page-compendium').innerText(), /shared cards|signature cards|unlocked/i)
@@ -159,6 +175,8 @@ try {
   await shot('lineup')
   await page.waitForTimeout(1390)
   await shot('hub')
+  assert.equal(await cursor(page.locator('.pin.live').first()), point)
+  assert.equal(await cursor(page.locator('.draftpin')), arrow)
   await page.locator('.pin.live').first().hover()
   await shot('hover')
   await page.locator('.scrollcourt').evaluate((el) => (el.scrollTop = 0))
